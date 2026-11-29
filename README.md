@@ -5,10 +5,10 @@ A paranoid CD ripper: a C library, `libmadrip`, and a command-line ripper,
 
 It is early days. madrip reads the table of contents (MCN, ISRCs and
 Enhanced CD layout included), rips audio tracks exactly with
-libcdio-paranoia, and writes FLAC, WAV or raw PCM, several at once, with
+libcdio-paranoia, and writes FLAC, MP3, WAV or raw PCM, several at once, with
 ReplayGain 2.0, tagged from MusicBrainz or the disc's CD-Text, corrects the
-drive's read offset and checks every track against AccurateRip. Next: MP3
-and Opus.
+drive's read offset and checks every track against AccurateRip. Next: a
+cue sheet and a log, then Opus.
 
 ## Using it
 
@@ -19,6 +19,7 @@ madrip rip                           # every audio track to FLAC
 madrip rip -f flac,wav -o out/       # out/flac/ and out/wav/, in one pass
 madrip rip -T ARTIST=Someone -T ALBUM=Something
 madrip rip -O flac:compression-level=5
+madrip rip -f flac,mp3 -O mp3:vbr-quality=0
 madrip rip -t 2-4 -f pcm -o out/     # raw PCM, exactly as read
 madrip rip -t 5 -f pcm -o - | aplay -f cd   # PCM to another program
 madrip toc -d disc.cue               # disc images work as drives
@@ -94,14 +95,16 @@ meson install -C build
 ```
 
 It uses libcdio (2.3 or newer, the first to follow a cue sheet's FILE
-line), libcdio-paranoia, libFLAC, libebur128, cJSON and libcurl. Each comes
+line), libcdio-paranoia, libebur128 and cJSON, and if they are there libFLAC,
+LAME and libcurl. Each comes
 from the system if it is new enough, and otherwise from the wraps in
 `subprojects/`, which build them with Meson on Linux, macOS and Windows
 (MSVC and MinGW). With libcdio from its wrap, libcdio-paranoia comes from
 its wrap too, built against it. On Debian and Ubuntu:
 
 ```sh
-sudo apt install meson libflac-dev libebur128-dev libcjson-dev libcurl4-openssl-dev
+sudo apt install meson libflac-dev libmp3lame-dev libebur128-dev libcjson-dev \
+  libcurl4-openssl-dev
 ```
 
 To build the libraries from the wraps into a self-contained binary (curl
@@ -111,12 +114,14 @@ from its wrap too):
 
 ```sh
 meson setup build -Ddefault_library=static \
-  --force-fallback-for=libcdio,libcdio_cdda,libcdio_paranoia,flac,libebur128,libcjson
+  --force-fallback-for=libcdio,libcdio_cdda,libcdio_paranoia,flac,lame,libebur128,libcjson
 ```
 
-Options: `-Dcli=disabled` builds only the library, `-Dflac=disabled` leaves
-FLAC out, `-Dnetwork=disabled` leaves libcurl and so MusicBrainz out, and
-`-Dtests=false` skips the tests. The tests rip a generated disc image and
+Options: `-Dcli=disabled` builds only the library; `-Dflac`, `-Dmp3` and
+`-Dnetwork` (`auto` by default) take libFLAC, LAME and libcurl, and so FLAC,
+MP3 and MusicBrainz, or leave them out: a format or provider left out is
+still listed by `madrip formats`, as not built, and asking for it says what
+it needs. `-Dtests=false` skips the tests. The tests rip a generated disc image and
 compare every byte, and look it up on a fake MusicBrainz on localhost, so
 they need Python 3 but no drive or network; with the reference `flac` and
 `metaflac` installed, they also check the FLAC files with those.
@@ -149,11 +154,14 @@ See `lib/include/madrip/madrip.h`. In short:
   analyses are sinks too: a `madrip_writer` encodes one track to several
   outputs at once, and a `madrip_tee` feeds it, the checksums and the
   ReplayGain measurement the same samples;
+- MP3 files carry an ID3v2.4 tag with the frames Picard writes, and LAME's
+  Info frame, so they play gapless;
 - a format is one file in `lib/src/` implementing the interface in
   `lib/src/encoder.h`, and a metadata provider one implementing
   `lib/src/provider.h`.
 
-The bundled libraries' licenses: libFLAC and libogg are BSD-3-Clause,
+The bundled libraries' licenses: LAME is LGPL-2.0-or-later, libFLAC and
+libogg are BSD-3-Clause,
 libebur128 is MIT (its bundled `sys/queue.h`, used on Windows, is
 BSD-3-Clause), cJSON is MIT, libcurl is under the curl license (MIT-style),
 and libcdio and libcdio-paranoia are GPL-3.0-or-later.

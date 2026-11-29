@@ -130,15 +130,7 @@ static madrip_status wav_finish(void *stream, madrip_error *err)
 }
 
 const madrip_encoder madrip_encoder_pcm = {
-    .info = {
-        .name = "pcm",
-        .description = "Raw PCM: 16-bit signed little-endian stereo at "
-                       "44.1 kHz, exactly as read",
-        .extension = "pcm",
-        .lossless = true,
-        .tags = false,
-        .options = "",
-    },
+    .info = {MADRIP_INFO_PCM, .available = true},
     .stream_size = sizeof(pcm_stream),
     .open = pcm_open,
     .write = pcm_write,
@@ -146,14 +138,7 @@ const madrip_encoder madrip_encoder_pcm = {
 };
 
 const madrip_encoder madrip_encoder_wav = {
-    .info = {
-        .name = "wav",
-        .description = "WAV: PCM with a RIFF header",
-        .extension = "wav",
-        .lossless = true,
-        .tags = false,
-        .options = "",
-    },
+    .info = {MADRIP_INFO_WAV, .available = true},
     .stream_size = sizeof(pcm_stream),
     .open = wav_open,
     .write = pcm_write,

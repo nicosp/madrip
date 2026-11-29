@@ -71,6 +71,26 @@ else
 endif
 
 flac_dep = dependency('flac', version: '>= 1.3.0', required: get_option('flac'))
+# LAME: lame.pc where there is one (Debian's), else the library itself,
+# else the wrap.
+lame_dep = dependency('', required: false)
+lame_forced = get_option('wrap_mode') == 'forcefallback' or \
+              'lame' in get_option('force_fallback_for')
+if get_option('mp3').allowed() and not lame_forced
+  lame_dep = dependency('lame', version: '>= 3.100', required: false,
+                        allow_fallback: false)
+  if not lame_dep.found()
+    lame_lib = cc.find_library('mp3lame', required: false)
+    if lame_lib.found() and cc.has_header('lame/lame.h')
+      lame_dep = declare_dependency(dependencies: lame_lib)
+    endif
+  endif
+endif
+if not lame_dep.found() and get_option('mp3').allowed()
+  # The wrap's name for it.
+  lame_dep = dependency('mp3lame', version: '>= 3.100',
+                        required: get_option('mp3'))
+endif
 libebur128_dep = dependency('libebur128', version: '>= 1.2.4')
 cjson_dep = dependency('libcjson', version: '>= 1.7.10')
 # Network providers (MusicBrainz) need libcurl 7.57 or newer, which shares
@@ -90,6 +110,7 @@ libcdio_dep = libcdio_dep.as_system()
 libcdio_cdda_dep = libcdio_cdda_dep.as_system()
 libcdio_paranoia_dep = libcdio_paranoia_dep.as_system()
 flac_dep = flac_dep.as_system()
+lame_dep = lame_dep.as_system()
 libebur128_dep = libebur128_dep.as_system()
 cjson_dep = cjson_dep.as_system()
 curl_dep = curl_dep.as_system()
@@ -108,6 +129,7 @@ summary({
   'libcdio': libcdio_dep.version(),
   'libcdio-paranoia': libcdio_paranoia_dep.version(),
   'FLAC': flac_dep.found(),
+  'MP3 (LAME)': lame_dep.found(),
   'libebur128': libebur128_dep.version(),
   'Network (libcurl)': curl_dep.found(),
   'CLI': get_option('cli').allowed(),

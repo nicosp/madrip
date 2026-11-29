@@ -363,17 +363,7 @@ out:
 }
 
 const madrip_encoder madrip_encoder_flac = {
-    .info = {
-        .name = "flac",
-        .description = "FLAC (Free Lossless Audio Codec)",
-        .extension = "flac",
-        .lossless = true,
-        .tags = true,
-        .options =
-            "compression-level=8: 0 (fastest) to 8 (smallest)\n"
-            "verify=true: decode what is written and compare\n"
-            "padding=8192: bytes left for tags added later\n",
-    },
+    .info = {MADRIP_INFO_FLAC, .available = true},
     .settings_size = sizeof(flac_settings),
     .init = flac_init,
     .set_option = flac_set_option,

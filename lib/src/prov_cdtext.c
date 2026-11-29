@@ -174,6 +174,7 @@ const madrip_provider_class madrip_provider_cdtext = {
         .description = "CD-Text: the titles and names the disc itself holds",
         .network = false,
         .options = "",
+        .available = true,
     },
     .lookup = cdtext_lookup,
 };

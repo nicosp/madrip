@@ -58,6 +58,11 @@ madrip_status madrip_provider_new(const char *name,
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "unknown metadata provider \"%s\"",
                                 name ? name : "");
+    if (!c->info.available)
+        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
+                                "this madrip was built without libcurl, "
+                                "which the %s provider needs",
+                                c->info.name);
     madrip_provider *p = calloc(1, sizeof(*p));
     if (p && c->settings_size && !(p->settings = calloc(1, c->settings_size))) {
         free(p);

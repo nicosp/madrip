@@ -13,6 +13,13 @@ import struct
 import subprocess
 import sys
 
+# Reference tools (flac, metaflac, ffmpeg) run without the test's library
+# path: in a sanitizer build it points at instrumented libraries, which a
+# tool linking the same ones (FFmpeg links libcdio) cannot load.
+TOOL_ENV = {k: v for k, v in os.environ.items()
+            if k not in ('LD_LIBRARY_PATH', 'DYLD_LIBRARY_PATH')}
+
+
 SECTOR = 2352
 TRACKS = {1: (0, 450), 2: (450, 1050), 3: (1500, 700)}
 
@@ -23,6 +30,37 @@ def run(madrip, *args, expect=0):
         sys.exit(f'madrip {" ".join(args)}: exit {p.returncode}, wanted '
                  f'{expect}\n{p.stderr.decode(errors="replace")}')
     return p
+
+
+def check_mp3(madrip, cue, work, track_bytes):
+    out = os.path.join(work, 'mp3')
+    run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip', '-d', cue,
+        '-f', 'mp3,wav', '-o', out, '-T', 'ARTIST=Someone')
+    names = sorted(os.listdir(os.path.join(out, 'mp3')))
+    assert names == ['track01.mp3', 'track02.mp3', 'track03.mp3'], names
+    path = os.path.join(out, 'mp3', 'track02.mp3')
+    with open(path, 'rb') as f:
+        assert f.read(4) == b'ID3\x04'
+    ffmpeg = shutil.which('ffmpeg')
+    if ffmpeg:
+        # Gapless: decoded, it is exactly the track, no more, no less.
+        pcm = subprocess.run([ffmpeg, '-v', 'error', '-i', path, '-f', 's16le',
+                              '-'], capture_output=True, check=True, env=TOOL_ENV).stdout
+        assert len(pcm) == len(track_bytes(2)), (len(pcm),
+                                                 len(track_bytes(2)))
+    try:
+        import mutagen.id3
+    except ImportError:
+        return
+    tags = mutagen.id3.ID3(path)
+    assert tags.version[:2] == (2, 4), tags.version
+    assert str(tags['TPE1']) == 'Someone', tags
+    assert str(tags['TRCK']) == '2/3', tags
+    assert str(tags['TXXX:BARCODE']) == '0724384960650', tags
+    for key in ('REPLAYGAIN_TRACK_GAIN', 'REPLAYGAIN_ALBUM_GAIN'):
+        assert re.fullmatch(r'-?\d+\.\d\d dB', str(tags['TXXX:' + key])), tags
+    tags1 = mutagen.id3.ID3(os.path.join(out, 'mp3', 'track01.mp3'))
+    assert str(tags1['TSRC']) == 'GBAYE2600001', tags1
 
 
 def main():
@@ -49,8 +87,25 @@ def main():
     assert '2200' in toc, toc
 
     formats = run(madrip, 'formats').stdout.decode()
-    for name in ('flac', 'wav', 'pcm', 'compression-level'):
+    for name in ('flac', 'mp3', 'wav', 'pcm', 'musicbrainz', 'cdtext'):
         assert name in formats, formats
+    built = {line.split()[0] for line in formats.splitlines()
+             if line and not line.startswith(' ') and
+             '(not built)' not in line}
+
+    # A format this build left out is refused, saying why.
+    for name in ('flac', 'mp3'):
+        if name not in built:
+            p = run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-d', cue,
+                    '-f', name, '-o', os.path.join(work, 'x'), expect=2)
+            assert b'built without' in p.stderr, p.stderr
+
+    if 'mp3' in built:
+        check_mp3(madrip, cue, work, track_bytes)
+    if 'flac' not in built:
+        print('FLAC is not built: skipping its checks')
+        shutil.rmtree(work)
+        return
 
     # FLAC by default, into the directory itself.
     out = os.path.join(work, 'default')
@@ -90,15 +145,15 @@ def main():
             raw = subprocess.run(
                 [flac, '-s', '-d', '-c', '--force-raw-format',
                  '--endian=little', '--sign=signed', path],
-                capture_output=True, check=True).stdout
+                capture_output=True, check=True, env=TOOL_ENV).stdout
             assert raw == track_bytes(n), f'track {n}: flac decodes otherwise'
             # flac -t checks the MD5 in STREAMINFO.
-            subprocess.run([flac, '-s', '-t', path], check=True)
+            subprocess.run([flac, '-s', '-t', path], check=True, env=TOOL_ENV)
 
     if metaflac:
         path = os.path.join(out, 'flac', 'track02.flac')
         tags = subprocess.run([metaflac, '--export-tags-to=-', path],
-                              capture_output=True, check=True).stdout.decode()
+                              capture_output=True, check=True, env=TOOL_ENV).stdout.decode()
         tags = dict(line.split('=', 1) for line in tags.splitlines())
         assert tags['TRACKNUMBER'] == '2', tags
         assert tags['TRACKTOTAL'] == '3', tags
@@ -113,7 +168,7 @@ def main():
         tags1 = subprocess.run(
             [metaflac, '--export-tags-to=-',
              os.path.join(out, 'flac', 'track01.flac')],
-            capture_output=True, check=True).stdout.decode()
+            capture_output=True, check=True, env=TOOL_ENV).stdout.decode()
         assert 'ISRC=GBAYE2600001' in tags1, tags1
         assert 'ISRC' not in tags
 
@@ -124,7 +179,7 @@ def main():
     if metaflac:
         tags = subprocess.run(
             [metaflac, '--export-tags-to=-', os.path.join(out, 'track03.flac')],
-            capture_output=True, check=True).stdout.decode()
+            capture_output=True, check=True, env=TOOL_ENV).stdout.decode()
         assert 'REPLAYGAIN' not in tags, tags
 
     # Raw PCM on standard output, several tracks back to back.
@@ -139,7 +194,7 @@ def main():
         raw = subprocess.run(
             [flac, '-s', '-d', '-c', '--force-raw-format', '--endian=little',
              '--sign=signed', '-'],
-            input=p.stdout, capture_output=True, check=True).stdout
+            input=p.stdout, capture_output=True, check=True, env=TOOL_ENV).stdout
         assert raw == track_bytes(2), 'stdout FLAC decodes otherwise'
 
     # With paranoia too.

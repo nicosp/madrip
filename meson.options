@@ -1,7 +1,9 @@
 option('cli', type: 'feature', value: 'enabled',
        description: 'Build the madrip command-line ripper')
-option('flac', type: 'feature', value: 'enabled',
+option('flac', type: 'feature', value: 'auto',
        description: 'FLAC output, with libFLAC')
+option('mp3', type: 'feature', value: 'auto',
+       description: 'MP3 output, with LAME')
 option('network', type: 'feature', value: 'auto',
        description: 'Network metadata providers (MusicBrainz), with libcurl')
 option('strict', type: 'boolean', value: false,

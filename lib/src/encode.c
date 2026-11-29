@@ -8,10 +8,20 @@
 
 #include "encoder.h"
 
-static const madrip_encoder *const encoders[] = {
-#ifdef MADRIP_HAVE_FLAC
-    &madrip_encoder_flac,
+/* The formats this build left out: known, so that asking for one says
+ * why it cannot be had. */
+#ifndef MADRIP_HAVE_FLAC
+static const madrip_encoder flac_missing = {.info = {MADRIP_INFO_FLAC}};
+#define madrip_encoder_flac flac_missing
 #endif
+#ifndef MADRIP_HAVE_MP3
+static const madrip_encoder mp3_missing = {.info = {MADRIP_INFO_MP3}};
+#define madrip_encoder_mp3 mp3_missing
+#endif
+
+static const madrip_encoder *const encoders[] = {
+    &madrip_encoder_flac,
+    &madrip_encoder_mp3,
     &madrip_encoder_wav,
     &madrip_encoder_pcm,
 };
@@ -56,6 +66,11 @@ madrip_status madrip_output_new(const char *encoder, madrip_output **output,
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "unknown format \"%s\"",
                                 encoder ? encoder : "");
+    if (!e->info.available)
+        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
+                                "this madrip was built without %s, which "
+                                "the %s format needs",
+                                e->info.library, e->info.name);
 
     madrip_output *o = calloc(1, sizeof(*o));
     if (o && e->settings_size && !(o->settings = calloc(1, e->settings_size))) {

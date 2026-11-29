@@ -22,6 +22,13 @@ import sys
 import threading
 import urllib.parse
 
+# Reference tools (flac, metaflac, ffmpeg) run without the test's library
+# path: in a sanitizer build it points at instrumented libraries, which a
+# tool linking the same ones (FFmpeg links libcdio) cannot load.
+TOOL_ENV = {k: v for k, v in os.environ.items()
+            if k not in ('LD_LIBRARY_PATH', 'DYLD_LIBRARY_PATH')}
+
+
 
 TRACKS = [(0, 450), (450, 1050), (1500, 700)]
 
@@ -168,7 +175,7 @@ def main():
             [metaflac, '--export-tags-to=-',
              os.path.join(work, '01 - First Track.flac')],
             capture_output=True, check=True, text=True,
-            encoding='utf-8').stdout.splitlines()
+            encoding='utf-8', env=TOOL_ENV).stdout.splitlines()
         for want in ('TITLE=First Track', 'ALBUM=Noise Café',
                      'ARTIST=A. Singer feat. Ms. Guest',
                      'MUSICBRAINZ_DISCID=KG.NY06lnFMeS7Ks1mw0UPzgJX4-',

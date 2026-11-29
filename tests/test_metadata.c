@@ -131,6 +131,16 @@ static void test_registry(void)
 
     madrip_provider *p;
     CHECK(madrip_provider_new("nope", &p, &err) == MADRIP_ERR_INVALID_ARGUMENT);
+    if (!madrip_provider_find("musicbrainz")->available) {
+        /* Built without libcurl: asking for it says so. */
+        CHECK(madrip_provider_new("musicbrainz", &p, &err) ==
+              MADRIP_ERR_UNSUPPORTED);
+        CHECK(p == NULL);
+        CHECK(strstr(err.message, "without libcurl") != NULL);
+        CHECK_OK(madrip_provider_new("cdtext", &p, &err), err);
+        madrip_provider_free(p);
+        return;
+    }
     CHECK_OK(madrip_provider_new("musicbrainz", &p, &err), err);
     CHECK(madrip_provider_set_option(p, "server", "ftp://x", &err) ==
           MADRIP_ERR_INVALID_ARGUMENT);

@@ -526,6 +526,9 @@ const madrip_provider_class madrip_provider_musicbrainz = {
             "server=https://musicbrainz.org: the MusicBrainz server\n"
             "fuzzy=true: also find releases with a close TOC\n"
             "interval=1000: least milliseconds between requests\n",
+#ifdef MADRIP_HAVE_CURL
+        .available = true,
+#endif
     },
     .settings_size = sizeof(mb_settings),
     .init = mb_init,

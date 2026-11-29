@@ -103,6 +103,9 @@ typedef struct madrip_provider_info {
     bool network;            /**< It asks a server. */
     /** Its options, one per line, as "name=default: description". */
     const char *options;
+    /** False if this build left it out (MusicBrainz without libcurl):
+     * madrip_provider_new() then fails with MADRIP_ERR_UNSUPPORTED. */
+    bool available;
 } madrip_provider_info;
 
 /** The providers built in, @p index from 0 until NULL. */

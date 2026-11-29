@@ -44,10 +44,41 @@ typedef struct madrip_encoder {
                                  const madrip_tags *tags, madrip_error *err);
 } madrip_encoder;
 
+/* Each format's info is defined once, here, whether it is built or not:
+ * encode.c lists the ones left out by this alone.  available is set where
+ * the encoder is defined. */
+#define MADRIP_INFO_FLAC                                                    \
+    .name = "flac", .description = "FLAC (Free Lossless Audio Codec)",     \
+    .extension = "flac", .lossless = true, .tags = true,                   \
+    .library = "libFLAC",                                                  \
+    .options = "compression-level=8: 0 (fastest) to 8 (smallest)\n"        \
+               "verify=true: decode what is written and compare\n"         \
+               "padding=8192: bytes left for tags added later\n"
+#define MADRIP_INFO_MP3                                                     \
+    .name = "mp3", .description = "MP3, with LAME, tagged with ID3v2.4",   \
+    .extension = "mp3", .lossless = false, .tags = true,                   \
+    .library = "LAME",                                                     \
+    .options = "vbr-quality=2: VBR from 0 (best) to 9 (smallest)\n"        \
+               "bitrate=0: a constant bitrate in kbit/s instead, 32 to "  \
+               "320\n"                                                     \
+               "padding=4096: bytes left in the ID3 tag for tags added "  \
+               "later\n"
+#define MADRIP_INFO_WAV                                                     \
+    .name = "wav", .description = "WAV: PCM with a RIFF header",           \
+    .extension = "wav", .lossless = true, .tags = false, .options = ""
+#define MADRIP_INFO_PCM                                                     \
+    .name = "pcm",                                                         \
+    .description = "Raw PCM: 16-bit signed little-endian stereo at "       \
+                   "44.1 kHz, exactly as read",                            \
+    .extension = "pcm", .lossless = true, .tags = false, .options = ""
+
 extern const madrip_encoder madrip_encoder_pcm;
 extern const madrip_encoder madrip_encoder_wav;
 #ifdef MADRIP_HAVE_FLAC
 extern const madrip_encoder madrip_encoder_flac;
+#endif
+#ifdef MADRIP_HAVE_MP3
+extern const madrip_encoder madrip_encoder_mp3;
 #endif
 
 #endif

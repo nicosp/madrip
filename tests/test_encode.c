@@ -234,7 +234,14 @@ static void test_encoders(madrip_drive *drive, const madrip_toc *toc)
     size_t n = 0;
     while (madrip_encoder_get(n))
         n++;
-    CHECK(n == 3);
+    CHECK(n == 4);
+    for (size_t i = 0; i < n; i++)
+        if (!madrip_encoder_get(i)->available) {
+            madrip_output *missing = NULL;
+            CHECK(madrip_output_new(madrip_encoder_get(i)->name, &missing,
+                                    &err) == MADRIP_ERR_UNSUPPORTED);
+            CHECK(missing == NULL);
+        }
 
     madrip_output *out[3], *bad;
     CHECK_OK(madrip_output_new("flac", &out[0], &err), err);
@@ -497,6 +504,124 @@ static void test_replaygain(void)
     madrip_replaygain_free(rg);
 }
 
+/* --------------------------------------------------------------------- */
+
+/* @needle in @hay[0..n), or NULL. */
+static const unsigned char *find_bytes(const unsigned char *hay, size_t n,
+                                       const void *needle, size_t len)
+{
+    for (size_t i = 0; len <= n && i <= n - len; i++)
+        if (memcmp(hay + i, needle, len) == 0)
+            return hay + i;
+    return NULL;
+}
+
+static size_t id3_size(const unsigned char *p)
+{
+    return 10 + ((size_t)p[6] << 21 | (size_t)p[7] << 14 |
+                 (size_t)p[8] << 7 | p[9]);
+}
+
+static void test_mp3(madrip_drive *drive, const madrip_toc *toc)
+{
+    madrip_error err;
+    madrip_output *mp3 = NULL;
+    const madrip_encoder_info *info = madrip_encoder_find("mp3");
+    CHECK(info != NULL);
+    if (!info)
+        return;
+    if (!info->available) {
+        /* Left out of this build: asking for it says so. */
+        CHECK(madrip_output_new("mp3", &mp3, &err) == MADRIP_ERR_UNSUPPORTED);
+        CHECK(strstr(err.message, "built without LAME") != NULL);
+        return;
+    }
+    CHECK_OK(madrip_output_new("mp3", &mp3, &err), err);
+    CHECK(madrip_output_set_option(mp3, "vbr-quality", "10", &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_output_set_option(mp3, "bitrate", "100", &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+
+    for (int cbr = 0; cbr <= 1; cbr++) {
+        if (cbr)
+            CHECK_OK(madrip_output_set_option(mp3, "bitrate", "320", &err),
+                     err);
+        char path[1024];
+        path_of(path, sizeof(path), cbr ? "t2-cbr.mp3" : "t2-vbr.mp3");
+        const char *paths[] = {path};
+        madrip_tags *tags = madrip_tags_new();
+        CHECK(madrip_tags_set(tags, "TITLE", "Caf\xc3\xa9"));
+        CHECK(madrip_tags_set(tags, "TRACKNUMBER", "2"));
+        CHECK(madrip_tags_set(tags, "TRACKTOTAL", "3"));
+        CHECK(madrip_tags_add(tags, "ARTISTS", "A"));
+        CHECK(madrip_tags_add(tags, "ARTISTS", "B"));
+
+        const madrip_track *t = madrip_toc_track(toc, 2);
+        madrip_writer *w = NULL;
+        madrip_output *outs[] = {mp3};
+        CHECK_OK(madrip_writer_open(&w, 1, outs, paths, tags,
+                                    (uint64_t)t->length * 588, &err), err);
+        madrip_read_options o;
+        madrip_read_options_init(&o);
+        o.sink = madrip_writer_sink;
+        o.sink_opaque = w;
+        CHECK_OK(madrip_read_track(drive, toc, 2, &o, &err), err);
+        CHECK_OK(madrip_writer_finish(w, &err), err);
+
+        long size;
+        unsigned char *data = read_file(path, &size);
+        CHECK(data && size > 10000);
+        if (!data)
+            continue;
+        CHECK(memcmp(data, "ID3\x04\x00", 5) == 0);
+        size_t tag = id3_size(data);
+        CHECK(tag > 4096 && tag < (size_t)size); /* the padding */
+        /* The tag's frames: UTF-8 text, several values NUL-separated. */
+        CHECK(find_bytes(data, tag, "TIT2", 4) &&
+              find_bytes(data, tag, "\x03" "Caf\xc3\xa9", 6));
+        CHECK(find_bytes(data, tag, "\x03" "2/3", 4));
+        CHECK(find_bytes(data, tag, "\x03" "ARTISTS\0A\0B", 12));
+        /* Then MPEG frames, the first LAME's Info (CBR) or Xing (VBR). */
+        CHECK(data[tag] == 0xFF && (data[tag + 1] & 0xE0) == 0xE0);
+        CHECK(find_bytes(data + tag, 200, cbr ? "Info" : "Xing", 4) != NULL);
+        CHECK(find_bytes(data + tag, 400, "LAME", 4) != NULL);
+        unsigned char *audio = malloc((size_t)size - tag);
+        memcpy(audio, data + tag, (size_t)size - tag);
+        size_t audio_size = (size_t)size - tag;
+        free(data);
+
+        /* Tags added later go in the padding: the file keeps its size and
+         * its audio. */
+        CHECK(madrip_tags_set(tags, "REPLAYGAIN_TRACK_GAIN", "-1.23 dB"));
+        CHECK_OK(madrip_output_update_tags(mp3, path, tags, &err), err);
+        data = read_file(path, &size);
+        CHECK(data && (size_t)size == tag + audio_size && id3_size(data) == tag);
+        CHECK(data && memcmp(data + tag, audio, audio_size) == 0);
+        CHECK(data && find_bytes(data, tag, "REPLAYGAIN_TRACK_GAIN\0-1.23 dB",
+                                 30));
+        free(data);
+
+        /* Past the padding, the file is rewritten, the audio the same. */
+        char *big = malloc(20001);
+        memset(big, 'x', 20000);
+        big[20000] = '\0';
+        CHECK(madrip_tags_set(tags, "COMMENT", big));
+        CHECK_OK(madrip_output_update_tags(mp3, path, tags, &err), err);
+        data = read_file(path, &size);
+        size_t tag2 = data ? id3_size(data) : 0;
+        CHECK(tag2 > tag + 20000);
+        CHECK(data && (size_t)size == tag2 + audio_size &&
+              memcmp(data + tag2, audio, audio_size) == 0);
+        CHECK(data && find_bytes(data, tag2, "COMM", 4) &&
+              find_bytes(data, tag2, "-1.23 dB", 8));
+        free(data);
+        free(big);
+        free(audio);
+        madrip_tags_free(tags);
+    }
+    madrip_output_free(mp3);
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 4) {
@@ -523,6 +648,7 @@ int main(int argc, char **argv)
 
     test_tags();
     test_encoders(drive, &toc);
+    test_mp3(drive, &toc);
     test_checksums(drive, &toc);
     test_replaygain();
 

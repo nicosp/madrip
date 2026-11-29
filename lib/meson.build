@@ -40,6 +40,12 @@ if curl_dep.found()
   lib_args += '-DMADRIP_HAVE_CURL'
 endif
 
+if lame_dep.found()
+  sources += files('src/enc_mp3.c', 'src/id3.c')
+  deps += lame_dep
+  lib_args += '-DMADRIP_HAVE_MP3'
+endif
+
 if flac_dep.found()
   sources += files('src/enc_flac.c')
   deps += flac_dep

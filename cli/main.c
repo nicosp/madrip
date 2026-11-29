@@ -193,8 +193,9 @@ static int cmd_formats(void)
 {
     const madrip_encoder_info *e;
     for (size_t i = 0; (e = madrip_encoder_get(i)); i++) {
-        printf("%-6s %s%s\n", e->name, e->description,
-               e->tags ? "" : " (no tags)");
+        printf("%-6s %s%s%s\n", e->name, e->description,
+               e->tags ? "" : " (no tags)",
+               e->available ? "" : " (not built)");
         const char *line = e->options;
         while (line && *line) {
             const char *end = strchr(line, '\n');
@@ -206,8 +207,9 @@ static int cmd_formats(void)
     printf("\nMetadata providers:\n");
     const madrip_provider_info *p;
     for (size_t i = 0; (p = madrip_provider_get(i)); i++) {
-        printf("%-12s %s%s\n", p->name, p->description,
-               p->network ? " (network)" : "");
+        printf("%-12s %s%s%s\n", p->name, p->description,
+               p->network ? " (network)" : "",
+               p->available ? "" : " (not built)");
         const char *line = p->options;
         while (line && *line) {
             const char *end = strchr(line, '\n');
@@ -329,6 +331,7 @@ static int lookup_all(const struct options *o, madrip_drive *drive,
                       const madrip_toc *toc, struct found *found)
 {
     const char *list = o->metadata ? o->metadata : "musicbrainz,cdtext";
+    bool by_default = !o->metadata;
     memset(found, 0, sizeof(*found));
     if (strcmp(list, "none") == 0)
         return EXIT_SUCCESS;
@@ -347,11 +350,20 @@ static int lookup_all(const struct options *o, madrip_drive *drive,
         name[n] = '\0';
         p = end ? end + 1 : p + n;
 
+        /* By default, the providers this build has; asked for by name, one
+         * it lacks is an error. */
+        const madrip_provider_info *info = madrip_provider_find(name);
+        if (by_default && info && !info->available)
+            continue;
+
         madrip_error err;
         madrip_provider *provider;
-        if (madrip_provider_new(name, &provider, &err) != MADRIP_OK) {
-            fprintf(stderr, "madrip: %s (madrip formats lists them)\n",
-                    err.message);
+        madrip_status pst = madrip_provider_new(name, &provider, &err);
+        if (pst != MADRIP_OK) {
+            fprintf(stderr, "madrip: %s%s\n", err.message,
+                    pst == MADRIP_ERR_UNSUPPORTED
+                        ? ""
+                        : " (madrip formats lists them)");
             found_free(found);
             return EXIT_USAGE;
         }
@@ -573,7 +585,10 @@ static int setup_outputs(struct rip *r)
 {
     const struct options *o = r->o;
     madrip_error err;
-    const char *p = o->formats ? o->formats : "flac";
+    /* FLAC by default, if this build has it. */
+    const madrip_encoder_info *flac = madrip_encoder_find("flac");
+    const char *p = o->formats ? o->formats
+                    : flac && flac->available ? "flac" : "wav";
 
     while (*p) {
         const char *end = strchr(p, ',');
@@ -591,10 +606,14 @@ static int setup_outputs(struct rip *r)
                 return EXIT_USAGE;
             }
         }
-        if (madrip_output_new(name, &r->outputs[r->output_count], &err) !=
-            MADRIP_OK) {
-            fprintf(stderr, "madrip: %s (madrip formats lists them)\n",
-                    err.message);
+        madrip_status st = madrip_output_new(name,
+                                             &r->outputs[r->output_count],
+                                             &err);
+        if (st != MADRIP_OK) {
+            fprintf(stderr, "madrip: %s%s\n", err.message,
+                    st == MADRIP_ERR_UNSUPPORTED
+                        ? ""
+                        : " (madrip formats lists them)");
             return EXIT_USAGE;
         }
         r->output_count++;

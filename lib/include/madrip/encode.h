@@ -41,11 +41,18 @@ typedef struct madrip_encoder_info {
     /** The options madrip_output_set_option() takes, one per line, as
      * "name=default: description". */
     const char *options;
+    /** False if this build of libmadrip left the format out (it needs a
+     * library it was built without): madrip_output_new() then fails with
+     * MADRIP_ERR_UNSUPPORTED. */
+    bool available;
+    /** The library it needs, "libFLAC", or NULL for none. */
+    const char *library;
 } madrip_encoder_info;
 
-/** The encoders built in, in order: @p index from 0 until NULL. */
+/** Every encoder libmadrip knows, built in or not (see available), in
+ * order: @p index from 0 until NULL. */
 MADRIP_API const madrip_encoder_info *madrip_encoder_get(size_t index);
-/** The encoder named @p name, or NULL. */
+/** The encoder named @p name, built in or not, or NULL. */
 MADRIP_API const madrip_encoder_info *madrip_encoder_find(const char *name);
 
 typedef struct madrip_output madrip_output;
