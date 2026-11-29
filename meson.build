@@ -20,17 +20,14 @@ endif
 
 # libcdio and libcdio-paranoia come from the system when they are new
 # enough, and otherwise from the wraps in subprojects/, which point at
-# branches that build with Meson on every platform, MSVC included.  They
-# rely on the compiler's default C dialect (strdup and friends), so they do
-# not take madrip's strict c11.
+# branches that build with Meson on every platform, MSVC included.
 libcdio_dep = dependency('libcdio', version: '>= 2.1.0',
-  default_options: ['c_std=none', 'tests=false', 'examples=false',
-                    'cxx=false', 'cd-drive=false', 'cd-info=false',
-                    'cd-read=false', 'iso-info=false', 'iso-read=false',
+  default_options: ['tests=false', 'examples=false', 'cxx=false',
+                    'cd-drive=false', 'cd-info=false', 'cd-read=false',
+                    'iso-info=false', 'iso-read=false',
                     'cdda-player=disabled', 'cddb=disabled',
                     'man=disabled', 'info=disabled'])
-paranoia_options = ['c_std=none', 'tests=false', 'examples=false',
-                    'cxx=false']
+paranoia_options = ['tests=false', 'examples=false', 'cxx=false']
 libcdio_cdda_dep = dependency('libcdio_cdda', version: '>= 10.2',
   default_options: paranoia_options)
 libcdio_paranoia_dep = dependency('libcdio_paranoia', version: '>= 10.2',
