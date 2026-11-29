@@ -231,6 +231,7 @@ static void check_exact(const madrip_releases *found)
     CHECK(madrip_tags_get(a, "ASIN") == NULL); /* null in the JSON */
     CHECK(is(a, "LABEL", "Test Records"));
     CHECK(is(a, "CATALOGNUMBER", "TEST 001"));
+    CHECK(is(a, "RELEASECOMMENT", "first pressing"));
     CHECK(is(a, "SCRIPT", "Latn"));
     CHECK(is(a, "MEDIA", "CD"));
     CHECK(madrip_tags_get(a, "DISCSUBTITLE") == NULL); /* "" */

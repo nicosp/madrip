@@ -98,6 +98,15 @@ madrip_status madrip_read_toc(madrip_drive *drive, madrip_toc *toc,
         if (track->audio)
             copy_code(drive, "ISRC", t, track->isrc, 12, true,
                       cdio_get_track_isrc(drive->cdio, t));
+        /* An image says where its pregaps are; a drive is asked by
+         * madrip_read_pregaps(). */
+        track->pregap = -1;
+        if (drive->is_image) {
+            lsn_t pregap = cdio_get_track_pregap_lsn(drive->cdio, t);
+            track->pregap = pregap != CDIO_INVALID_LSN && pregap <= start
+                                ? pregap
+                                : start;
+        }
     }
 
     for (int i = 0; i < count; i++) {

@@ -23,6 +23,7 @@ sources = files(
   'src/http.c',
   'src/ctx.c',
   'src/metadata.c',
+  'src/pregap.c',
   'src/prov_cdtext.c',
   'src/prov_musicbrainz.c',
   'src/read.c',

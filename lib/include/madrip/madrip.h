@@ -183,6 +183,13 @@ typedef struct madrip_track {
     bool copy_permitted; /**< The subchannel's digital copy bit. */
     int channels;        /**< 2, or 4 for the (never used) quadraphonic flag. */
     char isrc[13];       /**< International Standard Recording Code, or "". */
+    /**
+     * LSN of the track's pregap (INDEX 00), the silence or hidden audio
+     * before INDEX 01, which belongs to the previous track's length: equal
+     * to start for a track without one, -1 while not known.  Disc images
+     * give it with the TOC; for drives, madrip_read_pregaps() reads it.
+     */
+    int32_t pregap;
 } madrip_track;
 
 typedef struct madrip_toc {
@@ -205,6 +212,34 @@ typedef struct madrip_toc {
  */
 MADRIP_API madrip_status madrip_read_toc(madrip_drive *drive, madrip_toc *toc,
                                          madrip_error *err);
+
+/** How a drive gives the Q sub-channel, which holds the pregaps. */
+typedef enum madrip_subchannel {
+    MADRIP_SUBCHANNEL_UNKNOWN = 0, /**< Not asked yet. */
+    MADRIP_SUBCHANNEL_NONE,        /**< It does not (or a disc image). */
+    MADRIP_SUBCHANNEL_RAW,         /**< Raw P-W, Q taken out of it. */
+    MADRIP_SUBCHANNEL_Q,           /**< Q, formatted by the drive. */
+} madrip_subchannel;
+
+/**
+ * Find where each track's pregap starts, from the Q sub-channel read with
+ * the audio: raw P-W if the drive gives it, else formatted Q.  Each Q
+ * frame is checked (its CRC, or where the drive zeroes that, its time).
+ * Tracks after a data track, and every track if the drive gives no
+ * sub-channel, keep pregap -1.  Disc images need not be asked: their
+ * pregaps come with the TOC.
+ *
+ * @param options its retries (for a damaged Q frame) and progress (over
+ *   the tracks) are used; the rest is not.
+ */
+struct madrip_read_options; /* below */
+MADRIP_API madrip_status madrip_read_pregaps(
+    madrip_drive *drive, madrip_toc *toc,
+    const struct madrip_read_options *options, madrip_error *err);
+
+/** How the drive gave the Q sub-channel, once madrip_read_pregaps() has
+ * asked it. */
+MADRIP_API madrip_subchannel madrip_drive_subchannel(const madrip_drive *drive);
 
 /** The track numbered @p number in @p toc, or NULL. */
 MADRIP_API const madrip_track *madrip_toc_track(const madrip_toc *toc,

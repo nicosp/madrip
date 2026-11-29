@@ -20,6 +20,7 @@
 #define _POSIX_C_SOURCE 200809L /* fileno, isatty, mkdir */
 #endif
 
+#include <ctype.h>
 #include <errno.h>
 #include <signal.h>
 #include <stdio.h>
@@ -242,6 +243,12 @@ static int cmd_toc(const struct options *o)
         return EXIT_FAILURE;
     }
 
+    madrip_read_options ro;
+    madrip_read_options_init(&ro);
+    ro.max_retries = o->retries;
+    if (madrip_read_pregaps(drive, &toc, &ro, &err) != MADRIP_OK)
+        fprintf(stderr, "madrip: %s\n", err.message);
+
     madrip_drive_info info;
     printf("%s: %s", madrip_drive_is_image(drive) ? "Image" : "Drive",
            madrip_drive_device(drive));
@@ -251,12 +258,25 @@ static int cmd_toc(const struct options *o)
     printf("\n");
     if (toc.mcn[0])
         printf("MCN: %s\n", toc.mcn);
+    madrip_subchannel sub = madrip_drive_subchannel(drive);
+    if (!madrip_drive_is_image(drive))
+        printf("Q sub-channel: %s\n",
+               sub == MADRIP_SUBCHANNEL_RAW ? "raw P-W"
+               : sub == MADRIP_SUBCHANNEL_Q ? "formatted Q"
+                                            : "not given, so no pregaps");
 
-    printf("\nTrack  Start   Length  Duration  Type   Flags     ISRC\n");
+    printf("\nTrack  Start   Length  Duration  Pregap    Type   Flags     "
+           "ISRC\n");
     for (int i = 0; i < toc.track_count; i++) {
         const madrip_track *t = &toc.tracks[i];
         printf("%5d  %6d  %6d  ", t->number, t->start, t->length);
         print_duration(t->length);
+        if (t->pregap < 0) {
+            printf("  %-8s", "?");
+        } else {
+            printf("  ");
+            print_duration(t->start - t->pregap);
+        }
         printf("  %-5s  %-3s %-4s  %s\n", t->audio ? "audio" : "data",
                t->preemphasis ? "pre" : "-", t->copy_permitted ? "copy" : "-",
                t->isrc);
@@ -589,6 +609,26 @@ struct rip {
     int accurate, checked; /* tracks */
 };
 
+/* Does the naming template use %codec% or %format%? */
+static bool names_format(const char *naming)
+{
+    for (const char *p = naming; p && *p; p++) {
+        char word[8] = "";
+        size_t n = 0;
+        if (*p != '%')
+            continue;
+        while (p[1 + n] && p[1 + n] != '%' && n < sizeof(word) - 1) {
+            word[n] = (char)tolower((unsigned char)p[1 + n]);
+            n++;
+        }
+        word[n] = '\0';
+        if (p[1 + n] == '%' &&
+            (strcmp(word, "codec") == 0 || strcmp(word, "format") == 0))
+            return true;
+    }
+    return false;
+}
+
 static int setup_outputs(struct rip *r)
 {
     const struct options *o = r->o;
@@ -674,11 +714,13 @@ static int setup_outputs(struct rip *r)
         return EXIT_USAGE;
     }
 
-    /* One directory, or one per format. */
+    /* One directory, or one per format, unless the names already tell
+     * the formats apart. */
     const char *base = o->output && !r->to_stdout ? o->output : ".";
+    bool named_by_format = names_format(o->naming);
     for (size_t i = 0; i < r->output_count && !r->to_stdout; i++) {
         const char *name = madrip_output_encoder(r->outputs[i])->name;
-        if (r->output_count == 1)
+        if (r->output_count == 1 || named_by_format)
             snprintf(r->dirs[i], sizeof(r->dirs[i]), "%s", base);
         else
             snprintf(r->dirs[i], sizeof(r->dirs[i]), "%s/%s", base, name);
@@ -938,9 +980,26 @@ static int rip_track(struct rip *r, int n, struct progress *progress)
     for (size_t i = 0; i < r->output_count; i++) {
         char path[4096 + 32] = "-";
         if (!r->to_stdout) {
+            /* For the name only: %codec% (foobar2000's) and %format%
+             * (cyanrip's), "FLAC" or "MP3". */
+            char codec[16];
+            const char *e = madrip_output_encoder(r->outputs[i])->name;
+            size_t k = 0;
+            for (; e[k] && k < sizeof(codec) - 1; k++)
+                codec[k] = (char)toupper((unsigned char)e[k]);
+            codec[k] = '\0';
+            madrip_tags *naming_tags = madrip_tags_copy(done->tags);
             char *name = NULL;
-            if (madrip_template_path(r->naming, done->tags, &name, &err) !=
-                MADRIP_OK) {
+            if (!naming_tags || !madrip_tags_set(naming_tags, "CODEC", codec) ||
+                !madrip_tags_set(naming_tags, "FORMAT", codec)) {
+                madrip_tags_free(naming_tags);
+                fprintf(stderr, "madrip: out of memory\n");
+                return EXIT_FAILURE;
+            }
+            madrip_status nst = madrip_template_path(r->naming, naming_tags,
+                                                     &name, &err);
+            madrip_tags_free(naming_tags);
+            if (nst != MADRIP_OK) {
                 fprintf(stderr, "madrip: %s\n", err.message);
                 return EXIT_FAILURE;
             }

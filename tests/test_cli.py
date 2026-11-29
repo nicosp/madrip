@@ -126,6 +126,14 @@ def main():
                                        '02 - Hells Bells_.flac')), \
         list(os.walk(out))
     run(madrip, 'rip', '-d', cue, '-n', '$frob(', '-o', out, expect=2)
+    # %codec% (and cyanrip's %format%) in the names replaces the directory
+    # a format gets of its own.
+    out = os.path.join(work, 'codec')
+    run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip', '-d', cue,
+        '-t', '2', '-f', 'wav,pcm', '-o', out,
+        '-n', "'['%codec%']'/%tracknumber% [%format%]")
+    for f in ('[WAV]/02 WAV.wav', '[PCM]/02 PCM.pcm'):
+        assert os.path.isfile(os.path.join(out, f)), list(os.walk(out))
 
     # Three formats at once, a directory each, with tags and ReplayGain.
     out = os.path.join(work, 'all')

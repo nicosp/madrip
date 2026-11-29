@@ -245,6 +245,8 @@ static bool album_tags(madrip_tags *t, const cJSON *rel, const cJSON *medium,
               set(t, "RELEASECOUNTRY", str(rel, "country")) &&
               set(t, "BARCODE", str(rel, "barcode")) &&
               set(t, "ASIN", str(rel, "asin")) &&
+              /* Picard's name for the release's disambiguation. */
+              set(t, "RELEASECOMMENT", str(rel, "disambiguation")) &&
               set_lower(t, "RELEASESTATUS", str(rel, "status"), false) &&
               credit(t, arr(rel, "artist-credit"), "ALBUMARTIST",
                      "ALBUMARTISTSORT", NULL, "MUSICBRAINZ_ALBUMARTISTID");

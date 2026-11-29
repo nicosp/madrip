@@ -109,6 +109,16 @@ static void check_toc(madrip_drive *drive, madrip_toc *toc)
         CHECK(t->copy_permitted == (i == 1));
     }
     CHECK(strcmp(toc->tracks[0].isrc, "GBAYE2600001") == 0);
+    /* The cue sheet's INDEX 00: track 2 has a two-second pregap. */
+    CHECK(toc->tracks[0].pregap == 0);
+    CHECK(toc->tracks[1].pregap == 450 - 150);
+    CHECK(toc->tracks[2].pregap == 1500);
+    madrip_error err2;
+    madrip_read_options ro;
+    madrip_read_options_init(&ro);
+    CHECK_OK(madrip_read_pregaps(drive, toc, &ro, &err2), err2);
+    CHECK(toc->tracks[1].pregap == 300); /* an image keeps its own */
+    CHECK(madrip_drive_subchannel(drive) == MADRIP_SUBCHANNEL_NONE);
     CHECK(toc->tracks[1].isrc[0] == '\0');
     CHECK(madrip_toc_track(toc, 0) == NULL);
     CHECK(madrip_toc_track(toc, 4) == NULL);

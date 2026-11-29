@@ -46,6 +46,7 @@ struct madrip_drive {
     /* Opened on the first paranoia read, and kept: identifying the drive
      * reads the TOC again. */
     cdrom_drive_t *cdda;
+    madrip_subchannel subchannel; /* found out on first use */
 };
 
 #if defined(__GNUC__)
