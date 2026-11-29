@@ -12,16 +12,34 @@ elif get_option('default_library') == 'both' and host_machine.system() == 'windo
         'the shared library need their symbols marked differently')
 endif
 
-libmadrip = library('madrip',
+sources = files(
+  'src/checksum.c',
+  'src/compat.c',
   'src/drive.c',
+  'src/enc_pcm.c',
+  'src/encode.c',
   'src/log.c',
   'src/read.c',
+  'src/replaygain.c',
   'src/status.c',
+  'src/tags.c',
   'src/toc.c',
+)
+deps = [libcdio_dep, libcdio_cdda_dep, libcdio_paranoia_dep, libebur128_dep,
+        dependency('threads')]
+lib_args = ['-DMADRIP_BUILDING'] + static_args
+
+if flac_dep.found()
+  sources += files('src/enc_flac.c')
+  deps += flac_dep
+  lib_args += '-DMADRIP_HAVE_FLAC'
+endif
+
+libmadrip = library('madrip',
+  sources,
   include_directories: madrip_inc,
-  c_args: ['-DMADRIP_BUILDING'] + static_args,
-  dependencies: [libcdio_dep, libcdio_cdda_dep, libcdio_paranoia_dep,
-                 dependency('threads')],
+  c_args: lib_args,
+  dependencies: deps,
   gnu_symbol_visibility: 'hidden',
   version: meson.project_version(),
   install: true,

@@ -1,0 +1,10 @@
+[wrap-file]
+directory = libebur128-1.2.6
+source_url = https://github.com/jiixyj/libebur128/archive/refs/tags/v1.2.6.tar.gz
+source_filename = libebur128-1.2.6.tar.gz
+source_hash = baa7fc293a3d4651e244d8022ad03ab797ca3c2ad8442c43199afe8059faa613
+# upstream builds with CMake; this adds a meson.build
+patch_directory = libebur128
+
+[provide]
+libebur128 = libebur128_dep

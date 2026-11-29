@@ -33,6 +33,9 @@ libcdio_cdda_dep = dependency('libcdio_cdda', version: '>= 10.2',
 libcdio_paranoia_dep = dependency('libcdio_paranoia', version: '>= 10.2',
   default_options: paranoia_options)
 
+flac_dep = dependency('flac', version: '>= 1.3.0', required: get_option('flac'))
+libebur128_dep = dependency('libebur128', version: '>= 1.2.4')
+
 subdir('lib')
 
 if get_option('cli').allowed()
@@ -46,6 +49,8 @@ endif
 summary({
   'libcdio': libcdio_dep.version(),
   'libcdio-paranoia': libcdio_paranoia_dep.version(),
+  'FLAC': flac_dep.found(),
+  'libebur128': libebur128_dep.version(),
   'CLI': get_option('cli').allowed(),
   'Tests': get_option('tests'),
 }, section: 'madrip')

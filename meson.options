@@ -1,4 +1,6 @@
 option('cli', type: 'feature', value: 'enabled',
        description: 'Build the madrip command-line ripper')
+option('flac', type: 'feature', value: 'enabled',
+       description: 'FLAC output, with libFLAC')
 option('tests', type: 'boolean', value: true,
        description: 'Build the tests')

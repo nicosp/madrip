@@ -1,0 +1,136 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/**
+ * @file encode.h
+ * Writing tracks to files, in one or several formats at once.
+ *
+ * - An *encoder* is a format libmadrip can write: "flac", "wav", "pcm".
+ * - An *output* is an encoder with its settings (FLAC at level 8, say).
+ *   Make one per format wanted, once, and use it for every track.
+ * - A *writer* writes one track to every output given at once: it is a
+ *   madrip_pcm_sink, so it goes straight into madrip_read_track(), and
+ *   every encoder gets the same samples.
+ *
+ * Some tags are only known once the whole track or album has been read
+ * (ReplayGain, AccurateRip results), so a finished file's tags can be
+ * rewritten with madrip_output_update_tags().
+ */
+
+#ifndef MADRIP_ENCODE_H
+#define MADRIP_ENCODE_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include <madrip/madrip.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct madrip_encoder_info {
+    const char *name;        /**< "flac" */
+    const char *description; /**< "FLAC (Free Lossless Audio Codec)" */
+    const char *extension;   /**< "flac", without the dot */
+    bool lossless;
+    bool tags;               /**< The format stores tags. */
+    /** The options madrip_output_set_option() takes, one per line, as
+     * "name=default: description". */
+    const char *options;
+} madrip_encoder_info;
+
+/** The encoders built in, in order: @p index from 0 until NULL. */
+MADRIP_API const madrip_encoder_info *madrip_encoder_get(size_t index);
+/** The encoder named @p name, or NULL. */
+MADRIP_API const madrip_encoder_info *madrip_encoder_find(const char *name);
+
+typedef struct madrip_output madrip_output;
+
+MADRIP_API madrip_status madrip_output_new(const char *encoder,
+                                           madrip_output **output,
+                                           madrip_error *err);
+MADRIP_API void madrip_output_free(madrip_output *output);
+MADRIP_API const madrip_encoder_info *
+madrip_output_encoder(const madrip_output *output);
+
+/** Set an encoder option, such as FLAC's "compression-level" to "8". */
+MADRIP_API madrip_status madrip_output_set_option(madrip_output *output,
+                                                  const char *name,
+                                                  const char *value,
+                                                  madrip_error *err);
+
+/**
+ * Replace the tags of a file this output wrote.  A no-op for formats
+ * without tags.  Formats with tags leave room for this, so it rewrites
+ * only the start of the file unless the tags outgrow that room.
+ */
+MADRIP_API madrip_status madrip_output_update_tags(const madrip_output *output,
+                                                   const char *path,
+                                                   const madrip_tags *tags,
+                                                   madrip_error *err);
+
+typedef struct madrip_writer madrip_writer;
+
+/**
+ * Start writing a track to @p count outputs, @p outputs[i] to @p paths[i]
+ * (UTF-8; "-" for standard output, for at most one of them).
+ *
+ * @param tags the track's tags, or NULL.
+ * @param frames the track's length in stereo frames, if known (0 if not),
+ *   which some formats record up front.
+ */
+MADRIP_API madrip_status madrip_writer_open(madrip_writer **writer,
+                                            size_t count,
+                                            madrip_output *const *outputs,
+                                            const char *const *paths,
+                                            const madrip_tags *tags,
+                                            uint64_t frames,
+                                            madrip_error *err);
+
+/** A madrip_pcm_sink: pass it with the writer as its opaque pointer. */
+MADRIP_API int madrip_writer_sink(void *writer, const int16_t *samples,
+                                  size_t frames);
+
+/** Why the sink failed, after it returned non-zero. */
+MADRIP_API madrip_status madrip_writer_error(const madrip_writer *writer,
+                                             madrip_error *err);
+
+/** Finish and close every file, and free the writer. */
+MADRIP_API madrip_status madrip_writer_finish(madrip_writer *writer,
+                                              madrip_error *err);
+
+/** Stop, delete the files written, and free the writer. */
+MADRIP_API void madrip_writer_abort(madrip_writer *writer);
+
+/* ------------------------------------------------------------------ */
+/* Sending the audio to several sinks                                  */
+/* ------------------------------------------------------------------ */
+
+#define MADRIP_TEE_MAX 8
+
+/** Several sinks fed the same audio, in order.  The first to fail stops
+ * the read. */
+typedef struct madrip_tee {
+    size_t count;
+    struct {
+        madrip_pcm_sink sink;
+        void *opaque;
+    } sinks[MADRIP_TEE_MAX];
+} madrip_tee;
+
+/** Add a sink; false when the tee is full. */
+MADRIP_API bool madrip_tee_add(madrip_tee *tee, madrip_pcm_sink sink,
+                               void *opaque);
+/** A madrip_pcm_sink: pass it with the tee as its opaque pointer. */
+MADRIP_API int madrip_tee_sink(void *tee, const int16_t *samples,
+                               size_t frames);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

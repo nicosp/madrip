@@ -14,19 +14,28 @@ jobs:
           # libcdio and libcdio-paranoia from the distribution
           - name: system
             setup: ''
+            # Only madrip's own code is built here, so warnings can fail.
+            werror: -Dwerror=true
+          # AddressSanitizer (with LeakSanitizer: any leak fails the tests)
+          # and UndefinedBehaviorSanitizer
+          - name: sanitizers
+            setup: -Db_sanitize=address,undefined
+            werror: -Dwerror=true
           # from the wraps, statically, as the release builds will be
           - name: wraps-static
             setup: --wrap-mode=forcefallback -Ddefault_library=static
+            werror: ''
     name: linux (${{ matrix.name }})
     steps:
       - uses: actions/checkout@v4
       - name: Install the dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y meson ninja-build libcdio-dev libcdio-paranoia-dev
+          sudo apt-get install -y meson ninja-build libcdio-dev libcdio-paranoia-dev \
+            libflac-dev libebur128-dev
       - name: Build and test
         run: |
-          meson setup build ${{ matrix.setup }} -Dwerror=true
+          meson setup build ${{ matrix.setup }} ${{ matrix.werror }}
           meson test -C build --print-errorlogs
 
   macos:

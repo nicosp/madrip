@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The madrip CLI against the test image: test_cli.py MADRIP DISC.cue
-DISC.bin WORKDIR."""
+"""The madrip CLI against the test image:
+test_cli.py MADRIP DISC.cue DISC.bin WORKDIR [FLAC [METAFLAC]]
+
+FLAC and METAFLAC, the reference tools, are optional: given, they check
+madrip's FLAC files independently of the libFLAC madrip links."""
 
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -23,12 +27,18 @@ def run(madrip, *args, expect=0):
 
 def main():
     madrip, cue, bin_path, work = sys.argv[1:5]
+    flac = sys.argv[5] if len(sys.argv) > 5 and sys.argv[5] else None
+    metaflac = sys.argv[6] if len(sys.argv) > 6 and sys.argv[6] else None
     with open(bin_path, 'rb') as f:
         disc = f.read()
 
     def track_bytes(n):
         start, length = TRACKS[n]
         return disc[start * SECTOR:(start + length) * SECTOR]
+
+    def read(*parts):
+        with open(os.path.join(work, *parts), 'rb') as f:
+            return f.read()
 
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
@@ -38,40 +48,117 @@ def main():
     assert 'GBAYE2600001' in toc, toc
     assert '2200' in toc, toc
 
-    # Raw PCM files: the audio exactly as on the disc.
-    run(madrip, 'rip', '-q', '-d', cue, '-f', 'pcm', '-o', work)
+    formats = run(madrip, 'formats').stdout.decode()
+    for name in ('flac', 'wav', 'pcm', 'compression-level'):
+        assert name in formats, formats
+
+    # FLAC by default, into the directory itself.
+    out = os.path.join(work, 'default')
+    p = run(madrip, 'rip', '-q', '-d', cue, '-t', '1', '-o', out)
+    assert os.listdir(out) == ['track01.flac'], os.listdir(out)
+    assert read('default', 'track01.flac')[:4] == b'fLaC'
+
+    # Three formats at once, a directory each, with tags and ReplayGain.
+    out = os.path.join(work, 'all')
+    p = run(madrip, 'rip', '-d', cue, '-f', 'flac,wav,pcm', '-o', out,
+            '-O', 'flac:compression-level=5', '-T', 'ARTIST=Someone',
+            '-T', 'ALBUM=Noise')
+    log = p.stderr.decode()
     for n in TRACKS:
-        with open(os.path.join(work, f'track{n:02d}.pcm'), 'rb') as f:
-            assert f.read() == track_bytes(n), f'track {n} PCM differs'
+        assert re.search(rf'Track 0{n}: \d+ sectors, ok', log), log
+    assert len(re.findall(r'AccurateRip v1 [0-9A-F]{8}  v2 [0-9A-F]{8}  '
+                          r'CRC32 [0-9A-F]{8}', log)) == 3, log
+    assert 'Album: ReplayGain' in log, log
+    for n in TRACKS:
+        assert read('all', 'pcm', f'track0{n}.pcm') == track_bytes(n)
+        wav = read('all', 'wav', f'track0{n}.wav')
+        assert wav[44:] == track_bytes(n), f'track {n} WAV differs'
+        assert read('all', 'flac', f'track0{n}.flac')[:4] == b'fLaC'
 
-    # Raw PCM on standard output, several tracks back to back.
-    out = run(madrip, 'rip', '-q', '-d', cue, '-t', '2-3', '-f', 'pcm',
-              '-o', '-').stdout
-    assert out == track_bytes(2) + track_bytes(3), 'stdout PCM differs'
-
-    # WAV: a 44-byte header, then the same audio.
-    run(madrip, 'rip', '-q', '-d', cue, '-t', '1', '-o', work)
-    with open(os.path.join(work, 'track01.wav'), 'rb') as f:
-        wav = f.read()
+    # The WAV header.
     riff, size, wave, fmt = struct.unpack('<4sI4s4s', wav[:16])
     assert (riff, wave, fmt) == (b'RIFF', b'WAVE', b'fmt '), wav[:16]
     assert size == len(wav) - 8
-    channels, rate, bits = struct.unpack('<HI', wav[22:28]) + \
-        struct.unpack('<H', wav[34:36])
+    channels, rate = struct.unpack('<HI', wav[22:28])
+    bits, = struct.unpack('<H', wav[34:36])
     assert (channels, rate, bits) == (2, 44100, 16)
     assert wav[36:40] == b'data'
-    assert wav[44:] == track_bytes(1), 'WAV audio differs'
+
+    if flac:
+        for n in TRACKS:
+            path = os.path.join(out, 'flac', f'track0{n}.flac')
+            raw = subprocess.run(
+                [flac, '-s', '-d', '-c', '--force-raw-format',
+                 '--endian=little', '--sign=signed', path],
+                capture_output=True, check=True).stdout
+            assert raw == track_bytes(n), f'track {n}: flac decodes otherwise'
+            # flac -t checks the MD5 in STREAMINFO.
+            subprocess.run([flac, '-s', '-t', path], check=True)
+
+    if metaflac:
+        path = os.path.join(out, 'flac', 'track02.flac')
+        tags = subprocess.run([metaflac, '--export-tags-to=-', path],
+                              capture_output=True, check=True).stdout.decode()
+        tags = dict(line.split('=', 1) for line in tags.splitlines())
+        assert tags['TRACKNUMBER'] == '2', tags
+        assert tags['TRACKTOTAL'] == '3', tags
+        assert tags['ARTIST'] == 'Someone', tags
+        assert tags['ALBUM'] == 'Noise', tags
+        assert tags['BARCODE'] == '0724384960650', tags
+        for key in ('REPLAYGAIN_TRACK_GAIN', 'REPLAYGAIN_ALBUM_GAIN'):
+            assert re.fullmatch(r'-?\d+\.\d\d dB', tags[key]), tags
+        for key in ('REPLAYGAIN_TRACK_PEAK', 'REPLAYGAIN_ALBUM_PEAK'):
+            assert re.fullmatch(r'\d\.\d{6}', tags[key]), tags
+        # Track 1 has an ISRC; track 2 does not.
+        tags1 = subprocess.run(
+            [metaflac, '--export-tags-to=-',
+             os.path.join(out, 'flac', 'track01.flac')],
+            capture_output=True, check=True).stdout.decode()
+        assert 'ISRC=GBAYE2600001' in tags1, tags1
+        assert 'ISRC' not in tags
+
+    # Without ReplayGain.
+    out = os.path.join(work, 'norg')
+    run(madrip, 'rip', '-q', '-d', cue, '-t', '3', '-o', out,
+        '--no-replaygain')
+    if metaflac:
+        tags = subprocess.run(
+            [metaflac, '--export-tags-to=-', os.path.join(out, 'track03.flac')],
+            capture_output=True, check=True).stdout.decode()
+        assert 'REPLAYGAIN' not in tags, tags
+
+    # Raw PCM on standard output, several tracks back to back.
+    p = run(madrip, 'rip', '-q', '-d', cue, '-t', '2-3', '-f', 'pcm',
+            '-o', '-')
+    assert p.stdout == track_bytes(2) + track_bytes(3), 'stdout PCM differs'
+
+    # One FLAC track on standard output.
+    p = run(madrip, 'rip', '-q', '-d', cue, '-t', '2', '-o', '-')
+    assert p.stdout[:4] == b'fLaC'
+    if flac:
+        raw = subprocess.run(
+            [flac, '-s', '-d', '-c', '--force-raw-format', '--endian=little',
+             '--sign=signed', '-'],
+            input=p.stdout, capture_output=True, check=True).stdout
+        assert raw == track_bytes(2), 'stdout FLAC decodes otherwise'
 
     # With paranoia too.
+    out = os.path.join(work, 'paranoia')
     run(madrip, 'rip', '-q', '-d', cue, '-t', '3', '-f', 'pcm', '-p', 'full',
-        '-o', work)
-    with open(os.path.join(work, 'track03.pcm'), 'rb') as f:
-        assert f.read() == track_bytes(3), 'paranoia PCM differs'
+        '-o', out)
+    assert read('paranoia', 'track03.pcm') == track_bytes(3)
 
     # Usage errors.
     run(madrip, 'rip', '-d', cue, '-t', '4', expect=2)
     run(madrip, 'rip', '-d', cue, '-t', 'x', expect=2)
-    run(madrip, 'rip', '-d', cue, '-o', '-', expect=2)  # WAV, three tracks
+    run(madrip, 'rip', '-d', cue, '-o', '-', expect=2)  # FLAC, three tracks
+    run(madrip, 'rip', '-d', cue, '-f', 'flac,wav', '-o', '-', expect=2)
+    run(madrip, 'rip', '-d', cue, '-f', 'mp9', expect=2)
+    run(madrip, 'rip', '-d', cue, '-f', 'flac,flac', expect=2)
+    run(madrip, 'rip', '-d', cue, '-O', 'wav:level=1', expect=2)
+    run(madrip, 'rip', '-d', cue, '-O', 'flac:compression-level=99',
+        expect=2)
+    run(madrip, 'rip', '-d', cue, '-T', 'NOEQUALS', expect=2)
     run(madrip, 'frobnicate', expect=2)
     run(madrip, 'toc', '-d', os.path.join(work, 'missing.cue'), expect=1)
 

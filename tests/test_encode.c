@@ -1,0 +1,534 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Tags, the writer and its encoders, checksums and ReplayGain:
+ * test_encode DISC.cue DISC.bin WORKDIR.
+ */
+
+#if !defined(_WIN32)
+#define _POSIX_C_SOURCE 200809L /* mkdir */
+#endif
+
+#include <errno.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifdef _WIN32
+#include <direct.h>
+#define make_dir(p) _mkdir(p)
+#else
+#include <sys/stat.h>
+#define make_dir(p) mkdir((p), 0777)
+#endif
+
+#include <FLAC/metadata.h>
+#include <FLAC/stream_decoder.h>
+
+#include <madrip/madrip.h>
+
+static int failures;
+
+#define CHECK(cond)                                                          \
+    do {                                                                     \
+        if (!(cond)) {                                                       \
+            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
+                    #cond);                                                  \
+            failures++;                                                      \
+        }                                                                    \
+    } while (0)
+
+#define CHECK_OK(call, err)                                                  \
+    do {                                                                     \
+        madrip_status st_ = (call);                                          \
+        if (st_ != MADRIP_OK) {                                              \
+            fprintf(stderr, "%s:%d: %s: %s (%s)\n", __FILE__, __LINE__,      \
+                    #call, madrip_status_string(st_), (err).message);        \
+            failures++;                                                      \
+        }                                                                    \
+    } while (0)
+
+#define NEAR(a, b, tol) (fabs((a) - (b)) <= (tol))
+
+static unsigned char *bin;
+static long bin_size;
+static const char *work;
+
+static unsigned char *read_file(const char *path, long *size)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return NULL;
+    fseek(f, 0, SEEK_END);
+    *size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    unsigned char *data = malloc((size_t)*size + 1);
+    if (data && fread(data, 1, (size_t)*size, f) != (size_t)*size) {
+        free(data);
+        data = NULL;
+    }
+    fclose(f);
+    return data;
+}
+
+static void path_of(char *buf, size_t size, const char *name)
+{
+    snprintf(buf, size, "%s/%s", work, name);
+}
+
+static int16_t bin_sample(long index)
+{
+    return (int16_t)(uint16_t)(bin[2 * index] | bin[2 * index + 1] << 8);
+}
+
+/* --------------------------------------------------------------------- */
+
+static void test_tags(void)
+{
+    madrip_tags *t = madrip_tags_new();
+    CHECK(t != NULL);
+    CHECK(madrip_tags_set(t, "title", "One"));
+    CHECK(madrip_tags_add(t, "Artists", "A"));
+    CHECK(madrip_tags_add(t, "ARTISTS", "B"));
+    CHECK(madrip_tags_count(t) == 3);
+    CHECK(strcmp(madrip_tags_get(t, "TITLE"), "One") == 0);
+    CHECK(strcmp(madrip_tags_get(t, "Title"), "One") == 0);
+    const char *k, *v;
+    CHECK(madrip_tags_at(t, 0, &k, &v) && strcmp(k, "TITLE") == 0);
+    CHECK(madrip_tags_at(t, 2, &k, &v) && strcmp(v, "B") == 0);
+    CHECK(!madrip_tags_at(t, 3, &k, &v));
+
+    /* set replaces every value. */
+    CHECK(madrip_tags_set(t, "ARTISTS", "C"));
+    CHECK(madrip_tags_count(t) == 2);
+    CHECK(madrip_tags_set(t, "TITLE", NULL));
+    CHECK(madrip_tags_get(t, "TITLE") == NULL);
+
+    /* Invalid keys. */
+    CHECK(!madrip_tags_set(t, "", "x"));
+    CHECK(!madrip_tags_set(t, "A=B", "x"));
+    CHECK(!madrip_tags_set(t, "caf\xc3\xa9", "x"));
+
+    /* merge keeps src's several values and replaces dst's. */
+    madrip_tags *src = madrip_tags_new();
+    CHECK(madrip_tags_add(src, "GENRE", "Rock"));
+    CHECK(madrip_tags_add(src, "GENRE", "Pop"));
+    CHECK(madrip_tags_add(src, "ARTISTS", "D"));
+    CHECK(madrip_tags_merge(t, src));
+    CHECK(madrip_tags_count(t) == 3);
+    CHECK(strcmp(madrip_tags_get(t, "ARTISTS"), "D") == 0);
+    madrip_tags *copy = madrip_tags_copy(t);
+    CHECK(copy && madrip_tags_count(copy) == 3);
+    madrip_tags_free(copy);
+    madrip_tags_free(src);
+    madrip_tags_free(t);
+}
+
+/* --------------------------------------------------------------------- */
+
+/* Decoding a FLAC file back, comparing with the .bin. */
+struct decode {
+    long bin_offset; /* in samples */
+    long mismatches;
+    uint64_t frames;
+};
+
+static FLAC__StreamDecoderWriteStatus
+decode_write(const FLAC__StreamDecoder *d, const FLAC__Frame *frame,
+             const FLAC__int32 *const buffer[], void *client)
+{
+    (void)d;
+    struct decode *c = client;
+    for (uint32_t i = 0; i < frame->header.blocksize; i++) {
+        for (int ch = 0; ch < 2; ch++) {
+            long at = c->bin_offset + (long)(c->frames + i) * 2 + ch;
+            if (2 * at + 1 >= bin_size || buffer[ch][i] != bin_sample(at))
+                c->mismatches++;
+        }
+    }
+    c->frames += frame->header.blocksize;
+    return FLAC__STREAM_DECODER_WRITE_STATUS_CONTINUE;
+}
+
+static void decode_error(const FLAC__StreamDecoder *d,
+                         FLAC__StreamDecoderErrorStatus status, void *client)
+{
+    (void)d;
+    (void)client;
+    fprintf(stderr, "FLAC decoding error: %s\n",
+            FLAC__StreamDecoderErrorStatusString[status]);
+    failures++;
+}
+
+static void check_flac_audio(const char *path, long first_sector,
+                             int32_t sectors)
+{
+    struct decode c = {(long)first_sector * MADRIP_SECTOR_BYTES / 2, 0, 0};
+    FLAC__StreamDecoder *d = FLAC__stream_decoder_new();
+    FLAC__stream_decoder_set_md5_checking(d, true);
+    CHECK(FLAC__stream_decoder_init_file(d, path, decode_write, NULL,
+                                         decode_error, &c) ==
+          FLAC__STREAM_DECODER_INIT_STATUS_OK);
+    CHECK(FLAC__stream_decoder_process_until_end_of_stream(d));
+    /* finish checks the MD5 that STREAMINFO carries. */
+    CHECK(FLAC__stream_decoder_finish(d));
+    FLAC__stream_decoder_delete(d);
+    CHECK(c.mismatches == 0);
+    CHECK(c.frames == (uint64_t)sectors * MADRIP_FRAMES_PER_SECTOR);
+
+    FLAC__StreamMetadata info;
+    CHECK(FLAC__metadata_get_streaminfo(path, &info));
+    CHECK(info.data.stream_info.sample_rate == 44100);
+    CHECK(info.data.stream_info.channels == 2);
+    CHECK(info.data.stream_info.bits_per_sample == 16);
+    CHECK(info.data.stream_info.total_samples == c.frames);
+}
+
+/* The value of @key in the file's Vorbis comments, or NULL; free it. */
+static char *flac_tag(const char *path, const char *key)
+{
+    FLAC__StreamMetadata *tags = NULL;
+    if (!FLAC__metadata_get_tags(path, &tags))
+        return NULL;
+    char *value = NULL;
+    int i = FLAC__metadata_object_vorbiscomment_find_entry_from(tags, 0, key);
+    if (i >= 0) {
+        char *name;
+        FLAC__metadata_object_vorbiscomment_entry_to_name_value_pair(
+            tags->data.vorbis_comment.comments[i], &name, &value);
+        free(name);
+    }
+    FLAC__metadata_object_delete(tags);
+    return value;
+}
+
+static bool tag_is(const char *path, const char *key, const char *want)
+{
+    char *v = flac_tag(path, key);
+    bool same = v && strcmp(v, want) == 0;
+    if (!same)
+        fprintf(stderr, "%s: %s is \"%s\", not \"%s\"\n", path, key,
+                v ? v : "(none)", want);
+    free(v);
+    return same;
+}
+
+static int count_sink(void *opaque, const int16_t *s, size_t frames)
+{
+    (void)s;
+    *(uint64_t *)opaque += frames;
+    return 0;
+}
+
+static void test_encoders(madrip_drive *drive, const madrip_toc *toc)
+{
+    madrip_error err;
+
+    /* The registry. */
+    CHECK(madrip_encoder_find("flac") && madrip_encoder_find("flac")->tags);
+    CHECK(madrip_encoder_find("wav") && !madrip_encoder_find("wav")->tags);
+    CHECK(madrip_encoder_find("pcm") != NULL);
+    CHECK(madrip_encoder_find("mp9") == NULL);
+    size_t n = 0;
+    while (madrip_encoder_get(n))
+        n++;
+    CHECK(n == 3);
+
+    madrip_output *out[3], *bad;
+    CHECK_OK(madrip_output_new("flac", &out[0], &err), err);
+    CHECK_OK(madrip_output_new("wav", &out[1], &err), err);
+    CHECK_OK(madrip_output_new("pcm", &out[2], &err), err);
+    CHECK(madrip_output_new("mp9", &bad, &err) == MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_output_set_option(out[0], "compression-level", "9", &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_output_set_option(out[0], "nope", "1", &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_output_set_option(out[1], "nope", "1", &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK_OK(madrip_output_set_option(out[0], "compression-level", "5", &err),
+             err);
+
+    /* Track 2 to all three at once, with the analysers alongside. */
+    const madrip_track *t = madrip_toc_track(toc, 2);
+    char flac[1024], wav[1024], pcm[1024];
+    path_of(flac, sizeof(flac), "t2.flac");
+    path_of(wav, sizeof(wav), "t2.wav");
+    path_of(pcm, sizeof(pcm), "t2.pcm");
+    const char *paths[] = {flac, wav, pcm};
+
+    madrip_tags *tags = madrip_tags_new();
+    CHECK(madrip_tags_set(tags, "TITLE", "Caf\xc3\xa9"));
+    CHECK(madrip_tags_set(tags, "TRACKNUMBER", "2"));
+
+    uint64_t frames = (uint64_t)t->length * MADRIP_FRAMES_PER_SECTOR;
+    madrip_writer *w = NULL;
+    CHECK_OK(madrip_writer_open(&w, 3, out, paths, tags, frames, &err), err);
+    uint64_t counted = 0;
+    madrip_tee tee = {0};
+    CHECK(madrip_tee_add(&tee, madrip_writer_sink, w));
+    CHECK(madrip_tee_add(&tee, count_sink, &counted));
+    madrip_read_options o;
+    madrip_read_options_init(&o);
+    o.sink = madrip_tee_sink;
+    o.sink_opaque = &tee;
+    CHECK_OK(madrip_read_track(drive, toc, 2, &o, &err), err);
+    CHECK_OK(madrip_writer_finish(w, &err), err);
+    CHECK(counted == frames);
+
+    check_flac_audio(flac, t->start, t->length);
+    CHECK(tag_is(flac, "TITLE", "Caf\xc3\xa9"));
+    CHECK(tag_is(flac, "TRACKNUMBER", "2"));
+
+    long size;
+    unsigned char *data = read_file(pcm, &size);
+    CHECK(data && size == t->length * MADRIP_SECTOR_BYTES &&
+          memcmp(data, bin + (long)t->start * MADRIP_SECTOR_BYTES,
+                 (size_t)size) == 0);
+    free(data);
+    data = read_file(wav, &size);
+    CHECK(data && size == 44 + t->length * MADRIP_SECTOR_BYTES &&
+          memcmp(data, "RIFF", 4) == 0 &&
+          memcmp(data + 44, bin + (long)t->start * MADRIP_SECTOR_BYTES,
+                 (size_t)(size - 44)) == 0);
+    free(data);
+
+    /* Tags rewritten in the padding... */
+    CHECK(madrip_tags_set(tags, "REPLAYGAIN_TRACK_GAIN", "-1.23 dB"));
+    CHECK_OK(madrip_output_update_tags(out[0], flac, tags, &err), err);
+    CHECK(tag_is(flac, "REPLAYGAIN_TRACK_GAIN", "-1.23 dB"));
+    CHECK(tag_is(flac, "TITLE", "Caf\xc3\xa9"));
+    /* ...and past it, which rewrites the file. */
+    char *big = malloc(20001);
+    memset(big, 'x', 20000);
+    big[20000] = '\0';
+    CHECK(madrip_tags_set(tags, "COMMENT", big));
+    CHECK_OK(madrip_output_update_tags(out[0], flac, tags, &err), err);
+    CHECK(tag_is(flac, "COMMENT", big));
+    CHECK(tag_is(flac, "REPLAYGAIN_TRACK_GAIN", "-1.23 dB"));
+    check_flac_audio(flac, t->start, t->length);
+    free(big);
+    /* Formats without tags take it as a no-op. */
+    CHECK_OK(madrip_output_update_tags(out[1], wav, tags, &err), err);
+
+    /* Aborting removes every file. */
+    path_of(flac, sizeof(flac), "aborted.flac");
+    path_of(wav, sizeof(wav), "aborted.wav");
+    CHECK_OK(madrip_writer_open(&w, 2, out, paths, NULL, 0, &err), err);
+    int16_t silence[2 * MADRIP_FRAMES_PER_SECTOR] = {0};
+    CHECK(madrip_writer_sink(w, silence, MADRIP_FRAMES_PER_SECTOR) == 0);
+    madrip_writer_abort(w);
+    CHECK(read_file(flac, &size) == NULL);
+    CHECK(read_file(wav, &size) == NULL);
+
+    /* Errors. */
+    const char *two_stdout[] = {"-", "-"};
+    CHECK(madrip_writer_open(&w, 2, out, two_stdout, NULL, 0, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    char missing[1024];
+    path_of(missing, sizeof(missing), "no/such/dir/x.flac");
+    const char *missing_path[] = {missing};
+    CHECK(madrip_writer_open(&w, 1, out, missing_path, NULL, 0, &err) ==
+          MADRIP_ERR_SINK);
+    CHECK(w == NULL);
+
+    madrip_tags_free(tags);
+    for (int i = 0; i < 3; i++)
+        madrip_output_free(out[i]);
+}
+
+/* --------------------------------------------------------------------- */
+
+/* The checksums, worked out directly from the .bin. */
+static void reference_checksums(const madrip_track *t, bool first, bool last,
+                                madrip_checksums *out)
+{
+    uint64_t frames = (uint64_t)t->length * MADRIP_FRAMES_PER_SECTOR;
+    uint64_t from = first ? 2940 : 1, to = last ? frames - 2940 : frames;
+    uint32_t v1 = 0, high = 0;
+    const unsigned char *p = bin + (long)t->start * MADRIP_SECTOR_BYTES;
+    for (uint64_t i = 1; i <= frames; i++, p += 4) {
+        uint32_t word = (uint32_t)p[0] | (uint32_t)p[1] << 8 |
+                        (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+        if (i >= from && i <= to) {
+            uint64_t product = (uint64_t)word * i;
+            v1 += (uint32_t)product;
+            high += (uint32_t)(product >> 32);
+        }
+    }
+    out->accuraterip_v1 = v1;
+    out->accuraterip_v2 = v1 + high;
+
+    uint32_t crc = 0xFFFFFFFFu;
+    p = bin + (long)t->start * MADRIP_SECTOR_BYTES;
+    for (uint64_t i = 0; i < frames * 4; i++) {
+        crc ^= p[i];
+        for (int k = 0; k < 8; k++)
+            crc = crc & 1 ? 0xEDB88320u ^ (crc >> 1) : crc >> 1;
+    }
+    out->crc32 = crc ^ 0xFFFFFFFFu;
+}
+
+static void test_checksums(madrip_drive *drive, const madrip_toc *toc)
+{
+    madrip_error err;
+    for (int n = 1; n <= 3; n++) {
+        const madrip_track *t = madrip_toc_track(toc, n);
+        madrip_checksum c;
+        madrip_checksum_init(&c, (uint64_t)t->length * MADRIP_FRAMES_PER_SECTOR,
+                             n == 1, n == 3);
+        madrip_read_options o;
+        madrip_read_options_init(&o);
+        o.sink = madrip_checksum_sink;
+        o.sink_opaque = &c;
+        CHECK_OK(madrip_read_track(drive, toc, n, &o, &err), err);
+        madrip_checksums got, want;
+        madrip_checksum_result(&c, &got);
+        reference_checksums(t, n == 1, n == 3, &want);
+        CHECK(got.accuraterip_v1 == want.accuraterip_v1);
+        CHECK(got.accuraterip_v2 == want.accuraterip_v2);
+        CHECK(got.crc32 == want.crc32);
+    }
+
+    /* A closed form: every frame the word 3, for 10 sectors.  v1 is
+     * 3 * (1 + ... + n) with no high part, and the first track leaves out
+     * the frames before 2940. */
+    enum { N = 10 * MADRIP_FRAMES_PER_SECTOR };
+    static int16_t frames[2 * N];
+    for (int i = 0; i < N; i++) {
+        frames[2 * i] = 3;
+        frames[2 * i + 1] = 0;
+    }
+    madrip_checksum c;
+    madrip_checksums s;
+    madrip_checksum_init(&c, N, false, false);
+    madrip_checksum_sink(&c, frames, 1000); /* in uneven pieces */
+    madrip_checksum_sink(&c, frames + 2000, N - 1000);
+    madrip_checksum_result(&c, &s);
+    CHECK(s.accuraterip_v1 == (uint32_t)(3ull * N * (N + 1) / 2));
+    CHECK(s.accuraterip_v2 == s.accuraterip_v1);
+    madrip_checksum_init(&c, N, true, false);
+    madrip_checksum_sink(&c, frames, N);
+    madrip_checksum_result(&c, &s);
+    CHECK(s.accuraterip_v1 ==
+          (uint32_t)(3ull * (N * (N + 1ull) / 2 - 2939ull * 2940 / 2)));
+
+    /* The CRC32 of a known string, "12345678": 9AE0DAAF. */
+    madrip_checksum_init(&c, 0, false, false);
+    static const unsigned char digits[] = "12345678";
+    int16_t pair[4];
+    for (int i = 0; i < 4; i++)
+        pair[i] = (int16_t)(uint16_t)(digits[2 * i] | digits[2 * i + 1] << 8);
+    madrip_checksum_sink(&c, pair, 2);
+    madrip_checksum_result(&c, &s);
+    CHECK(s.crc32 == 0x9AE0DAAFu);
+}
+
+/* --------------------------------------------------------------------- */
+
+/* @seconds of a 997 Hz sine, @dbfs peak, in both channels. */
+static void feed_sine(madrip_replaygain *rg, double dbfs, int seconds)
+{
+    const double amp = 32767.0 * pow(10.0, dbfs / 20.0);
+    int16_t buf[2 * 4410];
+    long n = 0;
+    for (int block = 0; block < seconds * 10; block++) {
+        for (int i = 0; i < 4410; i++, n++) {
+            double v = amp * sin(2 * 3.14159265358979323846 * 997.0 * n /
+                                 44100.0);
+            buf[2 * i] = buf[2 * i + 1] = (int16_t)lround(v);
+        }
+        CHECK(madrip_replaygain_sink(rg, buf, 4410) == 0);
+    }
+}
+
+static void test_replaygain(void)
+{
+    madrip_error err;
+    madrip_replaygain *rg;
+    CHECK_OK(madrip_replaygain_new(&rg, &err), err);
+    madrip_gain a, b, silent, album;
+
+    /* EBU Tech 3341, test cases 1 and 2: a stereo 1 kHz sine at -23 and
+     * -33 dBFS measures -23.0 and -33.0 LUFS, within 0.1 LU. */
+    CHECK_OK(madrip_replaygain_start_track(rg, &err), err);
+    feed_sine(rg, -23.0, 20);
+    CHECK_OK(madrip_replaygain_end_track(rg, &a, &err), err);
+    CHECK(a.valid);
+    CHECK(NEAR(a.loudness, -23.0, 0.1));
+    CHECK(NEAR(a.gain, 5.0, 0.1));
+    CHECK(NEAR(a.peak, pow(10.0, -23.0 / 20.0), 1e-3));
+    CHECK(a.true_peak >= a.peak - 1e-6 && a.true_peak < a.peak * 1.01);
+
+    CHECK_OK(madrip_replaygain_start_track(rg, &err), err);
+    feed_sine(rg, -33.0, 20);
+    CHECK_OK(madrip_replaygain_end_track(rg, &b, &err), err);
+    CHECK(NEAR(b.loudness, -33.0, 0.1));
+
+    /* Silence has no loudness. */
+    CHECK_OK(madrip_replaygain_start_track(rg, &err), err);
+    int16_t zero[2 * 4410] = {0};
+    for (int i = 0; i < 50; i++)
+        madrip_replaygain_sink(rg, zero, 4410);
+    CHECK_OK(madrip_replaygain_end_track(rg, &silent, &err), err);
+    CHECK(!silent.valid);
+
+    /* The album: both tones, gated together.  Their mean energy is
+     * -23 + 10 log10(1.1 / 2) = -25.60 LUFS; the relative gate, 10 LU below,
+     * keeps both, and the silent blocks fall under the absolute gate. */
+    CHECK_OK(madrip_replaygain_album(rg, &album, &err), err);
+    CHECK(album.valid);
+    CHECK(NEAR(album.loudness, -23.0 + 10 * log10(1.1 / 2), 0.1));
+    CHECK(album.peak == a.peak);
+
+    madrip_tags *tags = madrip_tags_new();
+    madrip_gain g = {true, -20.0, 2.0, 0.5, 0.75};
+    CHECK(madrip_gain_to_tags(&g, false, true, tags));
+    CHECK(strcmp(madrip_tags_get(tags, "REPLAYGAIN_TRACK_GAIN"), "2.00 dB") == 0);
+    CHECK(strcmp(madrip_tags_get(tags, "REPLAYGAIN_TRACK_PEAK"), "0.750000") == 0);
+    CHECK(madrip_gain_to_tags(&g, true, false, tags));
+    CHECK(strcmp(madrip_tags_get(tags, "REPLAYGAIN_ALBUM_PEAK"), "0.500000") == 0);
+    g.valid = false;
+    CHECK(madrip_gain_to_tags(&g, false, true, tags));
+    CHECK(madrip_tags_get(tags, "REPLAYGAIN_TRACK_GAIN") == NULL);
+    madrip_tags_free(tags);
+
+    madrip_replaygain_free(rg);
+}
+
+int main(int argc, char **argv)
+{
+    if (argc != 4) {
+        fprintf(stderr, "usage: test_encode DISC.cue DISC.bin WORKDIR\n");
+        return 2;
+    }
+    work = argv[3];
+    if (make_dir(work) != 0 && errno != EEXIST) {
+        perror(work);
+        return 1;
+    }
+    if (!(bin = read_file(argv[2], &bin_size))) {
+        perror(argv[2]);
+        return 1;
+    }
+
+    madrip_error err;
+    madrip_drive *drive = NULL;
+    madrip_toc toc;
+    CHECK_OK(madrip_drive_open(argv[1], &drive, &err), err);
+    if (!drive)
+        return 1;
+    CHECK_OK(madrip_read_toc(drive, &toc, &err), err);
+
+    test_tags();
+    test_encoders(drive, &toc);
+    test_checksums(drive, &toc);
+    test_replaygain();
+
+    madrip_drive_close(drive);
+    free(bin);
+    if (failures)
+        fprintf(stderr, "%d checks failed\n", failures);
+    return failures ? 1 : 0;
+}

@@ -1,0 +1,64 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/**
+ * @file tags.h
+ * Metadata for a track: an ordered list of KEY=value pairs, as in Vorbis
+ * comments.  Keys are ASCII, compared without case and stored in upper
+ * case; a key may have several values (ARTISTS, GENRE).  Values are UTF-8.
+ *
+ * The keys are the ones FLAC and Opus files use, with the names MusicBrainz
+ * Picard writes (TITLE, ARTIST, ALBUM, ALBUMARTIST, TRACKNUMBER,
+ * TRACKTOTAL, DISCNUMBER, DATE, ISRC, BARCODE, MUSICBRAINZ_*,
+ * REPLAYGAIN_*).  Encoders for other formats map them to their own
+ * fields.
+ */
+
+#ifndef MADRIP_TAGS_H
+#define MADRIP_TAGS_H
+
+#include <stdbool.h>
+#include <stddef.h>
+
+#include <madrip/export.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct madrip_tags madrip_tags;
+
+/** A new, empty list, or NULL when out of memory. */
+MADRIP_API madrip_tags *madrip_tags_new(void);
+MADRIP_API void madrip_tags_free(madrip_tags *tags);
+/** A copy, or NULL when out of memory. */
+MADRIP_API madrip_tags *madrip_tags_copy(const madrip_tags *tags);
+
+/**
+ * Give @p key the single value @p value, replacing any it had; a NULL
+ * value removes the key.  Returns false if the key is not valid (empty,
+ * or not printable ASCII without '=') or memory runs out.
+ */
+MADRIP_API bool madrip_tags_set(madrip_tags *tags, const char *key,
+                                const char *value);
+/** Add one more value for @p key, after the ones it has. */
+MADRIP_API bool madrip_tags_add(madrip_tags *tags, const char *key,
+                                const char *value);
+/** Set every key @p src has to its values there, keeping the others. */
+MADRIP_API bool madrip_tags_merge(madrip_tags *tags, const madrip_tags *src);
+
+/** The first value of @p key, or NULL. */
+MADRIP_API const char *madrip_tags_get(const madrip_tags *tags,
+                                       const char *key);
+MADRIP_API size_t madrip_tags_count(const madrip_tags *tags);
+/** The @p index th pair, in order; false past the end. */
+MADRIP_API bool madrip_tags_at(const madrip_tags *tags, size_t index,
+                               const char **key, const char **value);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

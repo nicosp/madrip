@@ -6,6 +6,7 @@
 
 # Subprojects that Meson downloads from the wraps
 /subprojects/*/
+!/subprojects/packagefiles/
 /subprojects/packagecache/
 /subprojects/.wraplock
 

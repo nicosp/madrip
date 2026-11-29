@@ -29,6 +29,7 @@ struct madrip_drive {
 /* Replace libcdio's log handler, which exits on errors; idempotent and
  * thread-safe.  Every entry point that can reach libcdio first calls it. */
 void madrip_init(void);
+void madrip_checksum_tables_init(void);
 
 void madrip_log(madrip_log_level level, const char *fmt, ...)
     MADRIP_PRINTF(2, 3);

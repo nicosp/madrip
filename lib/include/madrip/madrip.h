@@ -275,4 +275,9 @@ MADRIP_API madrip_status madrip_read_track(madrip_drive *drive,
 }
 #endif
 
+/* After the definitions above, which they use. */
+#include <madrip/tags.h>
+#include <madrip/encode.h>
+#include <madrip/analysis.h>
+
 #endif

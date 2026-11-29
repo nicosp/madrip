@@ -64,6 +64,7 @@ static void cdio_handler(cdio_log_level_t level, const char message[])
 static void install(void)
 {
     cdio_log_set_handler(cdio_handler);
+    madrip_checksum_tables_init();
 }
 
 #ifdef _WIN32
