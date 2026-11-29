@@ -1,5 +1,50 @@
+# Build and install directories
 /build*/
 /_build*/
+/builddir/
+/_install*/
+
+# Subprojects that Meson downloads from the wraps
 /subprojects/*/
 /subprojects/packagecache/
 /subprojects/.wraplock
+
+# Rip output left in the tree.  Disc images are not ignored, so that a test
+# fixture can be committed on purpose (.gitattributes keeps it binary).
+*.pcm
+*.wav
+*.flac
+*.opus
+*.mp3
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Editors and IDEs
+.vscode/
+.idea/
+.cache/
+compile_commands.json
+*.swp
+*~
+
+# Visual Studio (meson --backend=vs, or opening the folder)
+.vs/
+*.sln
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+*.suo
+*.pdb
+*.ilk
+*.obj
+*.exp
+*.lib
+*.dll
+*.exe
+
+# Windows and macOS
+Thumbs.db
+desktop.ini
+.DS_Store

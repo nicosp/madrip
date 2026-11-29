@@ -1,0 +1,31 @@
+# Text files are stored with LF and checked out with LF on every platform,
+# whatever core.autocrlf says: Meson, the shell and Python scripts, the
+# generated test images and the CI all expect LF, and CRLF checkouts on
+# Windows have broken builds before (configure.ac in libcdio-paranoia).
+* text=auto eol=lf
+
+# Windows command scripts need CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Never touch binaries.  Disc images and audio are never committed (the
+# tests generate theirs), but if one is, it must stay byte-exact.
+*.bin binary
+*.img binary
+*.iso binary
+*.nrg binary
+*.pcm binary
+*.raw binary
+*.wav binary
+*.flac binary
+*.opus binary
+*.ogg binary
+*.mp3 binary
+*.png binary
+*.ico binary
+*.jpg binary
+*.icns binary
+*.zip binary
+*.7z binary
+*.gz binary
+*.xz binary
