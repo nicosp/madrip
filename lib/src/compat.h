@@ -1,0 +1,60 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * What differs between Windows and POSIX, in one place.
+ */
+
+#ifndef MADRIP_COMPAT_H
+#define MADRIP_COMPAT_H
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+
+/* Options. */
+bool madrip_parse_bool(const char *value, bool *out);
+bool madrip_parse_int(const char *value, long min, long max, long *out);
+
+/* Files, with UTF-8 names on Windows too. */
+FILE *madrip_fopen(const char *path, const char *mode);
+int madrip_remove(const char *path);
+/* Rename @from to @to, replacing @to. */
+int madrip_rename(const char *from, const char *to);
+int madrip_fseek64(FILE *f, int64_t offset, int whence);
+int64_t madrip_ftell64(FILE *f);
+
+/* Samples to little-endian bytes, for formats that store them so. */
+void madrip_samples_to_le(const int16_t *samples, size_t count,
+                          unsigned char *out);
+
+/* Mutexes and run-once, statically initialised: MADRIP_MUTEX_INIT and
+ * MADRIP_ONCE_INIT. */
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+typedef SRWLOCK madrip_mutex;
+#define MADRIP_MUTEX_INIT SRWLOCK_INIT
+typedef INIT_ONCE madrip_once;
+#define MADRIP_ONCE_INIT INIT_ONCE_STATIC_INIT
+#else
+#include <pthread.h>
+typedef pthread_mutex_t madrip_mutex;
+#define MADRIP_MUTEX_INIT PTHREAD_MUTEX_INITIALIZER
+typedef pthread_once_t madrip_once;
+#define MADRIP_ONCE_INIT PTHREAD_ONCE_INIT
+#endif
+
+/* For a mutex that cannot be statically initialised (in an array). */
+void madrip_mutex_init(madrip_mutex *m);
+void madrip_mutex_lock(madrip_mutex *m);
+void madrip_mutex_unlock(madrip_mutex *m);
+void madrip_call_once(madrip_once *once, void (*fn)(void));
+
+/* Milliseconds from an arbitrary start, never going back. */
+int64_t madrip_monotonic_ms(void);
+void madrip_sleep_ms(int64_t ms);
+
+#endif

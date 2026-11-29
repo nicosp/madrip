@@ -69,6 +69,9 @@ typedef enum madrip_status {
     MADRIP_ERR_READ,      /**< Reading audio failed. */
     MADRIP_ERR_SINK,      /**< The PCM sink reported an error. */
     MADRIP_ERR_CANCELLED, /**< The progress callback asked to stop. */
+    MADRIP_ERR_NETWORK,   /**< A server could not be reached, or failed. */
+    MADRIP_ERR_PARSE,     /**< A server's answer made no sense. */
+    MADRIP_ERR_UNSUPPORTED, /**< Built without what this needs. */
 } madrip_status;
 
 /** Where an error is reported.  Optional: pass NULL to ignore details. */
@@ -279,5 +282,6 @@ MADRIP_API madrip_status madrip_read_track(madrip_drive *drive,
 #include <madrip/tags.h>
 #include <madrip/encode.h>
 #include <madrip/analysis.h>
+#include <madrip/metadata.h>
 
 #endif

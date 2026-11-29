@@ -1,0 +1,123 @@
+{
+  "id": "@DISCID@",
+  "sectors": 2350,
+  "offset-count": 3,
+  "offsets": [150, 600, 1650],
+  "releases": [
+    {
+      "id": "11111111-1111-4111-8111-111111111111",
+      "title": "Noise Café",
+      "status": "Official",
+      "date": "2026-05-01",
+      "country": "GB",
+      "barcode": "0724384960650",
+      "asin": null,
+      "text-representation": {"language": "eng", "script": "Latn"},
+      "artist-credit": [
+        {"name": "The Testers", "joinphrase": " & ",
+         "artist": {"id": "aaaaaaaa-0000-4000-8000-000000000001",
+                    "name": "The Testers", "sort-name": "Testers, The"}},
+        {"name": "Ms. Guest", "joinphrase": "",
+         "artist": {"id": "aaaaaaaa-0000-4000-8000-000000000002",
+                    "name": "Ms Guest", "sort-name": "Guest, Ms"}}
+      ],
+      "release-group": {
+        "id": "22222222-2222-4222-8222-222222222222",
+        "primary-type": "Album",
+        "secondary-types": ["Live"],
+        "first-release-date": "2025-11-30"
+      },
+      "label-info": [
+        {"catalog-number": "TEST 001",
+         "label": {"id": "bbbbbbbb-0000-4000-8000-000000000001",
+                   "name": "Test Records"}}
+      ],
+      "media": [
+        {
+          "position": 1,
+          "format": "CD",
+          "title": "",
+          "track-count": 3,
+          "discs": [{"id": "@DISCID@", "sectors": 2350}],
+          "tracks": [
+            {"id": "33333333-0000-4000-8000-000000000001", "position": 1,
+             "number": "1", "title": "First Track", "length": 6000,
+             "artist-credit": [
+               {"name": "A. Singer", "joinphrase": " feat. ",
+                "artist": {"id": "aaaaaaaa-0000-4000-8000-000000000003",
+                           "name": "A. Singer", "sort-name": "Singer, A."}},
+               {"name": "Ms. Guest", "joinphrase": "",
+                "artist": {"id": "aaaaaaaa-0000-4000-8000-000000000002",
+                           "name": "Ms Guest", "sort-name": "Guest, Ms"}}
+             ],
+             "recording": {"id": "44444444-0000-4000-8000-000000000001",
+                           "title": "First Track (recording)",
+                           "isrcs": ["GBAYE2600099"]}},
+            {"id": "33333333-0000-4000-8000-000000000002", "position": 2,
+             "number": "2", "title": "Second Track", "length": 14000,
+             "artist-credit": [
+               {"name": "The Testers", "joinphrase": "",
+                "artist": {"id": "aaaaaaaa-0000-4000-8000-000000000001",
+                           "name": "The Testers",
+                           "sort-name": "Testers, The"}}
+             ],
+             "recording": {"id": "44444444-0000-4000-8000-000000000002",
+                           "title": "Second Track", "isrcs": []}},
+            {"id": "33333333-0000-4000-8000-000000000003", "position": 3,
+             "number": "3", "title": "Third: Track?", "length": 9333,
+             "recording": {"id": "44444444-0000-4000-8000-000000000003",
+                           "title": "Third: Track?",
+                           "artist-credit": [
+                             {"name": "The Testers", "joinphrase": "",
+                              "artist": {"id": "aaaaaaaa-0000-4000-8000-000000000001",
+                                         "name": "The Testers",
+                                         "sort-name": "Testers, The"}}
+                           ]}}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "55555555-5555-4555-8555-555555555555",
+      "title": "Noise Café (Deluxe)",
+      "status": "Official",
+      "date": "2026",
+      "country": "XE",
+      "barcode": "",
+      "artist-credit": [
+        {"name": "The Testers", "joinphrase": "",
+         "artist": {"id": "aaaaaaaa-0000-4000-8000-000000000001",
+                    "name": "The Testers", "sort-name": "Testers, The"}}
+      ],
+      "release-group": {"id": "22222222-2222-4222-8222-222222222222",
+                        "primary-type": "Album", "secondary-types": []},
+      "label-info": [],
+      "media": [
+        {"position": 1, "format": "CD", "title": "Bonus", "track-count": 2,
+         "discs": [{"id": "SomeOtherDiscId0000000000000-"}],
+         "tracks": [
+           {"id": "66666666-0000-4000-8000-000000000001", "position": 1,
+            "title": "Bonus One",
+            "recording": {"id": "77777777-0000-4000-8000-000000000001"}},
+           {"id": "66666666-0000-4000-8000-000000000002", "position": 2,
+            "title": "Bonus Two",
+            "recording": {"id": "77777777-0000-4000-8000-000000000002"}}
+         ]},
+        {"position": 2, "format": "CD", "title": "The Album",
+         "track-count": 3,
+         "discs": [{"id": "@DISCID@"}],
+         "tracks": [
+           {"id": "88888888-0000-4000-8000-000000000001", "position": 1,
+            "title": "First Track",
+            "recording": {"id": "44444444-0000-4000-8000-000000000001"}},
+           {"id": "88888888-0000-4000-8000-000000000002", "position": 2,
+            "title": "Second Track",
+            "recording": {"id": "44444444-0000-4000-8000-000000000002"}},
+           {"id": "88888888-0000-4000-8000-000000000003", "position": 3,
+            "title": "Third: Track?",
+            "recording": {"id": "44444444-0000-4000-8000-000000000003"}}
+         ]}
+      ]
+    }
+  ]
+}

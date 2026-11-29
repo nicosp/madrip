@@ -4,8 +4,8 @@
 
 Three audio tracks of deterministic noise (silence would not show swapped
 or misplaced bytes), track 2 with a two-second pregap and the pre-emphasis
-and copy flags, an MCN and an ISRC.  The layout here is what the tests
-expect, so keep them in step.
+and copy flags, an MCN, an ISRC and CD-Text.  The layout here is what the
+tests expect, so keep them in step.
 """
 
 import os
@@ -38,19 +38,34 @@ def main():
         f.write(noise(total * SECTOR))
 
     start2 = TRACKS[1][0]
+    # CD-Text: track 3 has no PERFORMER, so it takes the album's.
     cue = f'''CATALOG 0724384960650
+PERFORMER "The Testers"
+TITLE "Noise Caf\u00e9"
 FILE "disc.bin" BINARY
   TRACK 01 AUDIO
+    TITLE "First"
+    PERFORMER "A. Singer"
+    SONGWRITER "W. Riter"
     ISRC GBAYE2600001
     INDEX 01 {msf(TRACKS[0][0])}
   TRACK 02 AUDIO
+    TITLE "Second"
+    PERFORMER "The Testers"
     FLAGS DCP PRE
     INDEX 00 {msf(start2 - PREGAP_2)}
     INDEX 01 {msf(start2)}
   TRACK 03 AUDIO
+    TITLE "Third"
     INDEX 01 {msf(TRACKS[2][0])}
 '''
-    with open(os.path.join(outdir, 'disc.cue'), 'w', newline='\n') as f:
+    with open(os.path.join(outdir, 'disc.cue'), 'w', newline='\n',
+              encoding='utf-8') as f:
+        f.write(cue)
+    # The same in ISO-8859-1, as older rippers write cue sheets: libcdio
+    # reads them so, and madrip must not "repair" them.
+    with open(os.path.join(outdir, 'disc-latin1.cue'), 'w', newline='\n',
+              encoding='iso-8859-1') as f:
         f.write(cue)
 
 

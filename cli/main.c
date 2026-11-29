@@ -52,6 +52,10 @@ struct options {
     const char *settings[MAX_SETTINGS]; /* -O FORMAT:NAME=VALUE */
     int setting_count;
     madrip_tags *tags;                  /* -T KEY=VALUE */
+    const char *metadata;               /* providers, or "none" */
+    const char *provider_settings[MAX_SETTINGS]; /* -M PROVIDER:N=V */
+    int provider_setting_count;
+    int release;                        /* --release N, 0: pick */
     int paranoia;
     int retries;
     bool replaygain;
@@ -94,7 +98,9 @@ static void usage(FILE *f)
         "  drives          list the CD drives\n"
         "  toc             print the disc's table of contents\n"
         "  rip             read audio tracks to files\n"
-        "  formats         list the output formats and their options\n"
+        "  lookup          look the disc up and show what is found\n"
+        "  formats         list the output formats and metadata providers,\n"
+        "                  with their options\n"
         "\n"
         "Options:\n"
         "  -d, --device DEV      drive or disc image (.cue, .bin, .toc, .nrg);\n"
@@ -110,7 +116,14 @@ static void usage(FILE *f)
         "                        subdirectory per format when there are\n"
         "                        several; - writes one format to standard\n"
         "                        output\n"
-        "  -T, --tag KEY=VALUE   tag every track, such as ARTIST=Someone\n"
+        "  -T, --tag KEY=VALUE   tag every track, such as ARTIST=Someone; it\n"
+        "                        overrides what the metadata says\n"
+        "  -m, --metadata LIST   where to look the disc up, in order (default:\n"
+        "                        musicbrainz,cdtext), or none\n"
+        "  -M, --metadata-option P:N=V  set provider P's option N to V, such\n"
+        "                        as musicbrainz:server=https://...\n"
+        "      --release N       use the Nth release lookup shows (default:\n"
+        "                        the first that matches the disc ID)\n"
         "  -p, --paranoia LEVEL  off, overlap or full (default: full for\n"
         "                        drives, off for images)\n"
         "  -r, --retries N       retries of a bad sector (default: 20)\n"
@@ -182,6 +195,19 @@ static int cmd_formats(void)
             line = end ? end + 1 : NULL;
         }
     }
+    printf("\nMetadata providers:\n");
+    const madrip_provider_info *p;
+    for (size_t i = 0; (p = madrip_provider_get(i)); i++) {
+        printf("%-12s %s%s\n", p->name, p->description,
+               p->network ? " (network)" : "");
+        const char *line = p->options;
+        while (line && *line) {
+            const char *end = strchr(line, '\n');
+            int n = end ? (int)(end - line) : (int)strlen(line);
+            printf("               %.*s\n", n, line);
+            line = end ? end + 1 : NULL;
+        }
+    }
     return EXIT_SUCCESS;
 }
 
@@ -225,6 +251,229 @@ static int cmd_toc(const struct options *o)
 
     madrip_drive_close(drive);
     return EXIT_SUCCESS;
+}
+
+/* --------------------------------------------------------------------- */
+/* Metadata                                                              */
+
+/* Split "PREFIX:NAME=VALUE". */
+static bool split_setting(const char *s, char *prefix, size_t prefix_size,
+                          char *name, size_t name_size, const char **value)
+{
+    const char *colon = strchr(s, ':'), *eq = strchr(s, '=');
+    if (!colon || !eq || eq < colon || colon == s || eq == colon + 1)
+        return false;
+    size_t pn = (size_t)(colon - s), nn = (size_t)(eq - colon - 1);
+    if (pn >= prefix_size || nn >= name_size)
+        return false;
+    memcpy(prefix, s, pn);
+    prefix[pn] = '\0';
+    memcpy(name, colon + 1, nn);
+    name[nn] = '\0';
+    *value = eq + 1;
+    return true;
+}
+
+#define MAX_PROVIDERS 8
+
+/* Every provider's releases, in the order asked for. */
+struct found {
+    madrip_releases *lists[MAX_PROVIDERS];
+    size_t count;
+};
+
+static void found_free(struct found *f)
+{
+    for (size_t i = 0; i < f->count; i++)
+        madrip_releases_free(f->lists[i]);
+    f->count = 0;
+}
+
+static size_t found_total(const struct found *f)
+{
+    size_t n = 0;
+    for (size_t i = 0; i < f->count; i++)
+        n += madrip_releases_count(f->lists[i]);
+    return n;
+}
+
+/* The @index th release found, from 0. */
+static const madrip_release *found_at(const struct found *f, size_t index)
+{
+    for (size_t i = 0; i < f->count; i++) {
+        size_t n = madrip_releases_count(f->lists[i]);
+        if (index < n)
+            return madrip_releases_at(f->lists[i], index);
+        index -= n;
+    }
+    return NULL;
+}
+
+static bool cancel_lookup(void *opaque)
+{
+    (void)opaque;
+    return interrupted != 0;
+}
+
+/* Ask each provider in turn.  One that fails is reported and skipped: the
+ * rip goes on without its metadata. */
+static int lookup_all(const struct options *o, madrip_drive *drive,
+                      const madrip_toc *toc, struct found *found)
+{
+    const char *list = o->metadata ? o->metadata : "musicbrainz,cdtext";
+    memset(found, 0, sizeof(*found));
+    if (strcmp(list, "none") == 0)
+        return EXIT_SUCCESS;
+
+    const char *p = list;
+    while (*p) {
+        const char *end = strchr(p, ',');
+        size_t n = end ? (size_t)(end - p) : strlen(p);
+        char name[32];
+        if (n == 0 || n >= sizeof(name) || found->count == MAX_PROVIDERS) {
+            fprintf(stderr, "madrip: bad metadata list \"%s\"\n", list);
+            found_free(found);
+            return EXIT_USAGE;
+        }
+        memcpy(name, p, n);
+        name[n] = '\0';
+        p = end ? end + 1 : p + n;
+
+        madrip_error err;
+        madrip_provider *provider;
+        if (madrip_provider_new(name, &provider, &err) != MADRIP_OK) {
+            fprintf(stderr, "madrip: %s (madrip formats lists them)\n",
+                    err.message);
+            found_free(found);
+            return EXIT_USAGE;
+        }
+        for (int i = 0; i < o->provider_setting_count; i++) {
+            char prefix[32], option[64];
+            const char *value;
+            if (!split_setting(o->provider_settings[i], prefix, sizeof(prefix),
+                               option, sizeof(option), &value)) {
+                fprintf(stderr, "madrip: -M takes PROVIDER:NAME=VALUE, not "
+                                "\"%s\"\n", o->provider_settings[i]);
+                madrip_provider_free(provider);
+                found_free(found);
+                return EXIT_USAGE;
+            }
+            if (strcmp(prefix, name) == 0 &&
+                madrip_provider_set_option(provider, option, value, &err) !=
+                    MADRIP_OK) {
+                fprintf(stderr, "madrip: %s\n", err.message);
+                madrip_provider_free(provider);
+                found_free(found);
+                return EXIT_USAGE;
+            }
+        }
+        madrip_provider_set_cancel(provider, cancel_lookup, NULL);
+
+        madrip_releases *releases = NULL;
+        madrip_status st = madrip_provider_lookup(provider, drive, toc,
+                                                  &releases, &err);
+        madrip_provider_free(provider);
+        if (st == MADRIP_ERR_CANCELLED) {
+            found_free(found);
+            return 130;
+        }
+        if (st != MADRIP_OK) {
+            fprintf(stderr, "madrip: %s: %s; going on without it\n", name,
+                    err.message);
+            continue;
+        }
+        found->lists[found->count++] = releases;
+    }
+    return EXIT_SUCCESS;
+}
+
+/* The release to tag with: --release N, or else the first that matched
+ * the disc ID (a close TOC alone is not trusted without asking). */
+static const madrip_release *choose_release(const struct options *o,
+                                            const struct found *f, int *ret)
+{
+    size_t total = found_total(f);
+    *ret = EXIT_SUCCESS;
+    if (o->release > 0) {
+        if ((size_t)o->release > total) {
+            fprintf(stderr, "madrip: --release %d, but %zu were found\n",
+                    o->release, total);
+            *ret = EXIT_USAGE;
+            return NULL;
+        }
+        return found_at(f, (size_t)o->release - 1);
+    }
+    for (size_t i = 0; i < total; i++)
+        if (madrip_release_exact(found_at(f, i)))
+            return found_at(f, i);
+    if (total && !o->quiet)
+        fprintf(stderr, "madrip: no release matches the disc ID, only close "
+                        "ones: madrip lookup lists them, --release N picks "
+                        "one\n");
+    return NULL;
+}
+
+static void print_tags(const madrip_tags *tags, const char *indent)
+{
+    const char *k, *v;
+    for (size_t i = 0; madrip_tags_at(tags, i, &k, &v); i++)
+        printf("%s%s=%s\n", indent, k, v);
+}
+
+static int cmd_lookup(const struct options *o)
+{
+    madrip_drive *drive;
+    int ret = open_drive(o, &drive);
+    if (ret != EXIT_SUCCESS)
+        return ret;
+    madrip_error err;
+    madrip_toc toc;
+    madrip_disc_ids ids;
+    if (madrip_read_toc(drive, &toc, &err) != MADRIP_OK ||
+        madrip_disc_ids_compute(&toc, &ids, &err) != MADRIP_OK) {
+        fprintf(stderr, "madrip: %s\n", err.message);
+        madrip_drive_close(drive);
+        return EXIT_FAILURE;
+    }
+    printf("MusicBrainz disc ID: %s\n", ids.musicbrainz);
+    printf("freedb disc ID:      %s\n", ids.freedb);
+    printf("AccurateRip IDs:     %03d-%08x-%08x-%08x\n", ids.audio_tracks,
+           ids.accuraterip_id1, ids.accuraterip_id2, ids.accuraterip_cddb);
+
+    struct found found;
+    ret = lookup_all(o, drive, &toc, &found);
+    if (ret == EXIT_SUCCESS) {
+        size_t total = found_total(&found);
+        printf("\n%zu release%s found\n", total, total == 1 ? "" : "s");
+        for (size_t i = 0; i < total; i++) {
+            const madrip_release *r = found_at(&found, i);
+            printf("\n%zu. [%s, %s] %s\n", i + 1, madrip_release_provider(r),
+                   madrip_release_exact(r) ? "disc ID" : "close TOC",
+                   madrip_release_description(r));
+            if (o->verbose) {
+                print_tags(madrip_release_album_tags(r), "    ");
+                for (int n = 1; n <= MADRIP_MAX_TRACKS; n++) {
+                    const madrip_tags *t = madrip_release_track_tags(r, n);
+                    if (!t)
+                        continue;
+                    printf("    track %d:\n", n);
+                    print_tags(t, "      ");
+                }
+            } else {
+                for (int n = 1; n <= MADRIP_MAX_TRACKS; n++) {
+                    const madrip_tags *t = madrip_release_track_tags(r, n);
+                    const char *title = madrip_tags_get(t, "TITLE");
+                    const char *artist = madrip_tags_get(t, "ARTIST");
+                    if (title)
+                        printf("   %2d  %s%s%s\n", n, title,
+                               artist ? " / " : "", artist ? artist : "");
+                }
+            }
+        }
+    }
+    found_free(&found);
+    madrip_drive_close(drive);
+    return ret;
 }
 
 /* --------------------------------------------------------------------- */
@@ -302,6 +551,8 @@ struct rip {
     size_t output_count;
     bool to_stdout;
     madrip_replaygain *rg;
+    struct found found;
+    const madrip_release *release; /* in found, or NULL */
     struct ripped ripped[MADRIP_MAX_TRACKS];
     int ripped_count;
     int first_audio, last_audio, audio_count;
@@ -406,11 +657,21 @@ static madrip_tags *track_tags(const struct rip *r, const madrip_track *t)
     snprintf(total, sizeof(total), "%d", r->audio_count);
     bool ok = madrip_tags_set(tags, "TRACKNUMBER", number) &&
               madrip_tags_set(tags, "TRACKTOTAL", total);
-    if (ok && t->isrc[0])
-        ok = madrip_tags_set(tags, "ISRC", t->isrc);
     /* The MCN is the release's UPC/EAN barcode. */
     if (ok && r->toc.mcn[0])
         ok = madrip_tags_set(tags, "BARCODE", r->toc.mcn);
+    /* The release's metadata over what the disc says... */
+    if (ok && r->release) {
+        ok = madrip_tags_merge(tags, madrip_release_album_tags(r->release));
+        const madrip_tags *track = madrip_release_track_tags(r->release,
+                                                             t->number);
+        if (ok && track)
+            ok = madrip_tags_merge(tags, track);
+    }
+    /* ...except the ISRC, which the disc gives for this very pressing... */
+    if (ok && t->isrc[0])
+        ok = madrip_tags_set(tags, "ISRC", t->isrc);
+    /* ...and -T over everything. */
     if (ok && r->o->tags)
         ok = madrip_tags_merge(tags, r->o->tags);
     if (!ok) {
@@ -428,6 +689,34 @@ static void update_tags(struct rip *r, struct ripped *t)
                                       &err) != MADRIP_OK)
             fprintf(stderr, "madrip: %s\n", err.message);
     }
+}
+
+/* "07 - Title", with what file systems refuse replaced, or "track07"
+ * without a title. */
+static void track_file_name(const madrip_tags *tags, int n, char *out,
+                            size_t size)
+{
+    const char *title = madrip_tags_get(tags, "TITLE");
+    if (!title || !*title) {
+        snprintf(out, size, "track%02d", n);
+        return;
+    }
+    snprintf(out, size, "%02d - %s", n, title);
+    /* Leave room for the extension and the directory. */
+    size_t len = strlen(out);
+    if (len > 180) {
+        len = 180;
+        /* Do not cut a UTF-8 sequence in two. */
+        while (len > 0 && ((unsigned char)out[len] & 0xC0) == 0x80)
+            len--;
+        out[len] = '\0';
+    }
+    for (char *c = out; *c; c++)
+        if ((unsigned char)*c < 0x20 || strchr("/\\:*?\"<>|", *c))
+            *c = '_';
+    /* Windows drops trailing dots and spaces. */
+    while (len > 0 && (out[len - 1] == '.' || out[len - 1] == ' '))
+        out[--len] = '\0';
 }
 
 /* Rip one track; EXIT_INEXACT if paranoia skipped sectors. */
@@ -449,9 +738,12 @@ static int rip_track(struct rip *r, int n, struct progress *progress)
     const char *paths[MAX_FORMATS];
     for (size_t i = 0; i < r->output_count; i++) {
         char path[4096 + 32] = "-";
-        if (!r->to_stdout)
-            snprintf(path, sizeof(path), "%s/track%02d.%s", r->dirs[i], n,
+        if (!r->to_stdout) {
+            char name[256];
+            track_file_name(done->tags, n, name, sizeof(name));
+            snprintf(path, sizeof(path), "%s/%s.%s", r->dirs[i], name,
                      madrip_output_encoder(r->outputs[i])->extension);
+        }
         if (!(done->paths[i] = malloc(strlen(path) + 1))) {
             fprintf(stderr, "madrip: out of memory\n");
             return EXIT_FAILURE;
@@ -609,6 +901,15 @@ static int cmd_rip(const struct options *o)
         ret = EXIT_FAILURE;
     }
 
+    if (ret == EXIT_SUCCESS)
+        ret = lookup_all(o, r->drive, &r->toc, &r->found);
+    if (ret == EXIT_SUCCESS)
+        r->release = choose_release(o, &r->found, &ret);
+    if (ret == EXIT_SUCCESS && r->release && !o->quiet)
+        fprintf(stderr, "Release: %s [%s]\n",
+                madrip_release_description(r->release),
+                madrip_release_provider(r->release));
+
     if (ret == EXIT_SUCCESS && o->replaygain &&
         madrip_replaygain_new(&r->rg, &err) != MADRIP_OK) {
         fprintf(stderr, "madrip: %s\n", err.message);
@@ -666,6 +967,7 @@ static int cmd_rip(const struct options *o)
     for (size_t i = 0; i < r->output_count; i++)
         madrip_output_free(r->outputs[i]);
     madrip_replaygain_free(r->rg);
+    found_free(&r->found);
     madrip_drive_close(r->drive);
     return ret == EXIT_SUCCESS && inexact ? EXIT_INEXACT : ret;
 }
@@ -747,6 +1049,22 @@ static int run(int argc, char **argv, struct options *o)
                 return EXIT_USAGE;
             }
             o->settings[o->setting_count++] = v;
+        } else if (take(argc, argv, &i, "-m", "--metadata", &v)) {
+            o->metadata = v;
+        } else if (take(argc, argv, &i, "-M", "--metadata-option", &v)) {
+            if (o->provider_setting_count == MAX_SETTINGS) {
+                fprintf(stderr, "madrip: too many -M\n");
+                return EXIT_USAGE;
+            }
+            o->provider_settings[o->provider_setting_count++] = v;
+        } else if (take(argc, argv, &i, NULL, "--release", &v)) {
+            char *end;
+            long n = strtol(v, &end, 10);
+            if (*v == '\0' || *end || n < 1 || n > 1000) {
+                fprintf(stderr, "madrip: bad release number \"%s\"\n", v);
+                return EXIT_USAGE;
+            }
+            o->release = (int)n;
         } else if (take(argc, argv, &i, "-T", "--tag", &v)) {
             const char *eq = strchr(v, '=');
             char key[128];
@@ -805,6 +1123,8 @@ static int run(int argc, char **argv, struct options *o)
         return cmd_formats();
     if (strcmp(command, "toc") == 0)
         return cmd_toc(o);
+    if (strcmp(command, "lookup") == 0)
+        return cmd_lookup(o);
     if (strcmp(command, "rip") == 0)
         return cmd_rip(o);
 

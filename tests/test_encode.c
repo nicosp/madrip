@@ -435,8 +435,8 @@ static void feed_sine(madrip_replaygain *rg, double dbfs, int seconds)
     long n = 0;
     for (int block = 0; block < seconds * 10; block++) {
         for (int i = 0; i < 4410; i++, n++) {
-            double v = amp * sin(2 * 3.14159265358979323846 * 997.0 * n /
-                                 44100.0);
+            double v = amp * sin(2 * 3.14159265358979323846 * 997.0 *
+                                 (double)n / 44100.0);
             buf[2 * i] = buf[2 * i + 1] = (int16_t)lround(v);
         }
         CHECK(madrip_replaygain_sink(rg, buf, 4410) == 0);
@@ -480,7 +480,7 @@ static void test_replaygain(void)
     CHECK_OK(madrip_replaygain_album(rg, &album, &err), err);
     CHECK(album.valid);
     CHECK(NEAR(album.loudness, -23.0 + 10 * log10(1.1 / 2), 0.1));
-    CHECK(album.peak == a.peak);
+    CHECK(NEAR(album.peak, a.peak, 1e-12)); /* the same sample's */
 
     madrip_tags *tags = madrip_tags_new();
     madrip_gain g = {true, -20.0, 2.0, 0.5, 0.75};

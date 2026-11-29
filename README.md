@@ -6,8 +6,9 @@ A paranoid CD ripper: a C library, `libmadrip`, and a command-line ripper,
 It is early days. madrip reads the table of contents (MCN, ISRCs and
 Enhanced CD layout included), rips audio tracks exactly with
 libcdio-paranoia, and writes FLAC, WAV or raw PCM, several at once, with
-ReplayGain 2.0 and AccurateRip and CRC32 checksums. Next: drive offsets,
-AccurateRip verification and MusicBrainz metadata, then Opus and MP3.
+ReplayGain 2.0 and AccurateRip and CRC32 checksums, tagged from MusicBrainz
+or the disc's CD-Text. Next: drive offsets and AccurateRip verification,
+then Opus and MP3.
 
 ## Using it
 
@@ -21,7 +22,10 @@ madrip rip -O flac:compression-level=5
 madrip rip -t 2-4 -f pcm -o out/     # raw PCM, exactly as read
 madrip rip -t 5 -f pcm -o - | aplay -f cd   # PCM to another program
 madrip toc -d disc.cue               # disc images work as drives
-madrip formats                       # the formats and their options
+madrip lookup                        # what MusicBrainz and CD-Text say
+madrip rip --release 2               # tag with the second release found
+madrip rip -m cdtext                 # CD-Text only, no network
+madrip formats                       # formats, providers and options
 ```
 
 `-p off|overlap|full` sets paranoia (full for drives, off for images, which
@@ -29,9 +33,29 @@ read back the same every time). If paranoia has to skip a sector it cannot
 read back the same, madrip says so and exits with status 3: the rip is not
 exact.
 
+### Metadata
+
+`madrip rip` looks the disc up with each provider in `-m` (default:
+`musicbrainz,cdtext`) and tags with the first release that matches the
+MusicBrainz disc ID exactly, or the disc's CD-Text. Releases MusicBrainz
+finds only by a close TOC are listed by `madrip lookup` and used only when
+picked with `--release N`. A provider that fails (no network, say) is
+reported and skipped. The tags are those MusicBrainz Picard writes, so the
+two agree.
+
 Each track gets TRACKNUMBER, TRACKTOTAL, its ISRC and the disc's MCN (as
-BARCODE), plus the `-T` tags. ReplayGain 2.0 is measured with libebur128
-(EBU R 128, -18 LUFS reference): the track gain is tagged when the track is
+BARCODE); the release's tags replace those, except the ISRC the disc gives,
+which is that pressing's own; `-T` tags replace everything. Files are named
+`NN - Title.ext` once the title is known.
+
+MusicBrainz asks for at most one request a second, and madrip keeps to it
+across the whole process. Every request shares one curl connection pool,
+DNS cache and TLS session cache, so lookups reuse a connection.
+
+### ReplayGain
+
+ReplayGain 2.0 is measured with libebur128 (EBU R 128, -18 LUFS
+reference): the track gain is tagged when the track is
 done, and the album gain, gated over all the tracks together, when the
 album is. The peaks tagged are true peaks; `--peak sample` tags sample
 peaks, and `--no-replaygain` leaves ReplayGain out.
@@ -49,32 +73,46 @@ meson test -C build
 meson install -C build
 ```
 
-It uses libcdio, libcdio-paranoia, libFLAC and libebur128. Each comes from
-the system if it is new enough, and otherwise from the wraps in
+It uses libcdio (2.3 or newer, the first to follow a cue sheet's FILE
+line), libcdio-paranoia, libFLAC, libebur128, cJSON and libcurl. Each comes
+from the system if it is new enough, and otherwise from the wraps in
 `subprojects/`, which build them with Meson on Linux, macOS and Windows
-(MSVC and MinGW). On Debian and Ubuntu:
+(MSVC and MinGW). With libcdio from its wrap, libcdio-paranoia comes from
+its wrap too, built against it. On Debian and Ubuntu:
 
 ```sh
-sudo apt install meson libcdio-dev libcdio-paranoia-dev libflac-dev libebur128-dev
+sudo apt install meson libflac-dev libebur128-dev libcjson-dev libcurl4-openssl-dev
 ```
 
-To build everything from the wraps into a self-contained binary:
+To build the libraries from the wraps into a self-contained binary (curl
+still from the system, as its wrap would also build OpenSSL; on Windows and
+macOS, where it uses the system's TLS, `--wrap-mode=forcefallback` takes it
+from its wrap too):
 
 ```sh
-meson setup build --wrap-mode=forcefallback -Ddefault_library=static
+meson setup build -Ddefault_library=static \
+  --force-fallback-for=libcdio,libcdio_cdda,libcdio_paranoia,flac,libebur128,libcjson
 ```
 
 Options: `-Dcli=disabled` builds only the library, `-Dflac=disabled` leaves
-FLAC out, and `-Dtests=false` skips the tests. The tests rip a generated
-disc image and compare every byte, so they need Python 3 but no drive; with
-the reference `flac` and `metaflac` installed, they also check the FLAC
-files with those.
+FLAC out, `-Dnetwork=disabled` leaves libcurl and so MusicBrainz out, and
+`-Dtests=false` skips the tests. The tests rip a generated disc image and
+compare every byte, and look it up on a fake MusicBrainz on localhost, so
+they need Python 3 but no drive or network; with the reference `flac` and
+`metaflac` installed, they also check the FLAC files with those.
+
+madrip's own code builds with every warning that points at unportable or
+undefined C (`-Wpedantic` with C11, `-Wconversion`, `-Wcast-align=strict`,
+`-Wvla` and more; `/W4` with MSVC), and must build without any:
+`-Dstrict=true` makes them errors, for madrip's code only (`-Dwerror` would
+reach the libraries in `subprojects/` too). The libraries' headers are
+included as system headers, so their warnings stay theirs.
 
 The tests must pass under AddressSanitizer, LeakSanitizer and
 UndefinedBehaviorSanitizer, as CI runs them:
 
 ```sh
-meson setup build-asan -Db_sanitize=address,undefined
+meson setup build-asan -Db_sanitize=address,undefined -Dstrict=true
 meson test -C build-asan
 ```
 
@@ -92,11 +130,13 @@ See `lib/include/madrip/madrip.h`. In short:
   outputs at once, and a `madrip_tee` feeds it, the checksums and the
   ReplayGain measurement the same samples;
 - a format is one file in `lib/src/` implementing the interface in
-  `lib/src/encoder.h`.
+  `lib/src/encoder.h`, and a metadata provider one implementing
+  `lib/src/provider.h`.
 
 The bundled libraries' licenses: libFLAC and libogg are BSD-3-Clause,
 libebur128 is MIT (its bundled `sys/queue.h`, used on Windows, is
-BSD-3-Clause), libcdio and libcdio-paranoia are GPL-3.0-or-later.
+BSD-3-Clause), cJSON is MIT, libcurl is under the curl license (MIT-style),
+and libcdio and libcdio-paranoia are GPL-3.0-or-later.
 
 ## License
 

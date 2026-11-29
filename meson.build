@@ -6,12 +6,38 @@ project('madrip', 'c',
   meson_version: '>= 1.3.0',
   default_options: [
     'c_std=c11',
-    'warning_level=2',
+    'warning_level=3',
     'buildtype=debugoptimized',
   ],
 )
 
 cc = meson.get_compiler('c')
+
+# Every warning that points at unportable or undefined C, on top of
+# warning_level=3 (-Wall -Wextra -Wpedantic; /W4 for MSVC).  They apply to
+# madrip's own code: add_project_arguments() does not reach subprojects.
+add_project_arguments(cc.get_supported_arguments(
+  # Implicit narrowing and sign changes (in C, -Wconversion includes
+  # -Wsign-conversion), and float pitfalls.
+  '-Wconversion', '-Wdouble-promotion', '-Wfloat-equal',
+  # Casts that drop const or need stricter alignment than they get.
+  '-Wcast-qual', '-Wcast-align=strict',
+  # Arithmetic on void * and function pointers, a GNU extension.
+  '-Wpointer-arith',
+  '-Wnull-dereference',
+  # Declarations: prototypes everywhere, nothing hidden or repeated.
+  '-Wstrict-prototypes', '-Wmissing-prototypes', '-Wold-style-definition',
+  '-Wredundant-decls', '-Wnested-externs', '-Wshadow',
+  # The preprocessor and formats.
+  '-Wundef', '-Wformat=2',
+  # Variable-length arrays, which MSVC does not have.
+  '-Wvla',
+  '-Wwrite-strings', '-Wimplicit-fallthrough',
+), language: 'c')
+if get_option('strict')
+  add_project_arguments(cc.get_argument_syntax() == 'msvc' ? '/WX' : '-Werror',
+                        language: 'c')
+endif
 
 if cc.get_argument_syntax() == 'msvc'
   add_project_arguments('-D_CRT_SECURE_NO_WARNINGS', '-D_CRT_NONSTDC_NO_WARNINGS',
@@ -21,20 +47,52 @@ endif
 # libcdio and libcdio-paranoia come from the system when they are new
 # enough, and otherwise from the wraps in subprojects/, which point at
 # branches that build with Meson on every platform, MSVC included.
-libcdio_dep = dependency('libcdio', version: '>= 2.1.0',
+# libcdio 2.3 is the first to open the data file a cue sheet's FILE line
+# names; before, it took the cue sheet's own name with .bin instead.
+libcdio_dep = dependency('libcdio', version: '>= 2.3.0',
   default_options: ['tests=false', 'examples=false', 'cxx=false',
                     'cd-drive=false', 'cd-info=false', 'cd-read=false',
                     'iso-info=false', 'iso-read=false',
                     'cdda-player=disabled', 'cddb=disabled',
                     'man=disabled', 'info=disabled'])
 paranoia_options = ['tests=false', 'examples=false', 'cxx=false']
-libcdio_cdda_dep = dependency('libcdio_cdda', version: '>= 10.2',
-  default_options: paranoia_options)
-libcdio_paranoia_dep = dependency('libcdio_paranoia', version: '>= 10.2',
-  default_options: paranoia_options)
+# A system libcdio-paranoia is linked against the system libcdio: with
+# libcdio from the wrap, it must come from its wrap too, or the process
+# would hold two libcdios.
+if libcdio_dep.type_name() == 'internal'
+  paranoia = subproject('libcdio-paranoia', default_options: paranoia_options)
+  libcdio_cdda_dep = paranoia.get_variable('libcdio_cdda_dep')
+  libcdio_paranoia_dep = paranoia.get_variable('libcdio_paranoia_dep')
+else
+  libcdio_cdda_dep = dependency('libcdio_cdda', version: '>= 10.2',
+    default_options: paranoia_options)
+  libcdio_paranoia_dep = dependency('libcdio_paranoia', version: '>= 10.2',
+    default_options: paranoia_options)
+endif
 
 flac_dep = dependency('flac', version: '>= 1.3.0', required: get_option('flac'))
 libebur128_dep = dependency('libebur128', version: '>= 1.2.4')
+cjson_dep = dependency('libcjson', version: '>= 1.7.10')
+# Network providers (MusicBrainz) need libcurl 7.57 or newer, which shares
+# connections between handles.  From the wrap, only HTTP(S), without the
+# curl tool and tests.
+curl_dep = dependency('libcurl', version: '>= 7.57.0',
+  required: get_option('network'),
+  default_options: ['tool=disabled', 'tests=disabled', 'unittests=disabled',
+                    'brotli=disabled', 'zstd=disabled', 'psl=disabled',
+                    'idn=disabled', 'ssh=disabled', 'ldap=disabled',
+                    'ldaps=disabled', 'gss-api=disabled'])
+
+# Our warnings are for our code: the libraries' headers are included as
+# system headers, so that what they declare (twice, say) is not reported in
+# every file that includes them.
+libcdio_dep = libcdio_dep.as_system()
+libcdio_cdda_dep = libcdio_cdda_dep.as_system()
+libcdio_paranoia_dep = libcdio_paranoia_dep.as_system()
+flac_dep = flac_dep.as_system()
+libebur128_dep = libebur128_dep.as_system()
+cjson_dep = cjson_dep.as_system()
+curl_dep = curl_dep.as_system()
 
 subdir('lib')
 
@@ -51,6 +109,7 @@ summary({
   'libcdio-paranoia': libcdio_paranoia_dep.version(),
   'FLAC': flac_dep.found(),
   'libebur128': libebur128_dep.version(),
+  'Network (libcurl)': curl_dep.found(),
   'CLI': get_option('cli').allowed(),
   'Tests': get_option('tests'),
 }, section: 'madrip')

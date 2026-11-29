@@ -1,0 +1,368 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Disc IDs and the metadata providers: test_metadata DISC.cue LATIN1.cue
+ * SERVER, the second being the same disc with an ISO-8859-1 cue sheet, and
+ * where SERVER is the fake MusicBrainz test_metadata.py runs (or "-" to
+ * skip the network part).
+ */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <madrip/madrip.h>
+
+static int failures;
+
+#define CHECK(cond)                                                          \
+    do {                                                                     \
+        if (!(cond)) {                                                       \
+            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
+                    #cond);                                                  \
+            failures++;                                                      \
+        }                                                                    \
+    } while (0)
+
+#define CHECK_OK(call, err)                                                  \
+    do {                                                                     \
+        madrip_status st_ = (call);                                          \
+        if (st_ != MADRIP_OK) {                                              \
+            fprintf(stderr, "%s:%d: %s: %s (%s)\n", __FILE__, __LINE__,      \
+                    #call, madrip_status_string(st_), (err).message);        \
+            failures++;                                                      \
+        }                                                                    \
+    } while (0)
+
+static bool is(const madrip_tags *t, const char *key, const char *want)
+{
+    const char *v = madrip_tags_get(t, key);
+    if (v && want && strcmp(v, want) == 0)
+        return true;
+    fprintf(stderr, "%s is \"%s\", not \"%s\"\n", key, v ? v : "(none)",
+            want ? want : "(none)");
+    return false;
+}
+
+/* How many values @key has. */
+static int values(const madrip_tags *t, const char *key)
+{
+    int n = 0;
+    const char *k;
+    for (size_t i = 0; madrip_tags_at(t, i, &k, NULL); i++)
+        n += strcmp(k, key) == 0;
+    return n;
+}
+
+/* --------------------------------------------------------------------- */
+
+/* Five's "Invincible" (RCA 74321 71392 2), an Enhanced CD: 55 audio tracks
+ * and a data track.  MusicBrainz knows it by this disc ID, and AccurateRip
+ * has it under both sets of IDs. */
+static const int32_t invincible[] = {
+    0,      13530,  28338,  43628,  56895,  72465,  91880,  110735,
+    130030, 145275, 161048, 180510, 193305, 208620, 227170, 227558,
+    227945, 228333, 228720, 229108, 229495, 229883, 230270, 230658,
+    231045, 231433, 231820, 232208, 232595, 232983, 233370, 233758,
+    234145, 234533, 234920, 235308, 235695, 236083, 236470, 236858,
+    237245, 237633, 238020, 238408, 238795, 239183, 239570, 239958,
+    240345, 240733, 241120, 241508, 241895, 242282, 242671, 266726,
+};
+
+static void test_disc_ids(const madrip_toc *image)
+{
+    madrip_error err;
+    madrip_disc_ids ids;
+
+    /* The test image, against an independent computation (Python's
+     * hashlib and base64). */
+    CHECK_OK(madrip_disc_ids_compute(image, &ids, &err), err);
+    CHECK(strcmp(ids.musicbrainz, "KG.NY06lnFMeS7Ks1mw0UPzgJX4-") == 0);
+    CHECK(strcmp(ids.musicbrainz_toc, "1 3 2350 150 600 1650") == 0);
+    CHECK(ids.audio_tracks == 3);
+    /* No data track: both sets of AccurateRip IDs agree. */
+    CHECK(ids.accuraterip_id1 == ids.accuraterip_session_id1);
+    CHECK(ids.accuraterip_cddb == ids.accuraterip_session_cddb);
+    /* 0 + 450 + 1500 + 2200, and 1 * 1 + 450 * 2 + 1500 * 3 + 2200 * 4. */
+    CHECK(ids.accuraterip_id1 == 4150);
+    CHECK(ids.accuraterip_id2 == 14201);
+
+    madrip_toc toc;
+    memset(&toc, 0, sizeof(toc));
+    int n = (int)(sizeof(invincible) / sizeof(invincible[0]));
+    toc.first_track = 1;
+    toc.track_count = n;
+    toc.leadout = 327374;
+    for (int i = 0; i < n; i++) {
+        toc.tracks[i].number = i + 1;
+        toc.tracks[i].start = invincible[i];
+        toc.tracks[i].audio = i < n - 1;
+        int32_t end = i + 1 < n ? invincible[i + 1] : toc.leadout;
+        /* The last audio track ends before the Enhanced CD gap. */
+        toc.tracks[i].length = end - invincible[i] - (i == n - 2 ? 11400 : 0);
+    }
+    CHECK_OK(madrip_disc_ids_compute(&toc, &ids, &err), err);
+    CHECK(strcmp(ids.musicbrainz, "XordmM7gRA2t_3zhgO3Dx2oJl4o-") == 0);
+    CHECK(strcmp(ids.freedb, "fb110c38") == 0);
+    CHECK(ids.audio_tracks == 55);
+    CHECK(ids.accuraterip_id1 == 0x00ade123u);
+    CHECK(ids.accuraterip_id2 == 0x162f4656u);
+    CHECK(ids.accuraterip_cddb == 0xfb110c38u);
+    CHECK(ids.accuraterip_session_id1 == 0x00acc7b3u);
+    CHECK(ids.accuraterip_session_id2 == 0x15f1b5d6u);
+    CHECK(ids.accuraterip_session_cddb == 0xe60d4c37u);
+
+    toc.track_count = 0;
+    CHECK(madrip_disc_ids_compute(&toc, &ids, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+}
+
+/* --------------------------------------------------------------------- */
+
+static void test_registry(void)
+{
+    madrip_error err;
+    CHECK(madrip_provider_find("musicbrainz") &&
+          madrip_provider_find("musicbrainz")->network);
+    CHECK(madrip_provider_find("cdtext") &&
+          !madrip_provider_find("cdtext")->network);
+    CHECK(madrip_provider_find("nope") == NULL);
+
+    madrip_provider *p;
+    CHECK(madrip_provider_new("nope", &p, &err) == MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK_OK(madrip_provider_new("musicbrainz", &p, &err), err);
+    CHECK(madrip_provider_set_option(p, "server", "ftp://x", &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_provider_set_option(p, "interval", "-1", &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_provider_set_option(p, "colour", "red", &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK_OK(madrip_provider_set_option(p, "server", "https://x.test/", &err),
+             err);
+    madrip_provider_free(p);
+    CHECK_OK(madrip_provider_new("cdtext", &p, &err), err);
+    CHECK(madrip_provider_set_option(p, "x", "y", &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    madrip_provider_free(p);
+}
+
+static void test_cdtext(madrip_drive *drive, const madrip_toc *toc)
+{
+    madrip_error err;
+    madrip_provider *p;
+    madrip_releases *found = NULL;
+    CHECK_OK(madrip_provider_new("cdtext", &p, &err), err);
+    CHECK_OK(madrip_provider_lookup(p, drive, toc, &found, &err), err);
+    CHECK(madrip_releases_count(found) == 1);
+    const madrip_release *r = madrip_releases_at(found, 0);
+    if (r) {
+        CHECK(madrip_release_exact(r));
+        CHECK(strcmp(madrip_release_provider(r), "cdtext") == 0);
+        const madrip_tags *album = madrip_release_album_tags(r);
+        CHECK(is(album, "ALBUM", "Noise Caf\xc3\xa9"));
+        CHECK(is(album, "ALBUMARTIST", "The Testers"));
+        CHECK(is(madrip_release_track_tags(r, 1), "TITLE", "First"));
+        CHECK(is(madrip_release_track_tags(r, 1), "ARTIST", "A. Singer"));
+        CHECK(is(madrip_release_track_tags(r, 1), "LYRICIST", "W. Riter"));
+        CHECK(is(madrip_release_track_tags(r, 3), "TITLE", "Third"));
+        /* No performer of its own: the album's. */
+        CHECK(is(madrip_release_track_tags(r, 3), "ARTIST", "The Testers"));
+        CHECK(madrip_release_track_tags(r, 4) == NULL);
+        CHECK(strstr(madrip_release_description(r), "Noise Caf") != NULL);
+    }
+    madrip_releases_free(found);
+
+    /* It needs the drive. */
+    CHECK(madrip_provider_lookup(p, NULL, toc, &found, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    madrip_provider_free(p);
+}
+
+/* --------------------------------------------------------------------- */
+
+static madrip_provider *musicbrainz(const char *server, const char *path)
+{
+    madrip_error err;
+    madrip_provider *p = NULL;
+    char url[512];
+    snprintf(url, sizeof(url), "%s/%s", server, path);
+    CHECK_OK(madrip_provider_new("musicbrainz", &p, &err), err);
+    CHECK_OK(madrip_provider_set_option(p, "server", url, &err), err);
+    CHECK_OK(madrip_provider_set_option(p, "interval", "0", &err), err);
+    return p;
+}
+
+static void check_exact(const madrip_releases *found)
+{
+    CHECK(madrip_releases_count(found) == 2);
+    const madrip_release *r = madrip_releases_at(found, 0);
+    if (!r)
+        return;
+    CHECK(madrip_release_exact(r));
+    const madrip_tags *a = madrip_release_album_tags(r);
+    CHECK(is(a, "ALBUM", "Noise Caf\xc3\xa9"));
+    CHECK(is(a, "ALBUMARTIST", "The Testers & Ms. Guest"));
+    CHECK(is(a, "ALBUMARTISTSORT", "Testers, The & Guest, Ms"));
+    CHECK(values(a, "MUSICBRAINZ_ALBUMARTISTID") == 2);
+    CHECK(is(a, "MUSICBRAINZ_ALBUMID", "11111111-1111-4111-8111-111111111111"));
+    CHECK(is(a, "MUSICBRAINZ_RELEASEGROUPID",
+             "22222222-2222-4222-8222-222222222222"));
+    CHECK(is(a, "MUSICBRAINZ_DISCID", "KG.NY06lnFMeS7Ks1mw0UPzgJX4-"));
+    CHECK(is(a, "DATE", "2026-05-01"));
+    CHECK(is(a, "ORIGINALDATE", "2025-11-30"));
+    CHECK(is(a, "ORIGINALYEAR", "2025"));
+    CHECK(is(a, "RELEASETYPE", "album"));
+    CHECK(values(a, "RELEASETYPE") == 2); /* album, live */
+    CHECK(is(a, "RELEASESTATUS", "official"));
+    CHECK(is(a, "RELEASECOUNTRY", "GB"));
+    CHECK(is(a, "BARCODE", "0724384960650"));
+    CHECK(madrip_tags_get(a, "ASIN") == NULL); /* null in the JSON */
+    CHECK(is(a, "LABEL", "Test Records"));
+    CHECK(is(a, "CATALOGNUMBER", "TEST 001"));
+    CHECK(is(a, "SCRIPT", "Latn"));
+    CHECK(is(a, "MEDIA", "CD"));
+    CHECK(madrip_tags_get(a, "DISCSUBTITLE") == NULL); /* "" */
+    CHECK(is(a, "DISCNUMBER", "1"));
+    CHECK(is(a, "DISCTOTAL", "1"));
+    CHECK(is(a, "TRACKTOTAL", "3"));
+
+    const madrip_tags *t1 = madrip_release_track_tags(r, 1);
+    CHECK(is(t1, "TITLE", "First Track")); /* the track's, not the recording's */
+    CHECK(is(t1, "ARTIST", "A. Singer feat. Ms. Guest"));
+    CHECK(is(t1, "ARTISTSORT", "Singer, A. feat. Guest, Ms"));
+    CHECK(is(t1, "ARTISTS", "A. Singer"));
+    CHECK(values(t1, "ARTISTS") == 2);
+    CHECK(values(t1, "MUSICBRAINZ_ARTISTID") == 2);
+    CHECK(is(t1, "MUSICBRAINZ_TRACKID", "44444444-0000-4000-8000-000000000001"));
+    CHECK(is(t1, "MUSICBRAINZ_RELEASETRACKID",
+             "33333333-0000-4000-8000-000000000001"));
+    CHECK(is(t1, "ISRC", "GBAYE2600099"));
+    CHECK(is(t1, "TRACKNUMBER", "1"));
+    /* Track 3's credit comes from its recording. */
+    CHECK(is(madrip_release_track_tags(r, 3), "ARTIST", "The Testers"));
+    CHECK(is(madrip_release_track_tags(r, 3), "TITLE", "Third: Track?"));
+
+    /* The second release: this disc is its second medium. */
+    r = madrip_releases_at(found, 1);
+    if (!r)
+        return;
+    CHECK(madrip_release_exact(r));
+    a = madrip_release_album_tags(r);
+    CHECK(is(a, "DISCNUMBER", "2"));
+    CHECK(is(a, "DISCTOTAL", "2"));
+    CHECK(is(a, "DISCSUBTITLE", "The Album"));
+    CHECK(madrip_tags_get(a, "BARCODE") == NULL);
+    CHECK(is(madrip_release_track_tags(r, 2), "TITLE", "Second Track"));
+    CHECK(strstr(madrip_release_description(r), "CD 2/2") != NULL);
+}
+
+static bool cancel_now(void *opaque)
+{
+    (void)opaque;
+    return true;
+}
+
+static void test_musicbrainz(const madrip_toc *toc, const char *server)
+{
+    madrip_error err;
+    madrip_releases *found = NULL;
+
+    /* Three lookups in a row: test_metadata.py checks that they shared a
+     * connection. */
+    for (int i = 0; i < 3; i++) {
+        madrip_provider *p = musicbrainz(server, "exact");
+        CHECK_OK(madrip_provider_lookup(p, NULL, toc, &found, &err), err);
+        check_exact(found);
+        madrip_releases_free(found);
+        madrip_provider_free(p);
+    }
+
+    /* A close TOC only: not exact, the medium found by its track count. */
+    madrip_provider *p = musicbrainz(server, "toc");
+    CHECK_OK(madrip_provider_lookup(p, NULL, toc, &found, &err), err);
+    CHECK(madrip_releases_count(found) == 1);
+    const madrip_release *r = madrip_releases_at(found, 0);
+    if (r) {
+        CHECK(!madrip_release_exact(r));
+        CHECK(madrip_tags_get(madrip_release_album_tags(r),
+                              "MUSICBRAINZ_DISCID") == NULL);
+        CHECK(is(madrip_release_track_tags(r, 3), "TITLE", "Three"));
+    }
+    madrip_releases_free(found);
+    madrip_provider_free(p);
+
+    /* Unknown: nothing, and not an error. */
+    p = musicbrainz(server, "unknown");
+    CHECK_OK(madrip_provider_lookup(p, NULL, toc, &found, &err), err);
+    CHECK(madrip_releases_count(found) == 0);
+    madrip_releases_free(found);
+    madrip_provider_free(p);
+
+    /* Busy (503) once, then fine: retried. */
+    p = musicbrainz(server, "busy");
+    CHECK_OK(madrip_provider_lookup(p, NULL, toc, &found, &err), err);
+    CHECK(madrip_releases_count(found) == 2);
+    madrip_releases_free(found);
+    madrip_provider_free(p);
+
+    /* Errors. */
+    p = musicbrainz(server, "error");
+    CHECK(madrip_provider_lookup(p, NULL, toc, &found, &err) ==
+          MADRIP_ERR_NETWORK);
+    CHECK(found == NULL);
+    CHECK(strstr(err.message, "500") != NULL);
+    madrip_provider_free(p);
+    p = musicbrainz(server, "garbage");
+    CHECK(madrip_provider_lookup(p, NULL, toc, &found, &err) ==
+          MADRIP_ERR_PARSE);
+    madrip_provider_free(p);
+    p = musicbrainz(server, "exact");
+    madrip_provider_set_cancel(p, cancel_now, NULL);
+    CHECK(madrip_provider_lookup(p, NULL, toc, &found, &err) ==
+          MADRIP_ERR_CANCELLED);
+    madrip_provider_free(p);
+    p = musicbrainz("http://127.0.0.1:9", "nothing-listens");
+    CHECK(madrip_provider_lookup(p, NULL, toc, &found, &err) ==
+          MADRIP_ERR_NETWORK);
+    madrip_provider_free(p);
+}
+
+int main(int argc, char **argv)
+{
+    if (argc != 4) {
+        fprintf(stderr, "usage: test_metadata DISC.cue LATIN1.cue SERVER\n");
+        return 2;
+    }
+    CHECK_OK(madrip_set_user_agent("madrip-test/1.0", NULL),
+             (madrip_error){0});
+
+    madrip_error err;
+    madrip_drive *drive = NULL;
+    madrip_toc toc;
+    CHECK_OK(madrip_drive_open(argv[1], &drive, &err), err);
+    if (!drive)
+        return 1;
+    CHECK_OK(madrip_read_toc(drive, &toc, &err), err);
+
+    test_disc_ids(&toc);
+    test_registry();
+    test_cdtext(drive, &toc);
+    if (strcmp(argv[3], "-") != 0)
+        test_musicbrainz(&toc, argv[3]);
+
+    /* A Latin-1 cue sheet gives the same text. */
+    madrip_drive *latin1 = NULL;
+    CHECK_OK(madrip_drive_open(argv[2], &latin1, &err), err);
+    if (latin1) {
+        madrip_toc toc1;
+        CHECK_OK(madrip_read_toc(latin1, &toc1, &err), err);
+        test_cdtext(latin1, &toc1);
+        madrip_drive_close(latin1);
+    }
+
+    madrip_drive_close(drive);
+    if (failures)
+        fprintf(stderr, "%d checks failed\n", failures);
+    return failures ? 1 : 0;
+}

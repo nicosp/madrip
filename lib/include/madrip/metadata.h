@@ -1,0 +1,158 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/**
+ * @file metadata.h
+ * Disc identifiers, and metadata from providers.
+ *
+ * A *provider* is a source of metadata: "musicbrainz" asks MusicBrainz
+ * over the network, "cdtext" reads the disc's own CD-Text.  Each returns
+ * candidate *releases*: what a release is called, by whom, and so on, as
+ * album tags plus tags per track, in the tag names MusicBrainz Picard uses
+ * (see tags.h).  The caller picks one, or lets the user pick.
+ *
+ * Network providers share one HTTP connection pool, DNS cache and TLS
+ * session cache for the whole process, so consecutive requests to a server
+ * reuse the same connection.
+ */
+
+#ifndef MADRIP_METADATA_H
+#define MADRIP_METADATA_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include <madrip/madrip.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* ------------------------------------------------------------------ */
+/* Disc identifiers                                                    */
+/* ------------------------------------------------------------------ */
+
+typedef struct madrip_disc_ids {
+    /** The MusicBrainz disc ID: 28 characters of SHA-1 in base64. */
+    char musicbrainz[29];
+    /** The TOC as MusicBrainz takes it for lookups by TOC: "first last
+     * lead-out offsets...", in sectors from the start of the lead-in. */
+    char musicbrainz_toc[1024];
+    /** The freedb/CDDB disc ID, 8 hex digits. */
+    char freedb[9];
+    /** AccurateRip's two disc IDs, and the CDDB ID it files them under,
+     * from the audio tracks and the disc's lead-out. */
+    uint32_t accuraterip_id1, accuraterip_id2, accuraterip_cddb;
+    /** The same, as some rippers submit an Enhanced CD: from its audio
+     * session alone, up to the session's end, the CDDB ID over the audio
+     * tracks.  Most submissions use the IDs above; for other discs the two
+     * are the same. */
+    uint32_t accuraterip_session_id1, accuraterip_session_id2,
+        accuraterip_session_cddb;
+    /** The audio tracks counted, as MusicBrainz and AccurateRip do. */
+    int audio_tracks;
+} madrip_disc_ids;
+
+/**
+ * Work out the identifiers of the disc @p toc describes.  MusicBrainz
+ * counts only an Enhanced CD's audio session; freedb counts every track;
+ * AccurateRip the audio tracks, ending at the disc's lead-out (but see
+ * accuraterip_session_id1).
+ */
+MADRIP_API madrip_status madrip_disc_ids_compute(const madrip_toc *toc,
+                                                 madrip_disc_ids *ids,
+                                                 madrip_error *err);
+
+/* ------------------------------------------------------------------ */
+/* Releases                                                            */
+/* ------------------------------------------------------------------ */
+
+typedef struct madrip_release madrip_release;
+typedef struct madrip_releases madrip_releases;
+
+MADRIP_API size_t madrip_releases_count(const madrip_releases *releases);
+MADRIP_API const madrip_release *
+madrip_releases_at(const madrip_releases *releases, size_t index);
+MADRIP_API void madrip_releases_free(madrip_releases *releases);
+
+/** The provider it came from: "musicbrainz". */
+MADRIP_API const char *madrip_release_provider(const madrip_release *release);
+/** One line to choose it by: "Artist – Title (2001, GB, CD 1/2)". */
+MADRIP_API const char *
+madrip_release_description(const madrip_release *release);
+/** True if it matched the disc ID itself, false if only a similar TOC. */
+MADRIP_API bool madrip_release_exact(const madrip_release *release);
+/** ALBUM, ALBUMARTIST, DATE, MUSICBRAINZ_ALBUMID and the like. */
+MADRIP_API const madrip_tags *
+madrip_release_album_tags(const madrip_release *release);
+/** TITLE, ARTIST and the like for the disc's track numbered @p number,
+ * or NULL if the release says nothing of it. */
+MADRIP_API const madrip_tags *
+madrip_release_track_tags(const madrip_release *release, int number);
+
+/* ------------------------------------------------------------------ */
+/* Providers                                                           */
+/* ------------------------------------------------------------------ */
+
+typedef struct madrip_provider_info {
+    const char *name;        /**< "musicbrainz" */
+    const char *description;
+    bool network;            /**< It asks a server. */
+    /** Its options, one per line, as "name=default: description". */
+    const char *options;
+} madrip_provider_info;
+
+/** The providers built in, @p index from 0 until NULL. */
+MADRIP_API const madrip_provider_info *madrip_provider_get(size_t index);
+MADRIP_API const madrip_provider_info *madrip_provider_find(const char *name);
+
+typedef struct madrip_provider madrip_provider;
+
+MADRIP_API madrip_status madrip_provider_new(const char *name,
+                                             madrip_provider **provider,
+                                             madrip_error *err);
+MADRIP_API void madrip_provider_free(madrip_provider *provider);
+MADRIP_API const madrip_provider_info *
+madrip_provider_info_of(const madrip_provider *provider);
+
+/** Set an option, such as MusicBrainz's "server". */
+MADRIP_API madrip_status madrip_provider_set_option(madrip_provider *provider,
+                                                    const char *name,
+                                                    const char *value,
+                                                    madrip_error *err);
+
+/** Polled while a network request runs; return true to cancel it. */
+typedef bool (*madrip_cancel_cb)(void *opaque);
+
+MADRIP_API void madrip_provider_set_cancel(madrip_provider *provider,
+                                           madrip_cancel_cb cancel,
+                                           void *opaque);
+
+/**
+ * Look the disc up.  @p drive is needed by providers that read the disc
+ * (CD-Text); network providers only use @p toc.  Finding nothing is not an
+ * error: @p *releases is then empty.
+ */
+MADRIP_API madrip_status madrip_provider_lookup(madrip_provider *provider,
+                                                madrip_drive *drive,
+                                                const madrip_toc *toc,
+                                                madrip_releases **releases,
+                                                madrip_error *err);
+
+/**
+ * The User-Agent of every HTTP request, "madrip/VERSION" by default.
+ * MusicBrainz asks for the application's name, version and a contact URL
+ * or e-mail address in it.  Process-wide, like the connection pool: set it
+ * once, before lookups start.
+ */
+MADRIP_API madrip_status madrip_set_user_agent(const char *user_agent,
+                                               madrip_error *err);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

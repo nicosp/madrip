@@ -1,0 +1,27 @@
+{
+  "release-count": 1,
+  "release-offset": 0,
+  "releases": [
+    {
+      "id": "99999999-9999-4999-8999-999999999999",
+      "title": "Close Enough",
+      "status": "Promotion",
+      "artist-credit": [
+        {"name": "Someone Else", "joinphrase": "",
+         "artist": {"id": "aaaaaaaa-0000-4000-8000-000000000009",
+                    "name": "Someone Else", "sort-name": "Else, Someone"}}
+      ],
+      "media": [
+        {"position": 1, "format": "CD", "track-count": 3, "discs": [],
+         "tracks": [
+           {"id": "t1", "position": 1, "title": "One",
+            "recording": {"id": "r1"}},
+           {"id": "t2", "position": 2, "title": "Two",
+            "recording": {"id": "r2"}},
+           {"id": "t3", "position": 3, "title": "Three",
+            "recording": {"id": "r3"}}
+         ]}
+      ]
+    }
+  ]
+}

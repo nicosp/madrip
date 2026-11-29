@@ -15,10 +15,15 @@ endif
 sources = files(
   'src/checksum.c',
   'src/compat.c',
+  'src/discid.c',
   'src/drive.c',
   'src/enc_pcm.c',
   'src/encode.c',
+  'src/http.c',
   'src/log.c',
+  'src/metadata.c',
+  'src/prov_cdtext.c',
+  'src/prov_musicbrainz.c',
   'src/read.c',
   'src/replaygain.c',
   'src/status.c',
@@ -26,8 +31,13 @@ sources = files(
   'src/toc.c',
 )
 deps = [libcdio_dep, libcdio_cdda_dep, libcdio_paranoia_dep, libebur128_dep,
-        dependency('threads')]
+        cjson_dep, dependency('threads')]
 lib_args = ['-DMADRIP_BUILDING'] + static_args
+
+if curl_dep.found()
+  deps += curl_dep
+  lib_args += '-DMADRIP_HAVE_CURL'
+endif
 
 if flac_dep.found()
   sources += files('src/enc_flac.c')

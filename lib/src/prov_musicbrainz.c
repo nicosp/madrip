@@ -1,0 +1,535 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * MusicBrainz, through its web service (https://musicbrainz.org/doc/
+ * MusicBrainz_API), in JSON.  One request per lookup: the disc ID, with
+ * the TOC so that a disc MusicBrainz does not know yet still finds the
+ * releases whose TOC is close.
+ *
+ * Tags take the names MusicBrainz Picard writes, so files ripped by
+ * madrip and tagged by Picard agree.
+ */
+
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <cjson/cJSON.h>
+
+#include "http.h"
+#include "provider.h"
+
+typedef struct mb_settings {
+    char *server;
+    long interval_ms;
+    bool fuzzy;
+} mb_settings;
+
+static void mb_init(void *settings)
+{
+    mb_settings *s = settings;
+    s->server = madrip_strdup("https://musicbrainz.org");
+    s->interval_ms = 1000;
+    s->fuzzy = true;
+}
+
+static void mb_uninit(void *settings)
+{
+    mb_settings *s = settings;
+    free(s->server);
+}
+
+static madrip_status mb_set_option(void *settings, const char *name,
+                                   const char *value, madrip_error *err)
+{
+    mb_settings *s = settings;
+    if (strcmp(name, "server") == 0) {
+        if (strncmp(value, "http://", 7) != 0 &&
+            strncmp(value, "https://", 8) != 0)
+            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                    "musicbrainz: server is an http:// or "
+                                    "https:// URL, not \"%s\"", value);
+        char *copy = madrip_strdup(value);
+        if (!copy)
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
+                                    "out of memory");
+        size_t n = strlen(copy);
+        while (n > 0 && copy[n - 1] == '/')
+            copy[--n] = '\0';
+        free(s->server);
+        s->server = copy;
+        return MADRIP_OK;
+    }
+    if (strcmp(name, "interval") == 0) {
+        if (madrip_parse_int(value, 0, 60000, &s->interval_ms))
+            return MADRIP_OK;
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "musicbrainz: interval is 0 to 60000 ms, "
+                                "not \"%s\"", value);
+    }
+    if (strcmp(name, "fuzzy") == 0) {
+        if (madrip_parse_bool(value, &s->fuzzy))
+            return MADRIP_OK;
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "musicbrainz: fuzzy is true or false, not "
+                                "\"%s\"", value);
+    }
+    return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                            "musicbrainz has no option \"%s\"", name);
+}
+
+/* --------------------------------------------------------------------- */
+
+/* MusicBrainz asks clients for at most one request a second, from the
+ * whole process; requests wait their turn here. */
+static madrip_mutex rate_lock = MADRIP_MUTEX_INIT;
+static int64_t last_request_ms;
+static bool any_request;
+
+static void wait_turn(long interval_ms)
+{
+    madrip_mutex_lock(&rate_lock);
+    int64_t now = madrip_monotonic_ms();
+    if (any_request && now < last_request_ms + interval_ms) {
+        madrip_sleep_ms(last_request_ms + interval_ms - now);
+        now = madrip_monotonic_ms();
+    }
+    last_request_ms = now;
+    any_request = true;
+    madrip_mutex_unlock(&rate_lock);
+}
+
+/* --------------------------------------------------------------------- */
+
+static const char *str(const cJSON *object, const char *key)
+{
+    const cJSON *v = cJSON_GetObjectItemCaseSensitive(object, key);
+    return cJSON_IsString(v) && v->valuestring && *v->valuestring
+               ? v->valuestring
+               : NULL;
+}
+
+static const cJSON *obj(const cJSON *object, const char *key)
+{
+    const cJSON *v = cJSON_GetObjectItemCaseSensitive(object, key);
+    return cJSON_IsObject(v) ? v : NULL;
+}
+
+static const cJSON *arr(const cJSON *object, const char *key)
+{
+    const cJSON *v = cJSON_GetObjectItemCaseSensitive(object, key);
+    return cJSON_IsArray(v) ? v : NULL;
+}
+
+/* cJSON_ArrayForEach evaluates its array twice: here a lookup each time,
+ * which the compiler cannot prove gives the same, non-NULL, result. */
+static const cJSON *children(const cJSON *array)
+{
+    return array ? array->child : NULL;
+}
+
+#define FOR_EACH(element, array) \
+    for (element = children(array); element; element = element->next)
+
+static bool set(madrip_tags *t, const char *key, const char *value)
+{
+    return !value || madrip_tags_set(t, key, value);
+}
+
+static bool add(madrip_tags *t, const char *key, const char *value)
+{
+    return !value || madrip_tags_add(t, key, value);
+}
+
+static char *lower(const char *s)
+{
+    char *l = s ? madrip_strdup(s) : NULL;
+    for (char *p = l; p && *p; p++)
+        *p = (char)tolower((unsigned char)*p);
+    return l;
+}
+
+static bool set_lower(madrip_tags *t, const char *key, const char *value,
+                      bool multi)
+{
+    if (!value)
+        return true;
+    char *l = lower(value);
+    bool ok = l && (multi ? madrip_tags_add(t, key, l)
+                          : madrip_tags_set(t, key, l));
+    free(l);
+    return ok;
+}
+
+/* An artist credit: "A feat. B" as written, sort names the same way, and
+ * each artist's name and MBID. */
+static bool credit(madrip_tags *t, const cJSON *credits, const char *name_key,
+                   const char *sort_key, const char *names_key,
+                   const char *ids_key)
+{
+    if (!credits || !cJSON_GetArraySize(credits))
+        return true;
+    madrip_strbuf name = {0}, sort = {0};
+    bool ok = true;
+    const cJSON *c;
+    FOR_EACH(c, credits)
+    {
+        const cJSON *artist = obj(c, "artist");
+        const char *credited = str(c, "name");
+        const char *artist_name = artist ? str(artist, "name") : NULL;
+        const char *sort_name = artist ? str(artist, "sort-name") : NULL;
+        const char *join = str(c, "joinphrase");
+        if (!credited)
+            credited = artist_name;
+        madrip_strbuf_add(&name, credited ? credited : "");
+        madrip_strbuf_add(&sort, sort_name ? sort_name
+                                           : credited ? credited : "");
+        if (join) {
+            madrip_strbuf_add(&name, join);
+            madrip_strbuf_add(&sort, join);
+        }
+        if (names_key)
+            ok = ok && add(t, names_key, artist_name ? artist_name : credited);
+        if (ids_key && artist)
+            ok = ok && add(t, ids_key, str(artist, "id"));
+    }
+    if (name.failed || sort.failed)
+        ok = false;
+    if (ok && name.len)
+        ok = set(t, name_key, name.s);
+    if (ok && sort.len && sort_key)
+        ok = set(t, sort_key, sort.s);
+    madrip_strbuf_free(&name);
+    madrip_strbuf_free(&sort);
+    return ok;
+}
+
+/* The medium (disc) of @release that is this disc: the one carrying the
+ * disc ID, or for a TOC match the first CD with as many tracks. */
+static const cJSON *find_medium(const cJSON *release, const char *discid,
+                                int tracks, int *position, int *count)
+{
+    const cJSON *media = arr(release, "media"), *m, *fallback = NULL;
+    *count = cJSON_GetArraySize(media);
+    int i = 0, fallback_i = 0;
+    FOR_EACH(m, media)
+    {
+        i++;
+        const cJSON *d;
+        FOR_EACH(d, arr(m, "discs"))
+        {
+            const char *id = str(d, "id");
+            if (id && strcmp(id, discid) == 0) {
+                *position = i;
+                return m;
+            }
+        }
+        const cJSON *tc = cJSON_GetObjectItemCaseSensitive(m, "track-count");
+        const char *format = str(m, "format");
+        if (!fallback && cJSON_IsNumber(tc) && tc->valueint == tracks &&
+            (!format || strstr(format, "CD"))) {
+            fallback = m;
+            fallback_i = i;
+        }
+    }
+    *position = fallback_i;
+    return fallback;
+}
+
+static bool album_tags(madrip_tags *t, const cJSON *rel, const cJSON *medium,
+                       int disc, int discs, const char *discid)
+{
+    char buf[32];
+    bool ok = set(t, "ALBUM", str(rel, "title")) &&
+              set(t, "MUSICBRAINZ_ALBUMID", str(rel, "id")) &&
+              set(t, "DATE", str(rel, "date")) &&
+              set(t, "RELEASECOUNTRY", str(rel, "country")) &&
+              set(t, "BARCODE", str(rel, "barcode")) &&
+              set(t, "ASIN", str(rel, "asin")) &&
+              set_lower(t, "RELEASESTATUS", str(rel, "status"), false) &&
+              credit(t, arr(rel, "artist-credit"), "ALBUMARTIST",
+                     "ALBUMARTISTSORT", NULL, "MUSICBRAINZ_ALBUMARTISTID");
+
+    const cJSON *rg = obj(rel, "release-group");
+    if (ok && rg) {
+        const char *first = str(rg, "first-release-date");
+        ok = set(t, "MUSICBRAINZ_RELEASEGROUPID", str(rg, "id")) &&
+             set(t, "ORIGINALDATE", first) &&
+             set_lower(t, "RELEASETYPE", str(rg, "primary-type"), true);
+        if (ok && first && strlen(first) >= 4) {
+            snprintf(buf, sizeof(buf), "%.4s", first);
+            ok = set(t, "ORIGINALYEAR", buf);
+        }
+        const cJSON *sec;
+        FOR_EACH(sec, arr(rg, "secondary-types"))
+        {
+            if (ok && cJSON_IsString(sec))
+                ok = set_lower(t, "RELEASETYPE", sec->valuestring, true);
+        }
+    }
+
+    const cJSON *li;
+    FOR_EACH(li, arr(rel, "label-info"))
+    {
+        const cJSON *label = obj(li, "label");
+        if (ok && label)
+            ok = add(t, "LABEL", str(label, "name"));
+        if (ok)
+            ok = add(t, "CATALOGNUMBER", str(li, "catalog-number"));
+    }
+
+    const cJSON *text = obj(rel, "text-representation");
+    if (ok && text)
+        ok = set(t, "SCRIPT", str(text, "script")) &&
+             set(t, "LANGUAGE", str(text, "language"));
+
+    if (ok) {
+        ok = set(t, "MEDIA", str(medium, "format")) &&
+             set(t, "DISCSUBTITLE", str(medium, "title"));
+        snprintf(buf, sizeof(buf), "%d", disc);
+        ok = ok && set(t, "DISCNUMBER", buf);
+        snprintf(buf, sizeof(buf), "%d", discs);
+        ok = ok && set(t, "DISCTOTAL", buf);
+        snprintf(buf, sizeof(buf), "%d",
+                 cJSON_GetArraySize(arr(medium, "tracks")));
+        ok = ok && set(t, "TRACKTOTAL", buf);
+    }
+    if (ok && discid)
+        ok = set(t, "MUSICBRAINZ_DISCID", discid);
+    return ok;
+}
+
+static bool track_tags(madrip_tags *t, const cJSON *track, int number)
+{
+    const cJSON *rec = obj(track, "recording");
+    char buf[16];
+    snprintf(buf, sizeof(buf), "%d", number);
+    const char *title = str(track, "title");
+    if (!title && rec)
+        title = str(rec, "title");
+    const cJSON *credits = arr(track, "artist-credit");
+    if (!credits && rec)
+        credits = arr(rec, "artist-credit");
+
+    bool ok = set(t, "TITLE", title) && set(t, "TRACKNUMBER", buf) &&
+              set(t, "MUSICBRAINZ_RELEASETRACKID", str(track, "id")) &&
+              credit(t, credits, "ARTIST", "ARTISTSORT", "ARTISTS",
+                     "MUSICBRAINZ_ARTISTID");
+    if (ok && rec) {
+        ok = set(t, "MUSICBRAINZ_TRACKID", str(rec, "id"));
+        const cJSON *isrc;
+        FOR_EACH(isrc, arr(rec, "isrcs"))
+        {
+            if (ok && cJSON_IsString(isrc))
+                ok = add(t, "ISRC", isrc->valuestring);
+        }
+    }
+    return ok;
+}
+
+static bool describe(madrip_release *r, const madrip_tags *t)
+{
+    madrip_strbuf d = {0};
+    const char *artist = madrip_tags_get(t, "ALBUMARTIST");
+    const char *v;
+    if (artist) {
+        madrip_strbuf_add(&d, artist);
+        madrip_strbuf_add(&d, " \xe2\x80\x93 "); /* en dash */
+    }
+    v = madrip_tags_get(t, "ALBUM");
+    madrip_strbuf_add(&d, v ? v : "(untitled)");
+    madrip_strbuf_add(&d, " (");
+    const char *parts[] = {madrip_tags_get(t, "DATE"),
+                           madrip_tags_get(t, "RELEASECOUNTRY"),
+                           madrip_tags_get(t, "LABEL"),
+                           madrip_tags_get(t, "CATALOGNUMBER"),
+                           madrip_tags_get(t, "BARCODE")};
+    bool first = true;
+    for (size_t i = 0; i < sizeof(parts) / sizeof(parts[0]); i++) {
+        if (!parts[i])
+            continue;
+        if (!first)
+            madrip_strbuf_add(&d, ", ");
+        madrip_strbuf_add(&d, parts[i]);
+        first = false;
+    }
+    const char *media = madrip_tags_get(t, "MEDIA");
+    const char *disc = madrip_tags_get(t, "DISCNUMBER");
+    const char *discs = madrip_tags_get(t, "DISCTOTAL");
+    if (!first)
+        madrip_strbuf_add(&d, ", ");
+    madrip_strbuf_addf(&d, "%s %s/%s)", media ? media : "medium",
+                       disc ? disc : "?", discs ? discs : "?");
+    bool ok = !d.failed && madrip_release_set_description(r, d.s);
+    madrip_strbuf_free(&d);
+    return ok;
+}
+
+/* The TOC's tracks that MusicBrainz's tracklist runs over, in order: the
+ * disc ID's (data track of a mixed-mode disc included) when the counts
+ * agree, otherwise the audio tracks. */
+static int map_tracks(const madrip_toc *toc, int medium_tracks,
+                      int numbers[MADRIP_MAX_TRACKS])
+{
+    int session, last = -1;
+    for (int i = 0; i < toc->track_count; i++) {
+        if (toc->tracks[i].audio)
+            last = i;
+        else if (last >= 0)
+            break;
+    }
+    session = last + 1;
+    int n = 0;
+    for (int i = 0; i < session; i++)
+        if (medium_tracks == session || toc->tracks[i].audio)
+            numbers[n++] = toc->tracks[i].number;
+    return n;
+}
+
+static madrip_status parse(const char *body, const madrip_lookup *l,
+                           madrip_releases *out, madrip_error *err)
+{
+    cJSON *root = cJSON_Parse(body);
+    if (!root || !cJSON_IsObject(root)) {
+        cJSON_Delete(root);
+        return madrip_set_error(err, MADRIP_ERR_PARSE,
+                                "musicbrainz: the answer is not JSON");
+    }
+    /* A disc ID match is the disc itself, with its releases; a TOC match
+     * is a list of releases. */
+    const char *id = str(root, "id");
+    bool exact = id && strcmp(id, l->ids->musicbrainz) == 0;
+    const cJSON *releases = arr(root, "releases");
+
+    madrip_status st = MADRIP_OK;
+    const cJSON *rel;
+    FOR_EACH(rel, releases)
+    {
+        int numbers[MADRIP_MAX_TRACKS];
+        int position = 0, discs = 0;
+        const cJSON *medium = find_medium(rel, l->ids->musicbrainz,
+                                          l->ids->audio_tracks, &position,
+                                          &discs);
+        if (!medium)
+            continue;
+        const cJSON *tracks = arr(medium, "tracks");
+        int count = cJSON_GetArraySize(tracks);
+        int mapped = map_tracks(l->toc, count, numbers);
+
+        madrip_release *r = madrip_releases_add(out, "musicbrainz");
+        if (!r) {
+            st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            break;
+        }
+        bool medium_exact = exact;
+        if (exact) {
+            /* Every medium carrying the ID is exact; one found by its track
+             * count is not. */
+            medium_exact = false;
+            const cJSON *d;
+            FOR_EACH(d, arr(medium, "discs"))
+            {
+                const char *did = str(d, "id");
+                medium_exact = medium_exact ||
+                               (did && strcmp(did, l->ids->musicbrainz) == 0);
+            }
+        }
+        madrip_release_set_exact(r, medium_exact);
+
+        madrip_tags *album = madrip_release_album(r);
+        bool ok = album_tags(album, rel, medium, position, discs,
+                             medium_exact ? l->ids->musicbrainz : NULL);
+        int i = 0;
+        const cJSON *track;
+        FOR_EACH(track, tracks)
+        {
+            if (!ok || i >= mapped)
+                break;
+            const cJSON *pos = cJSON_GetObjectItemCaseSensitive(track,
+                                                                "position");
+            int number = cJSON_IsNumber(pos) ? pos->valueint : i + 1;
+            madrip_tags *t = madrip_release_track(r, numbers[i]);
+            ok = t && track_tags(t, track, number);
+            i++;
+        }
+        if (ok)
+            ok = describe(r, album);
+        if (!ok) {
+            st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            break;
+        }
+    }
+    cJSON_Delete(root);
+    return st;
+}
+
+static madrip_status mb_lookup(void *settings, const madrip_lookup *l,
+                               madrip_releases *out, madrip_error *err)
+{
+    const mb_settings *s = settings;
+    if (!s->server)
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    char *toc = s->fuzzy ? madrip_url_escape(l->ids->musicbrainz_toc) : NULL;
+    if (s->fuzzy && !toc)
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+
+    madrip_strbuf url = {0};
+    madrip_strbuf_addf(&url, "%s/ws/2/discid/%s?", s->server,
+                       l->ids->musicbrainz);
+    if (toc)
+        madrip_strbuf_addf(&url, "toc=%s&", toc);
+    madrip_strbuf_add(&url, "cdstubs=no&fmt=json&inc=artist-credits"
+                            "%2Blabels%2Brecordings%2Brelease-groups"
+                            "%2Bisrcs");
+    free(toc);
+    if (url.failed) {
+        madrip_strbuf_free(&url);
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    }
+
+    /* 503 means slow down: try again, waiting longer each time. */
+    madrip_http_response res = {0};
+    madrip_status st = MADRIP_OK;
+    for (int attempt = 0; attempt < 4; attempt++) {
+        wait_turn(s->interval_ms * (attempt + 1));
+        st = madrip_http_get(url.s, "application/json", l->cancel,
+                             l->cancel_opaque, &res, err);
+        if (st != MADRIP_OK || res.status != 503)
+            break;
+        madrip_http_response_free(&res);
+    }
+    if (st == MADRIP_OK) {
+        if (res.status == 404) {
+            /* Unknown disc, and no TOC close to it. */
+        } else if (res.status != 200) {
+            st = madrip_set_error(err, MADRIP_ERR_NETWORK,
+                                  "musicbrainz: %s answered %ld", s->server,
+                                  res.status);
+        } else {
+            st = parse(res.body, l, out, err);
+        }
+    }
+    madrip_http_response_free(&res);
+    madrip_strbuf_free(&url);
+    return st;
+}
+
+const madrip_provider_class madrip_provider_musicbrainz = {
+    .info = {
+        .name = "musicbrainz",
+        .description = "MusicBrainz (musicbrainz.org): by disc ID, or by a "
+                       "close TOC",
+        .network = true,
+        .options =
+            "server=https://musicbrainz.org: the MusicBrainz server\n"
+            "fuzzy=true: also find releases with a close TOC\n"
+            "interval=1000: least milliseconds between requests\n",
+    },
+    .settings_size = sizeof(mb_settings),
+    .init = mb_init,
+    .uninit = mb_uninit,
+    .set_option = mb_set_option,
+    .lookup = mb_lookup,
+};

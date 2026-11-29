@@ -11,28 +11,33 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # libcdio and libcdio-paranoia from the distribution
+          # the distribution's libraries where they are new enough
           - name: system
             setup: ''
-            # Only madrip's own code is built here, so warnings can fail.
-            werror: -Dwerror=true
+            # Warnings in madrip's own code fail the build.
+            werror: -Dstrict=true
           # AddressSanitizer (with LeakSanitizer: any leak fails the tests)
           # and UndefinedBehaviorSanitizer
           - name: sanitizers
             setup: -Db_sanitize=address,undefined
-            werror: -Dwerror=true
-          # from the wraps, statically, as the release builds will be
+            werror: -Dstrict=true
+          # from the wraps, statically, as the release builds will be; curl
+          # from the system, as its wrap would build OpenSSL too
           - name: wraps-static
-            setup: --wrap-mode=forcefallback -Ddefault_library=static
-            werror: ''
+            setup: >-
+              --force-fallback-for=libcdio,libcdio_cdda,libcdio_paranoia,flac,libebur128,libcjson
+              -Ddefault_library=static
+            werror: -Dstrict=true
     name: linux (${{ matrix.name }})
     steps:
       - uses: actions/checkout@v4
       - name: Install the dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y meson ninja-build libcdio-dev libcdio-paranoia-dev \
-            libflac-dev libebur128-dev
+          # libcdio and libcdio-paranoia come from the wraps: Ubuntu's are
+          # older than the 2.3 madrip needs.
+          sudo apt-get install -y meson ninja-build libflac-dev libebur128-dev \
+            libcjson-dev libcurl4-openssl-dev
       - name: Build and test
         run: |
           meson setup build ${{ matrix.setup }} ${{ matrix.werror }}
@@ -46,7 +51,7 @@ jobs:
         run: brew install meson ninja
       - name: Build and test
         run: |
-          meson setup build --wrap-mode=forcefallback -Ddefault_library=static
+          meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true
           meson test -C build --print-errorlogs
 
   msvc:
@@ -61,7 +66,7 @@ jobs:
       - uses: ilammy/msvc-dev-cmd@v1
       - name: Build and test
         run: |
-          meson setup build --wrap-mode=forcefallback -Ddefault_library=static
+          meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true
           meson test -C build --print-errorlogs
 
   mingw:
@@ -84,5 +89,5 @@ jobs:
           install: git
       - name: Build and test
         run: |
-          meson setup build --wrap-mode=forcefallback -Ddefault_library=static
+          meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true
           meson test -C build --print-errorlogs

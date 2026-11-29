@@ -22,6 +22,9 @@ const char *madrip_status_string(madrip_status status)
     case MADRIP_ERR_READ:              return "read error";
     case MADRIP_ERR_SINK:              return "the output failed";
     case MADRIP_ERR_CANCELLED:         return "cancelled";
+    case MADRIP_ERR_NETWORK:           return "network error";
+    case MADRIP_ERR_PARSE:             return "unexpected answer";
+    case MADRIP_ERR_UNSUPPORTED:       return "not supported by this build";
     }
     return "unknown error";
 }

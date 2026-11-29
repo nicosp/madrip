@@ -11,6 +11,7 @@
 
 #include <stdio.h>
 
+#include "compat.h"
 #include "internal.h"
 
 typedef struct madrip_encoder {
@@ -48,21 +49,5 @@ extern const madrip_encoder madrip_encoder_wav;
 #ifdef MADRIP_HAVE_FLAC
 extern const madrip_encoder madrip_encoder_flac;
 #endif
-
-/* Options. */
-bool madrip_parse_bool(const char *value, bool *out);
-bool madrip_parse_int(const char *value, long min, long max, long *out);
-
-/* Files, with UTF-8 names on Windows too. */
-FILE *madrip_fopen(const char *path, const char *mode);
-int madrip_remove(const char *path);
-/* Rename @from to @to, replacing @to. */
-int madrip_rename(const char *from, const char *to);
-int madrip_fseek64(FILE *f, int64_t offset, int whence);
-int64_t madrip_ftell64(FILE *f);
-
-/* Samples to little-endian bytes, for formats that store them so. */
-void madrip_samples_to_le(const int16_t *samples, size_t count,
-                          unsigned char *out);
 
 #endif

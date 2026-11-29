@@ -3,7 +3,7 @@
 python = find_program('python3', 'python')
 
 image = custom_target('test-image',
-  output: ['disc.cue', 'disc.bin'],
+  output: ['disc.cue', 'disc.bin', 'disc-latin1.cue'],
   command: [python, files('make_image.py'), '@OUTDIR@'],
 )
 
@@ -15,6 +15,24 @@ if flac_dep.found()
     dependencies: [madrip_dep, flac_dep, cc.find_library('m', required: false)])
   test('encode', test_encode,
     args: [image[0], image[1], meson.current_build_dir() / 'encode-work'])
+endif
+
+test_metadata = executable('test_metadata', 'test_metadata.c',
+  dependencies: madrip_dep)
+if get_option('cli').allowed() and curl_dep.found()
+  # Against a fake MusicBrainz that test_metadata.py runs on localhost.
+  test('metadata', python,
+    args: [files('test_metadata.py'), test_metadata, madrip_exe, image[0],
+           image[2],
+           meson.current_source_dir() / 'data',
+           meson.current_build_dir() / 'metadata-work',
+           find_program('metaflac', required: false).found()
+             ? find_program('metaflac').full_path() : ''],
+    depends: [test_metadata, madrip_exe, image],
+    timeout: 120,
+  )
+else
+  test('metadata', test_metadata, args: [image[0], image[2], '-'])
 endif
 
 if get_option('cli').allowed()

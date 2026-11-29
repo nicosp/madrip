@@ -4,19 +4,20 @@
  */
 
 #if !defined(_WIN32)
-#define _POSIX_C_SOURCE 200809L /* fseeko, ftello */
+#define _POSIX_C_SOURCE 200809L /* fseeko, ftello, clock_gettime, nanosleep */
 #endif
 
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "encoder.h"
+#include "compat.h"
+
+#ifndef _WIN32
+#include <time.h>
+#endif
 
 #ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-
 static wchar_t *widen(const char *s)
 {
     int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s, -1, NULL, 0);
@@ -129,3 +130,79 @@ bool madrip_parse_int(const char *value, long min, long max, long *out)
     *out = n;
     return true;
 }
+
+#ifdef _WIN32
+void madrip_mutex_init(madrip_mutex *m)
+{
+    InitializeSRWLock(m);
+}
+
+void madrip_mutex_lock(madrip_mutex *m)
+{
+    AcquireSRWLockExclusive(m);
+}
+
+void madrip_mutex_unlock(madrip_mutex *m)
+{
+    ReleaseSRWLockExclusive(m);
+}
+
+static BOOL CALLBACK run_once(PINIT_ONCE once, PVOID fn, PVOID *ctx)
+{
+    (void)once;
+    (void)ctx;
+    ((void (*)(void))fn)();
+    return TRUE;
+}
+
+void madrip_call_once(madrip_once *once, void (*fn)(void))
+{
+    /* A function pointer through a data pointer: fine on Windows. */
+    InitOnceExecuteOnce(once, run_once, (PVOID)fn, NULL);
+}
+
+int64_t madrip_monotonic_ms(void)
+{
+    return (int64_t)GetTickCount64();
+}
+
+void madrip_sleep_ms(int64_t ms)
+{
+    if (ms > 0)
+        Sleep((DWORD)ms);
+}
+#else
+void madrip_mutex_init(madrip_mutex *m)
+{
+    pthread_mutex_init(m, NULL);
+}
+
+void madrip_mutex_lock(madrip_mutex *m)
+{
+    pthread_mutex_lock(m);
+}
+
+void madrip_mutex_unlock(madrip_mutex *m)
+{
+    pthread_mutex_unlock(m);
+}
+
+void madrip_call_once(madrip_once *once, void (*fn)(void))
+{
+    pthread_once(once, fn);
+}
+
+int64_t madrip_monotonic_ms(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+void madrip_sleep_ms(int64_t ms)
+{
+    struct timespec ts = {(time_t)(ms / 1000), (long)(ms % 1000) * 1000000};
+    while (ms > 0 && nanosleep(&ts, &ts) != 0 && errno == EINTR)
+        ;
+}
+#endif
