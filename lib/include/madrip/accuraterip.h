@@ -62,6 +62,9 @@ MADRIP_API void madrip_accuraterip_free(madrip_accuraterip *db);
 MADRIP_API size_t madrip_accuraterip_pressings(const madrip_accuraterip *db);
 
 typedef struct madrip_ar_result {
+    /** The checksums are 0: the track is digital silence, which every
+     * drive reads the same and the database does not hold. */
+    bool silent;
     /** Some entry has a checksum for this track. */
     bool in_database;
     /** The rip matches one: it is accurate. */

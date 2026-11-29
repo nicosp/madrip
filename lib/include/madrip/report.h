@@ -1,0 +1,99 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/**
+ * @file report.h
+ * What a rip leaves next to its files: a cue sheet, and a log whose last
+ * line is a checksum of the rest.
+ */
+
+#ifndef MADRIP_REPORT_H
+#define MADRIP_REPORT_H
+
+#include <stdbool.h>
+#include <stddef.h>
+
+#include <madrip/madrip.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* ------------------------------------------------------------------ */
+/* Cue sheets                                                          */
+/* ------------------------------------------------------------------ */
+
+/** One audio track's file, for the cue sheet. */
+typedef struct madrip_cue_file {
+    int number;              /**< The track's number on the disc. */
+    /** Its path, relative to the cue sheet's directory, with '/'. */
+    const char *path;
+    const madrip_tags *tags; /**< TITLE, ARTIST, ISRC; may be NULL. */
+} madrip_cue_file;
+
+/** The album's tags and what the cue sheet takes from them. */
+#define MADRIP_CUE_ALBUM_TAGS "ALBUM, ALBUMARTIST, GENRE, DATE, BARCODE"
+
+/**
+ * Write a cue sheet for a disc ripped to one file per track, as EAC's
+ * "gaps appended" ones are: each track's pregap is at the end of the
+ * previous track's file, so its INDEX 00 is given in that FILE.  A
+ * hidden track before track 1's INDEX 01, not ripped, is a PREGAP.
+ *
+ * The disc's fields: REM GENRE, REM DATE (the year), REM DISCID (freedb)
+ * and REM COMMENT, then CATALOG (the disc's MCN, else a BARCODE tag made
+ * 13 digits), PERFORMER and TITLE; each track's TITLE, PERFORMER, ISRC
+ * and FLAGS (DCP, PRE, 4CH).  FILE types follow the extensions: WAVE
+ * (.wav, .flac), MP3, BINARY (.pcm, raw little-endian as the disc).
+ *
+ * Lines end in CR LF; the text is UTF-8, without a byte order mark: the
+ * format names no encoding, and readers such as libcdio's take a BOM for
+ * part of the first keyword.  A '"' in a name becomes '\''.
+ *
+ * @param files every audio track of the disc's audio session, in order:
+ *   a cue sheet of some tracks only would misplace the pregaps.
+ * @param comment for REM COMMENT, or NULL: "madrip 0.1.0" say.
+ */
+MADRIP_API madrip_status madrip_cue_write(const char *path,
+                                          const madrip_toc *toc,
+                                          const madrip_tags *album,
+                                          const madrip_cue_file *files,
+                                          size_t count, const char *comment,
+                                          madrip_error *err);
+
+/* ------------------------------------------------------------------ */
+/* Log checksums                                                       */
+/* ------------------------------------------------------------------ */
+
+/** Room for the checksum line, its NUL included. */
+#define MADRIP_LOG_CHECKSUM_SIZE 112
+
+/**
+ * The line that ends a signed log, without its line break:
+ * "==== madrip log checksum (SHA-256) 64 hex digits ====", over every
+ * byte of @p text.  It shows any change to the log, accidental or naive;
+ * as madrip is open source there is no secret in it, so it cannot prove
+ * that a log was not forged on purpose.
+ */
+MADRIP_API madrip_status madrip_log_checksum(
+    const char *text, size_t size, char line[MADRIP_LOG_CHECKSUM_SIZE],
+    madrip_error *err);
+
+typedef enum madrip_log_check {
+    MADRIP_LOG_CHECK_OK,       /**< The checksum matches. */
+    MADRIP_LOG_CHECK_CHANGED,  /**< It does not: the log was changed. */
+    MADRIP_LOG_CHECK_UNSIGNED, /**< There is no checksum line. */
+} madrip_log_check;
+
+/** Check a log's last line against the rest. */
+MADRIP_API madrip_status madrip_log_verify(const char *text, size_t size,
+                                           madrip_log_check *result,
+                                           madrip_error *err);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

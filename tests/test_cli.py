@@ -20,8 +20,41 @@ TOOL_ENV = {k: v for k, v in os.environ.items()
             if k not in ('LD_LIBRARY_PATH', 'DYLD_LIBRARY_PATH')}
 
 
+def audio(directory):
+    """The files of a directory, its cue sheet and log aside."""
+    return sorted(f for f in os.listdir(directory)
+                  if not f.endswith(('.cue', '.log')))
+
+
 SECTOR = 2352
 TRACKS = {1: (0, 450), 2: (450, 1050), 3: (1500, 700)}
+
+
+def cue_layout(sheet):
+    """(track, INDEX 00, INDEX 01) in sectors from the start of the disc,
+    read from a multi-file cue sheet as players do: each FILE's times are
+    within it, and the files follow each other."""
+    directory = os.path.dirname(sheet)
+    with open(sheet, encoding='utf-8') as f:
+        lines = f.read().splitlines()
+    base = None
+    size = 0
+    tracks = {}
+    track = None
+    for line in lines:
+        words = line.split()
+        if line.startswith('FILE '):
+            name = line[line.index('"') + 1:line.rindex('"')]
+            base = 0 if base is None else base + size
+            size = os.path.getsize(os.path.join(directory, name)) // SECTOR
+        elif words and words[0] == 'TRACK':
+            track = int(words[1])
+            tracks[track] = [None, None]
+        elif words and words[0] == 'INDEX':
+            m, s, f = (int(x) for x in words[2].split(':'))
+            tracks[track][int(words[1])] = base + (m * 60 + s) * 75 + f
+    return [(n, i0 if i0 is not None else i1, i1)
+            for n, (i0, i1) in sorted(tracks.items())]
 
 
 def run(madrip, *args, expect=0):
@@ -36,7 +69,7 @@ def check_mp3(madrip, cue, work, track_bytes):
     out = os.path.join(work, 'mp3')
     run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip', '-n', 'track%tracknumber%', '-d', cue,
         '-f', 'mp3,wav', '-o', out, '-T', 'ARTIST=Someone')
-    names = sorted(os.listdir(os.path.join(out, 'mp3')))
+    names = audio(os.path.join(out, 'mp3'))
     assert names == ['track01.mp3', 'track02.mp3', 'track03.mp3'], names
     path = os.path.join(out, 'mp3', 'track02.mp3')
     with open(path, 'rb') as f:
@@ -110,7 +143,7 @@ def main():
     # FLAC by default, into the directory itself.
     out = os.path.join(work, 'default')
     p = run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-n', 'track%tracknumber%', '-q', '-d', cue, '-t', '1', '-o', out)
-    assert os.listdir(out) == ['track01.flac'], os.listdir(out)
+    assert audio(out) == ['track01.flac'], audio(out)
     assert read('default', 'track01.flac')[:4] == b'fLaC'
 
     # The default names: by album artist and album, unknown here.
@@ -134,6 +167,41 @@ def main():
         '-n', "'['%codec%']'/%tracknumber% [%format%]")
     for f in ('[WAV]/02 WAV.wav', '[PCM]/02 PCM.pcm'):
         assert os.path.isfile(os.path.join(out, f)), list(os.walk(out))
+
+    # The cue sheet describes the disc: read as players read a multi-file
+    # cue sheet, it gives the tracks' starts and pregaps.
+    out = os.path.join(work, 'cue')
+    run(madrip, 'rip', '-q', '-m', 'cdtext', '--no-accuraterip', '-d', cue,
+        '-f', 'pcm', '-o', out, '-n', '%tracknumber%')
+    sheet = os.path.join(out, 'The Testers - Noise Café.cue')
+    with open(sheet, 'rb') as f:
+        text = f.read().decode()
+    assert 'FILE "01.pcm" BINARY' in text, text
+    assert '    INDEX 00 00:04:00\r\nFILE "02.pcm" BINARY' in text, text
+    layout = [(1, 0, 0), (2, 300, 450), (3, 1500, 1500)]
+    assert cue_layout(sheet) == layout, cue_layout(sheet)
+
+    # Tracks in directories of their own: the cue sheet, next to the first,
+    # finds the others.
+    out = os.path.join(work, 'apart')
+    run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip', '-d', cue,
+        '-f', 'pcm', '-o', out, '-n', '%tracknumber%/audio')
+    with open(os.path.join(out, '01', 'Unknown Artist - Unknown Album.cue'),
+              'rb') as f:
+        text = f.read().decode()
+    for want in ('FILE "audio.pcm" BINARY', 'FILE "../02/audio.pcm" BINARY',
+                 'FILE "../03/audio.pcm" BINARY'):
+        assert want in text, text
+    sheet = os.path.join(out, '01', 'Unknown Artist - Unknown Album.cue')
+    assert cue_layout(sheet) == layout, cue_layout(sheet)
+
+    # Some tracks only: a log, no cue sheet.
+    out = os.path.join(work, 'some')
+    p = run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-d', cue,
+            '-t', '2', '-f', 'pcm', '-o', out, '-n', '%tracknumber%')
+    assert sorted(os.listdir(out)) == ['02.pcm',
+                                       'Unknown Artist - Unknown Album.log']
+    assert b'no cue sheet' in p.stderr, p.stderr
 
     # Three formats at once, a directory each, with tags and ReplayGain.
     out = os.path.join(work, 'all')

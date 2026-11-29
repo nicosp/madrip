@@ -198,6 +198,7 @@ void madrip_accuraterip_verify(const madrip_accuraterip *db, int number,
     memset(result, 0, sizeof(*result));
     if (!db || !sums || number < 1)
         return;
+    result->silent = sums->accuraterip_v1 == 0 && sums->accuraterip_v2 == 0;
     uint32_t v1 = 0, v2 = 0;
     for (size_t i = 0; i < db->count; i++) {
         const ar_pressing *p = &db->pressings[i];

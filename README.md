@@ -7,8 +7,9 @@ It is early days. madrip reads the table of contents (MCN, ISRCs and
 Enhanced CD layout included), rips audio tracks exactly with
 libcdio-paranoia, and writes FLAC, MP3, WAV or raw PCM, several at once, with
 ReplayGain 2.0, tagged from MusicBrainz or the disc's CD-Text, corrects the
-drive's read offset and checks every track against AccurateRip. Next: a
-cue sheet and a log, then Opus.
+drive's read offset, checks every track against AccurateRip, and writes a
+cue sheet with the disc's pregaps and a checksummed log. Next:
+Opus, and more metadata sources.
 
 ## Using it
 
@@ -94,6 +95,26 @@ madrip rip -n '[%date% - ]%album%/%tracknumber%'
 MusicBrainz asks for at most one request a second, and madrip keeps to it
 across the whole process. Every request shares one curl connection pool,
 DNS cache and TLS session cache, so lookups reuse a connection.
+
+### Cue sheet and log
+
+Next to the first track, named by `--album-naming` (default: `%album
+artist% - %album%`), madrip writes for each format:
+
+- a cue sheet, when the whole disc was ripped, in the layout EAC calls
+  "gaps appended" and players take for a rip of one file per track: each
+  pregap at the end of the previous track's file (INDEX 00 in its FILE),
+  CATALOG, ISRC, FLAGS, PERFORMER and TITLE, REM GENRE, DATE and DISCID;
+  UTF-8 without a byte order mark, lines ending in CR LF. The pregaps come
+  from the Q sub-channel (raw P-W if the drive gives it, else formatted
+  Q), or from a disc image's own cue sheet;
+- a log of what madrip did and found: the drive, the read offset and where
+  it came from, paranoia, the disc's IDs, the release, the TOC with its
+  pregaps, then for each track its files, how the reading went (errors,
+  fixes, skipped sectors), CRC32, AccurateRip result and ReplayGain, and a
+  summary. Its last line is a SHA-256 checksum of the rest, which `madrip
+  check-log` checks: it shows any change to the log, though as madrip is
+  open source it cannot prove a log was not forged on purpose.
 
 ### ReplayGain
 

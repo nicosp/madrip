@@ -1,0 +1,401 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Cue sheets, and the checksum that ends a log.
+ */
+
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "compat.h"
+#include "provider.h" /* madrip_strbuf */
+
+/* --------------------------------------------------------------------- */
+/* SHA-256 (FIPS 180-4)                                                   */
+
+typedef struct sha256 {
+    uint32_t h[8];
+    uint64_t length;
+    unsigned char block[64];
+    size_t used;
+} sha256;
+
+static const uint32_t K[64] = {
+    0x428a2f98u, 0x71374491u, 0xb5c0fbcfu, 0xe9b5dba5u, 0x3956c25bu,
+    0x59f111f1u, 0x923f82a4u, 0xab1c5ed5u, 0xd807aa98u, 0x12835b01u,
+    0x243185beu, 0x550c7dc3u, 0x72be5d74u, 0x80deb1feu, 0x9bdc06a7u,
+    0xc19bf174u, 0xe49b69c1u, 0xefbe4786u, 0x0fc19dc6u, 0x240ca1ccu,
+    0x2de92c6fu, 0x4a7484aau, 0x5cb0a9dcu, 0x76f988dau, 0x983e5152u,
+    0xa831c66du, 0xb00327c8u, 0xbf597fc7u, 0xc6e00bf3u, 0xd5a79147u,
+    0x06ca6351u, 0x14292967u, 0x27b70a85u, 0x2e1b2138u, 0x4d2c6dfcu,
+    0x53380d13u, 0x650a7354u, 0x766a0abbu, 0x81c2c92eu, 0x92722c85u,
+    0xa2bfe8a1u, 0xa81a664bu, 0xc24b8b70u, 0xc76c51a3u, 0xd192e819u,
+    0xd6990624u, 0xf40e3585u, 0x106aa070u, 0x19a4c116u, 0x1e376c08u,
+    0x2748774cu, 0x34b0bcb5u, 0x391c0cb3u, 0x4ed8aa4au, 0x5b9cca4fu,
+    0x682e6ff3u, 0x748f82eeu, 0x78a5636fu, 0x84c87814u, 0x8cc70208u,
+    0x90befffau, 0xa4506cebu, 0xbef9a3f7u, 0xc67178f2u,
+};
+
+static uint32_t ror(uint32_t x, int n)
+{
+    return x >> n | x << (32 - n);
+}
+
+static void sha256_block(sha256 *s, const unsigned char *p)
+{
+    uint32_t w[64];
+    for (int i = 0; i < 16; i++)
+        w[i] = (uint32_t)p[4 * i] << 24 | (uint32_t)p[4 * i + 1] << 16 |
+               (uint32_t)p[4 * i + 2] << 8 | p[4 * i + 3];
+    for (int i = 16; i < 64; i++) {
+        uint32_t s0 = ror(w[i - 15], 7) ^ ror(w[i - 15], 18) ^ w[i - 15] >> 3;
+        uint32_t s1 = ror(w[i - 2], 17) ^ ror(w[i - 2], 19) ^ w[i - 2] >> 10;
+        w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+    }
+    uint32_t a = s->h[0], b = s->h[1], c = s->h[2], d = s->h[3];
+    uint32_t e = s->h[4], f = s->h[5], g = s->h[6], h = s->h[7];
+    for (int i = 0; i < 64; i++) {
+        uint32_t t1 = h + (ror(e, 6) ^ ror(e, 11) ^ ror(e, 25)) +
+                      ((e & f) ^ (~e & g)) + K[i] + w[i];
+        uint32_t t2 = (ror(a, 2) ^ ror(a, 13) ^ ror(a, 22)) +
+                      ((a & b) ^ (a & c) ^ (b & c));
+        h = g;
+        g = f;
+        f = e;
+        e = d + t1;
+        d = c;
+        c = b;
+        b = a;
+        a = t1 + t2;
+    }
+    s->h[0] += a;
+    s->h[1] += b;
+    s->h[2] += c;
+    s->h[3] += d;
+    s->h[4] += e;
+    s->h[5] += f;
+    s->h[6] += g;
+    s->h[7] += h;
+}
+
+static void sha256_init(sha256 *s)
+{
+    static const uint32_t h[8] = {0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u,
+                                  0xa54ff53au, 0x510e527fu, 0x9b05688cu,
+                                  0x1f83d9abu, 0x5be0cd19u};
+    memcpy(s->h, h, sizeof(h));
+    s->length = 0;
+    s->used = 0;
+}
+
+static void sha256_update(sha256 *s, const void *data, size_t n)
+{
+    const unsigned char *p = data;
+    s->length += n;
+    while (n) {
+        size_t take = 64 - s->used < n ? 64 - s->used : n;
+        memcpy(s->block + s->used, p, take);
+        s->used += take;
+        p += take;
+        n -= take;
+        if (s->used == 64) {
+            sha256_block(s, s->block);
+            s->used = 0;
+        }
+    }
+}
+
+static void sha256_final(sha256 *s, unsigned char digest[32])
+{
+    uint64_t bits = s->length * 8;
+    unsigned char pad = 0x80;
+    sha256_update(s, &pad, 1);
+    pad = 0;
+    while (s->used != 56)
+        sha256_update(s, &pad, 1);
+    unsigned char len[8];
+    for (int i = 0; i < 8; i++)
+        len[i] = (unsigned char)(bits >> (56 - 8 * i));
+    sha256_update(s, len, 8);
+    for (int i = 0; i < 8; i++)
+        for (int k = 0; k < 4; k++)
+            digest[4 * i + k] = (unsigned char)(s->h[i] >> (24 - 8 * k));
+}
+
+/* --------------------------------------------------------------------- */
+/* Log checksums                                                          */
+
+#define SIGN_PREFIX "==== madrip log checksum (SHA-256) "
+#define SIGN_SUFFIX " ===="
+
+madrip_status madrip_log_checksum(const char *text, size_t size,
+                                  char line[MADRIP_LOG_CHECKSUM_SIZE], madrip_error *err)
+{
+    if ((!text && size) || !line)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no text or no place for the line");
+    sha256 s;
+    unsigned char d[32];
+    sha256_init(&s);
+    sha256_update(&s, text, size);
+    sha256_final(&s, d);
+    char hex[65];
+    for (int i = 0; i < 32; i++)
+        snprintf(hex + 2 * i, 3, "%02x", d[i]);
+    snprintf(line, MADRIP_LOG_CHECKSUM_SIZE, SIGN_PREFIX "%s" SIGN_SUFFIX,
+             hex);
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
+
+madrip_status madrip_log_verify(const char *text, size_t size,
+                                madrip_log_check *result, madrip_error *err)
+{
+    if ((!text && size) || !result)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no text or no place for the result");
+    *result = MADRIP_LOG_CHECK_UNSIGNED;
+    /* The last line, line breaks after it aside. */
+    size_t end = size;
+    while (end && (text[end - 1] == '\n' || text[end - 1] == '\r'))
+        end--;
+    size_t start = end;
+    while (start && text[start - 1] != '\n')
+        start--;
+    const size_t prefix = sizeof(SIGN_PREFIX) - 1;
+    if (end - start < prefix || memcmp(text + start, SIGN_PREFIX, prefix) != 0) {
+        madrip_clear_error(err);
+        return MADRIP_OK;
+    }
+    char want[MADRIP_LOG_CHECKSUM_SIZE];
+    madrip_status st = madrip_log_checksum(text, start, want, err);
+    if (st != MADRIP_OK)
+        return st;
+    *result = end - start == strlen(want) &&
+                      memcmp(text + start, want, end - start) == 0
+                  ? MADRIP_LOG_CHECK_OK
+                  : MADRIP_LOG_CHECK_CHANGED;
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
+
+/* --------------------------------------------------------------------- */
+/* Cue sheets                                                             */
+
+static void msf(madrip_strbuf *b, int32_t sectors)
+{
+    if (sectors < 0)
+        sectors = 0;
+    madrip_strbuf_addf(b, "%02d:%02d:%02d", sectors / (60 * 75),
+                       sectors / 75 % 60, sectors % 75);
+}
+
+/* A quoted string: a cue sheet cannot escape '"'. */
+static void quoted(madrip_strbuf *b, const char *s)
+{
+    madrip_strbuf_add(b, "\"");
+    char one[2] = {0, 0};
+    for (; *s; s++) {
+        one[0] = *s == '"' ? '\'' : *s == '\r' || *s == '\n' ? ' ' : *s;
+        madrip_strbuf_add(b, one);
+    }
+    madrip_strbuf_add(b, "\"");
+}
+
+static void line(madrip_strbuf *b, const char *indent, const char *key,
+                 const char *value)
+{
+    madrip_strbuf_addf(b, "%s%s ", indent, key);
+    quoted(b, value);
+    madrip_strbuf_add(b, "\r\n");
+}
+
+static const char *file_type(const char *path)
+{
+    const char *dot = strrchr(path, '.');
+    if (dot) {
+        char ext[8];
+        size_t n = 0;
+        for (const char *c = dot + 1; *c && n < sizeof(ext) - 1; c++)
+            ext[n++] = (char)tolower((unsigned char)*c);
+        ext[n] = '\0';
+        if (strcmp(ext, "mp3") == 0)
+            return "MP3";
+        if (strcmp(ext, "pcm") == 0 || strcmp(ext, "bin") == 0 ||
+            strcmp(ext, "raw") == 0)
+            return "BINARY";
+        if (strcmp(ext, "aiff") == 0 || strcmp(ext, "aif") == 0)
+            return "AIFF";
+    }
+    return "WAVE"; /* .wav, and .flac as every player takes it */
+}
+
+/* The 13 digits of a CATALOG: the disc's MCN, else an EAN-13 or UPC-A
+ * barcode (12 digits, made 13 with a 0 in front). */
+static bool catalog(const madrip_toc *toc, const madrip_tags *album,
+                    char out[14])
+{
+    if (strlen(toc->mcn) == 13) {
+        memcpy(out, toc->mcn, 14);
+        return true;
+    }
+    const char *bc = album ? madrip_tags_get(album, "BARCODE") : NULL;
+    if (!bc)
+        return false;
+    size_t n = strlen(bc);
+    for (size_t i = 0; i < n; i++)
+        if (!isdigit((unsigned char)bc[i]))
+            return false;
+    if (n == 13) {
+        memcpy(out, bc, 14);
+        return true;
+    }
+    if (n == 12) {
+        out[0] = '0';
+        memcpy(out + 1, bc, 13);
+        return true;
+    }
+    return false;
+}
+
+madrip_status madrip_cue_write(const char *path, const madrip_toc *toc,
+                               const madrip_tags *album,
+                               const madrip_cue_file *files, size_t count,
+                               const char *comment, madrip_error *err)
+{
+    if (!path || !toc || (!files && count))
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no path, TOC or files");
+
+    /* The files must be the audio session's tracks, in order. */
+    size_t f = 0;
+    int last = -1;
+    for (int i = 0; i < toc->track_count; i++) {
+        if (toc->tracks[i].audio)
+            last = i;
+        else if (last >= 0)
+            break;
+    }
+    for (int i = 0; i <= last; i++) {
+        if (!toc->tracks[i].audio)
+            continue;
+        if (f >= count || files[f].number != toc->tracks[i].number ||
+            !files[f].path)
+            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                    "a cue sheet needs the file of every "
+                                    "audio track, in order: track %d's is "
+                                    "missing", toc->tracks[i].number);
+        f++;
+    }
+    if (f != count)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "more files than audio tracks");
+
+    madrip_disc_ids ids;
+    madrip_status st = madrip_disc_ids_compute(toc, &ids, err);
+    if (st != MADRIP_OK)
+        return st;
+
+    madrip_strbuf b = {0};
+    const char *v;
+    if (album && (v = madrip_tags_get(album, "GENRE")))
+        line(&b, "", "REM GENRE", v);
+    if (album && (v = madrip_tags_get(album, "DATE")) && strlen(v) >= 4 &&
+        isdigit((unsigned char)v[0]) && isdigit((unsigned char)v[1]) &&
+        isdigit((unsigned char)v[2]) && isdigit((unsigned char)v[3]))
+        madrip_strbuf_addf(&b, "REM DATE %.4s\r\n", v);
+    madrip_strbuf_add(&b, "REM DISCID ");
+    for (const char *c = ids.freedb; *c; c++) {
+        char one[2] = {(char)toupper((unsigned char)*c), '\0'};
+        madrip_strbuf_add(&b, one);
+    }
+    madrip_strbuf_add(&b, "\r\n");
+    if (comment)
+        line(&b, "", "REM COMMENT", comment);
+    char cat[14];
+    if (catalog(toc, album, cat))
+        madrip_strbuf_addf(&b, "CATALOG %s\r\n", cat);
+    const char *performer = NULL;
+    if (album) {
+        performer = madrip_tags_get(album, "ALBUMARTIST");
+        if (!performer)
+            performer = madrip_tags_get(album, "ARTIST");
+        if (performer)
+            line(&b, "", "PERFORMER", performer);
+        if ((v = madrip_tags_get(album, "ALBUM")))
+            line(&b, "", "TITLE", v);
+    }
+
+    f = 0;
+    for (int i = 0; i <= last; i++) {
+        const madrip_track *t = &toc->tracks[i];
+        if (!t->audio)
+            continue;
+        const madrip_cue_file *file = &files[f];
+        const madrip_track *prev = f ? &toc->tracks[i - 1] : NULL;
+
+        /* A track's FILE comes before it, unless it has a pregap: that is
+         * at the end of the previous FILE, and its own begins at INDEX 01
+         * (EAC's "gaps appended" layout). */
+        bool pregap = prev && t->pregap >= prev->start && t->pregap < t->start;
+        if (!pregap) {
+            madrip_strbuf_add(&b, "FILE ");
+            quoted(&b, file->path);
+            madrip_strbuf_addf(&b, " %s\r\n", file_type(file->path));
+        }
+        madrip_strbuf_addf(&b, "  TRACK %02d AUDIO\r\n", t->number);
+        if (file->tags && (v = madrip_tags_get(file->tags, "TITLE")))
+            line(&b, "    ", "TITLE", v);
+        if (file->tags && (v = madrip_tags_get(file->tags, "ARTIST")))
+            line(&b, "    ", "PERFORMER", v);
+        const char *isrc = t->isrc[0] ? t->isrc
+                           : file->tags ? madrip_tags_get(file->tags, "ISRC")
+                                        : NULL;
+        if (isrc && strlen(isrc) == 12)
+            madrip_strbuf_addf(&b, "    ISRC %s\r\n", isrc);
+        if (t->copy_permitted || t->preemphasis || t->channels == 4)
+            madrip_strbuf_addf(&b, "    FLAGS%s%s%s\r\n",
+                               t->copy_permitted ? " DCP" : "",
+                               t->channels == 4 ? " 4CH" : "",
+                               t->preemphasis ? " PRE" : "");
+
+        if (!prev) {
+            /* What is before the first track's INDEX 01 was not ripped:
+             * a hidden track, or the disc starting late. */
+            if (t->start > 0) {
+                madrip_strbuf_add(&b, "    PREGAP ");
+                msf(&b, t->start);
+                madrip_strbuf_add(&b, "\r\n");
+            }
+        } else if (pregap) {
+            madrip_strbuf_add(&b, "    INDEX 00 ");
+            msf(&b, t->pregap - prev->start);
+            madrip_strbuf_add(&b, "\r\nFILE ");
+            quoted(&b, file->path);
+            madrip_strbuf_addf(&b, " %s\r\n", file_type(file->path));
+        }
+        madrip_strbuf_add(&b, "    INDEX 01 00:00:00\r\n");
+        f++;
+    }
+    if (b.failed) {
+        madrip_strbuf_free(&b);
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    }
+
+    FILE *out = madrip_fopen(path, "wb");
+    st = MADRIP_OK;
+    if (!out)
+        st = madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot create",
+                              path);
+    if (st == MADRIP_OK && fwrite(b.s, 1, b.len, out) != b.len)
+        st = madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot write", path);
+    if (out && fclose(out) != 0 && st == MADRIP_OK)
+        st = madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot write", path);
+    madrip_strbuf_free(&b);
+    if (st == MADRIP_OK)
+        madrip_clear_error(err);
+    return st;
+}

@@ -29,6 +29,12 @@ TOOL_ENV = {k: v for k, v in os.environ.items()
             if k not in ('LD_LIBRARY_PATH', 'DYLD_LIBRARY_PATH')}
 
 
+def audio(directory):
+    """The files of a directory, its cue sheet and log aside."""
+    return sorted(f for f in os.listdir(directory)
+                  if not f.endswith(('.cue', '.log')))
+
+
 
 TRACKS = [(0, 450), (450, 1050), (1500, 700)]
 
@@ -179,9 +185,76 @@ def main():
     assert p.stderr.count('AccurateRip: accurate, confidence 9 (v2) + 0 '
                           '(v1) of 9') == 3, p.stderr
     assert 'AccurateRip: 3 of 3 tracks accurate' in p.stderr, p.stderr
-    names = sorted(os.listdir(work))
+    names = audio(work)
     assert names == ['01 - First Track.flac', '02 - Second Track.flac',
                      '03 - Third_ Track_.flac'], names
+    # The cue sheet: EAC's "gaps appended" layout, track 2's two-second
+    # pregap at the end of track 1's file.
+    lookup = subprocess.run([madrip, 'lookup', '-d', cue, '-m', 'none'],
+                            capture_output=True, text=True).stdout
+    freedb = next(line.split()[-1] for line in lookup.splitlines()
+                  if line.startswith('freedb'))
+    name = 'The Testers & Ms. Guest - Noise Café'
+    with open(os.path.join(work, name + '.cue'), 'rb') as f:
+        sheet = f.read()
+    assert sheet.startswith(b'REM '), sheet[:8]  # UTF-8, no BOM
+    want = '\r\n'.join([
+        'REM DATE 2026',
+        'REM DISCID ' + freedb.upper(),
+        'REM COMMENT "madrip 0.1.0"',
+        'CATALOG 0724384960650',
+        'PERFORMER "The Testers & Ms. Guest"',
+        'TITLE "Noise Café"',
+        'FILE "01 - First Track.flac" WAVE',
+        '  TRACK 01 AUDIO',
+        '    TITLE "First Track"',
+        '    PERFORMER "A. Singer feat. Ms. Guest"',
+        '    ISRC GBAYE2600001',
+        '    INDEX 01 00:00:00',
+        '  TRACK 02 AUDIO',
+        '    TITLE "Second Track"',
+        '    PERFORMER "The Testers"',
+        '    FLAGS DCP PRE',
+        '    INDEX 00 00:04:00',
+        'FILE "02 - Second Track.flac" WAVE',
+        '    INDEX 01 00:00:00',
+        'FILE "03 - Third_ Track_.flac" WAVE',
+        '  TRACK 03 AUDIO',
+        '    TITLE "Third: Track?"',
+        '    PERFORMER "The Testers"',
+        '    INDEX 01 00:00:00',
+        '']).encode()
+    assert sheet == want, (sheet.decode(), want.decode())
+
+    # The log, and its checksum.
+    log_path = os.path.join(work, name + '.log')
+    with open(log_path, encoding='utf-8') as f:
+        log = f.read()
+    for want_line in ('Read offset:    +0 samples (a disc image needs none)',
+                      'Pregaps:        from the image',
+                      'MusicBrainz ID: KG.NY06lnFMeS7Ks1mw0UPzgJX4-',
+                      'Release:        The Testers & Ms. Guest',
+                      'AccurateRip:  3 of 3 tracks accurate',
+                      'Result:       3 of 3 tracks read exactly',
+                      '    2     450    1050  00:14.00  00:02.00  audio'):
+        assert want_line in log, (want_line, log)
+    assert log.splitlines()[-1].startswith(
+        '==== madrip log checksum (SHA-256) '), log.splitlines()[-1]
+    p = subprocess.run([madrip, 'check-log', log_path], capture_output=True,
+                       text=True)
+    assert p.returncode == 0 and 'checksum matches' in p.stdout, p.stdout
+    with open(log_path, 'r+b') as f:  # change one byte
+        f.seek(10)
+        c = f.read(1)
+        f.seek(10)
+        f.write(bytes([c[0] ^ 1]))
+    p = subprocess.run([madrip, 'check-log', log_path], capture_output=True,
+                       text=True)
+    assert p.returncode == 3 and 'CHANGED' in p.stdout, p.stdout
+    p = subprocess.run([madrip, 'check-log', os.path.join(work, name + '.cue')],
+                       capture_output=True, text=True)
+    assert p.returncode == 3 and 'no madrip checksum' in p.stdout, p.stdout
+
     if metaflac:
         tags = subprocess.run(
             [metaflac, '--export-tags-to=-',
@@ -209,7 +282,7 @@ def main():
     assert p.returncode == 0, p.stderr
     assert 'only close ones' in p.stderr, p.stderr
     assert 'AccurateRip does not know this disc yet' in p.stderr, p.stderr
-    assert os.listdir(out2) == ['01.flac'], os.listdir(out2)
+    assert audio(out2) == ['01.flac'], audio(out2)
     p = subprocess.run([madrip, 'rip', '-q', '-d', cue, '-o', out2, '-t', '1',
                         '-n', '%tracknumber%[ - %title%]',
                         '--accuraterip-server', f'{base}/unknown-ar',
@@ -218,7 +291,7 @@ def main():
                         '-M', 'musicbrainz:interval=0'],
                        capture_output=True, text=True, encoding='utf-8')
     assert p.returncode == 0, p.stderr
-    assert '01 - One.flac' in os.listdir(out2), os.listdir(out2)
+    assert '01 - One.flac' in audio(out2), audio(out2)
 
     # A provider that fails does not stop the rip.
     out3 = os.path.join(work, 'failing')
@@ -231,7 +304,7 @@ def main():
     assert p.returncode == 0, p.stderr
     assert 'going on without it' in p.stderr, p.stderr
     # CD-Text, the next provider, gave the names.
-    assert os.listdir(out3) == ['02 - Second.flac'], os.listdir(out3)
+    assert audio(out3) == ['02 - Second.flac'], audio(out3)
 
     # Usage errors.
     for args in (['-m', 'nope'], ['--release', '9'],

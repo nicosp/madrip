@@ -140,6 +140,11 @@ static void test_verify(madrip_drive *drive, const madrip_toc *toc)
     madrip_checksums none = {0, 0, 0};
     madrip_accuraterip_verify(db, 4, &none, &r);
     CHECK(!r.in_database && !r.accurate);
+    /* Checksums of 0: digital silence, which the database does not hold. */
+    CHECK(r.silent);
+    madrip_checksums some = {1, 2, 3};
+    madrip_accuraterip_verify(db, 1, &some, &r);
+    CHECK(!r.silent);
     madrip_accuraterip_free(db);
 
     /* Truncated or empty files. */
