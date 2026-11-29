@@ -183,7 +183,7 @@ madrip_status madrip_http_get(const char *url, const char *accept,
     char agent[256];
     madrip_mutex_lock(&agent_lock);
     snprintf(agent, sizeof(agent), "%s",
-             user_agent ? user_agent : "madrip/" MADRIP_VERSION_STRING);
+             user_agent ? user_agent : MADRIP_DEFAULT_USER_AGENT);
     madrip_mutex_unlock(&agent_lock);
 
     struct curl_slist *headers = NULL;

@@ -12,6 +12,10 @@
 
 #include "internal.h"
 
+/* As MusicBrainz asks: the application, its version, and a contact. */
+#define MADRIP_DEFAULT_USER_AGENT \
+    "madrip/" MADRIP_VERSION_STRING " ( https://github.com/nicosp/madrip )"
+
 typedef struct madrip_http_response {
     long status; /* HTTP status: 200, 404... */
     char *body;  /* NUL-terminated */

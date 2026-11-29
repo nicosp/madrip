@@ -54,13 +54,13 @@ def main():
 
     # FLAC by default, into the directory itself.
     out = os.path.join(work, 'default')
-    p = run(madrip, 'rip', '-m', 'none', '-q', '-d', cue, '-t', '1', '-o', out)
+    p = run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-q', '-d', cue, '-t', '1', '-o', out)
     assert os.listdir(out) == ['track01.flac'], os.listdir(out)
     assert read('default', 'track01.flac')[:4] == b'fLaC'
 
     # Three formats at once, a directory each, with tags and ReplayGain.
     out = os.path.join(work, 'all')
-    p = run(madrip, 'rip', '-m', 'none', '-d', cue, '-f', 'flac,wav,pcm', '-o', out,
+    p = run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-d', cue, '-f', 'flac,wav,pcm', '-o', out,
             '-O', 'flac:compression-level=5', '-T', 'ARTIST=Someone',
             '-T', 'ALBUM=Noise')
     log = p.stderr.decode()
@@ -119,7 +119,7 @@ def main():
 
     # Without ReplayGain.
     out = os.path.join(work, 'norg')
-    run(madrip, 'rip', '-m', 'none', '-q', '-d', cue, '-t', '3', '-o', out,
+    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-q', '-d', cue, '-t', '3', '-o', out,
         '--no-replaygain')
     if metaflac:
         tags = subprocess.run(
@@ -128,12 +128,12 @@ def main():
         assert 'REPLAYGAIN' not in tags, tags
 
     # Raw PCM on standard output, several tracks back to back.
-    p = run(madrip, 'rip', '-m', 'none', '-q', '-d', cue, '-t', '2-3', '-f', 'pcm',
+    p = run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-q', '-d', cue, '-t', '2-3', '-f', 'pcm',
             '-o', '-')
     assert p.stdout == track_bytes(2) + track_bytes(3), 'stdout PCM differs'
 
     # One FLAC track on standard output.
-    p = run(madrip, 'rip', '-m', 'none', '-q', '-d', cue, '-t', '2', '-o', '-')
+    p = run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-q', '-d', cue, '-t', '2', '-o', '-')
     assert p.stdout[:4] == b'fLaC'
     if flac:
         raw = subprocess.run(
@@ -144,21 +144,21 @@ def main():
 
     # With paranoia too.
     out = os.path.join(work, 'paranoia')
-    run(madrip, 'rip', '-m', 'none', '-q', '-d', cue, '-t', '3', '-f', 'pcm', '-p', 'full',
+    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-q', '-d', cue, '-t', '3', '-f', 'pcm', '-p', 'full',
         '-o', out)
     assert read('paranoia', 'track03.pcm') == track_bytes(3)
 
     # Usage errors.
-    run(madrip, 'rip', '-m', 'none', '-d', cue, '-t', '4', expect=2)
-    run(madrip, 'rip', '-m', 'none', '-d', cue, '-t', 'x', expect=2)
-    run(madrip, 'rip', '-m', 'none', '-d', cue, '-o', '-', expect=2)  # FLAC, three tracks
-    run(madrip, 'rip', '-m', 'none', '-d', cue, '-f', 'flac,wav', '-o', '-', expect=2)
-    run(madrip, 'rip', '-m', 'none', '-d', cue, '-f', 'mp9', expect=2)
-    run(madrip, 'rip', '-m', 'none', '-d', cue, '-f', 'flac,flac', expect=2)
-    run(madrip, 'rip', '-m', 'none', '-d', cue, '-O', 'wav:level=1', expect=2)
-    run(madrip, 'rip', '-m', 'none', '-d', cue, '-O', 'flac:compression-level=99',
+    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-d', cue, '-t', '4', expect=2)
+    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-d', cue, '-t', 'x', expect=2)
+    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-d', cue, '-o', '-', expect=2)  # FLAC, three tracks
+    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-d', cue, '-f', 'flac,wav', '-o', '-', expect=2)
+    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-d', cue, '-f', 'mp9', expect=2)
+    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-d', cue, '-f', 'flac,flac', expect=2)
+    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-d', cue, '-O', 'wav:level=1', expect=2)
+    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-d', cue, '-O', 'flac:compression-level=99',
         expect=2)
-    run(madrip, 'rip', '-m', 'none', '-d', cue, '-T', 'NOEQUALS', expect=2)
+    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-d', cue, '-T', 'NOEQUALS', expect=2)
     run(madrip, 'frobnicate', expect=2)
     run(madrip, 'toc', '-d', os.path.join(work, 'missing.cue'), expect=1)
 

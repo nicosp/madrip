@@ -56,6 +56,9 @@ struct options {
     const char *provider_settings[MAX_SETTINGS]; /* -M PROVIDER:N=V */
     int provider_setting_count;
     int release;                        /* --release N, 0: pick */
+    const char *offset;                 /* --offset N or auto */
+    bool accuraterip;
+    const char *accuraterip_server;     /* NULL: the real one */
     int paranoia;
     int retries;
     bool replaygain;
@@ -99,6 +102,7 @@ static void usage(FILE *f)
         "  toc             print the disc's table of contents\n"
         "  rip             read audio tracks to files\n"
         "  lookup          look the disc up and show what is found\n"
+        "  offset          find the drive's read offset\n"
         "  formats         list the output formats and metadata providers,\n"
         "                  with their options\n"
         "\n"
@@ -124,6 +128,10 @@ static void usage(FILE *f)
         "                        as musicbrainz:server=https://...\n"
         "      --release N       use the Nth release lookup shows (default:\n"
         "                        the first that matches the disc ID)\n"
+        "      --offset N|auto   the drive's read offset in samples (default:\n"
+        "                        auto, from AccurateRip's list of drives or\n"
+        "                        found from the disc; 0 for images)\n"
+        "      --no-accuraterip  do not check the rip against AccurateRip\n"
         "  -p, --paranoia LEVEL  off, overlap or full (default: full for\n"
         "                        drives, off for images)\n"
         "  -r, --retries N       retries of a bad sector (default: 20)\n"
@@ -556,6 +564,9 @@ struct rip {
     struct ripped ripped[MADRIP_MAX_TRACKS];
     int ripped_count;
     int first_audio, last_audio, audio_count;
+    madrip_accuraterip *ar; /* NULL without AccurateRip */
+    int32_t offset;
+    int accurate, checked; /* tracks */
 };
 
 static int setup_outputs(struct rip *r)
@@ -719,6 +730,187 @@ static void track_file_name(const madrip_tags *tags, int n, char *out,
         out[--len] = '\0';
 }
 
+/* --------------------------------------------------------------------- */
+/* AccurateRip and the read offset                                        */
+
+/* Track @n's number as AccurateRip counts: audio tracks only, from 1. */
+static int ar_number(const madrip_toc *toc, int n)
+{
+    int count = 0;
+    for (int i = 0; i < toc->track_count && toc->tracks[i].number <= n; i++)
+        count += toc->tracks[i].audio;
+    return count;
+}
+
+/* The disc's AccurateRip entries, or NULL if it cannot be asked (then
+ * the rip goes on unchecked). */
+static madrip_accuraterip *fetch_accuraterip(const struct options *o,
+                                             const madrip_toc *toc)
+{
+    if (!o->accuraterip)
+        return NULL;
+    madrip_error err;
+    madrip_accuraterip *db = NULL;
+    if (madrip_accuraterip_fetch(toc, o->accuraterip_server, cancel_lookup,
+                                 NULL, &db, &err) != MADRIP_OK) {
+        fprintf(stderr, "madrip: %s; the rip cannot be checked\n",
+                err.message);
+        return NULL;
+    }
+    if (!madrip_accuraterip_pressings(db) && !o->quiet)
+        fprintf(stderr, "madrip: AccurateRip does not know this disc yet\n");
+    return db;
+}
+
+static void print_candidates(const madrip_offset_candidate *c, size_t n,
+                             FILE *f)
+{
+    for (size_t i = 0; i < n; i++)
+        fprintf(f, "  %+5d samples: %d track%s, confidence %u\n",
+                c[i].offset, c[i].tracks, c[i].tracks == 1 ? "" : "s",
+                c[i].confidence);
+}
+
+/* The read offset to use: --offset N; for images 0; otherwise the
+ * drive's in AccurateRip's list, or found from this disc, or 0. */
+static int resolve_offset(const struct options *o, madrip_drive *drive,
+                          const madrip_toc *toc,
+                          const madrip_accuraterip *db, int32_t *offset)
+{
+    *offset = 0;
+    if (o->offset && strcmp(o->offset, "auto") != 0) {
+        char *end;
+        long n = strtol(o->offset, &end, 10);
+        if (!*o->offset || *end || n < -MADRIP_MAX_OFFSET ||
+            n > MADRIP_MAX_OFFSET) {
+            fprintf(stderr, "madrip: --offset takes auto or -%d to %d, not "
+                            "\"%s\"\n", MADRIP_MAX_OFFSET, MADRIP_MAX_OFFSET,
+                    o->offset);
+            return EXIT_USAGE;
+        }
+        *offset = (int32_t)n;
+        return EXIT_SUCCESS;
+    }
+    if (madrip_drive_is_image(drive))
+        return EXIT_SUCCESS;
+
+    madrip_error err;
+    madrip_drive_info info;
+    bool found = false;
+    uint32_t submissions = 0;
+    if (madrip_drive_get_info(drive, &info, &err) == MADRIP_OK &&
+        madrip_drive_offset_lookup(&info, o->accuraterip_server,
+                                   cancel_lookup, NULL, &found, offset,
+                                   &submissions, &err) != MADRIP_OK)
+        fprintf(stderr, "madrip: %s\n", err.message);
+    if (found) {
+        if (!o->quiet)
+            fprintf(stderr, "Read offset: %+d samples (AccurateRip's list, "
+                            "%u submissions)\n", *offset, submissions);
+        return EXIT_SUCCESS;
+    }
+
+    if (db && madrip_accuraterip_pressings(db)) {
+        madrip_offset_candidate c[4];
+        size_t n = 0;
+        madrip_read_options ro;
+        madrip_read_options_init(&ro);
+        ro.paranoia = o->paranoia;
+        ro.max_retries = o->retries;
+        if (madrip_offset_detect(drive, toc, db, &ro, c, 4, &n, &err) !=
+            MADRIP_OK) {
+            fprintf(stderr, "madrip: %s\n", err.message);
+        } else if (n && c[0].tracks >= 2) {
+            *offset = c[0].offset;
+            if (!o->quiet)
+                fprintf(stderr, "Read offset: %+d samples (found from this "
+                                "disc: %d tracks agree)\n", *offset,
+                        c[0].tracks);
+            if (n > 1 && c[1].tracks == c[0].tracks) {
+                fprintf(stderr, "madrip: other pressings give other offsets "
+                                "too:\n");
+                print_candidates(c + 1, n - 1, stderr);
+                fprintf(stderr, "madrip: a second disc tells them apart "
+                                "(madrip offset); --offset sets it\n");
+            }
+            return EXIT_SUCCESS;
+        }
+    }
+    fprintf(stderr, "madrip: the drive's read offset is unknown, so the rip "
+                    "uses 0 and AccurateRip will not match: give it with "
+                    "--offset, or rip a disc AccurateRip knows to find it "
+                    "(madrip offset)\n");
+    return EXIT_SUCCESS;
+}
+
+static int cmd_offset(const struct options *o)
+{
+    madrip_drive *drive;
+    int ret = open_drive(o, &drive);
+    if (ret != EXIT_SUCCESS)
+        return ret;
+    madrip_error err;
+    madrip_drive_info info;
+    madrip_toc toc;
+    if (madrip_drive_get_info(drive, &info, &err) == MADRIP_OK &&
+        info.vendor[0]) {
+        bool found = false;
+        int32_t offset = 0;
+        uint32_t submissions = 0;
+        printf("Drive: %s %s %s\n", info.vendor, info.model, info.revision);
+        if (madrip_drive_offset_lookup(&info, o->accuraterip_server,
+                                       cancel_lookup, NULL, &found, &offset,
+                                       &submissions, &err) != MADRIP_OK)
+            fprintf(stderr, "madrip: %s\n", err.message);
+        else if (found)
+            printf("AccurateRip's list: %+d samples (%u submissions)\n",
+                   offset, submissions);
+        else
+            printf("AccurateRip's list: not listed\n");
+    }
+
+    if (madrip_read_toc(drive, &toc, &err) != MADRIP_OK) {
+        printf("No disc to find the offset from: %s\n", err.message);
+        madrip_drive_close(drive);
+        return EXIT_SUCCESS;
+    }
+    madrip_accuraterip *db = NULL;
+    if (madrip_accuraterip_fetch(&toc, o->accuraterip_server, cancel_lookup,
+                                 NULL, &db, &err) != MADRIP_OK) {
+        fprintf(stderr, "madrip: %s\n", err.message);
+        ret = EXIT_FAILURE;
+    } else if (!madrip_accuraterip_pressings(db)) {
+        printf("AccurateRip does not know this disc: try another\n");
+    } else {
+        madrip_offset_candidate c[8];
+        size_t n = 0;
+        madrip_read_options ro;
+        madrip_read_options_init(&ro);
+        ro.paranoia = o->paranoia;
+        ro.max_retries = o->retries;
+        if (madrip_offset_detect(drive, &toc, db, &ro, c, 8, &n, &err) !=
+            MADRIP_OK) {
+            fprintf(stderr, "madrip: %s\n", err.message);
+            ret = EXIT_FAILURE;
+        } else if (!n) {
+            printf("From this disc: no offset within %d samples matches\n",
+                   MADRIP_MAX_OFFSET);
+        } else {
+            printf("From this disc (%zu pressings in AccurateRip):\n",
+                   madrip_accuraterip_pressings(db));
+            print_candidates(c, n, stdout);
+            if (n > 1)
+                printf("Other pressings put the audio elsewhere on their "
+                       "discs, so one disc\ncannot tell them from the "
+                       "drive's offset: the likeliest comes first, and\n"
+                       "another disc confirms it.\n");
+        }
+    }
+    madrip_accuraterip_free(db);
+    madrip_drive_close(drive);
+    return ret;
+}
+
 /* Rip one track; EXIT_INEXACT if paranoia skipped sectors. */
 static int rip_track(struct rip *r, int n, struct progress *progress)
 {
@@ -786,6 +978,7 @@ static int rip_track(struct rip *r, int n, struct progress *progress)
     ro.progress = show_progress;
     ro.progress_opaque = progress;
     ro.stats = &stats;
+    ro.offset = r->offset;
 
     progress->track = n;
     progress->last_percent = -1;
@@ -833,6 +1026,24 @@ static int rip_track(struct rip *r, int n, struct progress *progress)
                     gain.gain, gain.peak, gain.true_peak, gain.loudness);
         else if (r->rg)
             fprintf(stderr, "          ReplayGain: silence, no gain\n");
+    }
+    if (r->ar && madrip_accuraterip_pressings(r->ar)) {
+        madrip_ar_result ar;
+        madrip_accuraterip_verify(r->ar, ar_number(&r->toc, n), &sums, &ar);
+        r->checked++;
+        r->accurate += ar.accurate;
+        if (!o->quiet) {
+            if (ar.accurate)
+                fprintf(stderr, "          AccurateRip: accurate, "
+                                "confidence %u (v2) + %u (v1) of %u\n",
+                        ar.confidence_v2, ar.confidence_v1, ar.total);
+            else if (ar.in_database)
+                fprintf(stderr, "          AccurateRip: no match among %u "
+                                "rips\n", ar.total);
+            else
+                fprintf(stderr, "          AccurateRip: not in the "
+                                "database\n");
+        }
     }
     if (stats.skips) {
         fprintf(stderr, "madrip: track %d: %u sectors could not be read back "
@@ -910,6 +1121,11 @@ static int cmd_rip(const struct options *o)
                 madrip_release_description(r->release),
                 madrip_release_provider(r->release));
 
+    if (ret == EXIT_SUCCESS)
+        r->ar = fetch_accuraterip(o, &r->toc);
+    if (ret == EXIT_SUCCESS)
+        ret = resolve_offset(o, r->drive, &r->toc, r->ar, &r->offset);
+
     if (ret == EXIT_SUCCESS && o->replaygain &&
         madrip_replaygain_new(&r->rg, &err) != MADRIP_OK) {
         fprintf(stderr, "madrip: %s\n", err.message);
@@ -966,6 +1182,10 @@ static int cmd_rip(const struct options *o)
     }
     for (size_t i = 0; i < r->output_count; i++)
         madrip_output_free(r->outputs[i]);
+    if (ret == EXIT_SUCCESS && r->checked && !o->quiet)
+        fprintf(stderr, "AccurateRip: %d of %d tracks accurate\n",
+                r->accurate, r->checked);
+    madrip_accuraterip_free(r->ar);
     madrip_replaygain_free(r->rg);
     found_free(&r->found);
     madrip_drive_close(r->drive);
@@ -1026,6 +1246,12 @@ static int run(int argc, char **argv, struct options *o)
             o->verbose++;
         } else if (strcmp(a, "-vv") == 0) {
             o->verbose += 2;
+        } else if (strcmp(a, "--no-accuraterip") == 0) {
+            o->accuraterip = false;
+        } else if (take(argc, argv, &i, NULL, "--offset", &v)) {
+            o->offset = v;
+        } else if (take(argc, argv, &i, NULL, "--accuraterip-server", &v)) {
+            o->accuraterip_server = v;
         } else if (strcmp(a, "--no-replaygain") == 0) {
             o->replaygain = false;
         } else if (take(argc, argv, &i, NULL, "--peak", &v)) {
@@ -1125,6 +1351,8 @@ static int run(int argc, char **argv, struct options *o)
         return cmd_toc(o);
     if (strcmp(command, "lookup") == 0)
         return cmd_lookup(o);
+    if (strcmp(command, "offset") == 0)
+        return cmd_offset(o);
     if (strcmp(command, "rip") == 0)
         return cmd_rip(o);
 
@@ -1138,6 +1366,7 @@ int main(int argc, char **argv)
     struct options o = {0};
     o.paranoia = -1;
     o.replaygain = true;
+    o.accuraterip = true;
     o.true_peak = true;
     if (!(o.tags = madrip_tags_new())) {
         fprintf(stderr, "madrip: out of memory\n");

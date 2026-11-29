@@ -6,9 +6,9 @@ A paranoid CD ripper: a C library, `libmadrip`, and a command-line ripper,
 It is early days. madrip reads the table of contents (MCN, ISRCs and
 Enhanced CD layout included), rips audio tracks exactly with
 libcdio-paranoia, and writes FLAC, WAV or raw PCM, several at once, with
-ReplayGain 2.0 and AccurateRip and CRC32 checksums, tagged from MusicBrainz
-or the disc's CD-Text. Next: drive offsets and AccurateRip verification,
-then Opus and MP3.
+ReplayGain 2.0, tagged from MusicBrainz or the disc's CD-Text, corrects the
+drive's read offset and checks every track against AccurateRip. Next: MP3
+and Opus.
 
 ## Using it
 
@@ -25,6 +25,8 @@ madrip toc -d disc.cue               # disc images work as drives
 madrip lookup                        # what MusicBrainz and CD-Text say
 madrip rip --release 2               # tag with the second release found
 madrip rip -m cdtext                 # CD-Text only, no network
+madrip offset                        # the drive's read offset
+madrip rip --offset 48               # instead of looking it up
 madrip formats                       # formats, providers and options
 ```
 
@@ -32,6 +34,24 @@ madrip formats                       # formats, providers and options
 read back the same every time). If paranoia has to skip a sector it cannot
 read back the same, madrip says so and exits with status 3: the rip is not
 exact.
+
+### Read offset and AccurateRip
+
+Drives read audio a few samples early or late. `madrip rip` corrects that
+by the drive's read offset: from `--offset`, or else AccurateRip's list of
+drive offsets, or else found from the disc itself when AccurateRip knows
+it (`madrip offset` shows both). Where the shift reaches past what the
+drive can read, before the disc or past its audio, madrip puts silence, as
+EAC does. Disc images need no correction.
+
+Each track is then checked against the AccurateRip database: accurate, with
+how many other rips agree (v2 and v1 checksums counted apart), not
+matching, or not in the database. `--no-accuraterip` skips it. Enhanced CDs
+are looked up under both of the IDs rippers have submitted them with.
+
+From one disc alone, the drive's offset cannot be told from another
+pressing whose audio sits elsewhere on the disc: `madrip offset` lists
+every candidate, the likeliest first, and a second disc settles it.
 
 ### Metadata
 

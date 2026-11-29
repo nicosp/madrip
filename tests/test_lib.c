@@ -154,6 +154,72 @@ static int failing_sink(void *opaque, const int16_t *s, size_t frames)
     return -1;
 }
 
+/* Compares with the .bin shifted by a read offset: silence before the
+ * disc and past its end. */
+struct shifted {
+    long frame;     /* the disc frame the next one should be */
+    long end_frame; /* the end of what can be read */
+    long mismatches;
+    long frames;
+};
+
+static int shifted_sink(void *opaque, const int16_t *samples, size_t frames)
+{
+    struct shifted *c = opaque;
+    for (size_t i = 0; i < frames; i++, c->frame++) {
+        for (int ch = 0; ch < 2; ch++) {
+            int16_t want = 0;
+            if (c->frame >= 0 && c->frame < c->end_frame) {
+                long at = (c->frame * 2 + ch) * 2;
+                want = (int16_t)(uint16_t)(bin[at] | (bin[at + 1] << 8));
+            }
+            if (samples[2 * i + (size_t)ch] != want)
+                c->mismatches++;
+        }
+    }
+    c->frames += (long)frames;
+    return 0;
+}
+
+static void check_offsets(madrip_drive *drive, const madrip_toc *toc)
+{
+    static const int32_t offsets[] = {48, -48, 588, -588, 600, -1000, 2939,
+                                      -5880, 5880};
+    madrip_error err;
+    for (size_t k = 0; k < sizeof(offsets) / sizeof(offsets[0]); k++) {
+        for (int n = 1; n <= 3; n++) {
+            for (int paranoia = 0; paranoia <= 2; paranoia += 2) {
+                const madrip_track *t = madrip_toc_track(toc, n);
+                struct shifted c = {
+                    (long)t->start * MADRIP_FRAMES_PER_SECTOR + offsets[k],
+                    2200L * MADRIP_FRAMES_PER_SECTOR, 0, 0};
+                madrip_read_options o;
+                madrip_read_options_init(&o);
+                o.paranoia = paranoia;
+                o.offset = offsets[k];
+                o.sink = shifted_sink;
+                o.sink_opaque = &c;
+                CHECK_OK(madrip_read_track(drive, toc, n, &o, &err), err);
+                if (c.mismatches)
+                    fprintf(stderr, "track %d, offset %d, paranoia %d: %ld "
+                                    "samples differ\n", n, offsets[k],
+                            paranoia, c.mismatches);
+                CHECK(c.mismatches == 0);
+                CHECK(c.frames == (long)t->length * MADRIP_FRAMES_PER_SECTOR);
+            }
+        }
+    }
+
+    madrip_read_options o;
+    madrip_read_options_init(&o);
+    struct shifted c = {0, 0, 0, 0};
+    o.sink = shifted_sink;
+    o.sink_opaque = &c;
+    o.offset = MADRIP_MAX_OFFSET + 1;
+    CHECK(madrip_read_track(drive, toc, 1, &o, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+}
+
 static void check_errors(madrip_drive *drive, const madrip_toc *toc)
 {
     madrip_error err;
@@ -234,6 +300,7 @@ int main(int argc, char **argv)
         check_track(drive, &toc, n, MADRIP_PARANOIA_FULL);
     }
     check_track(drive, &toc, 2, MADRIP_PARANOIA_OVERLAP);
+    check_offsets(drive, &toc);
     check_errors(drive, &toc);
 
     madrip_drive_close(drive);

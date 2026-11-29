@@ -254,7 +254,18 @@ typedef struct madrip_read_options {
     void *progress_opaque;
     /** Optional: zeroed, then filled in during the read. */
     madrip_read_stats *stats;
+    /**
+     * The drive's read offset, in samples (stereo frames), as AccurateRip
+     * and EAC give it: +48 means the drive returns audio 48 samples early,
+     * so the read starts 48 samples later.  What it would take from beyond
+     * what the drive can read (before the disc, past a track's run of
+     * audio tracks) is silence.  0 for disc images.
+     */
+    int32_t offset;
 } madrip_read_options;
+
+/** The largest read offset taken, in samples: ten sectors. */
+#define MADRIP_MAX_OFFSET (10 * MADRIP_FRAMES_PER_SECTOR)
 
 /** Fill @p options with the defaults.  Then set at least the sink. */
 MADRIP_API void madrip_read_options_init(madrip_read_options *options);
@@ -283,5 +294,6 @@ MADRIP_API madrip_status madrip_read_track(madrip_drive *drive,
 #include <madrip/encode.h>
 #include <madrip/analysis.h>
 #include <madrip/metadata.h>
+#include <madrip/accuraterip.h>
 
 #endif

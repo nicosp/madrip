@@ -143,9 +143,10 @@ MADRIP_API madrip_status madrip_provider_lookup(madrip_provider *provider,
                                                 madrip_error *err);
 
 /**
- * The User-Agent of every HTTP request, "madrip/VERSION" by default.
- * MusicBrainz asks for the application's name, version and a contact URL
- * or e-mail address in it.  Process-wide, like the connection pool: set it
+ * The User-Agent of every HTTP request, by default
+ * "madrip/VERSION ( https://github.com/nicosp/madrip )".  MusicBrainz asks
+ * for the application's name, version and a contact URL or e-mail address
+ * in it: an application built on libmadrip should give its own.  Process-wide, like the connection pool: set it
  * once, before lookups start.
  */
 MADRIP_API madrip_status madrip_set_user_agent(const char *user_agent,

@@ -17,13 +17,17 @@ if flac_dep.found()
     args: [image[0], image[1], meson.current_build_dir() / 'encode-work'])
 endif
 
+test_accuraterip = executable('test_accuraterip', 'test_accuraterip.c',
+  dependencies: madrip_dep)
+test('accuraterip', test_accuraterip, args: [image[0], image[1]])
+
 test_metadata = executable('test_metadata', 'test_metadata.c',
   dependencies: madrip_dep)
 if get_option('cli').allowed() and curl_dep.found()
   # Against a fake MusicBrainz that test_metadata.py runs on localhost.
   test('metadata', python,
     args: [files('test_metadata.py'), test_metadata, madrip_exe, image[0],
-           image[2],
+           image[2], image[1],
            meson.current_source_dir() / 'data',
            meson.current_build_dir() / 'metadata-work',
            find_program('metaflac', required: false).found()

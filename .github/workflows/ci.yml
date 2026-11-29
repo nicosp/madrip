@@ -16,6 +16,11 @@ jobs:
             setup: ''
             # Warnings in madrip's own code fail the build.
             werror: -Dstrict=true
+          # A second compiler's warnings
+          - name: clang
+            setup: ''
+            werror: -Dstrict=true
+            cc: clang
           # AddressSanitizer (with LeakSanitizer: any leak fails the tests)
           # and UndefinedBehaviorSanitizer
           - name: sanitizers
@@ -39,6 +44,8 @@ jobs:
           sudo apt-get install -y meson ninja-build libflac-dev libebur128-dev \
             libcjson-dev libcurl4-openssl-dev
       - name: Build and test
+        env:
+          CC: ${{ matrix.cc || 'cc' }}
         run: |
           meson setup build ${{ matrix.setup }} ${{ matrix.werror }}
           meson test -C build --print-errorlogs

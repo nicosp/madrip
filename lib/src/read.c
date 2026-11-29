@@ -48,22 +48,64 @@ static void le_to_host(int16_t *samples, size_t n)
     }
 }
 
+/* The read offset: the sectors are read as they come, and the shaper
+ * passes the sink the audio @offset frames later (earlier if negative),
+ * which is where a drive with that offset put it.  Sectors outside what
+ * the drive can read (before the disc, past the audio session) are
+ * silence, as EAC and the AccurateRip database have them. */
+typedef struct shaper {
+    const madrip_read_options *o;
+    madrip_error *err;
+    int32_t total; /* sectors to pass on */
+    int32_t done;
+    size_t shift;  /* frames into the first sector read */
+    bool have_prev;
+    int16_t prev[SAMPLES_PER_SECTOR];
+    int16_t out[SAMPLES_PER_SECTOR];
+} shaper;
+
+static const int16_t silence[SAMPLES_PER_SECTOR];
+
 /* Passing one sector on to the caller, which can stop the read. */
-static madrip_status deliver(const madrip_read_options *o, const int16_t *s,
-                             int32_t done, int32_t total, madrip_error *err)
+static madrip_status deliver(shaper *sh, const int16_t *s)
 {
+    const madrip_read_options *o = sh->o;
+    if (sh->done >= sh->total)
+        return MADRIP_OK;
     if (o->sink(o->sink_opaque, s, MADRIP_FRAMES_PER_SECTOR) != 0)
-        return madrip_set_error(err, MADRIP_ERR_SINK,
-                                "the output failed after %d sectors", done);
+        return madrip_set_error(sh->err, MADRIP_ERR_SINK,
+                                "the output failed after %d sectors",
+                                sh->done);
+    sh->done++;
     if (o->stats)
         o->stats->sectors++;
-    if (o->progress && !o->progress(o->progress_opaque, done + 1, total))
-        return madrip_set_error(err, MADRIP_ERR_CANCELLED, "cancelled");
+    if (o->progress && !o->progress(o->progress_opaque, sh->done, sh->total))
+        return madrip_set_error(sh->err, MADRIP_ERR_CANCELLED, "cancelled");
     return MADRIP_OK;
 }
 
+/* The next sector read, or NULL for silence. */
+static madrip_status feed(shaper *sh, const int16_t *sector)
+{
+    if (!sector)
+        sector = silence;
+    if (sh->shift == 0)
+        return deliver(sh, sector);
+    size_t tail = sh->shift * MADRIP_CHANNELS;
+    if (sh->have_prev) {
+        memcpy(sh->out, sh->prev + tail,
+               (SAMPLES_PER_SECTOR - tail) * sizeof(int16_t));
+        memcpy(sh->out + SAMPLES_PER_SECTOR - tail, sector,
+               tail * sizeof(int16_t));
+    }
+    memcpy(sh->prev, sector, sizeof(sh->prev));
+    bool first = !sh->have_prev;
+    sh->have_prev = true;
+    return first ? MADRIP_OK : deliver(sh, sh->out);
+}
+
 static madrip_status read_direct(madrip_drive *drive, int32_t start,
-                                 int32_t length, const madrip_read_options *o,
+                                 int32_t length, shaper *sh,
                                  madrip_error *err)
 {
     int16_t *buf = malloc((size_t)DIRECT_CHUNK * MADRIP_SECTOR_BYTES);
@@ -76,8 +118,8 @@ static madrip_status read_direct(madrip_drive *drive, int32_t start,
                                                   : DIRECT_CHUNK;
         if (cdio_read_audio_sectors(drive->cdio, buf, start + done,
                                     (uint32_t)n) != DRIVER_OP_SUCCESS) {
-            if (o->stats)
-                o->stats->read_errors++;
+            if (sh->o->stats)
+                sh->o->stats->read_errors++;
             st = madrip_set_error(err, MADRIP_ERR_READ,
                                   "%s: reading sectors %d to %d failed",
                                   drive->device, start + done,
@@ -86,8 +128,7 @@ static madrip_status read_direct(madrip_drive *drive, int32_t start,
         }
         le_to_host(buf, (size_t)n * SAMPLES_PER_SECTOR);
         for (int32_t i = 0; i < n && st == MADRIP_OK; i++, done++)
-            st = deliver(o, buf + (size_t)i * SAMPLES_PER_SECTOR, done,
-                         length, err);
+            st = feed(sh, buf + (size_t)i * SAMPLES_PER_SECTOR);
     }
 
     free(buf);
@@ -163,8 +204,7 @@ static madrip_status open_cdda(madrip_drive *drive, madrip_error *err)
 
 static madrip_status read_paranoia(madrip_drive *drive, int32_t start,
                                    int32_t length, int mode, int retries,
-                                   const madrip_read_options *o,
-                                   madrip_error *err)
+                                   shaper *sh, madrip_error *err)
 {
     madrip_status st = open_cdda(drive, err);
     if (st != MADRIP_OK)
@@ -178,7 +218,7 @@ static madrip_status read_paranoia(madrip_drive *drive, int32_t start,
     cdio_paranoia_seek(p, start, SEEK_SET);
 
     madrip_read_stats *saved = current_stats;
-    current_stats = o->stats;
+    current_stats = sh->o->stats;
 
     for (int32_t done = 0; done < length && st == MADRIP_OK; done++) {
         int16_t *buf = cdio_paranoia_read_limited(p, paranoia_callback,
@@ -195,7 +235,7 @@ static madrip_status read_paranoia(madrip_drive *drive, int32_t start,
         }
         cdio_cddap_free_messages(msg);
         if (buf)
-            st = deliver(o, buf, done, length, err);
+            st = feed(sh, buf);
     }
 
     current_stats = saved;
@@ -203,8 +243,10 @@ static madrip_status read_paranoia(madrip_drive *drive, int32_t start,
     return st;
 }
 
-madrip_status madrip_read_audio(madrip_drive *drive, int32_t start,
-                                int32_t length,
+/* Read [@start, @start + @length) shifted by the read offset, the drive
+ * reading at most up to @readable_end. */
+static madrip_status read_range(madrip_drive *drive, int32_t start,
+                                int32_t length, int32_t readable_end,
                                 const madrip_read_options *options,
                                 madrip_error *err)
 {
@@ -213,7 +255,82 @@ madrip_status madrip_read_audio(madrip_drive *drive, int32_t start,
                                 "no drive, options or sink");
     if (options->stats)
         memset(options->stats, 0, sizeof(*options->stats));
+    if (options->offset < -MADRIP_MAX_OFFSET ||
+        options->offset > MADRIP_MAX_OFFSET)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "a read offset of %d samples is more than "
+                                "%d", options->offset, MADRIP_MAX_OFFSET);
 
+    int level = options->paranoia;
+    if (level < 0)
+        level = drive->is_image ? MADRIP_PARANOIA_OFF : MADRIP_PARANOIA_FULL;
+    int retries = options->max_retries > 0 ? options->max_retries : 20;
+    int mode;
+    switch (level) {
+    case MADRIP_PARANOIA_OFF:
+        mode = -1;
+        break;
+    case MADRIP_PARANOIA_OVERLAP:
+        mode = PARANOIA_MODE_OVERLAP;
+        break;
+    case MADRIP_PARANOIA_FULL:
+        mode = PARANOIA_MODE_FULL ^ PARANOIA_MODE_NEVERSKIP;
+        break;
+    default:
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "unknown paranoia level %d", level);
+    }
+
+    /* The frames wanted, and the sectors holding them: one more when they
+     * do not start on a sector boundary. */
+    int64_t first_frame = (int64_t)start * MADRIP_FRAMES_PER_SECTOR +
+                          options->offset;
+    int64_t first_sector = first_frame >= 0
+        ? first_frame / MADRIP_FRAMES_PER_SECTOR
+        : -((-first_frame + MADRIP_FRAMES_PER_SECTOR - 1) /
+            MADRIP_FRAMES_PER_SECTOR);
+    shaper *sh = calloc(1, sizeof(*sh));
+    if (!sh)
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    sh->o = options;
+    sh->err = err;
+    sh->total = length;
+    sh->shift = (size_t)(first_frame -
+                         first_sector * MADRIP_FRAMES_PER_SECTOR);
+    int64_t count = length + (sh->shift ? 1 : 0);
+
+    /* What of that the drive can read; silence around it. */
+    int64_t lo = first_sector < 0 ? 0 : first_sector;
+    int64_t hi = first_sector + count;
+    if (hi > readable_end)
+        hi = readable_end;
+    madrip_status st = MADRIP_OK;
+    for (int64_t s = first_sector; s < lo && st == MADRIP_OK; s++)
+        st = feed(sh, NULL);
+    if (st == MADRIP_OK && hi > lo) {
+        if (mode < 0)
+            st = read_direct(drive, (int32_t)lo, (int32_t)(hi - lo), sh, err);
+        else
+            st = read_paranoia(drive, (int32_t)lo, (int32_t)(hi - lo), mode,
+                               retries, sh, err);
+    }
+    for (int64_t s = hi > lo ? hi : lo; s < first_sector + count &&
+                                        st == MADRIP_OK; s++)
+        st = feed(sh, NULL);
+    free(sh);
+
+    if (st == MADRIP_OK)
+        madrip_clear_error(err);
+    return st;
+}
+
+madrip_status madrip_read_audio(madrip_drive *drive, int32_t start,
+                                int32_t length,
+                                const madrip_read_options *options,
+                                madrip_error *err)
+{
+    if (!drive)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no drive");
     lsn_t leadout = cdio_get_track_lsn(drive->cdio, CDIO_CDROM_LEADOUT_TRACK);
     if (leadout == CDIO_INVALID_LSN)
         return madrip_set_error(err, MADRIP_ERR_NO_DISC, "%s: no disc",
@@ -224,34 +341,7 @@ madrip_status madrip_read_audio(madrip_drive *drive, int32_t start,
                                 "sectors %d to %d are outside the disc, "
                                 "which ends at %d",
                                 start, start + length - 1, leadout - 1);
-
-    int level = options->paranoia;
-    if (level < 0)
-        level = drive->is_image ? MADRIP_PARANOIA_OFF : MADRIP_PARANOIA_FULL;
-    int retries = options->max_retries > 0 ? options->max_retries : 20;
-
-    madrip_status st;
-    switch (level) {
-    case MADRIP_PARANOIA_OFF:
-        st = read_direct(drive, start, length, options, err);
-        break;
-    case MADRIP_PARANOIA_OVERLAP:
-        st = read_paranoia(drive, start, length, PARANOIA_MODE_OVERLAP,
-                           retries, options, err);
-        break;
-    case MADRIP_PARANOIA_FULL:
-        st = read_paranoia(drive, start, length,
-                           PARANOIA_MODE_FULL ^ PARANOIA_MODE_NEVERSKIP,
-                           retries, options, err);
-        break;
-    default:
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "unknown paranoia level %d", level);
-    }
-
-    if (st == MADRIP_OK)
-        madrip_clear_error(err);
-    return st;
+    return read_range(drive, start, length, leadout, options, err);
 }
 
 madrip_status madrip_read_track(madrip_drive *drive, const madrip_toc *toc,
@@ -266,6 +356,11 @@ madrip_status madrip_read_track(madrip_drive *drive, const madrip_toc *toc,
     if (!track->audio)
         return madrip_set_error(err, MADRIP_ERR_NOT_AUDIO,
                                 "track %d holds data, not audio", number);
-    return madrip_read_audio(drive, track->start, track->length, options,
-                             err);
+    /* A positive offset reads past the track: up to the end of its run of
+     * audio tracks, before an Enhanced CD's gap and data session. */
+    int i = number - toc->first_track;
+    while (i + 1 < toc->track_count && toc->tracks[i + 1].audio)
+        i++;
+    int32_t end = toc->tracks[i].start + toc->tracks[i].length;
+    return read_range(drive, track->start, track->length, end, options, err);
 }

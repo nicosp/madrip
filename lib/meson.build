@@ -13,6 +13,7 @@ elif get_option('default_library') == 'both' and host_machine.system() == 'windo
 endif
 
 sources = files(
+  'src/accuraterip.c',
   'src/checksum.c',
   'src/compat.c',
   'src/discid.c',
