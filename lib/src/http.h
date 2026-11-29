@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * HTTP for the network providers, with libcurl.  Every request goes
- * through one process-wide curl share handle, so connections, DNS lookups
- * and TLS sessions are reused between requests and providers.
+ * through its context's curl share handle, so connections, DNS lookups and
+ * TLS sessions are reused between requests and providers.
  */
 
 #ifndef MADRIP_HTTP_H
@@ -25,14 +25,16 @@ typedef struct madrip_http_response {
 /* GET @url.  Any HTTP status is a success here; the caller looks at it.
  * Fails with MADRIP_ERR_NETWORK if no answer came, MADRIP_ERR_CANCELLED if
  * @cancel asked to stop, and MADRIP_ERR_UNSUPPORTED without libcurl. */
-madrip_status madrip_http_get(const char *url, const char *accept,
+madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
+                              const char *accept,
                               madrip_cancel_cb cancel, void *opaque,
                               madrip_http_response *response,
                               madrip_error *err);
 
 void madrip_http_response_free(madrip_http_response *response);
 
-/* @s escaped for a URL's query. */
+/* @s escaped for a URL's query: every byte but A-Z a-z 0-9 - . _ ~ as
+ * %XX (RFC 3986). */
 char *madrip_url_escape(const char *s);
 
 #endif

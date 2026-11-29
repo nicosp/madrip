@@ -39,19 +39,20 @@ const madrip_provider_info *madrip_provider_find(const char *name)
 /* --------------------------------------------------------------------- */
 
 struct madrip_provider {
+    madrip_ctx *ctx;
     const madrip_provider_class *cls;
     void *settings;
     madrip_cancel_cb cancel;
     void *cancel_opaque;
 };
 
-madrip_status madrip_provider_new(const char *name,
+madrip_status madrip_provider_new(madrip_ctx *ctx, const char *name,
                                   madrip_provider **provider,
                                   madrip_error *err)
 {
-    if (!provider)
+    if (!ctx || !provider)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no place for the provider");
+                                "no context or place for the provider");
     *provider = NULL;
     const madrip_provider_class *c = find(name);
     if (!c)
@@ -70,6 +71,7 @@ madrip_status madrip_provider_new(const char *name,
     }
     if (!p)
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    p->ctx = ctx;
     p->cls = c;
     if (c->init)
         c->init(p->settings);
@@ -131,7 +133,7 @@ madrip_status madrip_provider_lookup(madrip_provider *provider,
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no provider, TOC or place for releases");
     *releases = NULL;
-    madrip_init();
+    madrip_use_ctx(provider->ctx);
 
     madrip_disc_ids ids;
     madrip_status st = madrip_disc_ids_compute(toc, &ids, err);
@@ -142,8 +144,8 @@ madrip_status madrip_provider_lookup(madrip_provider *provider,
     if (!list)
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
 
-    madrip_lookup lookup = {drive, toc, &ids, provider->cancel,
-                            provider->cancel_opaque};
+    madrip_lookup lookup = {provider->ctx, drive, toc, &ids,
+                            provider->cancel, provider->cancel_opaque};
     st = provider->cls->lookup(provider->settings, &lookup, list, err);
     if (st != MADRIP_OK) {
         madrip_releases_free(list);

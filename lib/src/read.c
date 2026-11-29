@@ -11,11 +11,6 @@
 
 #include "internal.h"
 
-#if defined(_MSC_VER)
-#define MADRIP_THREAD_LOCAL __declspec(thread)
-#else
-#define MADRIP_THREAD_LOCAL _Thread_local
-#endif
 
 /* Sectors per read without paranoia: 26 is what most drives take in one
  * READ CD command (64 KiB). */
@@ -183,7 +178,7 @@ static madrip_status open_cdda(madrip_drive *drive, madrip_error *err)
         return st;
     }
     if (msg)
-        madrip_log(MADRIP_LOG_DEBUG, "cdda: %s", msg);
+        madrip_log(drive->ctx, MADRIP_LOG_DEBUG, "cdda: %s", msg);
     cdio_cddap_free_messages(msg);
     cdio_cddap_verbose_set(cdda, CDDA_MESSAGE_FORGETIT, CDDA_MESSAGE_FORGETIT);
 
@@ -225,7 +220,8 @@ static madrip_status read_paranoia(madrip_drive *drive, int32_t start,
                                                   retries);
         char *msg = cdio_cddap_errors(drive->cdda);
         if (msg)
-            madrip_log(MADRIP_LOG_WARNING, "%s: sector %d: %s", drive->device,
+            madrip_log(drive->ctx, MADRIP_LOG_WARNING, "%s: sector %d: %s",
+                       drive->device,
                        start + done, msg);
         if (!buf) {
             st = madrip_set_error(err, MADRIP_ERR_READ,
@@ -253,6 +249,7 @@ static madrip_status read_range(madrip_drive *drive, int32_t start,
     if (!drive || !options || !options->sink)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no drive, options or sink");
+    madrip_use_ctx(drive->ctx);
     if (options->stats)
         memset(options->stats, 0, sizeof(*options->stats));
     if (options->offset < -MADRIP_MAX_OFFSET ||

@@ -77,17 +77,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urllib.parse.urlsplit(self.path)
+        type(self).requests.append((url.path, url.query,
+                                    self.headers.get('User-Agent'),
+                                    self.headers.get('Accept')))
         parts = url.path.strip('/').split('/')
         if parts[:2] == ['ar', 'accuraterip']:
+            if parts[-1] == 'DriveOffsets.bin':
+                record = struct.pack('<h', 48) + \
+                    b'Optiarc  - DVD RW AD-7740H'.ljust(33, b'\0') + \
+                    struct.pack('<I', 255)
+                return self.reply(200, record.ljust(69, b'\0') * 2,
+                                  'application/octet-stream')
             if parts[-1].startswith('dBAR-003-'):
                 return self.reply(200, self.data['dbar'],
                                   'application/octet-stream')
             return self.reply(404, 'not found', 'text/plain')
         if parts[:2] == ['unknown-ar', 'accuraterip']:
             return self.reply(404, 'not found', 'text/plain')
-        type(self).requests.append((url.path, url.query,
-                                    self.headers.get('User-Agent'),
-                                    self.headers.get('Accept')))
         if len(parts) != 5 or parts[1:4] != ['ws', '2', 'discid']:
             return self.reply(400, '{}')
         kind, discid = parts[0], parts[4]
@@ -130,11 +136,16 @@ def main():
     if p.returncode != 0:
         sys.exit(f'test_metadata failed:\n{p.stderr}')
     lib_requests = list(Handler.requests)
+    offset_requests = [r for r in lib_requests if r[0].endswith('/ar/'
+                       'accuraterip/DriveOffsets.bin')]
+    assert len(offset_requests) == 1, offset_requests  # the second, cached
     # Every request but the one cancelled before it was sent, on one
     # connection (the cancelled one may open its own).
     assert Handler.connections <= 2, \
         f'{Handler.connections} connections for {len(lib_requests)} requests'
     for path, query, agent, accept in lib_requests:
+        if '/accuraterip/' in path:
+            continue
         assert agent == 'madrip-test/1.0', agent
         assert accept == 'application/json', accept
         q = urllib.parse.parse_qs(query)

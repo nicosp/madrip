@@ -49,9 +49,17 @@ typedef pthread_once_t madrip_once;
 
 /* For a mutex that cannot be statically initialised (in an array). */
 void madrip_mutex_init(madrip_mutex *m);
+void madrip_mutex_destroy(madrip_mutex *m);
 void madrip_mutex_lock(madrip_mutex *m);
 void madrip_mutex_unlock(madrip_mutex *m);
 void madrip_call_once(madrip_once *once, void (*fn)(void));
+
+/* C11's _Thread_local, which MSVC spells its own way. */
+#if defined(_MSC_VER)
+#define MADRIP_THREAD_LOCAL __declspec(thread)
+#else
+#define MADRIP_THREAD_LOCAL _Thread_local
+#endif
 
 /* Milliseconds from an arbitrary start, never going back. */
 int64_t madrip_monotonic_ms(void);

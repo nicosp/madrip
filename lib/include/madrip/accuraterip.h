@@ -42,7 +42,8 @@ typedef struct madrip_accuraterip madrip_accuraterip;
  * the database does not know is not an error: it has no entries.
  * @param server NULL for MADRIP_ACCURATERIP_SERVER.
  */
-MADRIP_API madrip_status madrip_accuraterip_fetch(const madrip_toc *toc,
+MADRIP_API madrip_status madrip_accuraterip_fetch(madrip_ctx *ctx,
+                                                  const madrip_toc *toc,
                                                   const char *server,
                                                   madrip_cancel_cb cancel,
                                                   void *opaque,
@@ -88,12 +89,13 @@ MADRIP_API void madrip_accuraterip_verify(const madrip_accuraterip *db,
 /* ------------------------------------------------------------------ */
 
 /**
- * Look the drive up in AccurateRip's list of drive offsets, fetched once
- * per process.  @p *found is false for a drive it does not list.
+ * Look the drive up in AccurateRip's list of drive offsets, which the
+ * context fetches once.  @p *found is false for a drive it does not list.
  * @param submissions if not NULL, how many submitted that offset.
  */
 MADRIP_API madrip_status madrip_drive_offset_lookup(
-    const madrip_drive_info *info, const char *server, madrip_cancel_cb cancel,
+    madrip_ctx *ctx, const madrip_drive_info *info, const char *server,
+    madrip_cancel_cb cancel,
     void *opaque, bool *found, int32_t *offset, uint32_t *submissions,
     madrip_error *err);
 

@@ -82,23 +82,20 @@ static madrip_status mb_set_option(void *settings, const char *name,
 
 /* --------------------------------------------------------------------- */
 
-/* MusicBrainz asks clients for at most one request a second, from the
- * whole process; requests wait their turn here. */
-static madrip_mutex rate_lock = MADRIP_MUTEX_INIT;
-static int64_t last_request_ms;
-static bool any_request;
-
-static void wait_turn(long interval_ms)
+/* MusicBrainz asks clients for at most one request a second: requests
+ * from the context's providers wait their turn here. */
+static void wait_turn(madrip_ctx *ctx, long interval_ms)
 {
-    madrip_mutex_lock(&rate_lock);
+    madrip_mutex_lock(&ctx->musicbrainz_lock);
     int64_t now = madrip_monotonic_ms();
-    if (any_request && now < last_request_ms + interval_ms) {
-        madrip_sleep_ms(last_request_ms + interval_ms - now);
+    if (ctx->musicbrainz_asked &&
+        now < ctx->musicbrainz_last_ms + interval_ms) {
+        madrip_sleep_ms(ctx->musicbrainz_last_ms + interval_ms - now);
         now = madrip_monotonic_ms();
     }
-    last_request_ms = now;
-    any_request = true;
-    madrip_mutex_unlock(&rate_lock);
+    ctx->musicbrainz_last_ms = now;
+    ctx->musicbrainz_asked = true;
+    madrip_mutex_unlock(&ctx->musicbrainz_lock);
 }
 
 /* --------------------------------------------------------------------- */
@@ -493,8 +490,8 @@ static madrip_status mb_lookup(void *settings, const madrip_lookup *l,
     madrip_http_response res = {0};
     madrip_status st = MADRIP_OK;
     for (int attempt = 0; attempt < 4; attempt++) {
-        wait_turn(s->interval_ms * (attempt + 1));
-        st = madrip_http_get(url.s, "application/json", l->cancel,
+        wait_turn(l->ctx, s->interval_ms * (attempt + 1));
+        st = madrip_http_get(l->ctx, url.s, "application/json", l->cancel,
                              l->cancel_opaque, &res, err);
         if (st != MADRIP_OK || res.status != 503)
             break;

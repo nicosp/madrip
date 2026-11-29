@@ -15,6 +15,7 @@
 /* What a lookup gets: the disc and its identifiers, worked out once for
  * every provider. */
 typedef struct madrip_lookup {
+    madrip_ctx *ctx;
     madrip_drive *drive; /* may be NULL */
     const madrip_toc *toc;
     const madrip_disc_ids *ids;

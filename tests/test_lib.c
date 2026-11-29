@@ -13,6 +13,7 @@
 #include <madrip/madrip.h>
 
 static int failures;
+static madrip_ctx *ctx;
 
 #define CHECK(cond)                                                          \
     do {                                                                     \
@@ -220,6 +221,50 @@ static void check_offsets(madrip_drive *drive, const madrip_toc *toc)
           MADRIP_ERR_INVALID_ARGUMENT);
 }
 
+/* Each context's messages, libcdio's included, go to its own handler. */
+struct log_count {
+    int messages;
+    int libcdio;
+};
+
+static void count_log(void *opaque, madrip_log_level level, const char *m)
+{
+    (void)level;
+    struct log_count *c = opaque;
+    c->messages++;
+    c->libcdio += strncmp(m, "libcdio: ", 9) == 0;
+}
+
+static void check_contexts(void)
+{
+    madrip_error err;
+    madrip_ctx *a = NULL, *b = NULL;
+    struct log_count ca = {0, 0}, cb = {0, 0};
+    CHECK_OK(madrip_ctx_new(&a, &err), err);
+    CHECK_OK(madrip_ctx_new(&b, &err), err);
+    madrip_ctx_set_log_handler(a, count_log, &ca);
+    madrip_ctx_set_log_handler(b, count_log, &cb);
+
+    madrip_drive *d = NULL;
+    CHECK(madrip_drive_open(a, "does-not-exist.cue", &d, &err) ==
+          MADRIP_ERR_OPEN);
+    CHECK(ca.libcdio > 0 && cb.messages == 0);
+    int seen = ca.messages;
+    CHECK(madrip_drive_open(b, "does-not-exist.cue", &d, &err) ==
+          MADRIP_ERR_OPEN);
+    CHECK(cb.libcdio > 0 && ca.messages == seen);
+
+    /* Without a context, nothing opens. */
+    CHECK(madrip_drive_open(NULL, "x.cue", &d, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    char **devices = NULL;
+    CHECK(madrip_list_devices(NULL, &devices, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    madrip_ctx_free(a);
+    madrip_ctx_free(b);
+    madrip_ctx_free(NULL);
+}
+
 static void check_errors(madrip_drive *drive, const madrip_toc *toc)
 {
     madrip_error err;
@@ -264,7 +309,7 @@ static void check_errors(madrip_drive *drive, const madrip_toc *toc)
 
     /* Opening something that is not there. */
     madrip_drive *none;
-    CHECK(madrip_drive_open("does-not-exist.cue", &none, &err) ==
+    CHECK(madrip_drive_open(ctx, "does-not-exist.cue", &none, &err) ==
           MADRIP_ERR_OPEN);
     CHECK(none == NULL);
     CHECK(err.message[0] != '\0');
@@ -281,8 +326,12 @@ int main(int argc, char **argv)
     CHECK(strcmp(madrip_version(), MADRIP_VERSION_STRING) == 0);
 
     madrip_error err;
+    if (madrip_ctx_new(&ctx, &err) != MADRIP_OK) {
+        fprintf(stderr, "%s\n", err.message);
+        return 1;
+    }
     madrip_drive *drive = NULL;
-    CHECK_OK(madrip_drive_open(argv[1], &drive, &err), err);
+    CHECK_OK(madrip_drive_open(ctx, argv[1], &drive, &err), err);
     if (!drive)
         return 1;
     CHECK(madrip_drive_is_image(drive));
@@ -302,10 +351,12 @@ int main(int argc, char **argv)
     check_track(drive, &toc, 2, MADRIP_PARANOIA_OVERLAP);
     check_offsets(drive, &toc);
     check_errors(drive, &toc);
+    check_contexts();
 
     madrip_drive_close(drive);
     free(bin);
 
+    madrip_ctx_free(ctx);
     if (failures)
         fprintf(stderr, "%d checks failed\n", failures);
     return failures ? 1 : 0;

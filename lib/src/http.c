@@ -9,22 +9,6 @@
 #include "compat.h"
 #include "http.h"
 
-static madrip_mutex agent_lock = MADRIP_MUTEX_INIT;
-static char *user_agent; /* NULL: the default */
-
-madrip_status madrip_set_user_agent(const char *agent, madrip_error *err)
-{
-    char *copy = NULL;
-    if (agent && *agent && !(copy = madrip_strdup(agent)))
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
-    madrip_mutex_lock(&agent_lock);
-    free(user_agent);
-    user_agent = copy;
-    madrip_mutex_unlock(&agent_lock);
-    madrip_clear_error(err);
-    return MADRIP_OK;
-}
-
 void madrip_http_response_free(madrip_http_response *response)
 {
     if (response) {
@@ -34,13 +18,49 @@ void madrip_http_response_free(madrip_http_response *response)
     }
 }
 
+char *madrip_url_escape(const char *s)
+{
+    static const char hex[] = "0123456789ABCDEF";
+    size_t n = strlen(s);
+    char *out = malloc(3 * n + 1), *o = out;
+    if (!out)
+        return NULL;
+    for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
+        unsigned char c = *p;
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+            (c >= '0' && c <= '9') || c == '-' || c == '.' || c == '_' ||
+            c == '~') {
+            *o++ = (char)c;
+        } else {
+            *o++ = '%';
+            *o++ = hex[c >> 4];
+            *o++ = hex[c & 15];
+        }
+    }
+    *o = '\0';
+    return out;
+}
+
 #ifndef MADRIP_HAVE_CURL
 
-madrip_status madrip_http_get(const char *url, const char *accept,
-                              madrip_cancel_cb cancel, void *opaque,
-                              madrip_http_response *response,
+madrip_status madrip_http_new(madrip_http **http, madrip_error *err)
+{
+    (void)err;
+    *http = NULL;
+    return MADRIP_OK;
+}
+
+void madrip_http_free(madrip_http *http)
+{
+    (void)http;
+}
+
+madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
+                              const char *accept, madrip_cancel_cb cancel,
+                              void *opaque, madrip_http_response *response,
                               madrip_error *err)
 {
+    (void)ctx;
     (void)url;
     (void)accept;
     (void)cancel;
@@ -50,71 +70,71 @@ madrip_status madrip_http_get(const char *url, const char *accept,
                             "madrip was built without libcurl");
 }
 
-char *madrip_url_escape(const char *s)
-{
-    return madrip_strdup(s);
-}
-
 #else
 
 #include <curl/curl.h>
 
-/* The share handle and its locks, one per kind of data shared. */
-static CURLSH *share;
-static madrip_mutex share_locks[CURL_LOCK_DATA_LAST];
-static madrip_once curl_once = MADRIP_ONCE_INIT;
-static bool curl_ok;
+/* A context's share handle and its locks, one per kind of data shared. */
+struct madrip_http {
+    CURLSH *share;
+    madrip_mutex locks[CURL_LOCK_DATA_LAST];
+};
 
 static void lock_cb(CURL *handle, curl_lock_data data,
                     curl_lock_access access, void *user)
 {
     (void)handle;
     (void)access;
-    (void)user;
-    madrip_mutex_lock(&share_locks[data]);
+    madrip_http *h = user;
+    madrip_mutex_lock(&h->locks[data]);
 }
 
 static void unlock_cb(CURL *handle, curl_lock_data data, void *user)
 {
     (void)handle;
-    (void)user;
-    madrip_mutex_unlock(&share_locks[data]);
+    madrip_http *h = user;
+    madrip_mutex_unlock(&h->locks[data]);
 }
 
-#ifndef _WIN32
-static void cleanup_curl(void)
+/* libcurl's global set-up is its own, and counted: each context takes it
+ * and gives it back.  (Before libcurl 7.84 it is not thread-safe, so
+ * contexts are then best made from one thread.) */
+madrip_status madrip_http_new(madrip_http **http, madrip_error *err)
 {
-    if (share)
-        curl_share_cleanup(share);
-    share = NULL;
-    curl_global_cleanup();
-    madrip_mutex_lock(&agent_lock);
-    free(user_agent);
-    user_agent = NULL;
-    madrip_mutex_unlock(&agent_lock);
-}
-#endif
-
-/* Set up on the first request, not when the library loads: in a Windows
- * DLL that would run under the loader lock, where curl must not be set up
- * (or cleaned up, so on Windows process exit cleans up instead). */
-static void init_curl(void)
-{
-    for (int i = 0; i < CURL_LOCK_DATA_LAST; i++)
-        madrip_mutex_init(&share_locks[i]);
+    *http = NULL;
     if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK)
-        return;
-    curl_ok = true;
-    if ((share = curl_share_init())) {
-        curl_share_setopt(share, CURLSHOPT_LOCKFUNC, lock_cb);
-        curl_share_setopt(share, CURLSHOPT_UNLOCKFUNC, unlock_cb);
-        curl_share_setopt(share, CURLSHOPT_SHARE, CURL_LOCK_DATA_DNS);
-        curl_share_setopt(share, CURLSHOPT_SHARE, CURL_LOCK_DATA_SSL_SESSION);
-        curl_share_setopt(share, CURLSHOPT_SHARE, CURL_LOCK_DATA_CONNECT);
+        return madrip_set_error(err, MADRIP_ERR_NETWORK,
+                                "libcurl could not be set up");
+    madrip_http *h = calloc(1, sizeof(*h));
+    if (!h) {
+        curl_global_cleanup();
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     }
-#ifndef _WIN32
-    atexit(cleanup_curl);
-#endif
+    for (int i = 0; i < CURL_LOCK_DATA_LAST; i++)
+        madrip_mutex_init(&h->locks[i]);
+    if ((h->share = curl_share_init())) {
+        curl_share_setopt(h->share, CURLSHOPT_LOCKFUNC, lock_cb);
+        curl_share_setopt(h->share, CURLSHOPT_UNLOCKFUNC, unlock_cb);
+        curl_share_setopt(h->share, CURLSHOPT_USERDATA, h);
+        curl_share_setopt(h->share, CURLSHOPT_SHARE, CURL_LOCK_DATA_DNS);
+        curl_share_setopt(h->share, CURLSHOPT_SHARE,
+                          CURL_LOCK_DATA_SSL_SESSION);
+        curl_share_setopt(h->share, CURLSHOPT_SHARE, CURL_LOCK_DATA_CONNECT);
+    }
+    *http = h;
+    return MADRIP_OK;
+}
+
+void madrip_http_free(madrip_http *http)
+{
+    if (!http)
+        return;
+    if (http->share)
+        curl_share_cleanup(http->share);
+    for (int i = 0; i < CURL_LOCK_DATA_LAST; i++)
+        madrip_mutex_destroy(&http->locks[i]);
+    free(http);
+    curl_global_cleanup();
 }
 
 #define MAX_BODY (32u << 20)
@@ -165,26 +185,23 @@ static int progress_cb(void *opaque, curl_off_t dltotal, curl_off_t dlnow,
     return c->cb(c->opaque) ? 1 : 0;
 }
 
-madrip_status madrip_http_get(const char *url, const char *accept,
-                              madrip_cancel_cb cancel, void *opaque,
-                              madrip_http_response *response,
+madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
+                              const char *accept, madrip_cancel_cb cancel,
+                              void *opaque, madrip_http_response *response,
                               madrip_error *err)
 {
     memset(response, 0, sizeof(*response));
-    madrip_call_once(&curl_once, init_curl);
-    if (!curl_ok)
-        return madrip_set_error(err, MADRIP_ERR_NETWORK,
-                                "libcurl could not be set up");
+    madrip_http *http = ctx->http;
 
     CURL *curl = curl_easy_init();
     if (!curl)
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
 
     char agent[256];
-    madrip_mutex_lock(&agent_lock);
+    madrip_mutex_lock(&ctx->lock);
     snprintf(agent, sizeof(agent), "%s",
-             user_agent ? user_agent : MADRIP_DEFAULT_USER_AGENT);
-    madrip_mutex_unlock(&agent_lock);
+             ctx->user_agent ? ctx->user_agent : MADRIP_DEFAULT_USER_AGENT);
+    madrip_mutex_unlock(&ctx->lock);
 
     struct curl_slist *headers = NULL;
     char accept_header[128];
@@ -201,8 +218,8 @@ madrip_status madrip_http_get(const char *url, const char *accept,
     curl_easy_setopt(curl, CURLOPT_USERAGENT, agent);
     curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, errbuf);
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
-    if (share)
-        curl_easy_setopt(curl, CURLOPT_SHARE, share);
+    if (http && http->share)
+        curl_easy_setopt(curl, CURLOPT_SHARE, http->share);
 #if LIBCURL_VERSION_NUM >= 0x075500
     curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
     curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
@@ -224,7 +241,7 @@ madrip_status madrip_http_get(const char *url, const char *accept,
         curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
     }
 
-    madrip_log(MADRIP_LOG_DEBUG, "GET %s", url);
+    madrip_log(ctx, MADRIP_LOG_DEBUG, "GET %s", url);
     CURLcode rc = curl_easy_perform(curl);
     madrip_status st = MADRIP_OK;
     if (rc == CURLE_ABORTED_BY_CALLBACK) {
@@ -245,7 +262,7 @@ madrip_status madrip_http_get(const char *url, const char *accept,
     if (st == MADRIP_OK) {
         response->body = body.data;
         response->size = body.size;
-        madrip_log(MADRIP_LOG_DEBUG, "%ld, %zu bytes", response->status,
+        madrip_log(ctx, MADRIP_LOG_DEBUG, "%ld, %zu bytes", response->status,
                    body.size);
         madrip_clear_error(err);
     } else {
@@ -256,17 +273,5 @@ madrip_status madrip_http_get(const char *url, const char *accept,
     return st;
 }
 
-char *madrip_url_escape(const char *s)
-{
-    /* curl_easy_escape needs no handle since 7.82; keep working before. */
-    madrip_call_once(&curl_once, init_curl);
-    CURL *curl = curl_easy_init();
-    char *e = curl ? curl_easy_escape(curl, s, 0) : NULL;
-    char *copy = e ? madrip_strdup(e) : NULL;
-    curl_free(e);
-    if (curl)
-        curl_easy_cleanup(curl);
-    return copy;
-}
 
 #endif

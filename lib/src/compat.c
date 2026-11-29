@@ -137,6 +137,11 @@ void madrip_mutex_init(madrip_mutex *m)
     InitializeSRWLock(m);
 }
 
+void madrip_mutex_destroy(madrip_mutex *m)
+{
+    (void)m; /* SRW locks hold nothing to free */
+}
+
 void madrip_mutex_lock(madrip_mutex *m)
 {
     AcquireSRWLockExclusive(m);
@@ -175,6 +180,11 @@ void madrip_sleep_ms(int64_t ms)
 void madrip_mutex_init(madrip_mutex *m)
 {
     pthread_mutex_init(m, NULL);
+}
+
+void madrip_mutex_destroy(madrip_mutex *m)
+{
+    pthread_mutex_destroy(m);
 }
 
 void madrip_mutex_lock(madrip_mutex *m)

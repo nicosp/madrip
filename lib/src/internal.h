@@ -11,7 +11,35 @@
 
 #include <madrip/madrip.h>
 
+#include "compat.h"
+
+typedef struct madrip_http madrip_http;
+
+/* Everything libmadrip keeps between calls lives here: nothing in the
+ * library is global but what its libraries force (see ctx.c). */
+struct madrip_ctx {
+    madrip_log_cb log_handler;
+    void *log_opaque;
+
+    /* For what follows, which threads share. */
+    madrip_mutex lock;
+    char *user_agent;
+    /* MusicBrainz: when this context last asked it, under its own lock,
+     * held while a request waits its turn. */
+    madrip_mutex musicbrainz_lock;
+    int64_t musicbrainz_last_ms;
+    bool musicbrainz_asked;
+    /* AccurateRip's drive offsets, fetched on first use. */
+    char *offsets_server;
+    char *offsets_data;
+    size_t offsets_size;
+
+    /* The curl share handle and its locks; NULL without libcurl. */
+    madrip_http *http;
+};
+
 struct madrip_drive {
+    madrip_ctx *ctx;
     CdIo_t *cdio;
     char *device;
     bool is_image;
@@ -26,13 +54,17 @@ struct madrip_drive {
 #define MADRIP_PRINTF(fmt, args)
 #endif
 
-/* Replace libcdio's log handler, which exits on errors; idempotent and
- * thread-safe.  Every entry point that can reach libcdio first calls it. */
-void madrip_init(void);
-void madrip_checksum_tables_init(void);
+/* Say that this thread now works for @ctx: libcdio's messages, which its
+ * process-wide log handler receives, go to @ctx's handler.  Every entry
+ * point that can reach libcdio calls it first. */
+void madrip_use_ctx(madrip_ctx *ctx);
 
-void madrip_log(madrip_log_level level, const char *fmt, ...)
-    MADRIP_PRINTF(2, 3);
+void madrip_log(const madrip_ctx *ctx, madrip_log_level level,
+                const char *fmt, ...) MADRIP_PRINTF(3, 4);
+
+/* The HTTP state of a context (http.c). */
+madrip_status madrip_http_new(madrip_http **http, madrip_error *err);
+void madrip_http_free(madrip_http *http);
 
 /* Record @status and a message in @err (which may be NULL); returns @status
  * so that callers can write "return madrip_set_error(err, ...);". */

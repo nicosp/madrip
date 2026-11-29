@@ -21,11 +21,16 @@
  * libmadrip: reading audio CDs exactly.
  *
  * Conventions:
+ * - Everything starts from a context, madrip_ctx: drives, metadata
+ *   providers and network lookups are made from one and keep using it.
+ *   It holds what the library keeps between calls (the log handler, the
+ *   HTTP connection pool, caches); the library has no global state of its
+ *   own.  Contexts are independent of each other.
  * - Every function that can fail returns a madrip_status and, when @c err
  *   is not NULL, fills it in with a message saying what failed.
- * - The library keeps no global state.  Distinct handles may be used from
- *   distinct threads at once; one handle must not be used from two threads
- *   at the same time.
+ * - A context may be used from several threads at once.  Distinct
+ *   handles (drives, providers, writers) may be too; one handle must not
+ *   be used from two threads at the same time.
  * - Operations block.  Long ones take a progress callback, which runs on
  *   the calling thread and can cancel them.  A GUI runs them on a worker
  *   thread.
@@ -87,8 +92,14 @@ MADRIP_API const char *madrip_status_string(madrip_status status);
 MADRIP_API const char *madrip_version(void);
 
 /* ------------------------------------------------------------------ */
-/* Logging                                                             */
+/* The context                                                         */
 /* ------------------------------------------------------------------ */
+
+typedef struct madrip_ctx madrip_ctx;
+
+/** A new context.  Free it after everything made from it. */
+MADRIP_API madrip_status madrip_ctx_new(madrip_ctx **ctx, madrip_error *err);
+MADRIP_API void madrip_ctx_free(madrip_ctx *ctx);
 
 typedef enum madrip_log_level {
     MADRIP_LOG_DEBUG,
@@ -97,21 +108,23 @@ typedef enum madrip_log_level {
     MADRIP_LOG_ERROR,
 } madrip_log_level;
 
-/** Receives libmadrip's messages, and libcdio's.  It may be called from
- * any thread that is inside a libmadrip call. */
+/** Receives libmadrip's messages, and libcdio's.  It is called from the
+ * thread making the libmadrip call that logs. */
 typedef void (*madrip_log_cb)(void *opaque, madrip_log_level level,
                               const char *message);
 
 /**
- * Set where messages go; NULL, the default, drops them.  The library never
- * prints anything itself.
+ * Set where the context's messages go; NULL, the default, drops them.  The
+ * library never prints anything itself.  Set it before the context is
+ * used from other threads.
  *
- * This is the one process-wide setting, because libcdio's log handler is
- * process-wide: set it once, before other threads use libmadrip.
- * (libmadrip replaces libcdio's default handler, which exits the process
- * on errors.)
+ * (libcdio has one log handler for the whole process, whose default exits
+ * the process on errors: libmadrip replaces it with one that passes each
+ * message to the context whose call it came from.)
  */
-MADRIP_API void madrip_set_log_handler(madrip_log_cb handler, void *opaque);
+MADRIP_API void madrip_ctx_set_log_handler(madrip_ctx *ctx,
+                                           madrip_log_cb handler,
+                                           void *opaque);
 
 /* ------------------------------------------------------------------ */
 /* Drives and disc images                                              */
@@ -123,16 +136,19 @@ typedef struct madrip_drive madrip_drive;
  * List the CD drives found.  @p *devices is set to a NULL-terminated array
  * of device names (possibly empty), which madrip_device_list_free() frees.
  */
-MADRIP_API madrip_status madrip_list_devices(char ***devices,
+MADRIP_API madrip_status madrip_list_devices(madrip_ctx *ctx,
+                                             char ***devices,
                                              madrip_error *err);
 MADRIP_API void madrip_device_list_free(char **devices);
 
 /**
- * Open a drive, or a disc image (.cue, .bin, .toc or .nrg).
+ * Open a drive, or a disc image (.cue, .bin, .toc or .nrg), for @p ctx,
+ * which must outlive it.
  * @param device a device name as madrip_list_devices() gives them, an
  *   image's path, or NULL for the default drive.
  */
-MADRIP_API madrip_status madrip_drive_open(const char *device,
+MADRIP_API madrip_status madrip_drive_open(madrip_ctx *ctx,
+                                           const char *device,
                                            madrip_drive **drive,
                                            madrip_error *err);
 MADRIP_API void madrip_drive_close(madrip_drive *drive);

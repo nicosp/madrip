@@ -7,21 +7,25 @@ image = custom_target('test-image',
   command: [python, files('make_image.py'), '@OUTDIR@'],
 )
 
-test_lib = executable('test_lib', 'test_lib.c', dependencies: madrip_dep)
+test_lib = executable('test_lib', 'test_lib.c', dependencies: madrip_dep,
+  override_options: strict_options)
 test('lib', test_lib, args: [image[0], image[1]])
 
 if flac_dep.found()
   test_encode = executable('test_encode', 'test_encode.c',
+  override_options: strict_options,
     dependencies: [madrip_dep, flac_dep, cc.find_library('m', required: false)])
   test('encode', test_encode,
     args: [image[0], image[1], meson.current_build_dir() / 'encode-work'])
 endif
 
 test_accuraterip = executable('test_accuraterip', 'test_accuraterip.c',
+  override_options: strict_options,
   dependencies: madrip_dep)
 test('accuraterip', test_accuraterip, args: [image[0], image[1]])
 
 test_metadata = executable('test_metadata', 'test_metadata.c',
+  override_options: strict_options,
   dependencies: madrip_dep)
 if get_option('cli').allowed() and curl_dep.found()
   # Against a fake MusicBrainz that test_metadata.py runs on localhost.

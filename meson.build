@@ -34,10 +34,9 @@ add_project_arguments(cc.get_supported_arguments(
   '-Wvla',
   '-Wwrite-strings', '-Wimplicit-fallthrough',
 ), language: 'c')
-if get_option('strict')
-  add_project_arguments(cc.get_argument_syntax() == 'msvc' ? '/WX' : '-Werror',
-                        language: 'c')
-endif
+# -Dstrict: Meson's own werror, on madrip's targets only (each passes
+# strict_options), so that the libraries in subprojects/ are left alone.
+strict_options = get_option('strict') ? ['werror=true'] : []
 
 if cc.get_argument_syntax() == 'msvc'
   add_project_arguments('-D_CRT_SECURE_NO_WARNINGS', '-D_CRT_NONSTDC_NO_WARNINGS',

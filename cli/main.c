@@ -45,6 +45,7 @@ enum { EXIT_USAGE = 2, EXIT_INEXACT = 3 };
 #define MAX_SETTINGS 32
 
 struct options {
+    madrip_ctx *ctx;
     const char *device;
     const char *tracks;
     const char *output;
@@ -156,18 +157,18 @@ static void print_duration(int32_t sectors)
 static int open_drive(const struct options *o, madrip_drive **drive)
 {
     madrip_error err;
-    if (madrip_drive_open(o->device, drive, &err) != MADRIP_OK) {
+    if (madrip_drive_open(o->ctx, o->device, drive, &err) != MADRIP_OK) {
         fprintf(stderr, "madrip: %s\n", err.message);
         return EXIT_FAILURE;
     }
     return EXIT_SUCCESS;
 }
 
-static int cmd_drives(void)
+static int cmd_drives(const struct options *o)
 {
     char **devices;
     madrip_error err;
-    if (madrip_list_devices(&devices, &err) != MADRIP_OK) {
+    if (madrip_list_devices(o->ctx, &devices, &err) != MADRIP_OK) {
         fprintf(stderr, "madrip: %s\n", err.message);
         return EXIT_FAILURE;
     }
@@ -177,7 +178,7 @@ static int cmd_drives(void)
         madrip_drive *drive;
         madrip_drive_info info;
         printf("%s", *d);
-        if (madrip_drive_open(*d, &drive, NULL) == MADRIP_OK) {
+        if (madrip_drive_open(o->ctx, *d, &drive, NULL) == MADRIP_OK) {
             if (madrip_drive_get_info(drive, &info, NULL) == MADRIP_OK &&
                 info.vendor[0])
                 printf("\t%s %s %s", info.vendor, info.model, info.revision);
@@ -358,7 +359,8 @@ static int lookup_all(const struct options *o, madrip_drive *drive,
 
         madrip_error err;
         madrip_provider *provider;
-        madrip_status pst = madrip_provider_new(name, &provider, &err);
+        madrip_status pst = madrip_provider_new(o->ctx, name, &provider,
+                                                &err);
         if (pst != MADRIP_OK) {
             fprintf(stderr, "madrip: %s%s\n", err.message,
                     pst == MADRIP_ERR_UNSUPPORTED
@@ -770,7 +772,8 @@ static madrip_accuraterip *fetch_accuraterip(const struct options *o,
         return NULL;
     madrip_error err;
     madrip_accuraterip *db = NULL;
-    if (madrip_accuraterip_fetch(toc, o->accuraterip_server, cancel_lookup,
+    if (madrip_accuraterip_fetch(o->ctx, toc, o->accuraterip_server,
+                                 cancel_lookup,
                                  NULL, &db, &err) != MADRIP_OK) {
         fprintf(stderr, "madrip: %s; the rip cannot be checked\n",
                 err.message);
@@ -818,7 +821,7 @@ static int resolve_offset(const struct options *o, madrip_drive *drive,
     bool found = false;
     uint32_t submissions = 0;
     if (madrip_drive_get_info(drive, &info, &err) == MADRIP_OK &&
-        madrip_drive_offset_lookup(&info, o->accuraterip_server,
+        madrip_drive_offset_lookup(o->ctx, &info, o->accuraterip_server,
                                    cancel_lookup, NULL, &found, offset,
                                    &submissions, &err) != MADRIP_OK)
         fprintf(stderr, "madrip: %s\n", err.message);
@@ -877,7 +880,7 @@ static int cmd_offset(const struct options *o)
         int32_t offset = 0;
         uint32_t submissions = 0;
         printf("Drive: %s %s %s\n", info.vendor, info.model, info.revision);
-        if (madrip_drive_offset_lookup(&info, o->accuraterip_server,
+        if (madrip_drive_offset_lookup(o->ctx, &info, o->accuraterip_server,
                                        cancel_lookup, NULL, &found, &offset,
                                        &submissions, &err) != MADRIP_OK)
             fprintf(stderr, "madrip: %s\n", err.message);
@@ -894,7 +897,8 @@ static int cmd_offset(const struct options *o)
         return EXIT_SUCCESS;
     }
     madrip_accuraterip *db = NULL;
-    if (madrip_accuraterip_fetch(&toc, o->accuraterip_server, cancel_lookup,
+    if (madrip_accuraterip_fetch(o->ctx, &toc, o->accuraterip_server,
+                                 cancel_lookup,
                                  NULL, &db, &err) != MADRIP_OK) {
         fprintf(stderr, "madrip: %s\n", err.message);
         ret = EXIT_FAILURE;
@@ -1355,7 +1359,7 @@ static int run(int argc, char **argv, struct options *o)
     }
 
     log_verbosity = o->verbose;
-    madrip_set_log_handler(log_message, NULL);
+    madrip_ctx_set_log_handler(o->ctx, log_message, NULL);
 
     signal(SIGINT, on_signal);
 #ifdef SIGTERM
@@ -1363,7 +1367,7 @@ static int run(int argc, char **argv, struct options *o)
 #endif
 
     if (strcmp(command, "drives") == 0)
-        return cmd_drives();
+        return cmd_drives(o);
     if (strcmp(command, "formats") == 0)
         return cmd_formats();
     if (strcmp(command, "toc") == 0)
@@ -1387,11 +1391,18 @@ int main(int argc, char **argv)
     o.replaygain = true;
     o.accuraterip = true;
     o.true_peak = true;
+    madrip_error err;
+    if (madrip_ctx_new(&o.ctx, &err) != MADRIP_OK) {
+        fprintf(stderr, "madrip: %s\n", err.message);
+        return EXIT_FAILURE;
+    }
     if (!(o.tags = madrip_tags_new())) {
         fprintf(stderr, "madrip: out of memory\n");
+        madrip_ctx_free(o.ctx);
         return EXIT_FAILURE;
     }
     int ret = run(argc, argv, &o);
     madrip_tags_free(o.tags);
+    madrip_ctx_free(o.ctx);
     return ret;
 }

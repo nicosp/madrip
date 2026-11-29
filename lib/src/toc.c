@@ -34,11 +34,13 @@ static void copy_code(const madrip_drive *drive, const char *what, int track,
         memcpy(dst, src, len + 1);
     } else if (src[0] && !all_zero) {
         if (track)
-            madrip_log(MADRIP_LOG_INFO, "%s: track %d: ignoring the %s "
+            madrip_log(drive->ctx, MADRIP_LOG_INFO,
+                       "%s: track %d: ignoring the %s "
                        "\"%s\", which is not one", drive->device, track, what,
                        src);
         else
-            madrip_log(MADRIP_LOG_INFO, "%s: ignoring the %s \"%s\", which "
+            madrip_log(drive->ctx, MADRIP_LOG_INFO,
+                       "%s: ignoring the %s \"%s\", which "
                        "is not one", drive->device, what, src);
     }
     cdio_free(src);
@@ -51,6 +53,7 @@ madrip_status madrip_read_toc(madrip_drive *drive, madrip_toc *toc,
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no drive or no place for the TOC");
     memset(toc, 0, sizeof(*toc));
+    madrip_use_ctx(drive->ctx);
 
     track_t first = cdio_get_first_track_num(drive->cdio);
     track_t count = cdio_get_num_tracks(drive->cdio);

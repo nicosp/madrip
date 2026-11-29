@@ -124,7 +124,8 @@ madrip_status madrip_accuraterip_parse(const void *data, size_t size,
     return MADRIP_OK;
 }
 
-static madrip_status fetch_one(madrip_accuraterip *db, const char *server,
+static madrip_status fetch_one(madrip_ctx *ctx, madrip_accuraterip *db,
+                               const char *server,
                                int tracks, uint32_t id1, uint32_t id2,
                                uint32_t cddb, madrip_cancel_cb cancel,
                                void *opaque, madrip_error *err)
@@ -136,7 +137,8 @@ static madrip_status fetch_one(madrip_accuraterip *db, const char *server,
              (unsigned)(id1 >> 8 & 0xF), tracks, (unsigned)id1, (unsigned)id2,
              (unsigned)cddb);
     madrip_http_response res;
-    madrip_status st = madrip_http_get(url, NULL, cancel, opaque, &res, err);
+    madrip_status st = madrip_http_get(ctx, url, NULL, cancel, opaque, &res,
+                                       err);
     if (st != MADRIP_OK)
         return st;
     if (res.status == 200)
@@ -149,15 +151,16 @@ static madrip_status fetch_one(madrip_accuraterip *db, const char *server,
     return st;
 }
 
-madrip_status madrip_accuraterip_fetch(const madrip_toc *toc,
+madrip_status madrip_accuraterip_fetch(madrip_ctx *ctx,
+                                       const madrip_toc *toc,
                                        const char *server,
                                        madrip_cancel_cb cancel, void *opaque,
                                        madrip_accuraterip **db,
                                        madrip_error *err)
 {
-    if (!toc || !db)
+    if (!ctx || !toc || !db)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no TOC or no place for the entries");
+                                "no context, TOC or place for the entries");
     *db = NULL;
     madrip_disc_ids ids;
     madrip_status st = madrip_disc_ids_compute(toc, &ids, err);
@@ -169,13 +172,13 @@ madrip_status madrip_accuraterip_fetch(const madrip_toc *toc,
     madrip_accuraterip *d = calloc(1, sizeof(*d));
     if (!d)
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
-    st = fetch_one(d, server, ids.audio_tracks, ids.accuraterip_id1,
+    st = fetch_one(ctx, d, server, ids.audio_tracks, ids.accuraterip_id1,
                    ids.accuraterip_id2, ids.accuraterip_cddb, cancel, opaque,
                    err);
     if (st == MADRIP_OK &&
         (ids.accuraterip_session_id1 != ids.accuraterip_id1 ||
          ids.accuraterip_session_cddb != ids.accuraterip_cddb))
-        st = fetch_one(d, server, ids.audio_tracks,
+        st = fetch_one(ctx, d, server, ids.audio_tracks,
                        ids.accuraterip_session_id1,
                        ids.accuraterip_session_id2,
                        ids.accuraterip_session_cddb, cancel, opaque, err);
@@ -268,13 +271,9 @@ bool madrip_drive_offset_find(const void *data, size_t size,
     return false;
 }
 
-/* The list, fetched once per process and server. */
-static madrip_mutex offsets_lock = MADRIP_MUTEX_INIT;
-static char *offsets_server;
-static char *offsets_data;
-static size_t offsets_size;
-
-madrip_status madrip_drive_offset_lookup(const madrip_drive_info *info,
+/* The list is fetched once per context and server. */
+madrip_status madrip_drive_offset_lookup(madrip_ctx *ctx,
+                                         const madrip_drive_info *info,
                                          const char *server,
                                          madrip_cancel_cb cancel,
                                          void *opaque, bool *found,
@@ -282,41 +281,60 @@ madrip_status madrip_drive_offset_lookup(const madrip_drive_info *info,
                                          uint32_t *submissions,
                                          madrip_error *err)
 {
-    if (!info || !found)
+    if (!ctx || !info || !found)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no drive information");
+                                "no context or drive information");
     *found = false;
     if (!server)
         server = MADRIP_ACCURATERIP_SERVER;
 
-    madrip_status st = MADRIP_OK;
-    madrip_mutex_lock(&offsets_lock);
-    if (!offsets_data || strcmp(offsets_server, server) != 0) {
-        char url[512];
-        snprintf(url, sizeof(url), "%s/accuraterip/DriveOffsets.bin", server);
-        madrip_http_response res;
-        st = madrip_http_get(url, NULL, cancel, opaque, &res, err);
-        if (st == MADRIP_OK && res.status != 200)
-            st = madrip_set_error(err, MADRIP_ERR_NETWORK,
-                                  "AccurateRip: %s answered %ld for the "
-                                  "drive offsets", server, res.status);
-        char *copy = st == MADRIP_OK ? madrip_strdup(server) : NULL;
-        if (st == MADRIP_OK && !copy)
-            st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
-        if (st == MADRIP_OK) {
-            free(offsets_data);
-            free(offsets_server);
-            offsets_data = res.body;
-            offsets_size = res.size;
-            offsets_server = copy;
-        } else {
-            madrip_http_response_free(&res);
-        }
+    /* In the cache?  The lock is never held over a request, which takes
+     * it too (for the User-Agent), and would hold up the context. */
+    madrip_mutex_lock(&ctx->lock);
+    bool cached = ctx->offsets_data && strcmp(ctx->offsets_server, server) == 0;
+    if (cached)
+        *found = madrip_drive_offset_find(ctx->offsets_data,
+                                          ctx->offsets_size, info, offset,
+                                          submissions);
+    madrip_mutex_unlock(&ctx->lock);
+    if (cached) {
+        madrip_clear_error(err);
+        return MADRIP_OK;
     }
-    if (st == MADRIP_OK)
-        *found = madrip_drive_offset_find(offsets_data, offsets_size, info,
-                                          offset, submissions);
-    madrip_mutex_unlock(&offsets_lock);
+
+    char url[512];
+    snprintf(url, sizeof(url), "%s/accuraterip/DriveOffsets.bin", server);
+    madrip_http_response res;
+    madrip_status st = madrip_http_get(ctx, url, NULL, cancel, opaque, &res,
+                                       err);
+    if (st == MADRIP_OK && res.status != 200)
+        st = madrip_set_error(err, MADRIP_ERR_NETWORK,
+                              "AccurateRip: %s answered %ld for the drive "
+                              "offsets", server, res.status);
+    char *copy = st == MADRIP_OK ? madrip_strdup(server) : NULL;
+    if (st == MADRIP_OK && !copy)
+        st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    if (st != MADRIP_OK) {
+        madrip_http_response_free(&res);
+        return st;
+    }
+
+    *found = madrip_drive_offset_find(res.body, res.size, info, offset,
+                                      submissions);
+    /* Keep it, unless another thread got there first. */
+    madrip_mutex_lock(&ctx->lock);
+    if (!ctx->offsets_data || strcmp(ctx->offsets_server, server) != 0) {
+        free(ctx->offsets_data);
+        free(ctx->offsets_server);
+        ctx->offsets_data = res.body;
+        ctx->offsets_size = res.size;
+        ctx->offsets_server = copy;
+        res.body = NULL;
+        copy = NULL;
+    }
+    madrip_mutex_unlock(&ctx->lock);
+    free(copy);
+    madrip_http_response_free(&res);
     if (st == MADRIP_OK)
         madrip_clear_error(err);
     return st;

@@ -15,6 +15,7 @@
 #include <madrip/madrip.h>
 
 static int failures;
+static madrip_ctx *ctx;
 
 #define CHECK(cond)                                                          \
     do {                                                                     \
@@ -269,9 +270,13 @@ int main(int argc, char **argv)
     bin_frames = size / 4;
 
     madrip_error err;
+    if (madrip_ctx_new(&ctx, &err) != MADRIP_OK) {
+        fprintf(stderr, "%s\n", err.message);
+        return 1;
+    }
     madrip_drive *drive = NULL;
     madrip_toc toc;
-    CHECK_OK(madrip_drive_open(argv[1], &drive, &err), err);
+    CHECK_OK(madrip_drive_open(ctx, argv[1], &drive, &err), err);
     if (!drive)
         return 1;
     CHECK_OK(madrip_read_toc(drive, &toc, &err), err);
@@ -282,6 +287,7 @@ int main(int argc, char **argv)
 
     madrip_drive_close(drive);
     free(bin);
+    madrip_ctx_free(ctx);
     if (failures)
         fprintf(stderr, "%d checks failed\n", failures);
     return failures ? 1 : 0;

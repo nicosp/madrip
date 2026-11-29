@@ -13,9 +13,9 @@
  * album tags plus tags per track, in the tag names MusicBrainz Picard uses
  * (see tags.h).  The caller picks one, or lets the user pick.
  *
- * Network providers share one HTTP connection pool, DNS cache and TLS
- * session cache for the whole process, so consecutive requests to a server
- * reuse the same connection.
+ * Network providers share their context's HTTP connection pool, DNS cache
+ * and TLS session cache, so consecutive requests to a server reuse the
+ * same connection.
  */
 
 #ifndef MADRIP_METADATA_H
@@ -114,7 +114,9 @@ MADRIP_API const madrip_provider_info *madrip_provider_find(const char *name);
 
 typedef struct madrip_provider madrip_provider;
 
-MADRIP_API madrip_status madrip_provider_new(const char *name,
+/** A provider using @p ctx, which must outlive it. */
+MADRIP_API madrip_status madrip_provider_new(madrip_ctx *ctx,
+                                             const char *name,
                                              madrip_provider **provider,
                                              madrip_error *err);
 MADRIP_API void madrip_provider_free(madrip_provider *provider);
@@ -146,14 +148,15 @@ MADRIP_API madrip_status madrip_provider_lookup(madrip_provider *provider,
                                                 madrip_error *err);
 
 /**
- * The User-Agent of every HTTP request, by default
+ * The User-Agent of the context's HTTP requests, by default
  * "madrip/VERSION ( https://github.com/nicosp/madrip )".  MusicBrainz asks
  * for the application's name, version and a contact URL or e-mail address
- * in it: an application built on libmadrip should give its own.  Process-wide, like the connection pool: set it
- * once, before lookups start.
+ * in it: an application built on libmadrip should give its own.  NULL
+ * restores the default.
  */
-MADRIP_API madrip_status madrip_set_user_agent(const char *user_agent,
-                                               madrip_error *err);
+MADRIP_API madrip_status madrip_ctx_set_user_agent(madrip_ctx *ctx,
+                                                   const char *user_agent,
+                                                   madrip_error *err);
 
 #ifdef __cplusplus
 }

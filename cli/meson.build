@@ -2,5 +2,6 @@
 
 madrip_exe = executable('madrip', 'main.c',
   dependencies: madrip_dep,
+  override_options: strict_options,
   install: true,
 )

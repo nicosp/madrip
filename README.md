@@ -145,9 +145,14 @@ meson test -C build-asan
 
 See `lib/include/madrip/madrip.h`. In short:
 
-- opaque handles, no global state (except where libcdio's logging is
-  process-wide), and nothing printed: errors come back as a status plus a
-  message, and log messages go to a handler you set;
+- everything starts from a context, `madrip_ctx`, which holds all the
+  library keeps between calls: the log handler, the HTTP connection pool,
+  the User-Agent, caches. The library has no global state of its own;
+  what remains is forced by its libraries (libcdio's process-wide log
+  handler, which madrip replaces once and routes to the calling context;
+  libcurl's counted global set-up). Contexts are independent;
+- opaque handles, and nothing printed: errors come back as a status plus a
+  message, and log messages go to the context's handler;
 - blocking calls, with a progress callback that can cancel; a GUI runs them
   on a worker thread;
 - the audio goes to a sink callback exactly as read, so encoders and the

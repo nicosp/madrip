@@ -11,13 +11,17 @@
 
 #include "internal.h"
 
-madrip_status madrip_list_devices(char ***devices, madrip_error *err)
+madrip_status madrip_list_devices(madrip_ctx *ctx, char ***devices,
+                                  madrip_error *err)
 {
     if (!devices)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no place for the device list");
     *devices = NULL;
-    madrip_init();
+    if (!ctx)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no context");
+    madrip_use_ctx(ctx);
 
     char **found = cdio_get_devices(DRIVER_DEVICE);
     size_t n = 0;
@@ -81,14 +85,17 @@ static CdIo_t *open_cdio(const char *device)
     return cdio_open(device, DRIVER_UNKNOWN);
 }
 
-madrip_status madrip_drive_open(const char *device, madrip_drive **drive,
-                                madrip_error *err)
+madrip_status madrip_drive_open(madrip_ctx *ctx, const char *device,
+                                madrip_drive **drive, madrip_error *err)
 {
     if (!drive)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no place for the drive");
     *drive = NULL;
-    madrip_init();
+    if (!ctx)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no context");
+    madrip_use_ctx(ctx);
 
     CdIo_t *cdio = open_cdio(device);
     if (!cdio) {
@@ -114,6 +121,7 @@ madrip_status madrip_drive_open(const char *device, madrip_drive **drive,
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     }
 
+    d->ctx = ctx;
     d->cdio = cdio;
     switch (cdio_get_driver_id(cdio)) {
     case DRIVER_BINCUE:
@@ -135,6 +143,7 @@ void madrip_drive_close(madrip_drive *drive)
 {
     if (!drive)
         return;
+    madrip_use_ctx(drive->ctx);
     if (drive->cdda)
         cdio_cddap_close_no_free_cdio(drive->cdda);
     cdio_destroy(drive->cdio);
@@ -172,6 +181,7 @@ madrip_status madrip_drive_get_info(madrip_drive *drive,
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no drive or no place for its information");
     memset(info, 0, sizeof(*info));
+    madrip_use_ctx(drive->ctx);
     if (drive->is_image) {
         madrip_clear_error(err);
         return MADRIP_OK;

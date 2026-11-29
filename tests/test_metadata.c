@@ -15,6 +15,7 @@
 #include <madrip/madrip.h>
 
 static int failures;
+static madrip_ctx *ctx;
 
 #define CHECK(cond)                                                          \
     do {                                                                     \
@@ -130,18 +131,18 @@ static void test_registry(void)
     CHECK(madrip_provider_find("nope") == NULL);
 
     madrip_provider *p;
-    CHECK(madrip_provider_new("nope", &p, &err) == MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_provider_new(ctx, "nope", &p, &err) == MADRIP_ERR_INVALID_ARGUMENT);
     if (!madrip_provider_find("musicbrainz")->available) {
         /* Built without libcurl: asking for it says so. */
-        CHECK(madrip_provider_new("musicbrainz", &p, &err) ==
+        CHECK(madrip_provider_new(ctx, "musicbrainz", &p, &err) ==
               MADRIP_ERR_UNSUPPORTED);
         CHECK(p == NULL);
         CHECK(strstr(err.message, "without libcurl") != NULL);
-        CHECK_OK(madrip_provider_new("cdtext", &p, &err), err);
+        CHECK_OK(madrip_provider_new(ctx, "cdtext", &p, &err), err);
         madrip_provider_free(p);
         return;
     }
-    CHECK_OK(madrip_provider_new("musicbrainz", &p, &err), err);
+    CHECK_OK(madrip_provider_new(ctx, "musicbrainz", &p, &err), err);
     CHECK(madrip_provider_set_option(p, "server", "ftp://x", &err) ==
           MADRIP_ERR_INVALID_ARGUMENT);
     CHECK(madrip_provider_set_option(p, "interval", "-1", &err) ==
@@ -151,7 +152,7 @@ static void test_registry(void)
     CHECK_OK(madrip_provider_set_option(p, "server", "https://x.test/", &err),
              err);
     madrip_provider_free(p);
-    CHECK_OK(madrip_provider_new("cdtext", &p, &err), err);
+    CHECK_OK(madrip_provider_new(ctx, "cdtext", &p, &err), err);
     CHECK(madrip_provider_set_option(p, "x", "y", &err) ==
           MADRIP_ERR_INVALID_ARGUMENT);
     madrip_provider_free(p);
@@ -162,7 +163,7 @@ static void test_cdtext(madrip_drive *drive, const madrip_toc *toc)
     madrip_error err;
     madrip_provider *p;
     madrip_releases *found = NULL;
-    CHECK_OK(madrip_provider_new("cdtext", &p, &err), err);
+    CHECK_OK(madrip_provider_new(ctx, "cdtext", &p, &err), err);
     CHECK_OK(madrip_provider_lookup(p, drive, toc, &found, &err), err);
     CHECK(madrip_releases_count(found) == 1);
     const madrip_release *r = madrip_releases_at(found, 0);
@@ -197,7 +198,7 @@ static madrip_provider *musicbrainz(const char *server, const char *path)
     madrip_provider *p = NULL;
     char url[512];
     snprintf(url, sizeof(url), "%s/%s", server, path);
-    CHECK_OK(madrip_provider_new("musicbrainz", &p, &err), err);
+    CHECK_OK(madrip_provider_new(ctx, "musicbrainz", &p, &err), err);
     CHECK_OK(madrip_provider_set_option(p, "server", url, &err), err);
     CHECK_OK(madrip_provider_set_option(p, "interval", "0", &err), err);
     return p;
@@ -265,6 +266,35 @@ static void check_exact(const madrip_releases *found)
     CHECK(madrip_tags_get(a, "BARCODE") == NULL);
     CHECK(is(madrip_release_track_tags(r, 2), "TITLE", "Second Track"));
     CHECK(strstr(madrip_release_description(r), "CD 2/2") != NULL);
+}
+
+static void test_drive_offsets(const char *server)
+{
+    madrip_error err;
+    char url[512];
+    madrip_drive_info info;
+    memset(&info, 0, sizeof(info));
+    strcpy(info.vendor, "Optiarc");
+    strcpy(info.model, "DVD RW AD-7740H");
+    bool found = false;
+    int32_t offset = 0;
+    uint32_t submissions = 0;
+    snprintf(url, sizeof(url), "%s/ar", server);
+    /* Twice: the second from the context's copy. */
+    for (int i = 0; i < 2; i++) {
+        CHECK_OK(madrip_drive_offset_lookup(ctx, &info, url, NULL, NULL,
+                                            &found, &offset, &submissions,
+                                            &err), err);
+        CHECK(found && offset == 48 && submissions == 255);
+    }
+    strcpy(info.model, "DVD RW AD-9999");
+    CHECK_OK(madrip_drive_offset_lookup(ctx, &info, url, NULL, NULL, &found,
+                                        &offset, NULL, &err), err);
+    CHECK(!found);
+    snprintf(url, sizeof(url), "%s/unknown-ar", server);
+    CHECK(madrip_drive_offset_lookup(ctx, &info, url, NULL, NULL, &found,
+                                     &offset, NULL, &err) ==
+          MADRIP_ERR_NETWORK);
 }
 
 static bool cancel_now(void *opaque)
@@ -344,13 +374,17 @@ int main(int argc, char **argv)
         fprintf(stderr, "usage: test_metadata DISC.cue LATIN1.cue SERVER\n");
         return 2;
     }
-    CHECK_OK(madrip_set_user_agent("madrip-test/1.0", NULL),
-             (madrip_error){0});
+    
 
     madrip_error err;
+    if (madrip_ctx_new(&ctx, &err) != MADRIP_OK) {
+        fprintf(stderr, "%s\n", err.message);
+        return 1;
+    }
+    CHECK_OK(madrip_ctx_set_user_agent(ctx, "madrip-test/1.0", &err), err);
     madrip_drive *drive = NULL;
     madrip_toc toc;
-    CHECK_OK(madrip_drive_open(argv[1], &drive, &err), err);
+    CHECK_OK(madrip_drive_open(ctx, argv[1], &drive, &err), err);
     if (!drive)
         return 1;
     CHECK_OK(madrip_read_toc(drive, &toc, &err), err);
@@ -358,12 +392,14 @@ int main(int argc, char **argv)
     test_disc_ids(&toc);
     test_registry();
     test_cdtext(drive, &toc);
-    if (strcmp(argv[3], "-") != 0)
+    if (strcmp(argv[3], "-") != 0) {
         test_musicbrainz(&toc, argv[3]);
+        test_drive_offsets(argv[3]);
+    }
 
     /* A Latin-1 cue sheet gives the same text. */
     madrip_drive *latin1 = NULL;
-    CHECK_OK(madrip_drive_open(argv[2], &latin1, &err), err);
+    CHECK_OK(madrip_drive_open(ctx, argv[2], &latin1, &err), err);
     if (latin1) {
         madrip_toc toc1;
         CHECK_OK(madrip_read_toc(latin1, &toc1, &err), err);
@@ -372,6 +408,7 @@ int main(int argc, char **argv)
     }
 
     madrip_drive_close(drive);
+    madrip_ctx_free(ctx);
     if (failures)
         fprintf(stderr, "%d checks failed\n", failures);
     return failures ? 1 : 0;

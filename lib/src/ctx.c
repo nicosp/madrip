@@ -1,0 +1,142 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * The context, and logging.
+ *
+ * Nothing in libmadrip is global but what its libraries force:
+ *
+ * - libcdio's log handler is one function for the whole process, and its
+ *   default exits the process on errors.  It is replaced once, by
+ *   cdio_handler(), which hands each message to the context the thread is
+ *   working for: a thread-local that madrip_use_ctx() sets on entry to
+ *   each call that can reach libcdio.
+ * - libcurl's global initialisation, which it counts itself
+ *   (madrip_http_new() and madrip_http_free()).
+ * - libcdio-paranoia's per-read callback takes no user pointer; read.c
+ *   finds the read's statistics through a thread-local that lives as long
+ *   as the read.
+ */
+
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#include <cdio/logging.h>
+
+#include "internal.h"
+
+
+static MADRIP_THREAD_LOCAL madrip_ctx *current_ctx;
+
+void madrip_log(const madrip_ctx *ctx, madrip_log_level level,
+                const char *fmt, ...)
+{
+    if (!ctx || !ctx->log_handler)
+        return;
+    char message[1024];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(message, sizeof(message), fmt, ap);
+    va_end(ap);
+    ctx->log_handler(ctx->log_opaque, level, message);
+}
+
+static void cdio_handler(cdio_log_level_t level, const char message[])
+{
+    madrip_log_level l;
+    switch (level) {
+    case CDIO_LOG_DEBUG:
+        l = MADRIP_LOG_DEBUG;
+        break;
+    case CDIO_LOG_INFO:
+        l = MADRIP_LOG_INFO;
+        break;
+    case CDIO_LOG_WARN:
+        l = MADRIP_LOG_WARNING;
+        break;
+    default:
+        l = MADRIP_LOG_ERROR;
+        break;
+    }
+    madrip_log(current_ctx, l, "libcdio: %s", message);
+}
+
+static madrip_once cdio_once = MADRIP_ONCE_INIT;
+
+static void install_cdio_handler(void)
+{
+    cdio_log_set_handler(cdio_handler);
+}
+
+void madrip_use_ctx(madrip_ctx *ctx)
+{
+    madrip_call_once(&cdio_once, install_cdio_handler);
+    current_ctx = ctx;
+}
+
+madrip_status madrip_ctx_new(madrip_ctx **ctx, madrip_error *err)
+{
+    if (!ctx)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no place for the context");
+    *ctx = NULL;
+    madrip_ctx *c = calloc(1, sizeof(*c));
+    if (!c)
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    madrip_mutex_init(&c->lock);
+    madrip_mutex_init(&c->musicbrainz_lock);
+    madrip_status st = madrip_http_new(&c->http, err);
+    if (st != MADRIP_OK) {
+        madrip_mutex_destroy(&c->musicbrainz_lock);
+        madrip_mutex_destroy(&c->lock);
+        free(c);
+        return st;
+    }
+    /* libcdio's handler goes in now, before anything reaches libcdio. */
+    madrip_use_ctx(c);
+    *ctx = c;
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
+
+void madrip_ctx_free(madrip_ctx *ctx)
+{
+    if (!ctx)
+        return;
+    if (current_ctx == ctx)
+        current_ctx = NULL;
+    madrip_http_free(ctx->http);
+    free(ctx->user_agent);
+    free(ctx->offsets_server);
+    free(ctx->offsets_data);
+    madrip_mutex_destroy(&ctx->musicbrainz_lock);
+    madrip_mutex_destroy(&ctx->lock);
+    free(ctx);
+}
+
+void madrip_ctx_set_log_handler(madrip_ctx *ctx, madrip_log_cb handler,
+                                void *opaque)
+{
+    if (!ctx)
+        return;
+    ctx->log_handler = handler;
+    ctx->log_opaque = opaque;
+}
+
+madrip_status madrip_ctx_set_user_agent(madrip_ctx *ctx, const char *agent,
+                                        madrip_error *err)
+{
+    if (!ctx)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no context");
+    char *copy = NULL;
+    if (agent && *agent && !(copy = madrip_strdup(agent)))
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    madrip_mutex_lock(&ctx->lock);
+    free(ctx->user_agent);
+    ctx->user_agent = copy;
+    madrip_mutex_unlock(&ctx->lock);
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
