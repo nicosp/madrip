@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # libcdio and libcdio-paranoia from the distribution
+          - name: system
+            setup: ''
+          # from the wraps, statically, as the release builds will be
+          - name: wraps-static
+            setup: --wrap-mode=forcefallback -Ddefault_library=static
+    name: linux (${{ matrix.name }})
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y meson ninja-build libcdio-dev libcdio-paranoia-dev
+      - name: Build and test
+        run: |
+          meson setup build ${{ matrix.setup }} -Dwerror=true
+          meson test -C build --print-errorlogs
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Meson
+        run: brew install meson ninja
+      - name: Build and test
+        run: |
+          meson setup build --wrap-mode=forcefallback -Ddefault_library=static
+          meson test -C build --print-errorlogs
+
+  msvc:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Install Meson
+        run: pip install meson ninja
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Build and test
+        run: |
+          meson setup build --wrap-mode=forcefallback -Ddefault_library=static
+          meson test -C build --print-errorlogs
+
+  mingw:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        sys: [ucrt64, mingw64]
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: ${{ matrix.sys }}
+          update: true
+          pacboy: >-
+            cc:p meson:p ninja:p pkgconf:p python:p
+          install: git
+      - name: Build and test
+        run: |
+          meson setup build --wrap-mode=forcefallback -Ddefault_library=static
+          meson test -C build --print-errorlogs

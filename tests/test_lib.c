@@ -1,0 +1,245 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * libmadrip against the image make_image.py writes: test_lib DISC.cue
+ * DISC.bin.
+ */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <madrip/madrip.h>
+
+static int failures;
+
+#define CHECK(cond)                                                          \
+    do {                                                                     \
+        if (!(cond)) {                                                       \
+            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
+                    #cond);                                                  \
+            failures++;                                                      \
+        }                                                                    \
+    } while (0)
+
+#define CHECK_OK(call, err)                                                  \
+    do {                                                                     \
+        madrip_status st_ = (call);                                          \
+        if (st_ != MADRIP_OK) {                                              \
+            fprintf(stderr, "%s:%d: %s: %s (%s)\n", __FILE__, __LINE__,      \
+                    #call, madrip_status_string(st_), (err).message);        \
+            failures++;                                                      \
+        }                                                                    \
+    } while (0)
+
+static unsigned char *bin;
+static long bin_size;
+
+static void load_bin(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        perror(path);
+        exit(1);
+    }
+    fseek(f, 0, SEEK_END);
+    bin_size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    bin = malloc((size_t)bin_size);
+    if (!bin || fread(bin, 1, (size_t)bin_size, f) != (size_t)bin_size) {
+        fprintf(stderr, "%s: cannot read\n", path);
+        exit(1);
+    }
+    fclose(f);
+}
+
+/* Compares what the library delivers with the .bin, byte for byte. */
+struct compare {
+    long offset; /* in bin */
+    long mismatches;
+    long calls;
+    long short_calls;
+};
+
+static int compare_sink(void *opaque, const int16_t *samples, size_t frames)
+{
+    struct compare *c = opaque;
+    c->calls++;
+    if (frames != MADRIP_FRAMES_PER_SECTOR)
+        c->short_calls++;
+    for (size_t i = 0; i < frames * MADRIP_CHANNELS; i++) {
+        /* The image holds little-endian samples. */
+        long at = c->offset + (long)i * 2;
+        if (at + 1 >= bin_size) {
+            c->mismatches++;
+            continue;
+        }
+        int16_t want = (int16_t)(uint16_t)(bin[at] | (bin[at + 1] << 8));
+        if (samples[i] != want)
+            c->mismatches++;
+    }
+    c->offset += (long)(frames * MADRIP_CHANNELS * 2);
+    return 0;
+}
+
+static void check_toc(madrip_drive *drive, madrip_toc *toc)
+{
+    madrip_error err;
+    CHECK_OK(madrip_read_toc(drive, toc, &err), err);
+    CHECK(toc->first_track == 1);
+    CHECK(toc->track_count == 3);
+    CHECK(toc->leadout == 2200);
+    CHECK(strcmp(toc->mcn, "0724384960650") == 0);
+
+    static const int32_t starts[] = {0, 450, 1500};
+    static const int32_t lengths[] = {450, 1050, 700};
+    for (int i = 0; i < 3; i++) {
+        const madrip_track *t = madrip_toc_track(toc, i + 1);
+        CHECK(t != NULL);
+        if (!t)
+            continue;
+        CHECK(t->number == i + 1);
+        CHECK(t->audio);
+        CHECK(t->start == starts[i]);
+        CHECK(t->length == lengths[i]);
+        CHECK(t->channels == 2);
+        CHECK(t->preemphasis == (i == 1));
+        CHECK(t->copy_permitted == (i == 1));
+    }
+    CHECK(strcmp(toc->tracks[0].isrc, "GBAYE2600001") == 0);
+    CHECK(toc->tracks[1].isrc[0] == '\0');
+    CHECK(madrip_toc_track(toc, 0) == NULL);
+    CHECK(madrip_toc_track(toc, 4) == NULL);
+}
+
+static void check_track(madrip_drive *drive, const madrip_toc *toc, int n,
+                        int paranoia)
+{
+    madrip_error err;
+    struct compare c = {0};
+    madrip_read_stats stats;
+    madrip_read_options o;
+    madrip_read_options_init(&o);
+    o.paranoia = paranoia;
+    o.sink = compare_sink;
+    o.sink_opaque = &c;
+    o.stats = &stats;
+
+    const madrip_track *t = madrip_toc_track(toc, n);
+    c.offset = (long)t->start * MADRIP_SECTOR_BYTES;
+    CHECK_OK(madrip_read_track(drive, toc, n, &o, &err), err);
+    if (c.mismatches)
+        fprintf(stderr, "track %d, paranoia %d: %ld samples differ\n", n,
+                paranoia, c.mismatches);
+    CHECK(c.mismatches == 0);
+    CHECK(c.calls == t->length);
+    CHECK(c.short_calls == 0);
+    CHECK(stats.sectors == t->length);
+    CHECK(stats.skips == 0);
+}
+
+static bool cancel_after_10(void *opaque, int32_t done, int32_t total)
+{
+    (void)opaque;
+    (void)total;
+    return done < 10;
+}
+
+static int failing_sink(void *opaque, const int16_t *s, size_t frames)
+{
+    (void)opaque;
+    (void)s;
+    (void)frames;
+    return -1;
+}
+
+static void check_errors(madrip_drive *drive, const madrip_toc *toc)
+{
+    madrip_error err;
+    struct compare c = {0};
+    madrip_read_options o;
+    madrip_read_options_init(&o);
+    o.sink = compare_sink;
+    o.sink_opaque = &c;
+
+    /* Cancelling. */
+    o.progress = cancel_after_10;
+    CHECK(madrip_read_track(drive, toc, 1, &o, &err) == MADRIP_ERR_CANCELLED);
+    CHECK(err.status == MADRIP_ERR_CANCELLED);
+    CHECK(c.calls == 10);
+    o.progress = NULL;
+
+    /* A failing sink. */
+    o.sink = failing_sink;
+    CHECK(madrip_read_track(drive, toc, 1, &o, &err) == MADRIP_ERR_SINK);
+    o.sink = compare_sink;
+
+    /* Out of range. */
+    CHECK(madrip_read_track(drive, toc, 4, &o, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_read_audio(drive, 2100, 101, &o, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_read_audio(drive, -1, 10, &o, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_read_audio(drive, 0, 0, &o, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+
+    /* The very last sectors of the disc read. */
+    c.offset = 2190L * MADRIP_SECTOR_BYTES;
+    c.mismatches = 0;
+    CHECK_OK(madrip_read_audio(drive, 2190, 10, &o, &err), err);
+    CHECK(c.mismatches == 0);
+
+    /* No sink. */
+    o.sink = NULL;
+    CHECK(madrip_read_track(drive, toc, 1, &o, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+
+    /* Opening something that is not there. */
+    madrip_drive *none;
+    CHECK(madrip_drive_open("does-not-exist.cue", &none, &err) ==
+          MADRIP_ERR_OPEN);
+    CHECK(none == NULL);
+    CHECK(err.message[0] != '\0');
+}
+
+int main(int argc, char **argv)
+{
+    if (argc != 3) {
+        fprintf(stderr, "usage: test_lib DISC.cue DISC.bin\n");
+        return 2;
+    }
+    load_bin(argv[2]);
+
+    CHECK(strcmp(madrip_version(), MADRIP_VERSION_STRING) == 0);
+
+    madrip_error err;
+    madrip_drive *drive = NULL;
+    CHECK_OK(madrip_drive_open(argv[1], &drive, &err), err);
+    if (!drive)
+        return 1;
+    CHECK(madrip_drive_is_image(drive));
+    CHECK(strcmp(madrip_drive_device(drive), argv[1]) == 0);
+
+    madrip_drive_info info;
+    CHECK_OK(madrip_drive_get_info(drive, &info, &err), err);
+    CHECK(info.vendor[0] == '\0');
+
+    madrip_toc toc;
+    check_toc(drive, &toc);
+    for (int n = 1; n <= 3; n++) {
+        check_track(drive, &toc, n, -1);
+        check_track(drive, &toc, n, MADRIP_PARANOIA_OFF);
+        check_track(drive, &toc, n, MADRIP_PARANOIA_FULL);
+    }
+    check_track(drive, &toc, 2, MADRIP_PARANOIA_OVERLAP);
+    check_errors(drive, &toc);
+
+    madrip_drive_close(drive);
+    free(bin);
+
+    if (failures)
+        fprintf(stderr, "%d checks failed\n", failures);
+    return failures ? 1 : 0;
+}

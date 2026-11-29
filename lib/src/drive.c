@@ -1,0 +1,189 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+#include <ctype.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <cdio/memory.h>
+
+#include "internal.h"
+
+madrip_status madrip_list_devices(char ***devices, madrip_error *err)
+{
+    if (!devices)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no place for the device list");
+    *devices = NULL;
+    madrip_init();
+
+    char **found = cdio_get_devices(DRIVER_DEVICE);
+    size_t n = 0;
+    while (found && found[n])
+        n++;
+
+    char **list = calloc(n + 1, sizeof(*list));
+    if (!list) {
+        cdio_free_device_list(found);
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    }
+    for (size_t i = 0; i < n; i++) {
+        if (!(list[i] = madrip_strdup(found[i]))) {
+            madrip_device_list_free(list);
+            cdio_free_device_list(found);
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
+                                    "out of memory");
+        }
+    }
+    cdio_free_device_list(found);
+
+    *devices = list;
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
+
+void madrip_device_list_free(char **devices)
+{
+    if (!devices)
+        return;
+    for (char **d = devices; *d; d++)
+        free(*d);
+    free(devices);
+}
+
+static bool ends_with(const char *s, const char *suffix)
+{
+    size_t n = strlen(s), m = strlen(suffix);
+    if (n < m)
+        return false;
+    for (size_t i = 0; i < m; i++)
+        if (tolower((unsigned char)s[n - m + i]) != suffix[i])
+            return false;
+    return true;
+}
+
+/* Images are opened by their extension: cdio_open() with DRIVER_UNKNOWN
+ * tries the drive drivers first, and would treat a .bin as a device. */
+static CdIo_t *open_cdio(const char *device)
+{
+    if (!device)
+        return cdio_open(NULL, DRIVER_DEVICE);
+    if (ends_with(device, ".cue"))
+        return cdio_open_cue(device);
+    if (ends_with(device, ".bin"))
+        return cdio_open_bincue(device);
+    if (ends_with(device, ".toc"))
+        return cdio_open_cdrdao(device);
+    if (ends_with(device, ".nrg"))
+        return cdio_open_nrg(device);
+    return cdio_open(device, DRIVER_UNKNOWN);
+}
+
+madrip_status madrip_drive_open(const char *device, madrip_drive **drive,
+                                madrip_error *err)
+{
+    if (!drive)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no place for the drive");
+    *drive = NULL;
+    madrip_init();
+
+    CdIo_t *cdio = open_cdio(device);
+    if (!cdio) {
+        if (device)
+            return madrip_set_error(err, MADRIP_ERR_OPEN,
+                                    "cannot open \"%s\"", device);
+        return madrip_set_error(err, MADRIP_ERR_OPEN, "no CD drive found");
+    }
+
+    madrip_drive *d = calloc(1, sizeof(*d));
+    if (d) {
+        if (device) {
+            d->device = madrip_strdup(device);
+        } else {
+            char *def = cdio_get_default_device(cdio);
+            d->device = madrip_strdup(def ? def : "");
+            cdio_free(def);
+        }
+    }
+    if (!d || !d->device) {
+        free(d);
+        cdio_destroy(cdio);
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    }
+
+    d->cdio = cdio;
+    switch (cdio_get_driver_id(cdio)) {
+    case DRIVER_BINCUE:
+    case DRIVER_CDRDAO:
+    case DRIVER_NRG:
+        d->is_image = true;
+        break;
+    default:
+        d->is_image = false;
+        break;
+    }
+
+    *drive = d;
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
+
+void madrip_drive_close(madrip_drive *drive)
+{
+    if (!drive)
+        return;
+    if (drive->cdda)
+        cdio_cddap_close_no_free_cdio(drive->cdda);
+    cdio_destroy(drive->cdio);
+    free(drive->device);
+    free(drive);
+}
+
+const char *madrip_drive_device(const madrip_drive *drive)
+{
+    return drive ? drive->device : NULL;
+}
+
+bool madrip_drive_is_image(const madrip_drive *drive)
+{
+    return drive && drive->is_image;
+}
+
+static void copy_field(char *dst, size_t size, const char *src)
+{
+    size_t n = strlen(src);
+    if (n >= size)
+        n = size - 1;
+    /* The drive pads the fields with spaces. */
+    while (n > 0 && src[n - 1] == ' ')
+        n--;
+    memcpy(dst, src, n);
+    dst[n] = '\0';
+}
+
+madrip_status madrip_drive_get_info(madrip_drive *drive,
+                                    madrip_drive_info *info,
+                                    madrip_error *err)
+{
+    if (!drive || !info)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no drive or no place for its information");
+    memset(info, 0, sizeof(*info));
+    if (drive->is_image) {
+        madrip_clear_error(err);
+        return MADRIP_OK;
+    }
+
+    cdio_hwinfo_t hw;
+    if (!cdio_get_hwinfo(drive->cdio, &hw))
+        return madrip_set_error(err, MADRIP_ERR_READ,
+                                "%s did not identify itself", drive->device);
+    copy_field(info->vendor, sizeof(info->vendor), hw.psz_vendor);
+    copy_field(info->model, sizeof(info->model), hw.psz_model);
+    copy_field(info->revision, sizeof(info->revision), hw.psz_revision);
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}

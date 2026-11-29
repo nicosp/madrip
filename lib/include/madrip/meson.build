@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Generated into the build directory's include/madrip/, which
+# include_directories('include') covers as well as the source one.
+version_parts = meson.project_version().split('.')
+version_h = configure_file(
+  input: 'version.h.in',
+  output: 'version.h',
+  configuration: {
+    'VERSION': meson.project_version(),
+    'MAJOR': version_parts[0],
+    'MINOR': version_parts[1],
+    'MICRO': version_parts[2],
+  },
+)
+
+install_headers('madrip.h', 'export.h', version_h, subdir: 'madrip')

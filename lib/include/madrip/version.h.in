@@ -1,0 +1,14 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+#ifndef MADRIP_VERSION_H
+#define MADRIP_VERSION_H
+
+#define MADRIP_VERSION_STRING "@VERSION@"
+#define MADRIP_VERSION_MAJOR @MAJOR@
+#define MADRIP_VERSION_MINOR @MINOR@
+#define MADRIP_VERSION_MICRO @MICRO@
+
+#endif

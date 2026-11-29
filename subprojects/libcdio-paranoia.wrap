@@ -1,0 +1,8 @@
+[wrap-git]
+url = https://github.com/nicosp/libcdio-paranoia.git
+revision = meson-export-symbols
+depth = 1
+
+[provide]
+libcdio_cdda = libcdio_cdda_dep
+libcdio_paranoia = libcdio_paranoia_dep

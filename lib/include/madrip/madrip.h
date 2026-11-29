@@ -1,0 +1,278 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * madrip is free software: you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License as published by the Free
+ * Software Foundation, either version 3 of the License, or (at your
+ * option) any later version.
+ *
+ * madrip is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * for more details.
+ *
+ * You should have received a copy of the GNU General Public License along
+ * with madrip.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * @file madrip.h
+ * libmadrip: reading audio CDs exactly.
+ *
+ * Conventions:
+ * - Every function that can fail returns a madrip_status and, when @c err
+ *   is not NULL, fills it in with a message saying what failed.
+ * - The library keeps no global state.  Distinct handles may be used from
+ *   distinct threads at once; one handle must not be used from two threads
+ *   at the same time.
+ * - Operations block.  Long ones take a progress callback, which runs on
+ *   the calling thread and can cancel them.  A GUI runs them on a worker
+ *   thread.
+ * - Positions and lengths are in sectors (1/75 s, 588 stereo frames),
+ *   counted as logical sector numbers (LSN): the first sector after the
+ *   lead-in, the 00:02:00 MSF of track 1 on most discs, is 0.
+ */
+
+#ifndef MADRIP_H
+#define MADRIP_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include <madrip/export.h>
+#include <madrip/version.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/** CD-DA: 44.1 kHz, 16-bit signed, two channels. */
+#define MADRIP_SAMPLE_RATE 44100
+#define MADRIP_CHANNELS 2
+#define MADRIP_BITS_PER_SAMPLE 16
+/** Bytes in an audio sector. */
+#define MADRIP_SECTOR_BYTES 2352
+/** Stereo frames (one sample per channel) in an audio sector. */
+#define MADRIP_FRAMES_PER_SECTOR 588
+#define MADRIP_SECTORS_PER_SECOND 75
+#define MADRIP_MAX_TRACKS 99
+
+typedef enum madrip_status {
+    MADRIP_OK = 0,
+    MADRIP_ERR_INVALID_ARGUMENT, /**< A NULL handle, or a value out of range. */
+    MADRIP_ERR_NO_MEMORY,
+    MADRIP_ERR_OPEN,      /**< The drive or disc image would not open. */
+    MADRIP_ERR_NO_DISC,   /**< No disc, or no readable table of contents. */
+    MADRIP_ERR_NOT_AUDIO, /**< The track holds data, not audio. */
+    MADRIP_ERR_READ,      /**< Reading audio failed. */
+    MADRIP_ERR_SINK,      /**< The PCM sink reported an error. */
+    MADRIP_ERR_CANCELLED, /**< The progress callback asked to stop. */
+} madrip_status;
+
+/** Where an error is reported.  Optional: pass NULL to ignore details. */
+typedef struct madrip_error {
+    madrip_status status;
+    char message[256];
+} madrip_error;
+
+/** A short English description of @p status. */
+MADRIP_API const char *madrip_status_string(madrip_status status);
+
+/** The libmadrip version, as MADRIP_VERSION_STRING was when it was built. */
+MADRIP_API const char *madrip_version(void);
+
+/* ------------------------------------------------------------------ */
+/* Logging                                                             */
+/* ------------------------------------------------------------------ */
+
+typedef enum madrip_log_level {
+    MADRIP_LOG_DEBUG,
+    MADRIP_LOG_INFO,
+    MADRIP_LOG_WARNING,
+    MADRIP_LOG_ERROR,
+} madrip_log_level;
+
+/** Receives libmadrip's messages, and libcdio's.  It may be called from
+ * any thread that is inside a libmadrip call. */
+typedef void (*madrip_log_cb)(void *opaque, madrip_log_level level,
+                              const char *message);
+
+/**
+ * Set where messages go; NULL, the default, drops them.  The library never
+ * prints anything itself.
+ *
+ * This is the one process-wide setting, because libcdio's log handler is
+ * process-wide: set it once, before other threads use libmadrip.
+ * (libmadrip replaces libcdio's default handler, which exits the process
+ * on errors.)
+ */
+MADRIP_API void madrip_set_log_handler(madrip_log_cb handler, void *opaque);
+
+/* ------------------------------------------------------------------ */
+/* Drives and disc images                                              */
+/* ------------------------------------------------------------------ */
+
+typedef struct madrip_drive madrip_drive;
+
+/**
+ * List the CD drives found.  @p *devices is set to a NULL-terminated array
+ * of device names (possibly empty), which madrip_device_list_free() frees.
+ */
+MADRIP_API madrip_status madrip_list_devices(char ***devices,
+                                             madrip_error *err);
+MADRIP_API void madrip_device_list_free(char **devices);
+
+/**
+ * Open a drive, or a disc image (.cue, .bin, .toc or .nrg).
+ * @param device a device name as madrip_list_devices() gives them, an
+ *   image's path, or NULL for the default drive.
+ */
+MADRIP_API madrip_status madrip_drive_open(const char *device,
+                                           madrip_drive **drive,
+                                           madrip_error *err);
+MADRIP_API void madrip_drive_close(madrip_drive *drive);
+
+/** The device name or image path the drive was opened with. */
+MADRIP_API const char *madrip_drive_device(const madrip_drive *drive);
+
+/** True for a disc image rather than a drive. */
+MADRIP_API bool madrip_drive_is_image(const madrip_drive *drive);
+
+/** What the drive reports about itself.  Empty strings for an image. */
+typedef struct madrip_drive_info {
+    char vendor[9];
+    char model[17];
+    char revision[5];
+} madrip_drive_info;
+
+MADRIP_API madrip_status madrip_drive_get_info(madrip_drive *drive,
+                                               madrip_drive_info *info,
+                                               madrip_error *err);
+
+/* ------------------------------------------------------------------ */
+/* Table of contents                                                   */
+/* ------------------------------------------------------------------ */
+
+typedef struct madrip_track {
+    int number;          /**< 1 to 99. */
+    int32_t start;       /**< LSN of index 1. */
+    int32_t length;      /**< Sectors, to the next track or the lead-out. */
+    bool audio;          /**< False for a data track. */
+    bool preemphasis;    /**< The audio was mastered with pre-emphasis. */
+    bool copy_permitted; /**< The subchannel's digital copy bit. */
+    int channels;        /**< 2, or 4 for the (never used) quadraphonic flag. */
+    char isrc[13];       /**< International Standard Recording Code, or "". */
+} madrip_track;
+
+typedef struct madrip_toc {
+    int first_track;     /**< Number of the first track, usually 1. */
+    int track_count;
+    int32_t leadout;     /**< LSN of the lead-out: the end of the disc. */
+    char mcn[14];        /**< Media Catalog Number (the UPC/EAN), or "". */
+    madrip_track tracks[MADRIP_MAX_TRACKS]; /**< tracks[0] is first_track. */
+} madrip_toc;
+
+/**
+ * Read the table of contents, with the MCN and the tracks' ISRCs where the
+ * disc has them.
+ *
+ * An audio track followed by the data session of an Enhanced CD (CD-Extra)
+ * ends 11400 sectors before the data track starts: that gap is the first
+ * session's lead-out and the second session's lead-in, which hold no audio.
+ * Disc images leave the gap out, so there the track runs up to the data
+ * track.
+ */
+MADRIP_API madrip_status madrip_read_toc(madrip_drive *drive, madrip_toc *toc,
+                                         madrip_error *err);
+
+/** The track numbered @p number in @p toc, or NULL. */
+MADRIP_API const madrip_track *madrip_toc_track(const madrip_toc *toc,
+                                                int number);
+
+/* ------------------------------------------------------------------ */
+/* Reading audio                                                       */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Receives the audio exactly as read: @p frames stereo frames of 16-bit
+ * signed samples, interleaved left then right, in host byte order (on disc
+ * they are little-endian).  Every call but the last brings a whole sector,
+ * MADRIP_FRAMES_PER_SECTOR frames.  The buffer is only valid during the
+ * call.  Return 0 to go on, anything else to stop with MADRIP_ERR_SINK.
+ *
+ * Encoders are sinks too, so writing raw PCM, WAV or FLAC differs only in
+ * the sink passed.
+ */
+typedef int (*madrip_pcm_sink)(void *opaque, const int16_t *samples,
+                               size_t frames);
+
+/**
+ * Called after each sector with the sectors read so far and in all.
+ * Return false to cancel, which makes the read fail with
+ * MADRIP_ERR_CANCELLED.
+ */
+typedef bool (*madrip_progress_cb)(void *opaque, int32_t done, int32_t total);
+
+typedef enum madrip_paranoia {
+    /** Read once, correct nothing.  The default for disc images, which read
+     * back the same every time. */
+    MADRIP_PARANOIA_OFF = 0,
+    /** Overlapped reads, which fix jitter but not read errors. */
+    MADRIP_PARANOIA_OVERLAP,
+    /** Overlapped, verified reads, retried on error; a sector that never
+     * reads back the same is skipped after the retries.  The default for
+     * drives. */
+    MADRIP_PARANOIA_FULL,
+} madrip_paranoia;
+
+/**
+ * What happened during a read.  A rip with skipped sectors is not exact,
+ * even though the read succeeds; corrections alone are normal on worn
+ * discs and jittery drives.
+ */
+typedef struct madrip_read_stats {
+    int32_t sectors;     /**< Sectors passed to the sink. */
+    uint32_t read_errors; /**< Reads the drive failed (and paranoia retried). */
+    uint32_t skips;      /**< Sectors given up on after the retries. */
+    uint32_t fixups;     /**< Jitter, dropped and duplicated bytes fixed. */
+    uint32_t drift;      /**< Times the drive's position drifted. */
+} madrip_read_stats;
+
+typedef struct madrip_read_options {
+    /** -1 (the default) picks FULL for drives and OFF for images. */
+    int paranoia;
+    /** Retries of a sector before paranoia skips it; 0 for the default. */
+    int max_retries;
+    madrip_pcm_sink sink;
+    void *sink_opaque;
+    madrip_progress_cb progress; /**< Optional. */
+    void *progress_opaque;
+    /** Optional: zeroed, then filled in during the read. */
+    madrip_read_stats *stats;
+} madrip_read_options;
+
+/** Fill @p options with the defaults.  Then set at least the sink. */
+MADRIP_API void madrip_read_options_init(madrip_read_options *options);
+
+/**
+ * Read the sectors [@p start, @p start + @p length) and pass their audio
+ * to the sink.
+ */
+MADRIP_API madrip_status madrip_read_audio(madrip_drive *drive, int32_t start,
+                                           int32_t length,
+                                           const madrip_read_options *options,
+                                           madrip_error *err);
+
+/** Read the audio track numbered @p number of @p toc. */
+MADRIP_API madrip_status madrip_read_track(madrip_drive *drive,
+                                           const madrip_toc *toc, int number,
+                                           const madrip_read_options *options,
+                                           madrip_error *err);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
