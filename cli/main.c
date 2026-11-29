@@ -50,6 +50,7 @@ struct options {
     const char *tracks;
     const char *output;
     const char *formats;
+    const char *naming;                 /* -n TEMPLATE */
     const char *settings[MAX_SETTINGS]; /* -O FORMAT:NAME=VALUE */
     int setting_count;
     madrip_tags *tags;                  /* -T KEY=VALUE */
@@ -121,6 +122,9 @@ static void usage(FILE *f)
         "                        subdirectory per format when there are\n"
         "                        several; - writes one format to standard\n"
         "                        output\n"
+        "  -n, --naming TEMPLATE the files' names, in foobar2000's title\n"
+        "                        formatting, '/' between directories\n"
+        "                        (default: %s)\n"
         "  -T, --tag KEY=VALUE   tag every track, such as ARTIST=Someone; it\n"
         "                        overrides what the metadata says\n"
         "  -m, --metadata LIST   where to look the disc up, in order (default:\n"
@@ -142,7 +146,8 @@ static void usage(FILE *f)
         "  -q, --quiet           no progress\n"
         "  -v, --verbose         more messages; twice for debugging\n"
         "  -h, --help            this help\n"
-        "  -V, --version         the version\n");
+        "  -V, --version         the version\n",
+        MADRIP_TEMPLATE_DEFAULT);
 }
 
 /* --------------------------------------------------------------------- */
@@ -572,6 +577,7 @@ struct rip {
     char dirs[MAX_FORMATS][4096];
     size_t output_count;
     bool to_stdout;
+    madrip_template *naming;
     madrip_replaygain *rg;
     struct found found;
     const madrip_release *release; /* in found, or NULL */
@@ -656,6 +662,12 @@ static int setup_outputs(struct rip *r)
         }
     }
 
+    if (madrip_template_parse(o->naming ? o->naming : MADRIP_TEMPLATE_DEFAULT,
+                              &r->naming, &err) != MADRIP_OK) {
+        fprintf(stderr, "madrip: %s\n", err.message);
+        return EXIT_USAGE;
+    }
+
     r->to_stdout = o->output && strcmp(o->output, "-") == 0;
     if (r->to_stdout && r->output_count > 1) {
         fprintf(stderr, "madrip: standard output takes one format\n");
@@ -721,34 +733,6 @@ static void update_tags(struct rip *r, struct ripped *t)
                                       &err) != MADRIP_OK)
             fprintf(stderr, "madrip: %s\n", err.message);
     }
-}
-
-/* "07 - Title", with what file systems refuse replaced, or "track07"
- * without a title. */
-static void track_file_name(const madrip_tags *tags, int n, char *out,
-                            size_t size)
-{
-    const char *title = madrip_tags_get(tags, "TITLE");
-    if (!title || !*title) {
-        snprintf(out, size, "track%02d", n);
-        return;
-    }
-    snprintf(out, size, "%02d - %s", n, title);
-    /* Leave room for the extension and the directory. */
-    size_t len = strlen(out);
-    if (len > 180) {
-        len = 180;
-        /* Do not cut a UTF-8 sequence in two. */
-        while (len > 0 && ((unsigned char)out[len] & 0xC0) == 0x80)
-            len--;
-        out[len] = '\0';
-    }
-    for (char *c = out; *c; c++)
-        if ((unsigned char)*c < 0x20 || strchr("/\\:*?\"<>|", *c))
-            *c = '_';
-    /* Windows drops trailing dots and spaces. */
-    while (len > 0 && (out[len - 1] == '.' || out[len - 1] == ' '))
-        out[--len] = '\0';
 }
 
 /* --------------------------------------------------------------------- */
@@ -954,10 +938,19 @@ static int rip_track(struct rip *r, int n, struct progress *progress)
     for (size_t i = 0; i < r->output_count; i++) {
         char path[4096 + 32] = "-";
         if (!r->to_stdout) {
-            char name[256];
-            track_file_name(done->tags, n, name, sizeof(name));
+            char *name = NULL;
+            if (madrip_template_path(r->naming, done->tags, &name, &err) !=
+                MADRIP_OK) {
+                fprintf(stderr, "madrip: %s\n", err.message);
+                return EXIT_FAILURE;
+            }
             snprintf(path, sizeof(path), "%s/%s.%s", r->dirs[i], name,
                      madrip_output_encoder(r->outputs[i])->extension);
+            free(name);
+            if (madrip_make_parent_dirs(path, &err) != MADRIP_OK) {
+                fprintf(stderr, "madrip: %s\n", err.message);
+                return EXIT_FAILURE;
+            }
         }
         if (!(done->paths[i] = malloc(strlen(path) + 1))) {
             fprintf(stderr, "madrip: out of memory\n");
@@ -1209,6 +1202,7 @@ static int cmd_rip(const struct options *o)
         fprintf(stderr, "AccurateRip: %d of %d tracks accurate\n",
                 r->accurate, r->checked);
     madrip_accuraterip_free(r->ar);
+    madrip_template_free(r->naming);
     madrip_replaygain_free(r->rg);
     found_free(&r->found);
     madrip_drive_close(r->drive);
@@ -1298,6 +1292,8 @@ static int run(int argc, char **argv, struct options *o)
                 return EXIT_USAGE;
             }
             o->settings[o->setting_count++] = v;
+        } else if (take(argc, argv, &i, "-n", "--naming", &v)) {
+            o->naming = v;
         } else if (take(argc, argv, &i, "-m", "--metadata", &v)) {
             o->metadata = v;
         } else if (take(argc, argv, &i, "-M", "--metadata-option", &v)) {

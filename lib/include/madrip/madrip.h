@@ -311,5 +311,6 @@ MADRIP_API madrip_status madrip_read_track(madrip_drive *drive,
 #include <madrip/analysis.h>
 #include <madrip/metadata.h>
 #include <madrip/accuraterip.h>
+#include <madrip/template.h>
 
 #endif

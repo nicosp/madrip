@@ -29,6 +29,7 @@ sources = files(
   'src/replaygain.c',
   'src/status.c',
   'src/tags.c',
+  'src/template.c',
   'src/toc.c',
 )
 deps = [libcdio_dep, libcdio_cdda_dep, libcdio_paranoia_dep, libebur128_dep,

@@ -19,6 +19,11 @@ if flac_dep.found()
     args: [image[0], image[1], meson.current_build_dir() / 'encode-work'])
 endif
 
+test_template = executable('test_template', 'test_template.c',
+  override_options: strict_options,
+  dependencies: madrip_dep)
+test('template', test_template, workdir: meson.current_build_dir())
+
 test_accuraterip = executable('test_accuraterip', 'test_accuraterip.c',
   override_options: strict_options,
   dependencies: madrip_dep)

@@ -1,0 +1,103 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/**
+ * @file template.h
+ * Templates for file names (and any text made from tags), in foobar2000's
+ * title formatting syntax, which Mp3tag largely shares and MusicBrainz
+ * Picard's scripts derive from:
+ *
+ * - @c %field% is a tag's value, the name without case: @c %title%,
+ *   @c %musicbrainz_albumid%.  A tag with several values gives them
+ *   separated by ", ".  A tag that is missing gives "?".  Some names are
+ *   foobar2000's, with its fall-backs:
+ *   - @c %album artist%: ALBUMARTIST, else ARTIST, COMPOSER, PERFORMER;
+ *   - @c %artist%: ARTIST, else ALBUMARTIST, COMPOSER, PERFORMER;
+ *   - @c %tracknumber%: TRACKNUMBER in two digits ("07");
+ *   - @c %totaltracks% and @c %totaldiscs%: TRACKTOTAL and DISCTOTAL.
+ * - @c [...] keeps what is inside only if a field in it was found:
+ *   <tt>[%discnumber%-]%tracknumber%</tt> gives "1-07", or "07".
+ * - @c 'text' is text as it is, for the characters that mean something
+ *   (<tt>% $ [ ] ( ) , '</tt>); @c '' is a quote.
+ * - @c $function(arguments): see MADRIP_TEMPLATE_FUNCTIONS for the list.
+ *   Each argument is itself a template.  A function, like a field, is
+ *   "true" when the fields it used were found, which is what @c $if and
+ *   @c [...] test.
+ *
+ * Differences from Picard: there, a missing tag is empty rather than "?",
+ * there is no @c [...], and some functions and names differ.
+ */
+
+#ifndef MADRIP_TEMPLATE_H
+#define MADRIP_TEMPLATE_H
+
+#include <madrip/madrip.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/** The functions templates know, as foobar2000 defines them. */
+#define MADRIP_TEMPLATE_FUNCTIONS                                           \
+    "$if(c,then[,else]) $if2(a,else) $if3(a,b,...,else) "                  \
+    "$ifequal(n,m,then,else) $ifgreater(n,m,then,else) "                   \
+    "$iflonger(s,n,then,else) $select(n,a,b,...) "                         \
+    "$and(...) $or(...) $not(a) $xor(...) $greater(n,m) $longer(s,t) "     \
+    "$strcmp(s,t) $stricmp(s,t) "                                          \
+    "$add(n,...) $sub(n,...) $mul(n,...) $div(n,...) $mod(n,m) "           \
+    "$min(n,...) $max(n,...) $num(n,len) "                                 \
+    "$left(s,n) $cut(s,n) $right(s,n) $substr(s,from,to) $len(s) "         \
+    "$pad(s,n[,c]) $pad_right(s,n[,c]) $padcut(s,n) $repeat(s,n) "         \
+    "$insert(s,t,n) $replace(s,a,b,...) $trim(s) $lower(s) $upper(s) "     \
+    "$caps(s) $caps2(s) $strchr(s,c) $strrchr(s,c) $strstr(s,t) "          \
+    "$meta(name[,n]) $meta_sep(name,sep[,last]) $meta_num(name) "          \
+    "$meta_test(name,...)"
+
+/**
+ * The file name madrip uses by default, as a template: by album artist and
+ * album, then the track (with the disc on releases of several):
+ * "Artist/Album/07 - Title", "Artist/Album/2-07 - Title".
+ */
+#define MADRIP_TEMPLATE_DEFAULT                                             \
+    "$if2(%album artist%,Unknown Artist)/$if2(%album%,Unknown Album)/"    \
+    "$if($greater(%totaldiscs%,1),%discnumber%-)%tracknumber%[ - %title%]"
+
+typedef struct madrip_template madrip_template;
+
+/** Parse @p text; a syntax error says where. */
+MADRIP_API madrip_status madrip_template_parse(const char *text,
+                                               madrip_template **tmpl,
+                                               madrip_error *err);
+MADRIP_API void madrip_template_free(madrip_template *tmpl);
+
+/** The text the template gives for @p tags (malloc'd; free it). */
+MADRIP_API madrip_status madrip_template_format(const madrip_template *tmpl,
+                                                const madrip_tags *tags,
+                                                char **text,
+                                                madrip_error *err);
+
+/**
+ * A relative file path for @p tags, without an extension: '/' (or '\')
+ * in the template separates directories, but in a tag's value is only a
+ * character.  What file systems refuse becomes '_' (in values and in the
+ * template's own text): <tt>/ \ : * ? " < > |</tt> and control
+ * characters, a leading or trailing space, a trailing dot, "." and "..",
+ * and Windows' reserved names (CON, NUL, COM1, ...).  Each part is cut
+ * to 200 bytes, at a character boundary.
+ */
+MADRIP_API madrip_status madrip_template_path(const madrip_template *tmpl,
+                                              const madrip_tags *tags,
+                                              char **path,
+                                              madrip_error *err);
+
+/** Make the directories of the path @p file (UTF-8), as needed. */
+MADRIP_API madrip_status madrip_make_parent_dirs(const char *file,
+                                                 madrip_error *err);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

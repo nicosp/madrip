@@ -66,8 +66,30 @@ two agree.
 
 Each track gets TRACKNUMBER, TRACKTOTAL, its ISRC and the disc's MCN (as
 BARCODE); the release's tags replace those, except the ISRC the disc gives,
-which is that pressing's own; `-T` tags replace everything. Files are named
-`NN - Title.ext` once the title is known.
+which is that pressing's own; `-T` tags replace everything.
+
+### File names
+
+Files are named by a template, `-n`, in foobar2000's title formatting
+(which Mp3tag largely shares, and MusicBrainz Picard's scripts derive
+from): `%field%` for tags, `[...]` for parts that need a field to be there,
+`$functions` (`$if`, `$if2`, `$num`, `$left`, `$replace`, ... see
+`lib/include/madrip/template.h`), `'...'` for text as it is, and `/`
+between directories. The default:
+
+```
+$if2(%album artist%,Unknown Artist)/$if2(%album%,Unknown Album)/$if($greater(%totaldiscs%,1),%discnumber%-)%tracknumber%[ - %title%]
+```
+
+gives `Five/Invincible/07 - Mr Z.flac`, or `.../2-07 - Title.flac` on the
+second disc of a set. A `/` in a tag is only a character; what file systems
+refuse (`\ : * ? " < > |`, Windows' reserved names, trailing dots) becomes
+`_`. With several formats, each has its own directory: `out/flac/Five/...`.
+
+```sh
+madrip rip -n '%artist% - %album%/%tracknumber%. %title%'
+madrip rip -n '[%date% - ]%album%/%tracknumber%'
+```
 
 MusicBrainz asks for at most one request a second, and madrip keeps to it
 across the whole process. Every request shares one curl connection pool,

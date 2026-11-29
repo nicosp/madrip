@@ -14,8 +14,11 @@
 #include "compat.h"
 
 #ifndef _WIN32
+#include <sys/stat.h>
 #include <time.h>
 #endif
+
+#include "internal.h"
 
 #ifdef _WIN32
 static wchar_t *widen(const char *s)
@@ -92,6 +95,48 @@ int64_t madrip_ftell64(FILE *f)
     return (int64_t)ftello(f);
 }
 #endif
+
+static int make_dir(const char *path)
+{
+#ifdef _WIN32
+    wchar_t *w = widen(path);
+    int r = w ? _wmkdir(w) : -1;
+    free(w);
+    return r == 0 || errno == EEXIST ? 0 : -1;
+#else
+    return mkdir(path, 0777) == 0 || errno == EEXIST ? 0 : -1;
+#endif
+}
+
+madrip_status madrip_make_parent_dirs(const char *file, madrip_error *err)
+{
+    if (!file)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no path");
+    char *p = madrip_strdup(file);
+    if (!p)
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    /* Each directory on the way, but not a root or a drive ("C:\"). */
+    for (char *c = p + 1; *c; c++) {
+        if (*c != '/' && *c != '\\')
+            continue;
+        if (c[-1] == '/' || c[-1] == '\\' || c[-1] == ':')
+            continue;
+        char sep = *c;
+        *c = '\0';
+        int r = make_dir(p);
+        *c = sep;
+        if (r != 0) {
+            madrip_status st = madrip_set_error(
+                err, MADRIP_ERR_SINK, "cannot create the directory %.*s: %s",
+                (int)(c - p), p, strerror(errno));
+            free(p);
+            return st;
+        }
+    }
+    free(p);
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
 
 void madrip_samples_to_le(const int16_t *samples, size_t count,
                           unsigned char *out)

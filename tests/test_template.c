@@ -1,0 +1,240 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Templates: foobar2000's title formatting, and making paths of them.
+ */
+
+#if !defined(_WIN32)
+#define _POSIX_C_SOURCE 200809L /* rmdir */
+#endif
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <madrip/madrip.h>
+
+static int failures;
+
+#define CHECK(cond)                                                          \
+    do {                                                                     \
+        if (!(cond)) {                                                       \
+            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
+                    #cond);                                                  \
+            failures++;                                                      \
+        }                                                                    \
+    } while (0)
+
+static madrip_tags *tags;
+
+/* @tmpl gives @want for the tags (as text, or as a path). */
+static void expect(const char *tmpl, const char *want, bool path)
+{
+    madrip_error err;
+    madrip_template *t = NULL;
+    if (madrip_template_parse(tmpl, &t, &err) != MADRIP_OK) {
+        fprintf(stderr, "%s: %s\n", tmpl, err.message);
+        failures++;
+        return;
+    }
+    char *got = NULL;
+    madrip_status st = path ? madrip_template_path(t, tags, &got, &err)
+                            : madrip_template_format(t, tags, &got, &err);
+    if (st != MADRIP_OK || strcmp(got, want) != 0) {
+        fprintf(stderr, "%s gives \"%s\", not \"%s\"\n", tmpl,
+                got ? got : err.message, want);
+        failures++;
+    }
+    free(got);
+    madrip_template_free(t);
+}
+
+#define TEXT(t, w) expect((t), (w), false)
+#define PATH(t, w) expect((t), (w), true)
+
+static void bad(const char *tmpl, const char *where)
+{
+    madrip_error err;
+    madrip_template *t = NULL;
+    CHECK(madrip_template_parse(tmpl, &t, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(t == NULL);
+    if (!strstr(err.message, where)) {
+        fprintf(stderr, "%s: \"%s\" does not say \"%s\"\n", tmpl, err.message,
+                where);
+        failures++;
+    }
+}
+
+int main(void)
+{
+    tags = madrip_tags_new();
+    madrip_tags_set(tags, "TITLE", "Mr Z.");
+    madrip_tags_set(tags, "ARTIST", "Five");
+    madrip_tags_set(tags, "ALBUM", "Invincible");
+    madrip_tags_set(tags, "TRACKNUMBER", "7");
+    madrip_tags_set(tags, "TRACKTOTAL", "12");
+    madrip_tags_set(tags, "DISCNUMBER", "1");
+    madrip_tags_set(tags, "DISCTOTAL", "1");
+    madrip_tags_set(tags, "DATE", "1999-11-08");
+    madrip_tags_add(tags, "GENRE", "Pop");
+    madrip_tags_add(tags, "GENRE", "Dance");
+
+    /* Fields. */
+    TEXT("%title%", "Mr Z.");
+    TEXT("%TITLE% by %Artist%", "Mr Z. by Five");
+    TEXT("%tracknumber%/%totaltracks%", "07/12");
+    TEXT("%totaldiscs%", "1");
+    TEXT("%genre%", "Pop, Dance");
+    TEXT("%comment%", "?");
+    /* %album artist% falls back to the artist; %artist% to the album's. */
+    TEXT("%album artist%", "Five");
+    madrip_tags_set(tags, "ALBUMARTIST", "Various Artists");
+    TEXT("%album artist% / %artist%", "Various Artists / Five");
+    madrip_tags_set(tags, "ARTIST", NULL);
+    TEXT("%artist%", "Various Artists");
+    madrip_tags_set(tags, "ARTIST", "Five");
+    madrip_tags_set(tags, "ALBUMARTIST", NULL);
+
+    /* [...] keeps what is inside only if a field in it was found. */
+    TEXT("[%comment% - ]%title%", "Mr Z.");
+    TEXT("[%artist% - ]%title%", "Five - Mr Z.");
+    TEXT("[text alone]x", "x");
+    TEXT("[[%comment%]%title%]", "Mr Z.");
+    /* The inner section makes the outer true; the missing field inside
+     * it still shows as "?", as in foobar2000. */
+    TEXT("[%comment%[%title%]]", "?Mr Z.");
+    /* Brackets are syntax: around no field they are false, and empty. */
+    TEXT("[$pad(ab,5)]x", "x");
+
+    /* Quotes. */
+    TEXT("'%title%' is %title%", "%title% is Mr Z.");
+    TEXT("it''s", "it's");
+    TEXT("'[$]'", "[$]");
+
+    /* Control. */
+    TEXT("$if(%comment%,yes,no)", "no");
+    TEXT("$if(%title%,yes,no)", "yes");
+    TEXT("$if(%comment%,yes)", "");
+    TEXT("$if2(%comment%,none)", "none");
+    TEXT("$if2(%title%,none)", "Mr Z.");
+    TEXT("$if3(%comment%,%label%,%album%,x)", "Invincible");
+    TEXT("$if3(%comment%,%label%,last)", "last");
+    TEXT("$ifequal(%tracknumber%,7,seven,other)", "seven");
+    TEXT("$ifgreater(%totaltracks%,10,long,short)", "long");
+    TEXT("$iflonger(%title%,3,long,short)", "long");
+    TEXT("$select(2,a,b,c)", "b");
+    TEXT("$select(5,a,b,c)", "");
+    TEXT("$if($and(%title%,%album%),both)", "both");
+    TEXT("$if($and(%title%,%comment%),both,not)", "not");
+    TEXT("$if($or(%comment%,%album%),one)", "one");
+    TEXT("$if($not(%comment%),none)", "none");
+    TEXT("$if($xor(%title%,%comment%),just one)", "just one");
+    TEXT("$if($greater(%totaltracks%,9),many)", "many");
+    TEXT("$if($greater(%totaldiscs%,1),%discnumber%-)%tracknumber%", "07");
+    TEXT("$if($strcmp(%artist%,Five),same)", "same");
+    TEXT("$if($stricmp(%artist%,FIVE),same)", "same");
+    TEXT("$if($longer(%album%,%title%),album)", "album");
+
+    /* Numbers. */
+    TEXT("$add(1,2,3) $sub(10,3) $mul(4,5) $div(20,6) $div(5,0)",
+         "6 7 20 3 5");
+    TEXT("$mod(10,3) $min(4,2,8) $max(4,2,8)", "1 2 8");
+    TEXT("$num(%tracknumber%,3) $num(5,0) $num(-4,3)", "007 5 -04");
+
+    /* Strings. */
+    TEXT("$left(%album%,3)|$cut(%album%,3)|$right(%album%,4)",
+         "Inv|Inv|ible");
+    TEXT("$substr(%album%,3,5) $len(%album%)", "vin 10");
+    TEXT("|$pad(ab,5)|$pad_right(ab,5)|$pad(ab,4,-)|$padcut(abcdef,3)|",
+         "|ab   |   ab|ab--|abc|");
+    TEXT("$repeat(ab,3) $insert(abc,X,1)", "ababab aXbc");
+    /* Case matters: the capital I stays. */
+    TEXT("$replace(%album%,i,1,n,N)", "INv1Nc1ble");
+    TEXT("|$trim(  a b  )| $lower(%album%) $upper(%album%)",
+         "|a b| invincible INVINCIBLE");
+    TEXT("$caps(hELLO wORLD) $caps2(hELLO wORLD)", "Hello World HELLO WORLD");
+    TEXT("$strchr(%album%,i) $strrchr(%album%,i) $strstr(%album%,ble) "
+         "$strchr(%album%,z)", "4 7 8 0");
+    /* UTF-8 counts characters, not bytes. */
+    TEXT("$len(Caf\xc3\xa9) $left(Caf\xc3\xa9,4) $right(Caf\xc3\xa9,1)",
+         "4 Caf\xc3\xa9 \xc3\xa9");
+
+    /* Tags with several values. */
+    TEXT("$meta(genre) $meta(genre,1) $meta_num(genre)", "Pop, Dance Dance 2");
+    TEXT("$meta_sep(genre, + ) $meta_sep(genre,/, and )",
+         "Pop + Dance Pop and Dance");
+    TEXT("$if($meta_test(genre,title),both)", "both");
+    TEXT("$if($meta_test(genre,label),both,no)", "no");
+
+    /* Unknown functions, as foobar2000 shows them. */
+    TEXT("$frobnicate(x)", "[UNKNOWN FUNCTION]");
+
+    /* Paths: the template's '/' separates; a value's does not. */
+    PATH(MADRIP_TEMPLATE_DEFAULT, "Five/Invincible/07 - Mr Z");
+    madrip_tags_set(tags, "DISCTOTAL", "2");
+    madrip_tags_set(tags, "DISCNUMBER", "2");
+    PATH(MADRIP_TEMPLATE_DEFAULT, "Five/Invincible/2-07 - Mr Z");
+    madrip_tags_set(tags, "TITLE", "AC/DC: \"Back\" <in> Black?");
+    PATH("%artist%/%title%", "Five/AC_DC_ _Back_ _in_ Black_");
+    madrip_tags_set(tags, "ALBUM", "..");
+    PATH("%album%/x", "_/x");
+    madrip_tags_set(tags, "ALBUM", " spaced. ");
+    PATH("%album%\\x", "spaced/x");
+    madrip_tags_set(tags, "ALBUM", "con");
+    PATH("%album%/nul.txt/com1/COM0/lpt9x", "_con/_nul.txt/_com1/COM0/lpt9x");
+    PATH("a//b/", "a/b");
+    PATH("", "_");
+    /* A missing field is '?', which a file system refuses. */
+    PATH("%label%", "_");
+    /* Long parts are cut, at a character boundary. */
+    char long_title[400];
+    memset(long_title, 'x', 199);
+    strcpy(long_title + 199, "\xc3\xa9yyy");
+    madrip_tags_set(tags, "TITLE", long_title);
+    madrip_error err;
+    madrip_template *t = NULL;
+    char *got = NULL;
+    CHECK(madrip_template_parse("%title%", &t, &err) == MADRIP_OK);
+    CHECK(madrip_template_path(t, tags, &got, &err) == MADRIP_OK);
+    CHECK(got && strlen(got) == 199); /* the é would not fit whole */
+    free(got);
+    /* No tags at all. */
+    CHECK(madrip_template_format(t, NULL, &got, &err) == MADRIP_OK);
+    CHECK(got && strcmp(got, "?") == 0);
+    free(got);
+    madrip_template_free(t);
+
+    /* Syntax errors, and where. */
+    bad("%title", "character 1");
+    bad("ab%%", "character 3");
+    bad("[%title%", "not closed");
+    bad("a]", "without its [");
+    bad("$if(%title%,a", "not closed");
+    bad("$", "function");
+    bad("$ if(x)", "function");
+    bad("'open", "quote");
+
+    /* Directories. */
+    char base[] = "template-dirs";
+    char file[128];
+    snprintf(file, sizeof(file), "%s/a/b/c.flac", base);
+    CHECK(madrip_make_parent_dirs(file, &err) == MADRIP_OK);
+    CHECK(madrip_make_parent_dirs(file, &err) == MADRIP_OK); /* again */
+    FILE *f = fopen(file, "wb");
+    CHECK(f != NULL);
+    if (f)
+        fclose(f);
+    remove(file);
+    snprintf(file, sizeof(file), "%s/a/b", base);
+    remove(file);
+    snprintf(file, sizeof(file), "%s/a", base);
+    remove(file);
+    remove(base);
+
+    madrip_tags_free(tags);
+    if (failures)
+        fprintf(stderr, "%d checks failed\n", failures);
+    return failures ? 1 : 0;
+}

@@ -34,7 +34,7 @@ def run(madrip, *args, expect=0):
 
 def check_mp3(madrip, cue, work, track_bytes):
     out = os.path.join(work, 'mp3')
-    run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip', '-d', cue,
+    run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip', '-n', 'track%tracknumber%', '-d', cue,
         '-f', 'mp3,wav', '-o', out, '-T', 'ARTIST=Someone')
     names = sorted(os.listdir(os.path.join(out, 'mp3')))
     assert names == ['track01.mp3', 'track02.mp3', 'track03.mp3'], names
@@ -96,7 +96,7 @@ def main():
     # A format this build left out is refused, saying why.
     for name in ('flac', 'mp3'):
         if name not in built:
-            p = run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-d', cue,
+            p = run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-n', 'track%tracknumber%', '-d', cue,
                     '-f', name, '-o', os.path.join(work, 'x'), expect=2)
             assert b'built without' in p.stderr, p.stderr
 
@@ -109,13 +109,27 @@ def main():
 
     # FLAC by default, into the directory itself.
     out = os.path.join(work, 'default')
-    p = run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-q', '-d', cue, '-t', '1', '-o', out)
+    p = run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-n', 'track%tracknumber%', '-q', '-d', cue, '-t', '1', '-o', out)
     assert os.listdir(out) == ['track01.flac'], os.listdir(out)
     assert read('default', 'track01.flac')[:4] == b'fLaC'
 
+    # The default names: by album artist and album, unknown here.
+    out = os.path.join(work, 'named')
+    run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip', '-d', cue,
+        '-t', '2', '-o', out)
+    assert os.path.isfile(os.path.join(out, 'Unknown Artist', 'Unknown Album',
+                                       '02.flac')), list(os.walk(out))
+    run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip', '-d', cue,
+        '-t', '2', '-o', out, '-T', 'ARTIST=AC/DC', '-T', 'ALBUM=Back: In',
+        '-T', 'TITLE=Hells Bells?')
+    assert os.path.isfile(os.path.join(out, 'AC_DC', 'Back_ In',
+                                       '02 - Hells Bells_.flac')), \
+        list(os.walk(out))
+    run(madrip, 'rip', '-d', cue, '-n', '$frob(', '-o', out, expect=2)
+
     # Three formats at once, a directory each, with tags and ReplayGain.
     out = os.path.join(work, 'all')
-    p = run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-d', cue, '-f', 'flac,wav,pcm', '-o', out,
+    p = run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-n', 'track%tracknumber%', '-d', cue, '-f', 'flac,wav,pcm', '-o', out,
             '-O', 'flac:compression-level=5', '-T', 'ARTIST=Someone',
             '-T', 'ALBUM=Noise')
     log = p.stderr.decode()
@@ -174,7 +188,7 @@ def main():
 
     # Without ReplayGain.
     out = os.path.join(work, 'norg')
-    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-q', '-d', cue, '-t', '3', '-o', out,
+    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-n', 'track%tracknumber%', '-q', '-d', cue, '-t', '3', '-o', out,
         '--no-replaygain')
     if metaflac:
         tags = subprocess.run(
@@ -183,12 +197,12 @@ def main():
         assert 'REPLAYGAIN' not in tags, tags
 
     # Raw PCM on standard output, several tracks back to back.
-    p = run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-q', '-d', cue, '-t', '2-3', '-f', 'pcm',
+    p = run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-n', 'track%tracknumber%', '-q', '-d', cue, '-t', '2-3', '-f', 'pcm',
             '-o', '-')
     assert p.stdout == track_bytes(2) + track_bytes(3), 'stdout PCM differs'
 
     # One FLAC track on standard output.
-    p = run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-q', '-d', cue, '-t', '2', '-o', '-')
+    p = run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-n', 'track%tracknumber%', '-q', '-d', cue, '-t', '2', '-o', '-')
     assert p.stdout[:4] == b'fLaC'
     if flac:
         raw = subprocess.run(
@@ -199,21 +213,21 @@ def main():
 
     # With paranoia too.
     out = os.path.join(work, 'paranoia')
-    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-q', '-d', cue, '-t', '3', '-f', 'pcm', '-p', 'full',
+    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-n', 'track%tracknumber%', '-q', '-d', cue, '-t', '3', '-f', 'pcm', '-p', 'full',
         '-o', out)
     assert read('paranoia', 'track03.pcm') == track_bytes(3)
 
     # Usage errors.
-    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-d', cue, '-t', '4', expect=2)
-    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-d', cue, '-t', 'x', expect=2)
-    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-d', cue, '-o', '-', expect=2)  # FLAC, three tracks
-    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-d', cue, '-f', 'flac,wav', '-o', '-', expect=2)
-    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-d', cue, '-f', 'mp9', expect=2)
-    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-d', cue, '-f', 'flac,flac', expect=2)
-    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-d', cue, '-O', 'wav:level=1', expect=2)
-    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-d', cue, '-O', 'flac:compression-level=99',
+    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-n', 'track%tracknumber%', '-d', cue, '-t', '4', expect=2)
+    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-n', 'track%tracknumber%', '-d', cue, '-t', 'x', expect=2)
+    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-n', 'track%tracknumber%', '-d', cue, '-o', '-', expect=2)  # FLAC, three tracks
+    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-n', 'track%tracknumber%', '-d', cue, '-f', 'flac,wav', '-o', '-', expect=2)
+    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-n', 'track%tracknumber%', '-d', cue, '-f', 'mp9', expect=2)
+    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-n', 'track%tracknumber%', '-d', cue, '-f', 'flac,flac', expect=2)
+    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-n', 'track%tracknumber%', '-d', cue, '-O', 'wav:level=1', expect=2)
+    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-n', 'track%tracknumber%', '-d', cue, '-O', 'flac:compression-level=99',
         expect=2)
-    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-d', cue, '-T', 'NOEQUALS', expect=2)
+    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-n', 'track%tracknumber%', '-d', cue, '-T', 'NOEQUALS', expect=2)
     run(madrip, 'frobnicate', expect=2)
     run(madrip, 'toc', '-d', os.path.join(work, 'missing.cue'), expect=1)
 

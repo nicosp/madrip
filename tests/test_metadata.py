@@ -171,6 +171,7 @@ def main():
 
     ar = ['--accuraterip-server', f'{base}/ar']
     p = subprocess.run([madrip, 'rip', '-d', cue, '-o', work, *ar,
+                        '-n', '%tracknumber%[ - %title%]',
                         '-M', server_option, '-M', 'musicbrainz:interval=0',
                         '-T', 'COMMENT=from -T'],
                        capture_output=True, text=True, encoding='utf-8')
@@ -199,6 +200,7 @@ def main():
     # A close TOC alone is not used without --release.
     out2 = os.path.join(work, 'close')
     p = subprocess.run([madrip, 'rip', '-d', cue, '-o', out2, '-t', '1',
+                        '-n', '%tracknumber%[ - %title%]',
                         '--accuraterip-server', f'{base}/unknown-ar',
                         '-m', 'musicbrainz',
                         '-M', f'musicbrainz:server={base}/toc',
@@ -207,8 +209,9 @@ def main():
     assert p.returncode == 0, p.stderr
     assert 'only close ones' in p.stderr, p.stderr
     assert 'AccurateRip does not know this disc yet' in p.stderr, p.stderr
-    assert os.listdir(out2) == ['track01.flac'], os.listdir(out2)
+    assert os.listdir(out2) == ['01.flac'], os.listdir(out2)
     p = subprocess.run([madrip, 'rip', '-q', '-d', cue, '-o', out2, '-t', '1',
+                        '-n', '%tracknumber%[ - %title%]',
                         '--accuraterip-server', f'{base}/unknown-ar',
                         '-m', 'musicbrainz', '--release', '1',
                         '-M', f'musicbrainz:server={base}/toc',
@@ -220,6 +223,7 @@ def main():
     # A provider that fails does not stop the rip.
     out3 = os.path.join(work, 'failing')
     p = subprocess.run([madrip, 'rip', '-d', cue, '-o', out3, '-t', '2',
+                        '-n', '%tracknumber%[ - %title%]',
                         '--accuraterip-server', f'{base}/unknown-ar',
                         '-M', f'musicbrainz:server={base}/error',
                         '-M', 'musicbrainz:interval=0'],
