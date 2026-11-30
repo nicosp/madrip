@@ -98,7 +98,7 @@ void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
 {
     TrackResult r;
     r.number = t->number;
-    r.exact = t->stats.skips == 0;
+    r.exact = t->stats.skips == 0 && (!t->tested || t->test_matches);
     if (t->is_data) {
         r.status = t->extracted
                        ? RipWorker::tr("Files copied out: %n", nullptr,
@@ -129,6 +129,10 @@ void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
         r.status = RipWorker::tr("Not in AccurateRip");
     if (t->deemphasized)
         r.status += RipWorker::tr(", de-emphasised");
+    if (t->tested)
+        r.status += t->test_matches
+                        ? RipWorker::tr(", test and copy match")
+                        : RipWorker::tr(", test and copy DIFFER");
     for (size_t i = 0; i < t->path_count; i++)
         r.paths << QString::fromUtf8(t->paths[i]);
     emit static_cast<RipWorker *>(opaque)->trackDone(r);

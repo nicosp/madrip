@@ -424,6 +424,14 @@
             <translation type="unfinished">, χωρίς pre-emphasis</translation>
         </message>
         <message>
+            <source>, test and copy match</source>
+            <translation type="unfinished">, η δοκιμή και η αντιγραφή συμφωνούν</translation>
+        </message>
+        <message>
+            <source>, test and copy DIFFER</source>
+            <translation type="unfinished">, η δοκιμή και η αντιγραφή ΔΙΑΦΕΡΟΥΝ</translation>
+        </message>
+        <message>
             <source>Read the disc first.</source>
             <translation type="unfinished">Διαβάστε πρώτα τον δίσκο.</translation>
         </message>

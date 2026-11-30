@@ -343,6 +343,28 @@ def check_data_tracks(madrip, cue, work):
             '-o', out, expect=2)
 
 
+def check_test_and_copy(madrip, cue, work):
+    """--test-and-copy: each track read twice; an image reads the same
+    both times, so the files are those of one read, and the log has each
+    test CRC32 as the copy's."""
+    plain = os.path.join(work, 'tc-plain')
+    tested = os.path.join(work, 'tc-tested')
+    for out, more in ((plain, []), (tested, ['--test-and-copy'])):
+        run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip', '-f', 'pcm',
+            '--deemphasis', 'never', '-n', '%tracknumber%', '-d', cue,
+            '-o', out, *more)
+    for name in ('01.pcm', '02.pcm', '03.pcm'):
+        assert read_file(plain, name) == read_file(tested, name), name
+    log = read_file(tested, 'Unknown Artist - Unknown Album.log').decode()
+    assert 'Test & copy:    each track read twice' in log, log
+    tests = re.findall(r'Test CRC32:   ([0-9A-F]{8}), as the copy\'s\n'
+                       r'  CRC32:        ([0-9A-F]{8})', log)
+    assert len(tests) == 3 and all(a == b for a, b in tests), tests
+    assert 'Result:       3 of 3 tracks read exactly\n' in log, log
+    plain_log = read_file(plain, 'Unknown Artist - Unknown Album.log').decode()
+    assert 'Test & copy:    off' in plain_log and 'Test CRC32' not in plain_log
+
+
 def files_under(directory):
     return sorted(os.path.relpath(os.path.join(d, f), directory)
                   for d, _, names in os.walk(directory) for f in names)
@@ -579,6 +601,7 @@ def main():
     check_single_file(madrip, cue, work, disc)
     check_deemphasis(madrip, cue, work, track_bytes)
     check_track_tags(madrip, cue, work)
+    check_test_and_copy(madrip, cue, work)
     check_data_tracks(madrip, cue, work)
     check_silent(madrip, cue, work, track_bytes)
     if 'mp3' in built:

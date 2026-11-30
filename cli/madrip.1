@@ -101,6 +101,12 @@ full for drives and off for images by default.
 .TP
 .BR \-r ", " \-\-retries " \fIN\fR"
 Retries of a sector that does not read back the same (default: 20).
+.TP
+.BR \-\-test-and-copy ", " \-\-no-test-and-copy
+Read each track twice, first to its checksums alone, then to the files,
+and compare their CRC32s, as EAC's Test & Copy does: a track the drive
+does not read back the same is not exact.
+Off by default: it takes twice as long.
 .SS What to write
 .TP
 .BR \-f ", " \-\-format " \fILIST\fR"

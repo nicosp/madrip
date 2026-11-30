@@ -76,6 +76,7 @@ struct options {
     const char *offset;                 /* --offset N or auto */
     const char *accuraterip_server;     /* NULL: the real one */
     int single_file;                    /* -1, 0 or 1: --[no-]single-file */
+    int test_and_copy;                  /* -1, 0 or 1: --[no-]test-and-copy */
     const char *deemphasis;             /* --deemphasis */
     const char *data_tracks;            /* --data-tracks */
     int cover_art;                      /* -1, 0 or 1, as below */
@@ -201,6 +202,8 @@ static void usage(FILE *f)
         "  -p, --paranoia LEVEL  off, overlap or full (default: full for\n"
         "                        drives, off for images)\n"
         "  -r, --retries N       retries of a bad sector (default: 20)\n"
+        "      --[no-]test-and-copy  read each track twice and compare the\n"
+        "                        CRC32s (off by default: twice as long)\n"
         "      --[no-]cover-art  fetch the front cover from the Cover Art\n"
         "                        Archive (the default) or not\n"
         "      --cover-size N    250, 500 (the default), 1200 or original\n"
@@ -754,6 +757,10 @@ static void rip_track_done(void *opaque, const madrip_rip_track *t)
     fprintf(stderr, "%s\n", stats->skips ? "" : ", ok");
     fprintf(stderr, "          AccurateRip v1 %08X  v2 %08X  CRC32 %08X\n",
             t->sums.accuraterip_v1, t->sums.accuraterip_v2, t->sums.crc32);
+    if (t->tested)
+        fprintf(stderr, "          Test CRC32 %08X: %s\n", t->test_crc32,
+                t->test_matches ? "as the copy's"
+                                : "NOT as the copy's: read differently");
     if (t->deemphasized)
         fprintf(stderr, "          De-emphasised\n");
     if (o->replaygain && t->gain.valid)
@@ -1105,6 +1112,7 @@ static int load_settings(struct options *o)
         {"replaygain", "peak",
          o->true_peak < 0 ? NULL : o->true_peak ? "true" : "sample"},
         {"output", "single-file", tri(o->single_file)},
+        {"drive", "test-and-copy", tri(o->test_and_copy)},
         {"output", "deemphasis", o->deemphasis},
         {"output", "data-tracks", o->data_tracks},
         {"cover", "enabled", tri(o->cover_art)},
@@ -1417,6 +1425,10 @@ static int run(int argc, char **argv, struct options *o)
             o->deemphasis = v;
         } else if (take(argc, argv, &i, NULL, "--data-tracks", &v)) {
             o->data_tracks = v;
+        } else if (strcmp(a, "--test-and-copy") == 0) {
+            o->test_and_copy = 1;
+        } else if (strcmp(a, "--no-test-and-copy") == 0) {
+            o->test_and_copy = 0;
         } else if (strcmp(a, "--single-file") == 0) {
             o->single_file = 1;
         } else if (strcmp(a, "--no-single-file") == 0) {
@@ -1583,6 +1595,7 @@ int main(int argc, char **argv)
     o.true_peak = -1;
     o.quiet = -1;
     o.single_file = -1;
+    o.test_and_copy = -1;
     o.cover_art = -1;
     o.cover_embed = -1;
     madrip_error err;

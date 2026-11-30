@@ -55,6 +55,11 @@ From one disc alone, the drive's offset cannot be told from another
 pressing whose audio sits elsewhere on the disc: `madrip offset` lists
 every candidate, the likeliest first, and a second disc settles it.
 
+`--test-and-copy` (`[drive] test-and-copy`) reads each track twice, as
+EAC's Test & Copy does: first to its checksums alone, then to the files.
+A track whose two CRC32s differ was not read back the same, and is not
+exact; the log gives both. It takes twice as long, and is off by default.
+
 ### Metadata
 
 `madrip rip` looks the disc up with each provider in `-m` (default:

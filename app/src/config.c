@@ -720,6 +720,11 @@ static const madrip_config_key schema[] = {
      "if not set."},
     {"drive", "retries", MADRIP_CONFIG_INT, NULL, 1, 1000, "20", "--retries",
      "Retries of a sector that does not read back the same."},
+    {"drive", "test-and-copy", MADRIP_CONFIG_BOOL, NULL, 0, 0, "false",
+     "--test-and-copy, --no-test-and-copy",
+     "Read each track twice, first to its checksums alone, and compare "
+     "their CRC32s: a track the drive does not read back the same is not "
+     "exact.  Twice as long."},
 
     {"output", "directory", MADRIP_CONFIG_PATH, NULL, 0, 0, ".", "--output",
      "Where the files go, with a directory per format when there are "

@@ -412,6 +412,7 @@ madrip_status madrip_settings_rip_options(madrip_settings *s,
                   : same_word(v, "overlap") ? MADRIP_PARANOIA_OVERLAP
                                            : MADRIP_PARANOIA_FULL;
     o->max_retries = (int)madrip_settings_get_int(s, "drive", "retries", 20);
+    o->test_and_copy = madrip_settings_get_bool(s, "drive", "test-and-copy");
 
     o->formats = madrip_settings_get(s, "output", "format", NULL);
     o->configure_output = configure_output;

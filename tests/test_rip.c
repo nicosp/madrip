@@ -45,6 +45,7 @@ struct seen {
     int configured, progress, done_tracks[8], done_count;
     int progress_track;
     int32_t last_done, last_total;
+    int backwards; /* progress that went back within a track */
     int stop_after; /* progress calls before stopping; 0: never */
     char infos[1024];
 };
@@ -73,6 +74,9 @@ static bool on_progress(void *opaque, int track, int32_t done, int32_t total)
 {
     struct seen *s = opaque;
     s->progress++;
+    if (track == s->progress_track && done < s->last_done &&
+        total == s->last_total)
+        s->backwards++;
     s->progress_track = track;
     s->last_done = done;
     s->last_total = total;
@@ -382,6 +386,40 @@ static void test_edits(madrip_ctx *ctx)
     madrip_rip_free(rip);
 }
 
+/* Test & Copy: every track read twice, the CRC32s alike (an image reads
+ * the same each time); the progress, over both reads, never goes back. */
+static void test_test_and_copy(madrip_ctx *ctx)
+{
+    madrip_error err;
+    madrip_rip_options o;
+    struct seen s = {0};
+    options(&o, &s, "rip-work/test-and-copy");
+    o.formats = "pcm";
+    o.providers = "none";
+    o.test_and_copy = true;
+    s.progress_track = -1;
+    madrip_rip_callbacks cb = {&s, on_progress, NULL, on_message, NULL};
+    madrip_rip *rip = NULL;
+    CHECK_OK(madrip_rip_new(ctx, &o, &cb, &rip, &err), err);
+    if (!rip)
+        return;
+    CHECK_OK(madrip_rip_open(rip, &err), err);
+    CHECK_OK(madrip_rip_run(rip, NULL, &err), err);
+    madrip_rip_summary sum;
+    madrip_rip_summary_get(rip, &sum);
+    CHECK(sum.tracks == 3 && sum.tested == 3 && sum.test_mismatches == 0);
+    CHECK(sum.exact == 3);
+    for (size_t i = 0; i < 3; i++) {
+        const madrip_rip_track *t = madrip_rip_track_at(rip, i);
+        CHECK(t && t->tested && t->test_matches &&
+              t->test_crc32 == t->sums.crc32 &&
+              t->test_stats.sectors == t->stats.sectors);
+    }
+    CHECK(s.backwards == 0);
+    CHECK(s.last_done == s.last_total);
+    madrip_rip_free(rip);
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 3) {
@@ -406,6 +444,7 @@ int main(int argc, char **argv)
     test_whole(ctx);
     test_cancel(ctx);
     test_edits(ctx);
+    test_test_and_copy(ctx);
     madrip_ctx_free(ctx);
     free(disc);
     if (failures)

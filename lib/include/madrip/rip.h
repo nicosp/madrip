@@ -89,6 +89,11 @@ typedef struct madrip_rip_track {
      * iso_problem says why. */
     bool extracted;
     madrip_iso_extraction files;
+    /** Test & Copy (madrip_rip_options.test_and_copy): the test read's
+     * CRC32 and how it went; test_matches if it is the copy's (sums). */
+    bool tested, test_matches;
+    uint32_t test_crc32;
+    madrip_read_stats test_stats;
 } madrip_rip_track;
 
 typedef struct madrip_rip_callbacks {
@@ -116,6 +121,10 @@ typedef struct madrip_rip_options {
     int paranoia;        /**< MADRIP_PARANOIA_*, or -1: full for drives,
                               off for images */
     int max_retries;     /**< 0: 20 */
+    /** Test & Copy: each track read twice, first to its checksums alone,
+     * then to the files, and their CRC32s compared; two that differ make
+     * the track not exact (the drive does not read it back the same). */
+    bool test_and_copy;
 
     /* What to write. */
     /** Comma-separated: "flac,mp3"; NULL: flac if this build has it, else
@@ -281,6 +290,8 @@ typedef struct madrip_rip_summary {
     madrip_gain album;      /**< if album_gain */
     bool cue_sheet;         /**< cue sheets were written */
     bool cover_art;         /**< cover art was embedded or saved */
+    int tested;             /**< read twice, by Test & Copy */
+    int test_mismatches;    /**< of those, whose two reads differ */
     int data_tracks;        /**< kept (madrip_rip_track_at() has them
                                  after the audio tracks) */
     /** The first format's log, or NULL if none was written. */

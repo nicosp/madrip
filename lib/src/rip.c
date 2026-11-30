@@ -56,6 +56,7 @@ struct madrip_rip {
     struct ripped ripped[MADRIP_MAX_TRACKS + 1]; /* a track 0 too */
     int ripped_count;
     int accurate, checked, silent;
+    int tested, test_mismatches; /* Test & Copy */
     bool album_gain, cue_sheet;
     madrip_gain album;
     char *log_path;
@@ -879,14 +880,49 @@ static madrip_status save_cover(madrip_rip *r, const char *dir,
 struct progress {
     madrip_rip *r;
     int track;
+    /* Test & Copy reads a track twice: each read its share of it. */
+    int pass, passes;
 };
 
 static bool on_progress(void *opaque, int32_t done, int32_t total)
 {
     const struct progress *p = opaque;
     const madrip_rip *r = p->r;
+    int passes = p->passes > 1 ? p->passes : 1;
     return !r->cb.progress ||
-           r->cb.progress(r->cb.opaque, p->track, done, total);
+           r->cb.progress(r->cb.opaque, p->track, p->pass * total + done,
+                          passes * total);
+}
+
+/* Test & Copy's first read: to the checksums alone, nothing written. */
+static madrip_status test_read(madrip_rip *r, int n, const madrip_track *t,
+                               uint64_t frames, struct progress *progress,
+                               madrip_rip_track *pub, madrip_error *err)
+{
+    madrip_checksum checksum;
+    madrip_checksum_init(&checksum, frames, n == r->first_audio,
+                         n == r->last_audio);
+    madrip_read_options ro;
+    madrip_read_options_init(&ro);
+    ro.paranoia = r->o.paranoia;
+    ro.max_retries = r->o.max_retries;
+    ro.sink = madrip_checksum_sink;
+    ro.sink_opaque = &checksum;
+    ro.progress = on_progress;
+    ro.progress_opaque = progress;
+    ro.stats = &pub->test_stats;
+    ro.offset = r->offset;
+    madrip_error e;
+    madrip_status st = n ? madrip_read_track(r->drive, &r->toc, n, &ro, &e)
+                         : madrip_read_audio(r->drive, 0, t->length, &ro, &e);
+    if (st != MADRIP_OK)
+        return madrip_set_error(err, st, "track %d, testing: %s", n,
+                                e.message);
+    madrip_checksums sums;
+    madrip_checksum_result(&checksum, &sums);
+    pub->tested = true;
+    pub->test_crc32 = sums.crc32;
+    return MADRIP_OK;
 }
 
 /* Each format's file for track @n, made from the naming template. */
@@ -973,6 +1009,13 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
     pub->path_count = r->output_count;
 
     uint64_t frames = (uint64_t)t->length * MADRIP_FRAMES_PER_SECTOR;
+    /* Test & Copy: a first read, to the checksums alone, before any file
+     * is made; then the copy. */
+    struct progress progress = {r, n, 0, r->o.test_and_copy ? 2 : 1};
+    if (r->o.test_and_copy &&
+        (st = test_read(r, n, t, frames, &progress, pub, err)) != MADRIP_OK)
+        return st;
+    progress.pass = progress.passes - 1;
     madrip_writer *writer = r->image;
     madrip_error e;
     if (!writer &&
@@ -1007,7 +1050,6 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
     else
         madrip_tee_add(&tee, madrip_tee_sink, &written);
 
-    struct progress progress = {r, n};
     madrip_read_options ro;
     madrip_read_options_init(&ro);
     ro.paranoia = r->o.paranoia;
@@ -1031,6 +1073,15 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
     }
     madrip_checksum_result(&checksum, &pub->sums);
     *silent = pub->sums.silent;
+    if (pub->tested) {
+        pub->test_matches = pub->test_crc32 == pub->sums.crc32;
+        if (!pub->test_matches)
+            say(r, MADRIP_LOG_WARNING, "track %d: the test read's CRC32 "
+                                       "%08X is not the copy's, %08X: the "
+                                       "drive does not read it back the "
+                                       "same",
+                n, pub->test_crc32, pub->sums.crc32);
+    }
     if (n == 0 && *silent) {
         /* Silence before track 1: the cue sheet's PREGAP, not a file. */
         madrip_writer_abort(writer);
@@ -1068,6 +1119,10 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
             r->checked++;
             r->accurate += pub->ar.accurate;
         }
+    }
+    if (pub->tested) {
+        r->tested++;
+        r->test_mismatches += !pub->test_matches;
     }
     if (pub->stats.skips)
         say(r, MADRIP_LOG_WARNING, "track %d: %u sectors could not be read "
@@ -1202,7 +1257,7 @@ static madrip_status rip_image(madrip_rip *r, madrip_error *err)
 
     if (before) {
         /* What is before track 1: in the file, as it is. */
-        struct progress progress = {r, 0};
+        struct progress progress = {r, 0, 0, 1};
         madrip_read_options ro;
         madrip_read_options_init(&ro);
         ro.paranoia = r->o.paranoia;
@@ -1358,6 +1413,9 @@ static void build_log(const madrip_rip *r, text *t)
           o->deemphasis == MADRIP_DEEMPHASIS_NEVER   ? "never: kept as read"
           : o->deemphasis == MADRIP_DEEMPHASIS_FORCE ? "every track (forced)"
                                                      : "where flagged");
+    textf(t, "%-16s%s\n", "Test & copy:",
+          o->test_and_copy ? "each track read twice, its CRC32s compared"
+                           : "off");
     textf(t, "%-16s%s\n", "Layout:",
           o->single_file ? "one file for the disc" : "one file per track");
     textf(t, "%-16s%s\n", "Before track 1:", r->htoa_note);
@@ -1402,7 +1460,11 @@ static void build_log(const madrip_rip *r, text *t)
                  "%u drift, %u skipped\n",
               d->stats.sectors, d->stats.read_errors, d->stats.fixups,
               d->stats.drift, d->stats.skips);
-        exact += d->stats.skips == 0;
+        exact += d->stats.skips == 0 && (!d->tested || d->test_matches);
+        if (d->tested)
+            textf(t, "  Test CRC32:   %08X, %s\n", d->test_crc32,
+                  d->test_matches ? "as the copy's"
+                                  : "NOT as the copy's: read differently");
         textf(t, "  CRC32:        %08X\n", d->sums.crc32);
         if (d->number == 0)
             textf(t, "  AccurateRip:  has none of what is before track 1");
@@ -1507,7 +1569,10 @@ static void build_log(const madrip_rip *r, text *t)
     }
     textf(t, "Result:       %d of %d tracks read exactly%s\n", exact,
           r->ripped_count,
-          exact == r->ripped_count ? "" : "; the others had sectors skipped");
+          exact == r->ripped_count ? ""
+          : r->test_mismatches     ? "; the others had sectors skipped, or "
+                                     "read differently twice"
+                                   : "; the others had sectors skipped");
 }
 
 /* @file's path relative to @dir, both with '/'. */
@@ -1690,7 +1755,7 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
         d->paths[0] = NULL;
         return MADRIP_ERR_SINK;
     }
-    struct progress p = {r, n};
+    struct progress p = {r, n, 0, 1};
     st = madrip_read_data_track(r->drive, &r->toc, n, mode,
                                 r->o.max_retries, write_data, f, on_progress,
                                 &p, &d->pub.data, err);
@@ -2040,7 +2105,9 @@ void madrip_rip_summary_get(const madrip_rip *r, madrip_rip_summary *s)
         return;
     s->tracks = r->ripped_count;
     for (int i = 0; i < r->ripped_count; i++)
-        s->exact += r->ripped[i].pub.stats.skips == 0;
+        s->exact += r->ripped[i].pub.stats.skips == 0 &&
+                    (!r->ripped[i].pub.tested ||
+                     r->ripped[i].pub.test_matches);
     s->checked = r->checked;
     s->accurate = r->accurate;
     s->silent = r->silent;
@@ -2052,6 +2119,8 @@ void madrip_rip_summary_get(const madrip_rip *r, madrip_rip_summary *s)
     s->cover_art = r->cover != NULL;
     s->log_path = r->log_path;
     s->data_tracks = r->data_count;
+    s->tested = r->tested;
+    s->test_mismatches = r->test_mismatches;
 }
 
 const madrip_rip_track *madrip_rip_track_at(const madrip_rip *r,
