@@ -198,6 +198,9 @@ typedef struct madrip_track {
     int32_t length;      /**< Sectors, to the next track or the lead-out. */
     bool audio;          /**< False for a data track. */
     bool preemphasis;    /**< The audio was mastered with pre-emphasis. */
+    /** It was the Q sub-channel that said so, not the TOC (some discs
+     * flag it only there): madrip_read_pregaps() reads it. */
+    bool preemphasis_in_q;
     bool copy_permitted; /**< The subchannel's digital copy bit. */
     int channels;        /**< 2, or 4 for the (never used) quadraphonic flag. */
     char isrc[13];       /**< International Standard Recording Code, or "". */

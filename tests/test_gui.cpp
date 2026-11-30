@@ -102,7 +102,9 @@ void TestGui::readAndRip()
     QVERIFY(!rip->isEnabled());
     QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
     QCOMPARE(table->item(0, 5)->text(), QStringLiteral("Read, not checked"));
-    QCOMPARE(table->item(1, 5)->text(), QStringLiteral("Read, not checked"));
+    /* Track 2 is flagged pre-emphasised: de-emphasised, by default. */
+    QCOMPARE(table->item(1, 5)->text(),
+             QStringLiteral("Read, not checked, de-emphasised"));
     QCOMPARE(table->item(2, 5)->text(), QString());
     QVERIFY(QFile::exists(QStringLiteral("gui-work/rips/01.pcm")));
     QVERIFY(QFile::exists(QStringLiteral("gui-work/rips/02.pcm")));

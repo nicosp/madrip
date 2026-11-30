@@ -40,6 +40,19 @@ extern "C" {
 
 typedef struct madrip_rip madrip_rip;
 
+/** What to do with audio mastered with pre-emphasis (the TOC's or Q
+ * sub-channel's flag). */
+typedef enum madrip_deemphasis_mode {
+    /** De-emphasise flagged tracks, so that they play right: few players
+     * do it themselves.  The default. */
+    MADRIP_DEEMPHASIS_AUTO,
+    /** Keep them as read, bit for bit, the cue sheet's FLAGS PRE saying
+     * so (for archives, or burning back to CD). */
+    MADRIP_DEEMPHASIS_NEVER,
+    /** De-emphasise every track: for discs mastered so but not flagged. */
+    MADRIP_DEEMPHASIS_FORCE,
+} madrip_deemphasis_mode;
+
 /** Most formats written at once. */
 #define MADRIP_RIP_MAX_FORMATS 8
 
@@ -54,6 +67,7 @@ typedef struct madrip_rip_track {
     madrip_read_stats stats;
     madrip_checksums sums;
     madrip_gain gain;        /**< valid if ReplayGain was measured */
+    bool deemphasized;       /**< written de-emphasised */
     bool ar_checked;         /**< AccurateRip knows the disc */
     madrip_ar_result ar;     /**< if ar_checked */
 } madrip_rip_track;
@@ -117,6 +131,9 @@ typedef struct madrip_rip_options {
     const madrip_tags *tags;
     bool replaygain;
     bool true_peak;      /**< tag the true peak, not the sample peak */
+    /** Pre-emphasis.  The checksums, and so AccurateRip, are of the
+     * audio as read; ReplayGain of the audio as written. */
+    madrip_deemphasis_mode deemphasis;
 
     /* Metadata. */
     /** Providers to ask, comma-separated, in order; "none"; NULL:

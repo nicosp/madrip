@@ -108,6 +108,7 @@ static void options(madrip_rip_options *o, struct seen *s, const char *dir)
     o->naming = "%tracknumber%";
     o->providers = "cdtext";
     o->accuraterip = false;
+    o->deemphasis = MADRIP_DEEMPHASIS_NEVER; /* track 2's, compared */
 }
 
 static unsigned char *read_all(const char *path, size_t *size)

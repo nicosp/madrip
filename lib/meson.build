@@ -17,6 +17,7 @@ sources = files(
   'src/checksum.c',
   'src/compat.c',
   'src/cover.c',
+  'src/deemphasis.c',
   'src/components.c',
   'src/discid.c',
   'src/drive.c',
@@ -39,7 +40,8 @@ sources = files(
   'src/toc.c',
 )
 deps = [libcdio_dep, libcdio_cdda_dep, libcdio_paranoia_dep, libebur128_dep,
-        cjson_dep, dependency('threads')]
+        cjson_dep, dependency('threads'),
+        meson.get_compiler('c').find_library('m', required: false)]
 lib_args = ['-DMADRIP_BUILDING'] + static_args
 
 if curl_dep.found()

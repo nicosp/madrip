@@ -24,6 +24,7 @@
 #define Q_SUB 16
 
 typedef struct qframe {
+    int control; /* bit 0: pre-emphasis */
     int adr;
     int track;  /* TNO, 0xAA in the lead-out */
     int index;
@@ -61,6 +62,7 @@ static bool decode(const uint8_t q[12], lsn_t lsn, qframe *out)
 {
     uint16_t stored = (uint16_t)(q[10] << 8 | q[11]);
     bool crc_ok = (uint16_t)~crc16(q, 10) == stored;
+    out->control = q[0] >> 4;
     out->adr = q[0] & 15;
     if (out->adr != 1)
         return crc_ok; /* an MCN or ISRC frame: no position in it */
@@ -221,6 +223,18 @@ madrip_status madrip_read_pregaps(madrip_drive *drive, madrip_toc *toc,
             return madrip_set_error(err, MADRIP_ERR_CANCELLED, "cancelled");
         if (!t->audio)
             continue;
+        /* Pre-emphasis the TOC does not flag, the track's own Q frames
+         * may: their control field's bit 0. */
+        qframe inside;
+        if (!t->preemphasis && t->length > 32 &&
+            position(drive, t->start + 16, retries, &inside) &&
+            inside.track == t->number && (inside.control & 1)) {
+            t->preemphasis = true;
+            t->preemphasis_in_q = true;
+            madrip_log(drive->ctx, MADRIP_LOG_INFO,
+                       "%s: track %d: pre-emphasis, in the Q sub-channel",
+                       drive->device, t->number);
+        }
         if (i == 0) {
             /* Audio before track 1's INDEX 01 is its pregap: a hidden
              * track.  At LSN 0 the disc starts. */

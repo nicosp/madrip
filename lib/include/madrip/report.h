@@ -31,6 +31,9 @@ typedef struct madrip_cue_file {
     /** Its path, relative to the cue sheet's directory, with '/'. */
     const char *path;
     const madrip_tags *tags; /**< TITLE, ARTIST, ISRC; may be NULL. */
+    /** Its audio was de-emphasised: no FLAGS PRE, which would have a
+     * player do it twice. */
+    bool deemphasized;
 } madrip_cue_file;
 
 /** The album's tags and what the cue sheet takes from them. */

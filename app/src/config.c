@@ -732,6 +732,12 @@ static const madrip_config_key schema[] = {
      MADRIP_TEMPLATE_DEFAULT, "--naming",
      "The files' names, in foobar2000's title formatting, '/' between "
      "directories."},
+    {"output", "deemphasis", MADRIP_CONFIG_CHOICE, "auto|never|force", 0, 0,
+     "auto", "--deemphasis",
+     "Audio mastered with pre-emphasis: de-emphasised where the disc flags "
+     "it (auto), so that it plays right; kept as read (never), the cue "
+     "sheet's FLAGS PRE saying so; or every track (force), for discs not "
+     "flagged."},
     {"output", "single-file", MADRIP_CONFIG_BOOL, NULL, 0, 0, "false",
      "--single-file, --no-single-file",
      "One file per format for the whole disc, named as the cue sheet and "

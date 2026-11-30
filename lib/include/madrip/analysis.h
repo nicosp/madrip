@@ -112,6 +112,33 @@ MADRIP_API int madrip_checksum_sink(void *c, const int16_t *samples,
 MADRIP_API void madrip_checksum_result(const madrip_checksum *c,
                                        madrip_checksums *out);
 
+/* ------------------------------------------------------------------ */
+/* De-emphasis                                                         */
+/* ------------------------------------------------------------------ */
+
+/** Frames the de-emphasis filter passes on at once. */
+#define MADRIP_DEEMPHASIS_CHUNK 4096
+
+/**
+ * CD de-emphasis: the inverse of the 50/15 us pre-emphasis some discs
+ * were mastered with (the TOC's and the Q sub-channel's flag), as a
+ * biquad within 0.01 dB of it from 20 Hz to 20 kHz.  A madrip_pcm_sink
+ * that passes the filtered samples, rounded and kept within 16 bits, to
+ * @c next.  Start one for each track: a filter's state is its track's.
+ */
+typedef struct madrip_deemphasis {
+    /* Internal state: use the functions. */
+    double x[2][2], y[2][2]; /* each channel's last two inputs and outputs */
+    madrip_pcm_sink next;
+    void *opaque;
+    int16_t out[MADRIP_DEEMPHASIS_CHUNK * MADRIP_CHANNELS];
+} madrip_deemphasis;
+
+MADRIP_API void madrip_deemphasis_init(madrip_deemphasis *d,
+                                       madrip_pcm_sink next, void *opaque);
+MADRIP_API int madrip_deemphasis_sink(void *d, const int16_t *samples,
+                                      size_t frames);
+
 #ifdef __cplusplus
 }
 #endif

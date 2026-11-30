@@ -72,6 +72,7 @@ struct options {
     const char *offset;                 /* --offset N or auto */
     const char *accuraterip_server;     /* NULL: the real one */
     int single_file;                    /* -1, 0 or 1: --[no-]single-file */
+    const char *deemphasis;             /* --deemphasis */
     int cover_art;                      /* -1, 0 or 1, as below */
     int cover_embed;
     const char *cover_size;             /* --cover-size */
@@ -160,6 +161,9 @@ static void usage(FILE *f)
         "      --album-naming T  the cue sheet's and log's names, next to\n"
         "                        the first track (default: %%album artist%%\n"
         "                        - %%album%%)\n"
+        "      --deemphasis MODE  pre-emphasised audio: auto (the default)\n"
+        "                        de-emphasises flagged tracks, never keeps\n"
+        "                        them as read, force does every track\n"
         "      --[no-]single-file  one file per format for the whole disc,\n"
         "                        named as the cue sheet, or one per track\n"
         "                        (the default)\n"
@@ -685,6 +689,8 @@ static void rip_track_done(void *opaque, const madrip_rip_track *t)
     fprintf(stderr, "%s\n", stats->skips ? "" : ", ok");
     fprintf(stderr, "          AccurateRip v1 %08X  v2 %08X  CRC32 %08X\n",
             t->sums.accuraterip_v1, t->sums.accuraterip_v2, t->sums.crc32);
+    if (t->deemphasized)
+        fprintf(stderr, "          De-emphasised\n");
     if (o->replaygain && t->gain.valid)
         fprintf(stderr, "          ReplayGain %+.2f dB, peak %.6f "
                         "(true peak %.6f), %.2f LUFS\n",
@@ -977,6 +983,7 @@ static int load_settings(struct options *o)
         {"replaygain", "peak",
          o->true_peak < 0 ? NULL : o->true_peak ? "true" : "sample"},
         {"output", "single-file", tri(o->single_file)},
+        {"output", "deemphasis", o->deemphasis},
         {"cover", "enabled", tri(o->cover_art)},
         {"cover", "embed", tri(o->cover_embed)},
         {"cover", "size", o->cover_size},
@@ -1283,6 +1290,8 @@ static int run(int argc, char **argv, struct options *o)
             o->offset = v;
         } else if (take(argc, argv, &i, NULL, "--accuraterip-server", &v)) {
             o->accuraterip_server = v;
+        } else if (take(argc, argv, &i, NULL, "--deemphasis", &v)) {
+            o->deemphasis = v;
         } else if (strcmp(a, "--single-file") == 0) {
             o->single_file = 1;
         } else if (strcmp(a, "--no-single-file") == 0) {

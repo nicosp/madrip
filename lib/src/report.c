@@ -306,8 +306,9 @@ static madrip_status cue_header(madrip_strbuf *bp, const madrip_toc *toc,
 
 /* A track's lines but its indexes: TRACK, TITLE, PERFORMER, ISRC, FLAGS. */
 static void cue_track(madrip_strbuf *bp, const madrip_track *t,
-                      const madrip_tags *tags)
+                      const madrip_tags *tags, bool deemphasized)
 {
+    bool pre = t->preemphasis && !deemphasized;
     const char *v;
     madrip_strbuf_addf(bp, "  TRACK %02d AUDIO\r\n", t->number);
     if (tags && (v = madrip_tags_get(tags, "TITLE")))
@@ -319,11 +320,10 @@ static void cue_track(madrip_strbuf *bp, const madrip_track *t,
                                   : NULL;
     if (isrc && strlen(isrc) == 12)
         madrip_strbuf_addf(bp, "    ISRC %s\r\n", isrc);
-    if (t->copy_permitted || t->preemphasis || t->channels == 4)
+    if (t->copy_permitted || pre || t->channels == 4)
         madrip_strbuf_addf(bp, "    FLAGS%s%s%s\r\n",
                            t->copy_permitted ? " DCP" : "",
-                           t->channels == 4 ? " 4CH" : "",
-                           t->preemphasis ? " PRE" : "");
+                           t->channels == 4 ? " 4CH" : "", pre ? " PRE" : "");
 }
 
 madrip_status madrip_cue_write(const char *path, const madrip_toc *toc,
@@ -398,7 +398,7 @@ madrip_status madrip_cue_write(const char *path, const madrip_toc *toc,
             quoted(&b, file->path);
             madrip_strbuf_addf(&b, " %s\r\n", file_type(file->path));
         }
-        cue_track(&b, t, file->tags);
+        cue_track(&b, t, file->tags, file->deemphasized);
 
         if (!prev && htoa) {
             madrip_strbuf_add(&b, "    INDEX 00 00:00:00\r\nFILE ");
@@ -476,8 +476,9 @@ madrip_status madrip_cue_write_image(const char *path, const madrip_toc *toc,
                                     t->number);
         }
         const madrip_tags *tags = f < count ? tracks[f].tags : NULL;
+        bool deemphasized = f < count && tracks[f].deemphasized;
         f++;
-        cue_track(&b, t, tags);
+        cue_track(&b, t, tags, deemphasized);
         /* INDEX 00: the pregap, where it is in the file; the first
          * track's from the file's start when the file begins before it. */
         int32_t index0 = t->pregap >= start && t->pregap < t->start

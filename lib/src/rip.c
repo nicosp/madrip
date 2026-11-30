@@ -798,17 +798,28 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
     madrip_checksum_init(&checksum, frames, n == r->first_audio,
                          n == r->last_audio);
     *silent = false;
-    madrip_tee tee = {0};
-    madrip_tee_add(&tee, madrip_writer_sink, writer);
-    madrip_tee_add(&tee, madrip_checksum_sink, &checksum);
+    /* The checksums take the audio as read; the files and ReplayGain, as
+     * written: de-emphasised if it is to be. */
+    pub->deemphasized = r->o.deemphasis == MADRIP_DEEMPHASIS_FORCE ||
+                        (r->o.deemphasis == MADRIP_DEEMPHASIS_AUTO &&
+                         t->preemphasis);
+    madrip_tee written = {0}, tee = {0};
+    madrip_tee_add(&written, madrip_writer_sink, writer);
     if (r->rg) {
         if ((st = madrip_replaygain_start_track(r->rg, err)) != MADRIP_OK) {
             if (!r->image)
                 madrip_writer_abort(writer);
             return st;
         }
-        madrip_tee_add(&tee, madrip_replaygain_sink, r->rg);
+        madrip_tee_add(&written, madrip_replaygain_sink, r->rg);
     }
+    madrip_deemphasis deemph;
+    madrip_deemphasis_init(&deemph, madrip_tee_sink, &written);
+    madrip_tee_add(&tee, madrip_checksum_sink, &checksum);
+    if (pub->deemphasized)
+        madrip_tee_add(&tee, madrip_deemphasis_sink, &deemph);
+    else
+        madrip_tee_add(&tee, madrip_tee_sink, &written);
 
     struct progress progress = {r, n};
     madrip_read_options ro;
@@ -1155,6 +1166,10 @@ static void build_log(const madrip_rip *r, text *t)
           !o->replaygain ? "off"
           : o->true_peak ? "2.0 (EBU R 128, -18 LUFS), true peak"
                          : "2.0 (EBU R 128, -18 LUFS), sample peak");
+    textf(t, "%-16s%s\n", "De-emphasis:",
+          o->deemphasis == MADRIP_DEEMPHASIS_NEVER   ? "never: kept as read"
+          : o->deemphasis == MADRIP_DEEMPHASIS_FORCE ? "every track (forced)"
+                                                     : "where flagged");
     textf(t, "%-16s%s\n", "Layout:",
           o->single_file ? "one file for the disc" : "one file per track");
     textf(t, "%-16s%s\n", "Before track 1:", r->htoa_note);
@@ -1208,6 +1223,17 @@ static void build_log(const madrip_rip *r, text *t)
             textf(t, ": no match among %u rips\n", d->ar.total);
         else
             textf(t, ": not in the database\n");
+        const madrip_track *k = d->number ? madrip_toc_track(&r->toc,
+                                                             d->number)
+                                          : &r->toc.tracks[0];
+        if (k && (k->preemphasis || d->deemphasized))
+            textf(t, "  Emphasis:     %s%s\n",
+                  !k->preemphasis       ? "not flagged; "
+                  : k->preemphasis_in_q ? "pre-emphasis, in the Q "
+                                          "sub-channel; "
+                                        : "pre-emphasis, in the TOC; ",
+                  d->deemphasized ? "de-emphasised as written"
+                                  : "kept as read (FLAGS PRE)");
         if (o->replaygain && d->gain.valid)
             textf(t, "  ReplayGain:   %+.2f dB, peak %.6f, true peak %.6f, "
                      "%.2f LUFS\n",
@@ -1339,6 +1365,7 @@ static madrip_status write_reports(madrip_rip *r, bool whole,
             for (int i = 0; i < r->ripped_count; i++) {
                 files[count].number = r->ripped[i].pub.number;
                 files[count].path = r->image_paths[k];
+                files[count].deemphasized = r->ripped[i].pub.deemphasized;
                 files[count++].tags = r->ripped[i].tags;
             }
             char *file = relative_to(dir, r->image_paths[k]);
@@ -1359,6 +1386,7 @@ static madrip_status write_reports(madrip_rip *r, bool whole,
                 files[i].number = r->ripped[i].pub.number;
                 files[i].path = rel[i];
                 files[i].tags = r->ripped[i].tags;
+                files[i].deemphasized = r->ripped[i].pub.deemphasized;
                 count += rel[i] != NULL;
             }
             snprintf(path, n, "%s/%s.cue", dir, name);

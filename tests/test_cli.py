@@ -184,7 +184,7 @@ def check_single_file(madrip, cue, work, disc):
     here = os.path.dirname(cue)
     name = 'The Testers - Noise Café'
     base = ('rip', '-q', '-m', 'cdtext', '--no-accuraterip', '-f', 'pcm',
-            '--single-file')
+            '--single-file', '--deemphasis', 'never')
     for image, layout in (('disc.cue', [(1, 0, 0), (2, 300, 450),
                                         (3, 1500, 1500)]),
                           ('htoa.cue', [(1, 0, 100), (2, 300, 450),
@@ -203,6 +203,36 @@ def check_single_file(madrip, cue, work, disc):
     # It is the whole disc: no tracks to choose.
     run(madrip, *base, '-d', cue, '-o', os.path.join(work, 'single-t'),
         '-t', '2', expect=2)
+
+
+def check_deemphasis(madrip, cue, work, track_bytes):
+    """Track 2 is flagged pre-emphasised: de-emphasised by default, with
+    its cue sheet's FLAGS PRE left out; kept as read with never; track 1
+    too with force.  The checksums are of the audio as read."""
+    name = 'The Testers - Noise Café'
+    base = ('rip', '-q', '-m', 'cdtext', '--no-accuraterip', '-f', 'pcm',
+            '-n', '%tracknumber%', '-d', cue)
+    crcs = {}
+    for mode in ('auto', 'never', 'force'):
+        out = os.path.join(work, 'emphasis-' + mode)
+        args = () if mode == 'auto' else ('--deemphasis', mode)
+        run(madrip, *base, '-o', out, *args)
+        two = read_file(out, '02.pcm')
+        assert len(two) == len(track_bytes(2))
+        assert (two == track_bytes(2)) == (mode == 'never'), mode
+        assert (read_file(out, '01.pcm') == track_bytes(1)) == \
+            (mode != 'force'), mode
+        sheet = read_file(out, name + '.cue').decode()
+        flags = re.search(r'TRACK 02 AUDIO.*?FLAGS ([^\r]*)', sheet,
+                          re.S).group(1)
+        assert flags == ('DCP PRE' if mode == 'never' else 'DCP'), \
+            (mode, flags)
+        log = read_file(out, name + '.log').decode()
+        assert ('pre-emphasis, in the TOC; de-emphasised as written' in log) \
+            == (mode != 'never'), log
+        crcs[mode] = re.findall(r'CRC32:\s+([0-9A-F]{8})', log)
+    # The audio as read, whatever is written.
+    assert crcs['auto'] == crcs['never'] == crcs['force'], crcs
 
 
 def files_under(directory):
@@ -439,6 +469,7 @@ def main():
     check_config(madrip, cue, work, track_bytes)
     check_htoa(madrip, cue, work, disc)
     check_single_file(madrip, cue, work, disc)
+    check_deemphasis(madrip, cue, work, track_bytes)
     check_silent(madrip, cue, work, track_bytes)
     if 'mp3' in built:
         check_mp3(madrip, cue, work, track_bytes)
@@ -516,7 +547,7 @@ def main():
     out = os.path.join(work, 'all')
     p = run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-n', 'track%tracknumber%', '-d', cue, '-f', 'flac,wav,pcm', '-o', out,
             '-O', 'flac:compression-level=5', '-T', 'ARTIST=Someone',
-            '-T', 'ALBUM=Noise')
+            '-T', 'ALBUM=Noise', '--deemphasis', 'never')
     log = p.stderr.decode()
     for n in TRACKS:
         assert re.search(rf'Track 0{n}: \d+ sectors, ok', log), log
@@ -582,12 +613,12 @@ def main():
         assert 'REPLAYGAIN' not in tags, tags
 
     # Raw PCM on standard output, several tracks back to back.
-    p = run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-n', 'track%tracknumber%', '-q', '-d', cue, '-t', '2-3', '-f', 'pcm',
+    p = run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '--deemphasis', 'never', '-n', 'track%tracknumber%', '-q', '-d', cue, '-t', '2-3', '-f', 'pcm',
             '-o', '-')
     assert p.stdout == track_bytes(2) + track_bytes(3), 'stdout PCM differs'
 
     # One FLAC track on standard output.
-    p = run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-n', 'track%tracknumber%', '-q', '-d', cue, '-t', '2', '-o', '-')
+    p = run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '--deemphasis', 'never', '-n', 'track%tracknumber%', '-q', '-d', cue, '-t', '2', '-o', '-')
     assert p.stdout[:4] == b'fLaC'
     if flac:
         raw = subprocess.run(

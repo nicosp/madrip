@@ -127,6 +127,20 @@ artist% - %album%`), madrip writes for each format:
   check-log` checks: it shows any change to the log, though as madrip is
   open source it cannot prove a log was not forged on purpose.
 
+### Pre-emphasis
+
+Some discs, mostly of the mid-1980s, were mastered with pre-emphasis: a
+treble lift that the player was to undo, which the TOC (or only the Q
+sub-channel) flags. Few players undo it from a file, so by default madrip
+de-emphasises flagged tracks, with a filter within 0.01 dB of the
+standard's 50/15 us curve, and leaves their cue sheet's FLAGS PRE out so
+that nothing undoes it twice. `--deemphasis never` keeps them as read,
+bit for bit, with FLAGS PRE, for archiving or burning back to CD;
+`--deemphasis force` does every track, for discs mastered so but not
+flagged. The checksums, and so AccurateRip, are of the audio as read
+either way; ReplayGain of the audio as written. The log says what was
+done to each track.
+
 ### One file for the disc
 
 `--single-file` (or `single-file = true` under `[output]`) writes one file

@@ -141,6 +141,19 @@ The default is the album artist, the album, then the track:
 The name of the cue sheet and log, next to the first track (default:
 .IR "%album artist% - %album%" ).
 .TP
+.BI \-\-deemphasis " MODE"
+What to do with audio mastered with pre-emphasis, which the TOC or the Q
+sub-channel flags, and few players undo:
+.B auto
+(the default) de-emphasises flagged tracks, so that they play right, and
+leaves their cue sheet's FLAGS PRE out;
+.B never
+keeps them as read, bit for bit, with FLAGS PRE, for archiving or burning
+back to CD;
+.B force
+de-emphasises every track, for discs mastered so but not flagged.
+The checksums, and so AccurateRip, are of the audio as read either way.
+.TP
 .BR \-\-single-file ", " \-\-no-single-file
 One file per format for the whole disc, named as the cue sheet and log
 beside it, with a cue sheet of every track's place in it; or one per track

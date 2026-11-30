@@ -262,7 +262,8 @@ def main():
         '  TRACK 02 AUDIO',
         '    TITLE "Second Track"',
         '    PERFORMER "The Testers"',
-        '    FLAGS DCP PRE',
+        # De-emphasised by default: no PRE, which players would apply again.
+        '    FLAGS DCP',
         '    INDEX 00 00:04:00',
         'FILE "02 - Second Track.flac" WAVE',
         '    INDEX 01 00:00:00',

@@ -29,6 +29,10 @@
 
 #include <madrip/madrip.h>
 
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
 static int failures;
 static madrip_ctx *ctx;
 
@@ -224,6 +228,82 @@ static int count_sink(void *opaque, const int16_t *s, size_t frames)
 }
 
 /* What a picture is: PNG and JPEG, with their dimensions. */
+/* De-emphasis: what it does to a tone, as the 50/15 us curve says. */
+struct collected {
+    int16_t *samples;
+    size_t frames, room;
+};
+
+static int collect(void *opaque, const int16_t *samples, size_t frames)
+{
+    struct collected *c = opaque;
+    if (c->frames + frames > c->room)
+        return -1;
+    memcpy(c->samples + c->frames * 2, samples, frames * 4);
+    c->frames += frames;
+    return 0;
+}
+
+/* The gain, in dB, of a tone of @hz through the filter, once settled. */
+static double deemphasis_db(double hz, double amplitude)
+{
+    enum { N = 44100 };
+    static int16_t in[N * 2], out[N * 2];
+    for (int i = 0; i < N; i++)
+        in[2 * i] = in[2 * i + 1] =
+            (int16_t)floor(amplitude * sin(2 * M_PI * hz * i / 44100.0) + 0.5);
+    struct collected c = {out, 0, N};
+    madrip_deemphasis d;
+    madrip_deemphasis_init(&d, collect, &c);
+    CHECK(madrip_deemphasis_sink(&d, in, 1000) == 0); /* in pieces */
+    CHECK(madrip_deemphasis_sink(&d, in + 2000, N - 1000) == 0);
+    CHECK(c.frames == N);
+    double sin2 = 0, sout2 = 0;
+    for (int i = N / 2; i < N; i++) {
+        sin2 += (double)in[2 * i] * in[2 * i];
+        sout2 += (double)out[2 * i + 1] * out[2 * i + 1];
+    }
+    return 10 * log10(sout2 / sin2);
+}
+
+static void test_deemphasis(void)
+{
+    /* The curve's: -0.370 dB at 1 kHz, -7.602 dB at 10 kHz. */
+    double db1 = deemphasis_db(1000, 12000), db10 = deemphasis_db(10000,
+                                                                  12000);
+    if (fabs(db1 + 0.370) > 0.02 || fabs(db10 + 7.602) > 0.02) {
+        fprintf(stderr, "de-emphasis: %.3f dB at 1 kHz, %.3f dB at 10 kHz\n",
+                db1, db10);
+        failures++;
+    }
+    /* Direct current passes as it is. */
+    static int16_t dc[2000 * 2], out[2000 * 2];
+    for (int i = 0; i < 4000; i++)
+        dc[i] = 1000;
+    struct collected c = {out, 0, 2000};
+    madrip_deemphasis d;
+    madrip_deemphasis_init(&d, collect, &c);
+    CHECK(madrip_deemphasis_sink(&d, dc, 2000) == 0);
+    CHECK(out[3998] == 1000 && out[3999] == 1000);
+    /* Full scale stays within 16 bits, without wrapping round. */
+    static int16_t loud[2000 * 2];
+    for (int i = 0; i < 2000; i++)
+        loud[2 * i] = loud[2 * i + 1] = (i / 3) % 2 ? 32767 : -32768;
+    c.frames = 0;
+    madrip_deemphasis_init(&d, collect, &c);
+    CHECK(madrip_deemphasis_sink(&d, loud, 2000) == 0);
+    bool wrapped = false;
+    for (int i = 10; i < 2000; i++)
+        wrapped = wrapped || (loud[2 * i] > 0 && out[2 * i] < -16000) ||
+                  (loud[2 * i] < 0 && out[2 * i] > 16000 &&
+                   loud[2 * i - 2] < 0 && loud[2 * i - 4] < 0);
+    CHECK(!wrapped);
+    /* The next sink's error stops it. */
+    struct collected small = {out, 0, 10};
+    madrip_deemphasis_init(&d, collect, &small);
+    CHECK(madrip_deemphasis_sink(&d, dc, 2000) != 0);
+}
+
 static void test_picture_probe(void)
 {
     /* PNG: the signature and IHDR, 640x480, 8-bit RGB. */
@@ -710,6 +790,7 @@ int main(int argc, char **argv)
 
     test_tags();
     test_picture_probe();
+    test_deemphasis();
     test_encoders(drive, &toc);
     test_mp3(drive, &toc);
     test_checksums(drive, &toc);

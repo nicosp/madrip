@@ -71,6 +71,8 @@ void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
         r.status = RipWorker::tr("No match among %1 rips").arg(t->ar.total);
     else
         r.status = RipWorker::tr("Not in AccurateRip");
+    if (t->deemphasized)
+        r.status += RipWorker::tr(", de-emphasised");
     for (size_t i = 0; i < t->path_count; i++)
         r.paths << QString::fromUtf8(t->paths[i]);
     emit static_cast<RipWorker *>(opaque)->trackDone(r);
