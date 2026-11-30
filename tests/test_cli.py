@@ -135,6 +135,49 @@ def check_opus(madrip, cue, work, track_bytes):
         assert not any(k.startswith('REPLAYGAIN_') for k in tags), tags
 
 
+def check_htoa(madrip, cue, work, disc):
+    """Audio before track 1's INDEX 01: track 0, which the cue sheet
+    begins track 1 in; silence there is its PREGAP."""
+    here = os.path.dirname(cue)
+    hidden = 100 * SECTOR  # make_image.py's HTOA
+    name = 'The Testers - Noise Café'
+    base = ('rip', '-q', '-m', 'cdtext', '--no-accuraterip', '-f', 'pcm',
+            '-n', '%tracknumber%')
+
+    out = os.path.join(work, 'htoa')
+    run(madrip, *base, '-d', os.path.join(here, 'htoa.cue'), '-o', out)
+    assert sorted(audio(out)) == ['00.pcm', '01.pcm', '02.pcm', '03.pcm'], \
+        audio(out)
+    assert read_file(out, '00.pcm') == disc[:hidden]
+    assert read_file(out, '01.pcm') == disc[hidden:450 * SECTOR]
+    sheet = os.path.join(out, name + '.cue')
+    text = read_file(sheet).decode()
+    assert text.index('FILE "00.pcm"') < text.index('TRACK 01') < \
+        text.index('INDEX 00 00:00:00\r\nFILE "01.pcm"'), text
+    # Read as players do, where every index is on the disc.
+    assert cue_layout(sheet) == [(1, 0, 100), (2, 300, 450),
+                                 (3, 1500, 1500)], cue_layout(sheet)
+    log = read_file(out, name + '.log').decode()
+    assert 'Before track 1: 00:01.25 of audio: ripped as track 0' in log, log
+    assert 'has none of what is before track 1' in log, log
+
+    out = os.path.join(work, 'htoa-silent')
+    run(madrip, *base, '-d', os.path.join(here, 'htoa-silent.cue'), '-o', out)
+    assert sorted(audio(out)) == ['01.pcm', '02.pcm', '03.pcm'], audio(out)
+    text = read_file(out, name + '.cue').decode()
+    assert '    PREGAP 00:01:25\r\n    INDEX 01 00:00:00' in text, text
+    assert 'of digital silence: the cue sheet\'s PREGAP' in \
+        read_file(out, name + '.log').decode()
+
+    # Not track 1: not read.
+    out = os.path.join(work, 'htoa-some')
+    run(madrip, *base, '-d', os.path.join(here, 'htoa.cue'), '-o', out,
+        '-t', '2')
+    assert audio(out) == ['02.pcm'], audio(out)
+    assert 'Before track 1: not read' in \
+        read_file(out, name + '.log').decode()
+
+
 def files_under(directory):
     return sorted(os.path.relpath(os.path.join(d, f), directory)
                   for d, _, names in os.walk(directory) for f in names)
@@ -367,6 +410,7 @@ def main():
             assert b'built without' in p.stderr, p.stderr
 
     check_config(madrip, cue, work, track_bytes)
+    check_htoa(madrip, cue, work, disc)
     check_silent(madrip, cue, work, track_bytes)
     if 'mp3' in built:
         check_mp3(madrip, cue, work, track_bytes)

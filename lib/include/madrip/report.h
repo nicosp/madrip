@@ -53,7 +53,10 @@ typedef struct madrip_cue_file {
  * part of the first keyword.  A '"' in a name becomes '\''.
  *
  * @param files every audio track of the disc's audio session, in order:
- *   a cue sheet of some tracks only would misplace the pregaps.
+ *   a cue sheet of some tracks only would misplace the pregaps.  Before
+ *   them may come number 0's: the audio before track 1's INDEX 01 (a
+ *   hidden track), ripped; track 1 then begins in it, at INDEX 00, as EAC
+ *   writes it.  Without it, that audio is a PREGAP: silence.
  * @param comment for REM COMMENT, or NULL: "madrip 0.1.0" say.
  */
 MADRIP_API madrip_status madrip_cue_write(const char *path,

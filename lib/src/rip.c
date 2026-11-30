@@ -50,7 +50,7 @@ struct madrip_rip {
     madrip_replaygain *rg;  /* NULL without ReplayGain */
     int32_t offset;
     char offset_source[96];
-    struct ripped ripped[MADRIP_MAX_TRACKS];
+    struct ripped ripped[MADRIP_MAX_TRACKS + 1]; /* a track 0 too */
     int ripped_count;
     int accurate, checked, silent;
     bool album_gain, cue_sheet;
@@ -59,6 +59,7 @@ struct madrip_rip {
     unsigned char *cover; /* the front cover, or NULL */
     madrip_picture cover_picture;
     char cover_note[96]; /* for the log */
+    char htoa_note[96];  /* for the log */
 };
 
 /* --------------------------------------------------------------------- */
@@ -731,14 +732,20 @@ static madrip_status track_paths(madrip_rip *r, struct ripped *done,
     return MADRIP_OK;
 }
 
-static madrip_status rip_track(madrip_rip *r, int n, madrip_error *err)
+/* Rip track @n of the TOC, or with @n 0 the audio before track 1's
+ * INDEX 01 (@t then describes it: sectors 0 on).  *@silent says whether
+ * it was digital silence; for track 0 that is not kept. */
+static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
+                               bool *silent, madrip_error *err)
 {
-    const madrip_track *t = madrip_toc_track(&r->toc, n);
     struct ripped *done = &r->ripped[r->ripped_count];
     madrip_rip_track *pub = &done->pub;
     memset(done, 0, sizeof(*done));
     pub->number = n;
     if (!(done->tags = track_tags(r, t)))
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    if (n == 0 && !madrip_tags_get(done->tags, "TITLE") &&
+        !madrip_tags_set(done->tags, "TITLE", "Hidden track"))
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     r->ripped_count++; /* from here on, madrip_rip_free() frees it */
 
@@ -761,6 +768,7 @@ static madrip_status rip_track(madrip_rip *r, int n, madrip_error *err)
     madrip_checksum checksum;
     madrip_checksum_init(&checksum, frames, n == r->first_audio,
                          n == r->last_audio);
+    *silent = false;
     madrip_tee tee = {0};
     madrip_tee_add(&tee, madrip_writer_sink, writer);
     madrip_tee_add(&tee, madrip_checksum_sink, &checksum);
@@ -783,7 +791,8 @@ static madrip_status rip_track(madrip_rip *r, int n, madrip_error *err)
     ro.progress_opaque = &progress;
     ro.stats = &pub->stats;
     ro.offset = r->offset;
-    st = madrip_read_track(r->drive, &r->toc, n, &ro, &e);
+    st = n ? madrip_read_track(r->drive, &r->toc, n, &ro, &e)
+           : madrip_read_audio(r->drive, 0, t->length, &ro, &e);
     if (st == MADRIP_ERR_SINK) {
         /* The writer's own error says more; the analysers do not fail. */
         madrip_writer_error(writer, &e);
@@ -792,10 +801,23 @@ static madrip_status rip_track(madrip_rip *r, int n, madrip_error *err)
         madrip_writer_abort(writer);
         return madrip_set_error(err, st, "track %d: %s", n, e.message);
     }
+    madrip_checksum_result(&checksum, &pub->sums);
+    *silent = pub->sums.silent;
+    if (n == 0 && *silent) {
+        /* Silence before track 1: the cue sheet's PREGAP, not a file. */
+        madrip_writer_abort(writer);
+        if (r->rg)
+            madrip_replaygain_end_track(r->rg, &pub->gain, err);
+        madrip_tags_free(done->tags);
+        for (size_t i = 0; i < MADRIP_RIP_MAX_FORMATS; i++)
+            free(done->paths[i]);
+        memset(done, 0, sizeof(*done));
+        r->ripped_count--;
+        return MADRIP_OK;
+    }
     if ((st = madrip_writer_finish(writer, &e)) != MADRIP_OK)
         return madrip_set_error(err, st, "track %d: %s", n, e.message);
 
-    madrip_checksum_result(&checksum, &pub->sums);
     if (r->rg) {
         if ((st = madrip_replaygain_end_track(r->rg, &pub->gain, err)) !=
             MADRIP_OK)
@@ -803,7 +825,8 @@ static madrip_status rip_track(madrip_rip *r, int n, madrip_error *err)
         madrip_gain_to_tags(&pub->gain, false, r->o.true_peak, done->tags);
         update_tags(r, done);
     }
-    if (r->ar && madrip_accuraterip_pressings(r->ar)) {
+    /* AccurateRip has no checksums of what is before track 1. */
+    if (n && r->ar && madrip_accuraterip_pressings(r->ar)) {
         madrip_accuraterip_verify(r->ar, ar_number(&r->toc, n), &pub->sums,
                                   &pub->ar);
         pub->ar_checked = true;
@@ -821,6 +844,50 @@ static madrip_status rip_track(madrip_rip *r, int n, madrip_error *err)
             n, pub->stats.skips);
     if (r->cb.track_done)
         r->cb.track_done(r->cb.opaque, pub);
+    return MADRIP_OK;
+}
+
+static madrip_status rip_track(madrip_rip *r, int n, madrip_error *err)
+{
+    bool silent;
+    return rip_audio(r, n, madrip_toc_track(&r->toc, n), &silent, err);
+}
+
+/* The audio before track 1's INDEX 01, when there is some (the disc's
+ * first track is audio and starts after sector 0): track 0 if it is not
+ * digital silence, which is the cue sheet's PREGAP. */
+static madrip_status rip_htoa(madrip_rip *r, madrip_error *err)
+{
+    const madrip_track *first = &r->toc.tracks[0];
+    if (!r->toc.track_count || !first->audio || first->start <= 0) {
+        snprintf(r->htoa_note, sizeof(r->htoa_note), "none");
+        return MADRIP_OK;
+    }
+    madrip_track hidden = {0};
+    hidden.number = 0;
+    hidden.start = 0;
+    hidden.length = first->start;
+    hidden.audio = true;
+    hidden.channels = first->channels;
+    hidden.preemphasis = first->preemphasis;
+    hidden.pregap = -1;
+    bool silent = false;
+    madrip_status st = rip_audio(r, 0, &hidden, &silent, err);
+    if (st != MADRIP_OK)
+        return st;
+    int s = first->start / MADRIP_SECTORS_PER_SECOND;
+    if (silent) {
+        snprintf(r->htoa_note, sizeof(r->htoa_note),
+                 "%02d:%02d.%02d of digital silence: the cue sheet's PREGAP",
+                 s / 60, s % 60, first->start % MADRIP_SECTORS_PER_SECOND);
+        say(r, MADRIP_LOG_INFO, "before track 1, %s", r->htoa_note);
+    } else {
+        snprintf(r->htoa_note, sizeof(r->htoa_note),
+                 "%02d:%02d.%02d of audio: ripped as track 0", s / 60, s % 60,
+                 first->start % MADRIP_SECTORS_PER_SECOND);
+        say(r, MADRIP_LOG_INFO, "a hidden track before track 1: %s",
+            r->htoa_note);
+    }
     return MADRIP_OK;
 }
 
@@ -947,6 +1014,7 @@ static void build_log(const madrip_rip *r, text *t)
           !o->replaygain ? "off"
           : o->true_peak ? "2.0 (EBU R 128, -18 LUFS), true peak"
                          : "2.0 (EBU R 128, -18 LUFS), sample peak");
+    textf(t, "%-16s%s\n", "Before track 1:", r->htoa_note);
     textf(t, "%-16s%s\n", "Cover art:", r->cover_note);
     textf(t, "%-16s%s\n", "AccurateRip:",
           !o->accuraterip ? "off"
@@ -981,8 +1049,11 @@ static void build_log(const madrip_rip *r, text *t)
               d->stats.drift, d->stats.skips);
         exact += d->stats.skips == 0;
         textf(t, "  CRC32:        %08X\n", d->sums.crc32);
-        textf(t, "  AccurateRip:  v1 %08X, v2 %08X", d->sums.accuraterip_v1,
-              d->sums.accuraterip_v2);
+        if (d->number == 0)
+            textf(t, "  AccurateRip:  has none of what is before track 1");
+        else
+            textf(t, "  AccurateRip:  v1 %08X, v2 %08X",
+                  d->sums.accuraterip_v1, d->sums.accuraterip_v2);
         if (!d->ar_checked)
             textf(t, "\n");
         else if (d->ar.accurate)
@@ -1218,6 +1289,13 @@ madrip_status madrip_rip_run(madrip_rip *r, const bool *selected,
         say(r, MADRIP_LOG_INFO, "standard output cannot be tagged "
                                 "afterwards: the ReplayGain is only shown");
 
+    /* Before track 1, when it is ripped (not to standard output, which
+     * could not take back silence). */
+    snprintf(r->htoa_note, sizeof(r->htoa_note), "not read");
+    if (r->toc.track_count && chosen[r->toc.tracks[0].number] &&
+        r->toc.tracks[0].number == r->first_audio && !r->to_stdout &&
+        (st = rip_htoa(r, err)) != MADRIP_OK)
+        return st;
     for (int n = 1; n <= MADRIP_MAX_TRACKS; n++)
         if (chosen[n] && (st = rip_track(r, n, err)) != MADRIP_OK)
             return st;

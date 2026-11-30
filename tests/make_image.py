@@ -9,6 +9,10 @@ tests expect, so keep them in step.
 
 silent.cue and silent.bin are the same disc with track 2, from its
 INDEX 01, all zeros: digital silence.
+
+htoa.cue is disc.bin with track 1's INDEX 01 at sector HTOA, so that the
+audio before it is a hidden track; htoa-silent.cue and htoa-silent.bin
+the same with those sectors all zeros.
 """
 
 import os
@@ -18,6 +22,7 @@ SECTOR = 2352
 # (start of index 1 in sectors, length in sectors)
 TRACKS = [(0, 450), (450, 1050), (1500, 700)]
 PREGAP_2 = 150  # index 00 of track 2, before its index 01
+HTOA = 100  # track 1's INDEX 01 in htoa.cue
 
 
 def msf(sector):
@@ -78,6 +83,16 @@ FILE "disc.bin" BINARY
     with open(os.path.join(outdir, 'silent.cue'), 'w', newline='\n',
               encoding='utf-8') as f:
         f.write(cue.replace('FILE "disc.bin"', 'FILE "silent.bin"'))
+    with open(os.path.join(outdir, 'htoa-silent.bin'), 'wb') as f:
+        f.write(bytes(HTOA * SECTOR) + audio[HTOA * SECTOR:])
+    hidden = cue.replace(f'    INDEX 01 {msf(TRACKS[0][0])}\n',
+                         f'    INDEX 00 {msf(0)}\n'
+                         f'    INDEX 01 {msf(HTOA)}\n', 1)
+    assert hidden != cue
+    for name, data in (('htoa', 'disc.bin'), ('htoa-silent', 'htoa-silent.bin')):
+        with open(os.path.join(outdir, name + '.cue'), 'w', newline='\n',
+                  encoding='utf-8') as f:
+            f.write(hidden.replace('FILE "disc.bin"', f'FILE "{data}"'))
 
 
 if __name__ == '__main__':

@@ -270,8 +270,15 @@ madrip_status madrip_cue_write(const char *path, const madrip_toc *toc,
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no path, TOC or files");
 
-    /* The files must be the audio session's tracks, in order. */
-    size_t f = 0;
+    /* The files must be the audio session's tracks, in order; before them
+     * may come track 0's: the audio before track 1's INDEX 01, ripped. */
+    bool htoa = count && files[0].number == 0;
+    if (htoa && (!toc->track_count || !toc->tracks[0].audio ||
+                 toc->tracks[0].start <= 0 || !files[0].path))
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "a track 0 file, but no audio before the "
+                                "first track's INDEX 01");
+    size_t f = htoa ? 1 : 0;
     int last = -1;
     for (int i = 0; i < toc->track_count; i++) {
         if (toc->tracks[i].audio)
@@ -329,18 +336,28 @@ madrip_status madrip_cue_write(const char *path, const madrip_toc *toc,
             line(&b, "", "TITLE", v);
     }
 
-    f = 0;
+    f = htoa ? 1 : 0;
+    if (htoa) {
+        /* Track 1 begins in it: INDEX 00 at its start, as EAC writes it. */
+        madrip_strbuf_add(&b, "FILE ");
+        quoted(&b, files[0].path);
+        madrip_strbuf_addf(&b, " %s\r\n", file_type(files[0].path));
+    }
     for (int i = 0; i <= last; i++) {
         const madrip_track *t = &toc->tracks[i];
         if (!t->audio)
             continue;
         const madrip_cue_file *file = &files[f];
-        const madrip_track *prev = f ? &toc->tracks[i - 1] : NULL;
+        const madrip_track *prev = f > (htoa ? 1u : 0u) ? &toc->tracks[i - 1]
+                                                        : NULL;
 
         /* A track's FILE comes before it, unless it has a pregap: that is
          * at the end of the previous FILE, and its own begins at INDEX 01
-         * (EAC's "gaps appended" layout). */
-        bool pregap = prev && t->pregap >= prev->start && t->pregap < t->start;
+         * (EAC's "gaps appended" layout).  Track 1's, with a track 0, is
+         * that file. */
+        bool pregap = (prev && t->pregap >= prev->start &&
+                       t->pregap < t->start) ||
+                      (!prev && htoa);
         if (!pregap) {
             madrip_strbuf_add(&b, "FILE ");
             quoted(&b, file->path);
@@ -362,9 +379,13 @@ madrip_status madrip_cue_write(const char *path, const madrip_toc *toc,
                                t->channels == 4 ? " 4CH" : "",
                                t->preemphasis ? " PRE" : "");
 
-        if (!prev) {
+        if (!prev && htoa) {
+            madrip_strbuf_add(&b, "    INDEX 00 00:00:00\r\nFILE ");
+            quoted(&b, file->path);
+            madrip_strbuf_addf(&b, " %s\r\n", file_type(file->path));
+        } else if (!prev) {
             /* What is before the first track's INDEX 01 was not ripped:
-             * a hidden track, or the disc starting late. */
+             * silence, or the disc starting late. */
             if (t->start > 0) {
                 madrip_strbuf_add(&b, "    PREGAP ");
                 msf(&b, t->start);

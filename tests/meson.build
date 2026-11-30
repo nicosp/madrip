@@ -4,7 +4,7 @@ python = find_program('python3', 'python')
 
 image = custom_target('test-image',
   output: ['disc.cue', 'disc.bin', 'disc-latin1.cue', 'silent.cue',
-           'silent.bin'],
+           'silent.bin', 'htoa.cue', 'htoa-silent.cue', 'htoa-silent.bin'],
   command: [python, files('make_image.py'), '@OUTDIR@'],
 )
 

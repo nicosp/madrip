@@ -127,6 +127,16 @@ artist% - %album%`), madrip writes for each format:
   check-log` checks: it shows any change to the log, though as madrip is
   open source it cannot prove a log was not forged on purpose.
 
+### Before track 1
+
+Some discs have audio before track 1's INDEX 01, in its pregap: a hidden
+track, which players reach only by rewinding from track 1. When track 1
+is ripped, madrip reads it too. Audio is ripped as track 0 (`00 - Hidden
+track`, by the names), and the cue sheet begins track 1 in its file, at
+INDEX 00, as EAC writes it; AccurateRip has no checksums of it. Digital
+silence is not kept: the cue sheet says it as track 1's PREGAP. The log
+says which.
+
 ### ReplayGain
 
 ReplayGain 2.0 is measured with libebur128 (EBU R 128, -18 LUFS
