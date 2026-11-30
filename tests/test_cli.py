@@ -256,6 +256,44 @@ def check_track_tags(madrip, cue, work):
             '-o', out, '--track-tag', bad, expect=2)
 
 
+def check_data_tracks(madrip, cue, work):
+    """--data-tracks raw and iso: the data track's raw sectors, and its
+    user data without the run-out; an Enhanced CD's last, a mixed-mode
+    disc's first."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        'make_image', os.path.join(os.path.dirname(__file__), 'make_image.py'))
+    image = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(image)
+    here = os.path.dirname(cue)
+    for name, mode, start, number in (('enhanced', 2, 2200, 4),
+                                      ('mixed', 1, 0, 1)):
+        raw, user = image.data_track(mode, start)
+        for kind, want in (('raw', raw), ('iso', user)):
+            out = os.path.join(work, f'data-{name}-{kind}')
+            run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip',
+                '-f', 'pcm', '-n', '%tracknumber%', '--data-tracks', kind,
+                '-d', os.path.join(here, name + '.cue'), '-o', out)
+            ext = 'bin' if kind == 'raw' else 'iso'
+            data = read_file(out, f'Unknown Artist - Unknown Album - '
+                                  f'Track {number:02d}.{ext}')
+            assert data == want, (name, kind, len(data), len(want))
+            log = read_file(out, 'Unknown Artist - Unknown Album.log').decode()
+            assert f'Track {number:02d} (data, Mode {mode}' in log, log
+            assert ('Left out:     the last 2' in log) == \
+                (name == 'enhanced' and kind == 'iso'), log
+        # Only the data track, and none without --data-tracks.
+        out = os.path.join(work, f'data-{name}-only')
+        run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip',
+            '--data-tracks', 'iso', '-t', str(number),
+            '-d', os.path.join(here, name + '.cue'), '-o', out)
+        assert os.listdir(out) == [f'Unknown Artist - Unknown Album - '
+                                   f'Track {number:02d}.iso'], os.listdir(out)
+        run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip',
+            '-t', str(number), '-d', os.path.join(here, name + '.cue'),
+            '-o', out, expect=2)
+
+
 def files_under(directory):
     return sorted(os.path.relpath(os.path.join(d, f), directory)
                   for d, _, names in os.walk(directory) for f in names)
@@ -492,6 +530,7 @@ def main():
     check_single_file(madrip, cue, work, disc)
     check_deemphasis(madrip, cue, work, track_bytes)
     check_track_tags(madrip, cue, work)
+    check_data_tracks(madrip, cue, work)
     check_silent(madrip, cue, work, track_bytes)
     if 'mp3' in built:
         check_mp3(madrip, cue, work, track_bytes)

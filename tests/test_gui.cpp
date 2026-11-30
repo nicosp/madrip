@@ -41,6 +41,7 @@ private slots:
     void about();
     void hiddenTrack();
     void editMetadata();
+    void dataTrack();
 };
 
 static void writeFile(const QString &path, const QByteArray &text)
@@ -359,6 +360,48 @@ void TestGui::editMetadata()
     QVERIFY2(sheet.contains("REM GENRE \"hip hop\"") &&
                  sheet.contains("REM DATE 2001\r\n"),
              sheet.left(200).constData());
+}
+
+/* An Enhanced CD's data track, kept as an ISO when the settings say so. */
+void TestGui::dataTrack()
+{
+    QString dir = QFileInfo(image).absolutePath();
+    for (bool keep : {false, true}) {
+        QString conf = QStringLiteral("gui-work/data.conf");
+        writeFile(conf, QByteArray("[output]\nformat = pcm\n"
+                                   "directory = gui-work/data\n"
+                                   "naming = %tracknumber%\n"
+                                   "data-tracks = ") +
+                            (keep ? "iso" : "none") +
+                            "\n[metadata]\nproviders = none\n"
+                            "[accuraterip]\nenabled = false\n");
+        MainWindow w(conf);
+        auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
+        auto *table = w.findChild<QTableWidget *>(QStringLiteral("tracks"));
+        auto *read = w.findChild<QAction *>(QStringLiteral("read"));
+        auto *rip = w.findChild<QAction *>(QStringLiteral("rip"));
+        drives->addItem(QStringLiteral("enhanced.cue"),
+                        dir + QStringLiteral("/enhanced.cue"));
+        drives->setCurrentIndex(drives->count() - 1);
+        read->trigger();
+        QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
+        QCOMPARE(table->rowCount(), 4);
+        QCOMPARE(table->item(3, 2)->text(), QStringLiteral("(data)"));
+        QCOMPARE(bool(table->item(3, 0)->flags() & Qt::ItemIsUserCheckable),
+                 keep);
+        if (!keep)
+            continue;
+        QCOMPARE(table->item(3, 0)->checkState(), Qt::Checked);
+        rip->trigger();
+        QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
+        QCOMPARE(table->item(3, 5)->text(),
+                 QStringLiteral("Kept as an ISO, 298 sectors (run-out left "
+                                "out)"));
+        QCOMPARE(QFileInfo(QStringLiteral("gui-work/data/Unknown Artist - "
+                                          "Unknown Album - Track 04.iso"))
+                     .size(),
+                 qint64(298) * 2048);
+    }
 }
 
 int main(int argc, char **argv)

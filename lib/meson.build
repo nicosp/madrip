@@ -25,6 +25,7 @@ sources = files(
   'src/encode.c',
   'src/http.c',
   'src/ctx.c',
+  'src/data.c',
   'src/metadata.c',
   'src/picture.c',
   'src/pregap.c',

@@ -69,6 +69,29 @@ Each track gets TRACKNUMBER, TRACKTOTAL, its ISRC and the disc's MCN (as
 BARCODE); the release's tags replace those, except the ISRC the disc gives,
 which is that pressing's own; `-T` tags replace everything.
 
+### Data tracks
+
+An Enhanced CD's data track (its last), or a mixed-mode disc's (its
+first), is left alone unless `--data-tracks` (`[output] data-tracks`, or
+the settings in the window) says how to keep it:
+
+- `raw`: every 2352-byte sector as on the disc, headers and error
+  correction included: a `.bin`, as cdrdao and Redump keep them;
+- `iso`: the 2048 bytes of user data of each sector, the file system: an
+  `.iso`. The run-out sectors at the end of a Mode 2 track, which hold no
+  user data, are left out.
+
+Either is one file beside the log, named as it with ` - Track NN`, and
+the log gives its mode, sectors and CRC32. A track ends where the next
+one's pregap starts, so a mixed-mode disc's audio pregap is not taken as
+data. Both are read as raw sectors (an ISO is their user data); where
+the drive or image cannot give them, the ISO comes from plain reads.
+
+On an Enhanced CD, the file system addresses its sectors from the start
+of the disc, not of the track (it is the disc's second session), so its
+ISO does not mount as it is: a program reading it must be told the
+track's start, which the log gives.
+
 ### Editing the metadata
 
 The release's tags can be changed before the rip. In the window, the

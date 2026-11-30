@@ -154,6 +154,24 @@ back to CD;
 de-emphasises every track, for discs mastered so but not flagged.
 The checksums, and so AccurateRip, are of the audio as read either way.
 .TP
+.BI \-\-data-tracks " MODE"
+What to do with data tracks, an Enhanced CD's or a mixed-mode disc's:
+.B none
+(the default) leaves them;
+.B raw
+keeps every 2352-byte sector as on the disc, headers and error correction
+included, as a
+.IR .bin ;
+.B iso
+the 2048 bytes of user data of each sector, the file system, as an
+.IR .iso ,
+without the run-out sectors at its end.
+Each is one file beside the log, named as it with
+.BI " - Track " NN\fR.
+On an Enhanced CD the file system counts its sectors from the start of
+the disc, not of the track: a program that reads the ISO must be told
+the track's start, which the log gives.
+.TP
 .BR \-\-single-file ", " \-\-no-single-file
 One file per format for the whole disc, named as the cue sheet and log
 beside it, with a cue sheet of every track's place in it; or one per track

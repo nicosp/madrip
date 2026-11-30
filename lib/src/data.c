@@ -1,0 +1,221 @@
+/* This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Data tracks: raw sectors, or their user data as an ISO. */
+#include "internal.h"
+
+#include <cdio/mmc_ll_cmds.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define RAW 2352
+#define USER 2048
+#define CHUNK 16
+
+static const unsigned char sync_pattern[12] = {
+    0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00};
+
+/* @n raw sectors from @lsn: a drive's READ CD with every header, an
+ * image's own bytes. */
+static bool read_raw(madrip_drive *d, unsigned char *buf, int32_t lsn,
+                     uint32_t n)
+{
+    if (d->is_image)
+        return cdio_read_audio_sectors(d->cdio, buf, lsn, n) == DRIVER_OP_SUCCESS;
+    return mmc_read_cd(d->cdio, buf, lsn, 0 /* any type */, false,
+                       true /* sync */, 3 /* every header */,
+                       true /* user data */, true /* EDC and ECC */,
+                       0 /* no C2 */, 0 /* no sub-channel */, RAW,
+                       n) == DRIVER_OP_SUCCESS;
+}
+
+static bool read_user(madrip_drive *d, unsigned char *buf, int32_t lsn,
+                      uint32_t n)
+{
+    return cdio_read_data_sectors(d->cdio, buf, lsn, USER, n) ==
+           DRIVER_OP_SUCCESS;
+}
+
+typedef bool (*reader)(madrip_drive *, unsigned char *, int32_t, uint32_t);
+
+/* @n sectors from @lsn, retried one by one when the chunk fails; false
+ * with @*bad the first that never read. */
+static bool read_retried(madrip_drive *d, reader rd, size_t size,
+                         unsigned char *buf, int32_t lsn, uint32_t n,
+                         int retries, madrip_data_result *res, int32_t *bad)
+{
+    if (rd(d, buf, lsn, n))
+        return true;
+    res->read_errors++;
+    for (uint32_t i = 0; i < n; i++) {
+        int tries = 0;
+        while (!rd(d, buf + i * size, lsn + (int32_t)i, 1)) {
+            res->read_errors++;
+            if (++tries > retries) {
+                *bad = lsn + (int32_t)i;
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+/* What a raw sector is: 0 not data (no sync: audio), 1 Mode 1, 2 Mode 2
+ * Form 1, 3 Mode 2 Form 2, -1 Mode 0 or unknown. */
+static int sector_kind(const unsigned char *s)
+{
+    if (memcmp(s, sync_pattern, sizeof(sync_pattern)) != 0)
+        return 0;
+    switch (s[15] & 3) {
+    case 1:
+        return 1;
+    case 2:
+        return s[18] & 0x20 ? 3 : 2; /* the sub-header's Form 2 bit */
+    default:
+        return -1;
+    }
+}
+
+madrip_status madrip_read_data_track(madrip_drive *d, const madrip_toc *toc,
+                                     int number, madrip_data_mode mode,
+                                     int max_retries, madrip_data_sink sink,
+                                     void *sink_opaque,
+                                     madrip_progress_cb progress,
+                                     void *progress_opaque,
+                                     madrip_data_result *result,
+                                     madrip_error *err)
+{
+    madrip_data_result res = {0};
+    const madrip_track *t = toc ? madrip_toc_track(toc, number) : NULL;
+    if (!d || !t || !sink || (mode != MADRIP_DATA_RAW && mode != MADRIP_DATA_ISO))
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no drive, track %d, sink or mode", number);
+    if (t->audio)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "track %d is audio", number);
+    int retries = max_retries > 0 ? max_retries : 20;
+
+    /* To the next track's pregap, which is the next track's, or the
+     * lead-out. */
+    int32_t end = toc->leadout;
+    for (int i = 0; i + 1 < toc->track_count; i++)
+        if (toc->tracks[i].number == number) {
+            const madrip_track *next = &toc->tracks[i + 1];
+            end = next->pregap >= 0 && next->pregap < next->start
+                      ? next->pregap
+                      : next->start;
+        }
+    res.start = t->start;
+    res.length = end - t->start;
+    if (res.length <= 0)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "track %d has no sectors", number);
+
+    unsigned char *buf = malloc((size_t)CHUNK * RAW);
+    unsigned char *out = malloc((size_t)CHUNK * RAW);
+    if (!buf || !out) {
+        free(buf);
+        free(out);
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    }
+
+    /* Raw, where the drive or image gives it; an ISO from plain reads
+     * where not. */
+    madrip_status st = MADRIP_OK;
+    int32_t bad = -1;
+    bool raw = read_raw(d, buf, t->start, 1) && sector_kind(buf) > 0;
+    if (!raw && mode == MADRIP_DATA_RAW) {
+        st = madrip_set_error(err, MADRIP_ERR_READ,
+                              "track %d: its raw sectors cannot be read%s; "
+                              "it can be kept as an ISO",
+                              number, d->is_image ? " (the image keeps "
+                                                    "only the user data)"
+                                                  : "");
+        goto done;
+    }
+    res.cooked = !raw;
+    res.mode = raw ? (sector_kind(buf) == 1 ? 1 : 2)
+                   : cdio_get_track_format(d->cdio, (track_t)number) ==
+                             TRACK_FORMAT_DATA
+                         ? 1
+                         : cdio_get_track_format(d->cdio, (track_t)number) ==
+                                   TRACK_FORMAT_XA
+                               ? 2
+                               : 0;
+
+    /* With plain reads, the last sectors may not read: run-out, which
+     * is no user data. */
+    const int32_t run_out = 2;
+    bool stop = false;
+    for (int32_t lsn = t->start; lsn < end && !stop && st == MADRIP_OK;) {
+        uint32_t n = (uint32_t)(end - lsn < CHUNK ? end - lsn : CHUNK);
+        if (!read_retried(d, raw ? read_raw : read_user, raw ? RAW : USER,
+                          buf, lsn, n, retries, &res, &bad)) {
+            if (!raw && bad >= end - run_out) {
+                /* Every sector from it on: none reads. */
+                n = (uint32_t)(bad - lsn);
+                res.left_out = end - bad;
+                stop = true;
+            } else {
+                st = madrip_set_error(err, MADRIP_ERR_READ,
+                                      "track %d: sector %ld cannot be read",
+                                      number, (long)bad);
+                break;
+            }
+        }
+        size_t size = 0;
+        if (raw && mode == MADRIP_DATA_ISO) {
+            for (uint32_t i = 0; i < n; i++) {
+                const unsigned char *s = buf + (size_t)i * RAW;
+                int kind = sector_kind(s);
+                if (kind == 1 || kind == 2) {
+                    if (res.left_out) {
+                        st = madrip_set_error(
+                            err, MADRIP_ERR_READ,
+                            "track %d: sector %ld is user data after "
+                            "sectors that are not",
+                            number, (long)(lsn + (int32_t)i));
+                        break;
+                    }
+                    memcpy(out + size, s + (kind == 1 ? 16 : 24), USER);
+                    size += USER;
+                } else {
+                    /* Form 2, audio or Mode 0: run-out at the end, an
+                     * error before. */
+                    res.left_out++;
+                }
+            }
+            if (st == MADRIP_OK && res.left_out &&
+                lsn + (int32_t)n == end && res.left_out > run_out)
+                st = madrip_set_error(err, MADRIP_ERR_READ,
+                                      "track %d: its last %ld sectors are "
+                                      "not user data (Mode 2 Form 2?); it "
+                                      "can be kept raw",
+                                      number, (long)res.left_out);
+        } else {
+            size = (size_t)n * (raw ? RAW : USER);
+            memcpy(out, buf, size);
+        }
+        if (st != MADRIP_OK)
+            break;
+        if (size) {
+            res.crc32 = madrip_crc32(res.crc32, out, size);
+            res.sectors += (int32_t)(size / (mode == MADRIP_DATA_RAW ? RAW
+                                                                     : USER));
+            st = sink(sink_opaque, out, size, err);
+        }
+        lsn += (int32_t)n;
+        if (st == MADRIP_OK && progress &&
+            !progress(progress_opaque, lsn - t->start, res.length))
+            st = madrip_set_error(err, MADRIP_ERR_CANCELLED, "cancelled");
+    }
+
+done:
+    free(buf);
+    free(out);
+    if (result)
+        *result = res;
+    if (st == MADRIP_OK)
+        madrip_clear_error(err);
+    return st;
+}

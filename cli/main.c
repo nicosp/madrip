@@ -75,6 +75,7 @@ struct options {
     const char *accuraterip_server;     /* NULL: the real one */
     int single_file;                    /* -1, 0 or 1: --[no-]single-file */
     const char *deemphasis;             /* --deemphasis */
+    const char *data_tracks;            /* --data-tracks */
     int cover_art;                      /* -1, 0 or 1, as below */
     int cover_embed;
     const char *cover_size;             /* --cover-size */
@@ -166,6 +167,9 @@ static void usage(FILE *f)
         "      --deemphasis MODE  pre-emphasised audio: auto (the default)\n"
         "                        de-emphasises flagged tracks, never keeps\n"
         "                        them as read, force does every track\n"
+        "      --data-tracks MODE  data tracks: none (the default), raw\n"
+        "                        (every 2352-byte sector, a .bin) or iso\n"
+        "                        (the user data, an .iso)\n"
         "      --[no-]single-file  one file per format for the whole disc,\n"
         "                        named as the cue sheet, or one per track\n"
         "                        (the default)\n"
@@ -821,9 +825,12 @@ static int cmd_rip(struct options *o)
         }
         for (int n = 1; n <= MADRIP_MAX_TRACKS; n++) {
             const madrip_track *t = madrip_toc_track(toc, n);
-            if (selected[n] && (!t || !t->audio)) {
+            if (selected[n] &&
+                (!t || (!t->audio && ro.data_tracks == MADRIP_DATA_NONE))) {
                 fprintf(stderr, "madrip: track %d is %s\n", n,
-                        t ? "a data track" : "not on the disc");
+                        t ? "a data track: --data-tracks raw or iso "
+                            "keeps it"
+                          : "not on the disc");
                 madrip_rip_free(rip);
                 return EXIT_USAGE;
             }
@@ -1040,6 +1047,7 @@ static int load_settings(struct options *o)
          o->true_peak < 0 ? NULL : o->true_peak ? "true" : "sample"},
         {"output", "single-file", tri(o->single_file)},
         {"output", "deemphasis", o->deemphasis},
+        {"output", "data-tracks", o->data_tracks},
         {"cover", "enabled", tri(o->cover_art)},
         {"cover", "embed", tri(o->cover_embed)},
         {"cover", "size", o->cover_size},
@@ -1348,6 +1356,8 @@ static int run(int argc, char **argv, struct options *o)
             o->accuraterip_server = v;
         } else if (take(argc, argv, &i, NULL, "--deemphasis", &v)) {
             o->deemphasis = v;
+        } else if (take(argc, argv, &i, NULL, "--data-tracks", &v)) {
+            o->data_tracks = v;
         } else if (strcmp(a, "--single-file") == 0) {
             o->single_file = 1;
         } else if (strcmp(a, "--no-single-file") == 0) {

@@ -66,7 +66,16 @@ void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
     TrackResult r;
     r.number = t->number;
     r.exact = t->stats.skips == 0;
-    if (!r.exact)
+    if (t->is_data) {
+        r.status = QString::fromUtf8(t->paths[0]).endsWith(
+                       QLatin1String(".iso"))
+                       ? RipWorker::tr("Kept as an ISO, %n sectors", nullptr,
+                                       static_cast<int>(t->data.sectors))
+                       : RipWorker::tr("Kept raw, %n sectors", nullptr,
+                                       static_cast<int>(t->data.sectors));
+        if (t->data.left_out)
+            r.status += RipWorker::tr(" (run-out left out)");
+    } else if (!r.exact)
         r.status = RipWorker::tr("%n sectors skipped", nullptr,
                                  static_cast<int>(t->stats.skips));
     else if (!t->ar_checked)

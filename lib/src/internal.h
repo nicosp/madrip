@@ -75,6 +75,9 @@ madrip_status madrip_set_error(madrip_error *err, madrip_status status,
 /* Clear @err for a call that succeeds. */
 void madrip_clear_error(madrip_error *err);
 
+/* CRC-32 (IEEE, zlib's): start with 0, pass the result back in. */
+uint32_t madrip_crc32(uint32_t crc, const void *data, size_t size);
+
 char *madrip_strdup(const char *s);
 
 #endif

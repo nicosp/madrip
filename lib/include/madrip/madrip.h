@@ -357,6 +357,49 @@ MADRIP_API madrip_status madrip_read_track(madrip_drive *drive,
                                            const madrip_read_options *options,
                                            madrip_error *err);
 
+/** How a data track is kept. */
+typedef enum madrip_data_mode {
+    MADRIP_DATA_NONE = 0,
+    /** Every sector as on the disc, 2352 bytes: sync, header, the data,
+     * and its error detection and correction (a .bin, as cdrdao and
+     * Redump keep them). */
+    MADRIP_DATA_RAW,
+    /** The 2048 bytes of user data of each Mode 1 or Mode 2 Form 1
+     * sector: the file system, an .iso.  Mode 2 Form 2 sectors at the
+     * end (run-out) are left out; elsewhere they are an error (a Video
+     * CD's, say, which only RAW keeps). */
+    MADRIP_DATA_ISO,
+} madrip_data_mode;
+
+typedef struct madrip_data_result {
+    int mode;              /**< 1, or 2 (CD-ROM XA); 0 if not known */
+    int32_t start, length; /**< LSN and sectors of the track's data */
+    int32_t sectors;       /**< Sectors written. */
+    /** Sectors at the end left out of an ISO: run-out, not user data. */
+    int32_t left_out;
+    uint32_t read_errors;  /**< Reads that failed and were retried. */
+    uint32_t crc32;        /**< Of every byte written. */
+    /** The raw sectors could not be read (an image keeping only the user
+     * data, or a drive refusing): the ISO is of the drive's own reads. */
+    bool cooked;
+} madrip_data_result;
+
+/** Takes @p size bytes of a data track; MADRIP_OK, or an error to stop. */
+typedef madrip_status (*madrip_data_sink)(void *opaque, const void *data,
+                                          size_t size, madrip_error *err);
+
+/**
+ * Read data track @p number of @p toc, as @p mode says, to @p sink: from
+ * its INDEX 01 to the next track's pregap (or the lead-out).  A sector is
+ * retried @p max_retries times (0: 20); one that never reads is an error.
+ * @p progress and @p result may be NULL.
+ */
+MADRIP_API madrip_status madrip_read_data_track(
+    madrip_drive *drive, const madrip_toc *toc, int number,
+    madrip_data_mode mode, int max_retries, madrip_data_sink sink,
+    void *sink_opaque, madrip_progress_cb progress, void *progress_opaque,
+    madrip_data_result *result, madrip_error *err);
+
 #ifdef __cplusplus
 }
 #endif

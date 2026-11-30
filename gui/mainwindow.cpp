@@ -400,6 +400,9 @@ void MainWindow::releaseChosen(int item)
 
 void MainWindow::showTracks()
 {
+    const char *dataMode =
+        madrip_settings_get(settings_, "output", "data-tracks", nullptr);
+    bool keepData = dataMode && qstrcmp(dataMode, "none") != 0;
     const ReleaseInfo *r = disc_.chosen >= 0 ? &disc_.releases[disc_.chosen]
                                              : nullptr;
     /* The album's fields, and the tracks' titles and artists below: the
@@ -425,8 +428,12 @@ void MainWindow::showTracks()
                                 "audio, the cue sheet's PREGAP if silence"));
             QTableWidgetItem *next = table_->item(row + 1, Rip);
             tick->setCheckState(next ? next->checkState() : Qt::Checked);
-        } else if (t.audio) {
+        } else if (t.audio || keepData) {
+            /* Data: kept when the settings say how. */
             tick->setFlags(Qt::ItemIsUserCheckable | Qt::ItemIsEnabled);
+            if (!t.audio)
+                tick->setToolTip(tr("Data: kept %1, beside the log")
+                                     .arg(QString::fromUtf8(dataMode)));
             QTableWidgetItem *old = table_->item(row, Rip);
             tick->setCheckState(old ? old->checkState() : Qt::Checked);
         } else {

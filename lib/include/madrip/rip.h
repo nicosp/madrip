@@ -70,6 +70,10 @@ typedef struct madrip_rip_track {
     bool deemphasized;       /**< written de-emphasised */
     bool ar_checked;         /**< AccurateRip knows the disc */
     madrip_ar_result ar;     /**< if ar_checked */
+    /** A data track (madrip_rip_options.data_tracks): paths[0] is its one
+     * file, @p data says how it went, and the rest is unused. */
+    bool is_data;
+    madrip_data_result data;
 } madrip_rip_track;
 
 typedef struct madrip_rip_callbacks {
@@ -134,6 +138,10 @@ typedef struct madrip_rip_options {
     /** Pre-emphasis.  The checksums, and so AccurateRip, are of the
      * audio as read; ReplayGain of the audio as written. */
     madrip_deemphasis_mode deemphasis;
+    /** Data tracks: not kept (the default), raw, or as ISOs; one file
+     * each, named by @p album_naming and " - Track NN", beside the first
+     * format's log.  Without a selection of tracks, every one is kept. */
+    madrip_data_mode data_tracks;
 
     /* Metadata. */
     /** Providers to ask, comma-separated, in order; "none"; NULL:
@@ -243,6 +251,8 @@ typedef struct madrip_rip_summary {
     madrip_gain album;      /**< if album_gain */
     bool cue_sheet;         /**< cue sheets were written */
     bool cover_art;         /**< cover art was embedded or saved */
+    int data_tracks;        /**< kept (madrip_rip_track_at() has them
+                                 after the audio tracks) */
     /** The first format's log, or NULL if none was written. */
     const char *log_path;
 } madrip_rip_summary;
