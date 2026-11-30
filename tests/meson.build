@@ -6,7 +6,8 @@ image = custom_target('test-image',
   output: ['disc.cue', 'disc.bin', 'disc-latin1.cue', 'silent.cue',
            'silent.bin', 'htoa.cue', 'htoa-silent.cue', 'htoa-silent.bin',
            'enhanced.cue', 'enhanced.bin', 'mixed.cue', 'mixed.bin',
-           'plain.iso', 'absolute.iso', 'evil.iso', 'broken.iso'],
+           'plain.iso', 'absolute.iso', 'evil.iso', 'broken.iso',
+           'hybrid.cue', 'hybrid.bin'],
   command: [python, files('make_image.py'), '@OUTDIR@'],
 )
 

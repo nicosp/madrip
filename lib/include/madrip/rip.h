@@ -74,6 +74,12 @@ typedef struct madrip_rip_track {
      * file, @p data says how it went, and the rest is unused. */
     bool is_data;
     madrip_data_result data; /**< its crc32 of the file as written */
+    /** How it was kept: as asked, but raw for a hybrid's HFS side, which
+     * madrip cannot make an ISO or directory of. */
+    madrip_data_mode kept_as;
+    bool hfs;                /**< it has an HFS side (a hybrid disc) */
+    /** In the disc's first session, so in the cue sheet when raw. */
+    bool first_session;
     /** An ISO's file system, its addresses made to count from the track
      * (iso.shift sectors); iso_problem says why not, if it was not. */
     madrip_iso_relocation iso;

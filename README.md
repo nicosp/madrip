@@ -85,7 +85,17 @@ the settings in the window) says how to keep it:
   libiso9660 reads them).
 
 Each is one file or directory beside the log, named as it with
-` - Track NN`, and the log gives its mode, sectors and CRC32. A track ends where the next
+` - Track NN`, and the log gives its mode, sectors and CRC32.
+
+A raw data track is in the cue sheet, as a `MODE1/2352` or `MODE2/2352`
+BINARY file, so that a mixed-mode disc can be burnt back whole; the audio
+track after it has its pregap as a `PREGAP`. An Enhanced CD's data track
+is in a session of its own, which a cue sheet cannot describe, so it is
+left out of it.
+
+A Mac hybrid's data track has an HFS side beside the ISO 9660 one. madrip
+can neither move HFS's addresses nor read its files, so such a track is
+kept raw, whole, whichever mode was asked for, and the log says so. A track ends where the next
 one's pregap starts, so a mixed-mode disc's audio pregap is not taken as
 data. Both are read as raw sectors (an ISO is their user data); where
 the drive or image cannot give them, the ISO comes from plain reads.

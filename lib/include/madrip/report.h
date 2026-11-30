@@ -34,6 +34,10 @@ typedef struct madrip_cue_file {
     /** Its audio was de-emphasised: no FLAGS PRE, which would have a
      * player do it twice. */
     bool deemphasized;
+    /** 0 for audio; 1 or 2 for a data track's raw 2352-byte sectors
+     * (madrip_read_data_track(), MADRIP_DATA_RAW): MODE1/2352 or
+     * MODE2/2352, a BINARY file. */
+    int data_mode;
 } madrip_cue_file;
 
 /** The album's tags and what the cue sheet takes from them. */
@@ -44,6 +48,12 @@ typedef struct madrip_cue_file {
  * "gaps appended" ones are: each track's pregap is at the end of the
  * previous track's file, so its INDEX 00 is given in that FILE.  A
  * hidden track before track 1's INDEX 01, not ripped, is a PREGAP.
+ *
+ * Data tracks may have files too, kept raw: a mixed-mode disc's track 1,
+ * or one after the audio in the same session.  A data track's file ends
+ * at the next track's pregap, so an audio track after it has that pregap
+ * as a PREGAP (the burner writes it).  Data tracks without one are left
+ * out, as ever.
  *
  * The disc's fields: REM GENRE, REM DATE (the year), REM DISCID (freedb)
  * and REM COMMENT, then CATALOG (the disc's MCN, else a BARCODE tag made

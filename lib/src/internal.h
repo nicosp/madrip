@@ -75,6 +75,10 @@ madrip_status madrip_set_error(madrip_error *err, madrip_status status,
 /* Clear @err for a call that succeeds. */
 void madrip_clear_error(madrip_error *err);
 
+/* Whether the data track from LSN @start begins with an Apple partition
+ * map: a hybrid disc's HFS side, which madrip can only keep raw. */
+bool madrip_data_track_has_hfs(madrip_drive *drive, int32_t start);
+
 /* @n bytes of @name as one safe component of a path (no separators, no
  * "." or "..", nothing Windows refuses), allocated; NULL without memory. */
 char *madrip_path_component(const char *name, size_t n);

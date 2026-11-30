@@ -336,7 +336,8 @@ madrip_status madrip_cue_write(const char *path, const madrip_toc *toc,
                                 "no path, TOC or files");
 
     /* The files must be the audio session's tracks, in order; before them
-     * may come track 0's: the audio before track 1's INDEX 01, ripped. */
+     * may come track 0's: the audio before track 1's INDEX 01, ripped.
+     * Data tracks may have theirs, in their places. */
     bool htoa = count && files[0].number == 0;
     if (htoa && (!toc->track_count || !toc->tracks[0].audio ||
                  toc->tracks[0].start <= 0 || !files[0].path))
@@ -351,20 +352,30 @@ madrip_status madrip_cue_write(const char *path, const madrip_toc *toc,
         else if (last >= 0)
             break;
     }
-    for (int i = 0; i <= last; i++) {
-        if (!toc->tracks[i].audio)
-            continue;
-        if (f >= count || files[f].number != toc->tracks[i].number ||
-            !files[f].path)
+    for (int i = 0; i < toc->track_count; i++) {
+        const madrip_track *t = &toc->tracks[i];
+        bool has = f < count && files[f].number == t->number && files[f].path;
+        if (t->audio && i <= last && !has)
             return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                     "a cue sheet needs the file of every "
                                     "audio track, in order: track %d's is "
-                                    "missing", toc->tracks[i].number);
-        f++;
+                                    "missing", t->number);
+        if (has && (t->audio ? files[f].data_mode != 0
+                             : files[f].data_mode != 1 &&
+                                   files[f].data_mode != 2))
+            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                    "track %d's file is %s", t->number,
+                                    t->audio ? "data, for an audio track"
+                                             : "not raw data (mode 1 or 2)");
+        if (has && t->audio && i > last)
+            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                    "track %d is audio after the data: not "
+                                    "of the audio session", t->number);
+        f += has;
     }
     if (f != count)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "more files than audio tracks");
+                                "more files than tracks, or out of order");
 
     madrip_strbuf b = {0};
     madrip_status st = cue_header(&b, toc, album, comment, err);
@@ -378,19 +389,44 @@ madrip_status madrip_cue_write(const char *path, const madrip_toc *toc,
         quoted(&b, files[0].path);
         madrip_strbuf_addf(&b, " %s\r\n", file_type(files[0].path));
     }
-    for (int i = 0; i <= last; i++) {
+    /* The track whose file was the last written, if any. */
+    const madrip_track *prev = NULL;
+    for (int i = 0; i < toc->track_count && f < count; i++) {
         const madrip_track *t = &toc->tracks[i];
-        if (!t->audio)
-            continue;
+        if (files[f].number != t->number)
+            continue; /* a data track not kept */
         const madrip_cue_file *file = &files[f];
-        const madrip_track *prev = f > (htoa ? 1u : 0u) ? &toc->tracks[i - 1]
-                                                        : NULL;
+        if (file->data_mode) {
+            /* Its own BINARY file, from its INDEX 01; a pregap of its own,
+             * after audio, is at the end of that audio's file. */
+            bool pregap = prev && prev->audio && t->pregap >= prev->start &&
+                          t->pregap < t->start;
+            if (pregap) {
+                madrip_strbuf_addf(&b, "  TRACK %02d MODE%d/2352\r\n"
+                                       "    INDEX 00 ",
+                                   t->number, file->data_mode);
+                msf(&b, t->pregap - prev->start);
+                madrip_strbuf_add(&b, "\r\n");
+            }
+            madrip_strbuf_add(&b, "FILE ");
+            quoted(&b, file->path);
+            madrip_strbuf_add(&b, " BINARY\r\n");
+            if (!pregap)
+                madrip_strbuf_addf(&b, "  TRACK %02d MODE%d/2352\r\n",
+                                   t->number, file->data_mode);
+            madrip_strbuf_add(&b, "    INDEX 01 00:00:00\r\n");
+            prev = t;
+            f++;
+            continue;
+        }
 
         /* A track's FILE comes before it, unless it has a pregap: that is
          * at the end of the previous FILE, and its own begins at INDEX 01
          * (EAC's "gaps appended" layout).  Track 1's, with a track 0, is
-         * that file. */
-        bool pregap = (prev && t->pregap >= prev->start &&
+         * that file.  After a data track's file, which ends where the
+         * pregap begins, the pregap is a PREGAP. */
+        bool after_data = prev && !prev->audio;
+        bool pregap = (prev && prev->audio && t->pregap >= prev->start &&
                        t->pregap < t->start) ||
                       (!prev && htoa);
         if (!pregap) {
@@ -404,6 +440,12 @@ madrip_status madrip_cue_write(const char *path, const madrip_toc *toc,
             madrip_strbuf_add(&b, "    INDEX 00 00:00:00\r\nFILE ");
             quoted(&b, file->path);
             madrip_strbuf_addf(&b, " %s\r\n", file_type(file->path));
+        } else if (after_data) {
+            if (t->pregap >= 0 && t->pregap < t->start) {
+                madrip_strbuf_add(&b, "    PREGAP ");
+                msf(&b, t->start - t->pregap);
+                madrip_strbuf_add(&b, "\r\n");
+            }
         } else if (!prev) {
             /* What is before the first track's INDEX 01 was not ripped:
              * silence, or the disc starting late. */
@@ -420,6 +462,7 @@ madrip_status madrip_cue_write(const char *path, const madrip_toc *toc,
             madrip_strbuf_addf(&b, " %s\r\n", file_type(file->path));
         }
         madrip_strbuf_add(&b, "    INDEX 01 00:00:00\r\n");
+        prev = t;
         f++;
     }
     if (b.failed) {

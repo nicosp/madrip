@@ -1377,9 +1377,16 @@ static void build_log(const madrip_rip *r, text *t)
               : x->mode == 2 ? "Mode 2, CD-ROM XA"
                              : "mode not known");
         textf(t, "  File:         %s\n", d->paths[0]);
+        if (d->hfs)
+            textf(t, "  HFS:          a Mac hybrid: kept raw, whole%s\n",
+                  o->data_tracks == MADRIP_DATA_RAW ? ""
+                                                    : ", as madrip cannot "
+                                                      "make an ISO or "
+                                                      "directory of its HFS "
+                                                      "side");
         textf(t, "  Read:         %d of %d sectors (%s), %u read errors\n",
               x->sectors, x->length,
-              o->data_tracks == MADRIP_DATA_RAW ? "raw"
+              d->kept_as == MADRIP_DATA_RAW ? "raw"
               : x->cooked ? "user data, as the drive reads it"
                           : "user data, from the raw sectors",
               x->read_errors);
@@ -1395,8 +1402,7 @@ static void build_log(const madrip_rip *r, text *t)
                   d->files.skipped ? "; some not made: symbolic links, or "
                                      "names the same as another's"
                                    : "");
-        if (o->data_tracks == MADRIP_DATA_ISO ||
-            o->data_tracks == MADRIP_DATA_DIRECTORY) {
+        if (d->kept_as != MADRIP_DATA_RAW) {
             const madrip_iso_relocation *iso = &d->iso;
             if (d->iso_problem[0])
                 textf(t, "  Addresses:    left as read: %s\n",
@@ -1581,13 +1587,24 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
         free(name);
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     }
-    bool to_dir = r->o.data_tracks == MADRIP_DATA_DIRECTORY;
+    /* A hybrid's HFS side: madrip can neither move its addresses nor read
+     * its files, so it is kept raw, whole. */
+    madrip_data_mode mode = r->o.data_tracks;
+    const madrip_track *track = madrip_toc_track(&r->toc, n);
+    bool hfs = madrip_data_track_has_hfs(r->drive, track->start);
+    if (hfs && mode != MADRIP_DATA_RAW) {
+        say(r, MADRIP_LOG_WARNING, "track %d has an HFS side (a Mac hybrid), "
+                                   "which madrip cannot make an ISO or "
+                                   "directory of: it is kept raw", n);
+        mode = MADRIP_DATA_RAW;
+    }
+    bool to_dir = mode == MADRIP_DATA_DIRECTORY;
     /* A directory's files come from the ISO, read beside it first. */
     snprintf(path, size, "%s/%s%s - Track %02d.%s", dir, to_dir ? "." : "",
              name, n,
-             r->o.data_tracks == MADRIP_DATA_RAW ? "bin"
-             : to_dir                            ? "iso.part"
-                                                 : "iso");
+             mode == MADRIP_DATA_RAW ? "bin"
+             : to_dir                ? "iso.part"
+                                     : "iso");
     free(dir);
     free(name);
 
@@ -1603,7 +1620,7 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
         return MADRIP_ERR_SINK;
     }
     struct progress p = {r, n};
-    st = madrip_read_data_track(r->drive, &r->toc, n, r->o.data_tracks,
+    st = madrip_read_data_track(r->drive, &r->toc, n, mode,
                                 r->o.max_retries, write_data, f, on_progress,
                                 &p, &d->pub.data, err);
     if (fclose(f) != 0 && st == MADRIP_OK)
@@ -1617,7 +1634,7 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
         return st;
     }
     /* An ISO that mounts: its addresses counted from the track. */
-    if (r->o.data_tracks == MADRIP_DATA_ISO || to_dir) {
+    if (mode == MADRIP_DATA_ISO || to_dir) {
         madrip_error e;
         if (madrip_iso_relocate(path, d->pub.data.start, &d->pub.iso, &e) !=
             MADRIP_OK) {
@@ -1640,6 +1657,15 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
     d->paths[0] = path;
     d->pub.number = n;
     d->pub.is_data = true;
+    d->pub.kept_as = d->pub.extracted || !to_dir ? mode : MADRIP_DATA_ISO;
+    d->pub.hfs = hfs;
+    /* A later session's (an Enhanced CD's) is no cue sheet's: libcdio
+     * says where the last begins, where it can. */
+    lsn_t last_session = 0;
+    d->pub.first_session =
+        cdio_get_last_session(r->drive->cdio, &last_session) !=
+            DRIVER_OP_SUCCESS ||
+        last_session <= 0 || track->start < last_session;
     d->pub.paths[0] = path;
     d->pub.path_count = 1;
     d->pub.stats.sectors = d->pub.data.sectors;
@@ -1714,6 +1740,7 @@ static madrip_status write_reports(madrip_rip *r, bool whole,
             int count = 0;
             for (int i = 0; i < r->ripped_count; i++) {
                 files[count].number = r->ripped[i].pub.number;
+                files[count].data_mode = 0;
                 files[count].path = r->image_paths[k];
                 files[count].deemphasized = r->ripped[i].pub.deemphasized;
                 files[count++].tags = r->ripped[i].tags;
@@ -1728,25 +1755,47 @@ static madrip_status write_reports(madrip_rip *r, bool whole,
             free(file);
             r->cue_sheet = st == MADRIP_OK;
         } else if (st == MADRIP_OK && whole) {
-            madrip_cue_file files[MADRIP_MAX_TRACKS + 1];
-            char *rel[MADRIP_MAX_TRACKS + 1] = {NULL};
-            int count = 0;
-            for (int i = 0; i < r->ripped_count; i++) {
-                rel[i] = relative_to(dir, r->ripped[i].paths[k]);
-                files[i].number = r->ripped[i].pub.number;
-                files[i].path = rel[i];
-                files[i].tags = r->ripped[i].tags;
-                files[i].deemphasized = r->ripped[i].pub.deemphasized;
-                count += rel[i] != NULL;
+            /* The audio tracks', and the data tracks kept raw in the first
+             * session (a mixed-mode disc's), in the order of the disc. */
+            madrip_cue_file files[2 * MADRIP_MAX_TRACKS + 1];
+            char *rel[2 * MADRIP_MAX_TRACKS + 1] = {NULL};
+            int count = 0, wanted = 0, a = 0, x = 0;
+            while (a < r->ripped_count || x < r->data_count) {
+                const madrip_rip_track *dt =
+                    x < r->data_count ? &r->data[x].pub : NULL;
+                bool data = dt && (a == r->ripped_count ||
+                                   dt->number < r->ripped[a].pub.number);
+                if (data) {
+                    x++;
+                    if (dt->kept_as != MADRIP_DATA_RAW || !dt->first_session ||
+                        (dt->data.mode != 1 && dt->data.mode != 2))
+                        continue;
+                    rel[wanted] = relative_to(dir, dt->paths[0]);
+                    files[wanted].number = dt->number;
+                    files[wanted].path = rel[wanted];
+                    files[wanted].tags = NULL;
+                    files[wanted].deemphasized = false;
+                    files[wanted].data_mode = dt->data.mode;
+                } else {
+                    const struct ripped *rp = &r->ripped[a++];
+                    rel[wanted] = relative_to(dir, rp->paths[k]);
+                    files[wanted].number = rp->pub.number;
+                    files[wanted].path = rel[wanted];
+                    files[wanted].tags = rp->tags;
+                    files[wanted].deemphasized = rp->pub.deemphasized;
+                    files[wanted].data_mode = 0;
+                }
+                count += rel[wanted] != NULL;
+                wanted++;
             }
             snprintf(path, n, "%s/%s.cue", dir, name);
-            if (count != r->ripped_count)
+            if (count != wanted)
                 st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
                                       "out of memory");
             else
                 st = madrip_cue_write(path, &r->toc, r->ripped[0].tags, files,
                                       (size_t)count, comment, err);
-            for (int i = 0; i < r->ripped_count; i++)
+            for (int i = 0; i < wanted; i++)
                 free(rel[i]);
             r->cue_sheet = st == MADRIP_OK;
         }

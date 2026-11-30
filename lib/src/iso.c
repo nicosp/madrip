@@ -544,6 +544,10 @@ static madrip_status copy_dir(struct extract *x, const char *iso_path,
         return madrip_set_error(err, MADRIP_ERR_PARSE,
                                 "%s: cannot read the directory", iso_path);
     madrip_status st = MADRIP_OK;
+    /* The names made here: two the same once made safe, the first is
+     * kept (what was there before is written over). */
+    char **made = NULL;
+    size_t made_count = 0, made_cap = 0;
     CdioListNode_t *node;
     _CDIO_LIST_FOREACH(node, list)
     {
@@ -567,27 +571,41 @@ static madrip_status copy_dir(struct extract *x, const char *iso_path,
                           ? join(iso_path, s->filename, "")
                           : NULL;
         char *inner_dir = inner ? join(inner, "/", "") : NULL;
-        if (!path || (s->type == _STAT_DIR && !inner_dir)) {
+        bool twice = false;
+        for (size_t i = 0; name && i < made_count && !twice; i++)
+            twice = strcmp(made[i], name) == 0;
+        if (name && !twice && made_count == made_cap) {
+            size_t cap = made_cap ? made_cap * 2 : 32;
+            char **more = realloc(made, cap * sizeof(*more));
+            if (more) {
+                made = more;
+                made_cap = cap;
+            }
+        }
+        if (!path || (s->type == _STAT_DIR && !inner_dir) ||
+            (!twice && made_count == made_cap)) {
             st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        } else if (twice) {
+            x->res->skipped++;
         } else if (s->type == _STAT_DIR) {
             st = copy_dir(x, inner_dir, path, depth + 1, err);
             if (st == MADRIP_OK)
                 x->res->directories++;
         } else {
-            /* Two names the same once made safe: the first is kept. */
-            FILE *there = madrip_fopen(path, "rb");
-            if (there) {
-                fclose(there);
-                x->res->skipped++;
-            } else {
-                st = copy_file(x, s, path, err);
-            }
+            st = copy_file(x, s, path, err);
+        }
+        if (name && !twice && st == MADRIP_OK && made_count < made_cap) {
+            made[made_count++] = name;
+            name = NULL;
         }
         free(name);
         free(path);
         free(inner);
         free(inner_dir);
     }
+    for (size_t i = 0; i < made_count; i++)
+        free(made[i]);
+    free(made);
     iso9660_filelist_free(list);
     return st;
 }

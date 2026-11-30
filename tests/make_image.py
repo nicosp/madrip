@@ -168,11 +168,16 @@ def iso9660(base, rr_name=b'a.text'):
     return s
 
 
-def data_track(mode, start, base=None):
+def data_track(mode, start, base=None, hfs=False):
     """The data track's raw sectors and its user data (Form 1 only), as
     at LSN @start, its file system's addresses counting from @base (by
-    default @start, as on a disc)."""
+    default @start, as on a disc); with @hfs, an Apple partition map in
+    its first sector, as a Mac hybrid's."""
     fs = iso9660(start if base is None else base)
+    if hfs:
+        first = bytearray(noise(2048, seed=0x1000))
+        first[0:2], first[512:514] = b'ER', b'PM'
+        fs[0] = bytes(first)
     raw, user = bytearray(), bytearray()
     for i in range(DATA):
         a = start + i + 150
@@ -271,6 +276,14 @@ FILE "disc.bin" BINARY
     with open(os.path.join(outdir, 'enhanced.cue'), 'w', newline='\n',
               encoding='utf-8') as f:
         f.write(cue.replace('FILE "disc.bin"', 'FILE "enhanced.bin"') +
+                f'  TRACK 04 MODE2/2352\n    INDEX 01 {msf(total)}\n')
+    # The same, a Mac hybrid: HFS beside the ISO 9660.
+    raw, _ = data_track(2, total, hfs=True)
+    with open(os.path.join(outdir, 'hybrid.bin'), 'wb') as f:
+        f.write(audio + raw)
+    with open(os.path.join(outdir, 'hybrid.cue'), 'w', newline='\n',
+              encoding='utf-8') as f:
+        f.write(cue.replace('FILE "disc.bin"', 'FILE "hybrid.bin"') +
                 f'  TRACK 04 MODE2/2352\n    INDEX 01 {msf(total)}\n')
     # Mixed mode: Mode 1 data first, then audio after a pregap.
     raw, _ = data_track(1, 0)

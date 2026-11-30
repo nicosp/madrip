@@ -76,6 +76,21 @@ static int sector_kind(const unsigned char *s)
     }
 }
 
+bool madrip_data_track_has_hfs(madrip_drive *d, int32_t start)
+{
+    /* An Apple driver descriptor ("ER") in its first sector, a partition
+     * map ("PM") 512 bytes on: a hybrid's Mac side. */
+    unsigned char raw[RAW], user[USER];
+    const unsigned char *u = NULL;
+    if (read_raw(d, raw, start, 1)) {
+        int kind = sector_kind(raw);
+        u = kind == 1 ? raw + 16 : kind == 2 ? raw + 24 : NULL;
+    }
+    if (!u && read_user(d, user, start, 1))
+        u = user;
+    return u && u[0] == 'E' && u[1] == 'R' && u[512] == 'P' && u[513] == 'M';
+}
+
 madrip_status madrip_read_data_track(madrip_drive *d, const madrip_toc *toc,
                                      int number, madrip_data_mode mode,
                                      int max_retries, madrip_data_sink sink,

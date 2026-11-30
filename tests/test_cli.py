@@ -267,6 +267,20 @@ def check_data_tracks(madrip, cue, work):
     image = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(image)
     here = os.path.dirname(cue)
+    # A Mac hybrid: its HFS side is kept raw, whatever was asked.
+    raw, _ = image.data_track(2, 2200, hfs=True)
+    for kind in ('iso', 'directory'):
+        out = os.path.join(work, f'data-hybrid-{kind}')
+        run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip',
+            '-f', 'pcm', '-n', '%tracknumber%', '--data-tracks', kind,
+            '-d', os.path.join(os.path.dirname(cue), 'hybrid.cue'), '-o', out)
+        assert read_file(out, 'Unknown Artist - Unknown Album - '
+                              'Track 04.bin') == raw
+        log = read_file(out, 'Unknown Artist - Unknown Album.log').decode()
+        assert 'HFS:          a Mac hybrid: kept raw, whole' in log, log
+        assert not [f for f in os.listdir(out)
+                    if f.endswith(('.iso', '.part')) or 'Track 04' in f and
+                    not f.endswith('.bin')], os.listdir(out)
     for name, mode, start, number in (('enhanced', 2, 2200, 4),
                                       ('mixed', 1, 0, 1)):
         raw, _ = image.data_track(mode, start)
@@ -284,6 +298,18 @@ def check_data_tracks(madrip, cue, work):
             assert f'Track {number:02d} (data, Mode {mode}' in log, log
             assert ('Left out:     the last 2' in log) == \
                 (name == 'enhanced' and kind == 'iso'), log
+            # Raw, it is in the cue sheet: a BINARY file of MODE1/2352 or
+            # MODE2/2352, the audio after it with its pregap a PREGAP.
+            sheet = read_file(out, 'Unknown Artist - Unknown Album.cue')
+            data_file = (f'FILE "Unknown Artist - Unknown Album - Track '
+                         f'{number:02d}.bin" BINARY\r\n  TRACK '
+                         f'{number:02d} MODE{mode}/2352\r\n    INDEX 01 '
+                         f'00:00:00\r\n').encode()
+            assert (data_file in sheet) == (kind == 'raw'), sheet
+            if name == 'mixed':
+                after = (b'FILE "02.pcm" BINARY\r\n  TRACK 02 AUDIO\r\n'
+                         b'    PREGAP 00:02:00\r\n    INDEX 01 00:00:00')
+                assert (after in sheet) == (kind == 'raw'), sheet
             # 6 in each volume descriptor, El Torito's catalogue and its
             # entry, 8 in the path tables, 30 in the directories (two each
             # record, both-endian) with Rock Ridge's continuation area.
