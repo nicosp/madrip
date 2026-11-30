@@ -13,6 +13,8 @@
 #include "ripworker.h"
 
 class QAction;
+class QCloseEvent;
+class QSplitter;
 class QComboBox;
 class QLabel;
 class QLineEdit;
@@ -43,6 +45,7 @@ signals:
     void requestChoose(int index);
     void requestRip(const QVector<int> &tracks, const TagEdits &edits);
     void requestForget();
+    void requestEject(const QString &device);
 
 private slots:
     void refreshDrives();
@@ -52,6 +55,8 @@ private slots:
     void stop();
     void editSettings();
     void showAbout();
+    void eject();
+    void onEjected();
     void releaseChosen(int item);
 
     void onDiscRead(const DiscInfo &disc);
@@ -61,7 +66,16 @@ private slots:
     void onRipped(const QString &summary, bool exact);
     void onFailed(const QString &error, bool cancelled);
 
+protected:
+    void closeEvent(QCloseEvent *event) override;
+
 private:
+    /* Where the window was, and the drive: window.ini, beside the
+     * settings read (madrip.conf's place), or none with --no-config. */
+    QString windowStatePath() const;
+    void restoreWindowState();
+    void saveWindowState();
+    void clearDisc();
     void loadSettings();
     void readSettings();
     void setBusy(bool busy);
@@ -86,7 +100,9 @@ private:
     QProgressBar *progress_;
     QPlainTextEdit *log_;
     QAction *refreshAct_, *openAct_, *readAct_, *ripAct_, *stopAct_,
-        *settingsAct_, *aboutAct_;
+        *ejectAct_, *settingsAct_, *aboutAct_, *quitAct_;
+    QSplitter *split_ = nullptr;
+    QString lastDrive_;            /* from window.ini */
 
     DiscInfo disc_;
     bool busy_ = false;

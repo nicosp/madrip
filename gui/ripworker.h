@@ -88,8 +88,11 @@ public slots:
     void rip(const QVector<int> &tracks, const TagEdits &edits);
     /* Let the session go: the settings it was made from change. */
     void forget();
+    /* Let the session go, then open @device's tray: ejected or failed. */
+    void eject(const QString &device);
 
 signals:
+    void ejected();
     void discRead(const DiscInfo &disc);
     void progress(int track, int done, int total);
     void message(int level, const QString &text);

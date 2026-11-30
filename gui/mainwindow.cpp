@@ -14,7 +14,11 @@
 #include <QComboBox>
 #include <QCompleter>
 #include <QFileDialog>
+#include <QCloseEvent>
+#include <QDir>
 #include <QFileInfo>
+#include <QKeySequence>
+#include <QSettings>
 #include <QHeaderView>
 #include <QIcon>
 #include <QHBoxLayout>
@@ -95,6 +99,8 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     ripAct_ = bar->addAction(tr("Rip"), this, &MainWindow::rip);
     ripAct_->setToolTip(tr("Rip the tracks ticked"));
     stopAct_ = bar->addAction(tr("Stop"), this, &MainWindow::stop);
+    ejectAct_ = bar->addAction(tr("Eject"), this, &MainWindow::eject);
+    ejectAct_->setToolTip(tr("Open the drive's tray"));
     bar->addSeparator();
     settingsAct_ = bar->addAction(tr("Settings…"), this,
                                   &MainWindow::editSettings);
@@ -106,6 +112,44 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     ripAct_->setObjectName(QStringLiteral("rip"));
     stopAct_->setObjectName(QStringLiteral("stop"));
     settingsAct_->setObjectName(QStringLiteral("settings"));
+    ejectAct_->setObjectName(QStringLiteral("eject"));
+    /* Not on the tool bar: quitting. */
+    quitAct_ = new QAction(tr("Quit"), this);
+    quitAct_->setObjectName(QStringLiteral("quit"));
+    connect(quitAct_, &QAction::triggered, this, &QWidget::close);
+    addAction(quitAct_);
+
+    /* Shortcuts: the platform's where it has one. */
+    struct {
+        QAction *action;
+        QKeySequence key;
+    } keys[] = {
+        {refreshAct_, QKeySequence(QKeySequence::Refresh)},
+        {openAct_, QKeySequence(QKeySequence::Open)},
+        {readAct_, QKeySequence(Qt::CTRL | Qt::Key_R)},
+        {ripAct_, QKeySequence(Qt::CTRL | Qt::Key_Return)},
+        {stopAct_, QKeySequence(Qt::Key_Escape)},
+        {ejectAct_, QKeySequence(Qt::CTRL | Qt::Key_E)},
+        {settingsAct_, QKeySequence(QKeySequence::Preferences).isEmpty()
+                           ? QKeySequence(Qt::CTRL | Qt::Key_Comma)
+                           : QKeySequence(QKeySequence::Preferences)},
+        {aboutAct_, QKeySequence(Qt::Key_F1)},
+        {quitAct_, QKeySequence(QKeySequence::Quit).isEmpty()
+                       ? QKeySequence(Qt::CTRL | Qt::Key_Q)
+                       : QKeySequence(QKeySequence::Quit)},
+    };
+    for (const auto &k : keys) {
+        if (k.key.isEmpty())
+            continue;
+        k.action->setShortcut(k.key);
+        /* The tool tip says it. */
+        QString tip = k.action->toolTip();
+        k.action->setToolTip(
+            QStringLiteral("%1 (%2)").arg(
+                tip.isEmpty() ? k.action->text().remove(QLatin1Char('&'))
+                              : tip,
+                k.key.toString(QKeySequence::NativeText)));
+    }
 
     /* The disc: its release, its tracks. */
     auto *top = new QWidget;
@@ -172,12 +216,13 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
 
     log_->setReadOnly(true);
     log_->setMaximumBlockCount(5000);
-    auto *split = new QSplitter(Qt::Vertical);
-    split->addWidget(top);
-    split->addWidget(log_);
-    split->setStretchFactor(0, 4);
-    split->setStretchFactor(1, 1);
-    setCentralWidget(split);
+    split_ = new QSplitter(Qt::Vertical);
+    split_->setObjectName(QStringLiteral("split"));
+    split_->addWidget(top);
+    split_->addWidget(log_);
+    split_->setStretchFactor(0, 4);
+    split_->setStretchFactor(1, 1);
+    setCentralWidget(split_);
 
     connect(release_, &QComboBox::currentIndexChanged, this,
             &MainWindow::releaseChosen);
@@ -207,6 +252,8 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     connect(this, &MainWindow::requestChoose, worker_, &RipWorker::choose);
     connect(this, &MainWindow::requestRip, worker_, &RipWorker::rip);
     connect(this, &MainWindow::requestForget, worker_, &RipWorker::forget);
+    connect(this, &MainWindow::requestEject, worker_, &RipWorker::eject);
+    connect(worker_, &RipWorker::ejected, this, &MainWindow::onEjected);
     connect(worker_, &RipWorker::discRead, this, &MainWindow::onDiscRead);
     connect(worker_, &RipWorker::progress, this, &MainWindow::onProgress);
     connect(worker_, &RipWorker::message, this, &MainWindow::onMessage);
@@ -216,10 +263,16 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     thread_.start();
 
     loadSettings();
+    resize(860, 640);      /* unless window.ini says otherwise */
+    restoreWindowState();
     refreshDrives();
+    /* A disc image has no tray. */
+    connect(drives_, &QComboBox::currentIndexChanged, this, [this] {
+        if (!busy_)
+            setBusy(false);
+    });
     setBusy(false);
     statusBar()->showMessage(tr("Put a disc in, and read it."));
-    resize(860, 640);
 }
 
 /* The resources of a static library are kept only if asked for; the
@@ -288,11 +341,73 @@ void MainWindow::readSettings()
                   tr("Settings from %1").arg(QString::fromUtf8(path)));
 }
 
+QString MainWindow::windowStatePath() const
+{
+    if (noConfig_)
+        return QString();
+    /* Beside the settings read (next to the program, or the user's), or
+     * where the user's would be; not the system's. */
+    madrip_config_place place = MADRIP_CONFIG_USER;
+    const char *path = madrip_settings_path(settings_, &place);
+    QString dir;
+    if (path && place != MADRIP_CONFIG_SYSTEM) {
+        dir = QFileInfo(QString::fromUtf8(path)).absolutePath();
+    } else {
+        char *user = nullptr;
+        madrip_error err;
+        if (madrip_config_user_path(&user, &err) == MADRIP_OK && user)
+            dir = QFileInfo(QString::fromUtf8(user)).absolutePath();
+        free(user);
+    }
+    return dir.isEmpty() ? QString()
+                         : dir + QStringLiteral("/window.ini");
+}
+
+void MainWindow::restoreWindowState()
+{
+    QString path = windowStatePath();
+    if (path.isEmpty() || !QFileInfo::exists(path))
+        return;
+    QSettings s(path, QSettings::IniFormat);
+    restoreGeometry(s.value(QStringLiteral("window/geometry")).toByteArray());
+    restoreState(s.value(QStringLiteral("window/state")).toByteArray());
+    split_->restoreState(s.value(QStringLiteral("window/split")).toByteArray());
+    table_->horizontalHeader()->restoreState(
+        s.value(QStringLiteral("window/columns")).toByteArray());
+    lastDrive_ = s.value(QStringLiteral("disc/drive")).toString();
+}
+
+void MainWindow::saveWindowState()
+{
+    QString path = windowStatePath();
+    if (path.isEmpty())
+        return;
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QSettings s(path, QSettings::IniFormat);
+    s.setValue(QStringLiteral("window/geometry"), saveGeometry());
+    s.setValue(QStringLiteral("window/state"), saveState());
+    s.setValue(QStringLiteral("window/split"), split_->saveState());
+    s.setValue(QStringLiteral("window/columns"),
+               table_->horizontalHeader()->saveState());
+    s.setValue(QStringLiteral("disc/drive"), drives_->currentData());
+    s.sync();
+}
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    saveWindowState();
+    QMainWindow::closeEvent(event);
+}
+
 void MainWindow::setBusy(bool busy)
 {
     busy_ = busy;
     for (QAction *a : {refreshAct_, openAct_, readAct_, settingsAct_})
         a->setEnabled(!busy);
+    /* A drive's tray: not a disc image's. */
+    ejectAct_->setEnabled(!busy &&
+                          !QFileInfo(drives_->currentData().toString())
+                               .isFile());
     drives_->setEnabled(!busy);
     release_->setEnabled(!busy && canRip_ && release_->count() > 1);
     ripAct_->setEnabled(!busy && canRip_);
@@ -321,7 +436,12 @@ void MainWindow::refreshDrives()
     } else {
         onMessage(MADRIP_LOG_WARNING, QString::fromUtf8(err.message));
     }
-    /* The settings' drive, if they name one, is the one first chosen. */
+    /* The settings' drive, if they name one, is the one first chosen;
+     * else the one chosen last time, if it is still there. */
+    if (current.isEmpty() && !lastDrive_.isEmpty() &&
+        (drives_->findData(lastDrive_) >= 0 ||
+         QFileInfo(lastDrive_).isFile()))
+        current = lastDrive_;
     char *configured = nullptr;
     if (current.isEmpty() &&
         madrip_settings_get_path(settings_, "drive", "device", &configured,
@@ -330,7 +450,10 @@ void MainWindow::refreshDrives()
         current = QString::fromUtf8(configured);
     free(configured);
     if (!current.isEmpty() && drives_->findData(current) < 0)
-        drives_->addItem(current, current);
+        drives_->addItem(QFileInfo(current).isFile()
+                             ? QFileInfo(current).fileName()
+                             : current,
+                         current);
     drives_->setCurrentIndex(qMax(0, drives_->findData(current)));
 }
 
@@ -347,7 +470,7 @@ void MainWindow::openImage()
     readDisc();
 }
 
-void MainWindow::readDisc()
+void MainWindow::clearDisc()
 {
     canRip_ = false;
     disc_ = DiscInfo();
@@ -358,6 +481,25 @@ void MainWindow::readDisc()
         e->setProperty("original", QString());
     }
     progress_->setValue(0);
+}
+
+void MainWindow::eject()
+{
+    clearDisc();
+    setBusy(true);
+    statusBar()->showMessage(tr("Ejecting…"));
+    emit requestEject(drives_->currentData().toString());
+}
+
+void MainWindow::onEjected()
+{
+    setBusy(false);
+    statusBar()->showMessage(tr("Ejected"));
+}
+
+void MainWindow::readDisc()
+{
+    clearDisc();
     setBusy(true);
     statusBar()->showMessage(tr("Reading the disc…"));
     emit requestRead(drives_->currentData().toString());

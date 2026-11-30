@@ -295,6 +295,15 @@ edits the configuration file, a field for each setting and each format's
 and provider's options, keeping the rest of the file as it was. Like the
 command line, it takes `--config FILE` and `--no-config`.
 
+**Eject** opens the drive's tray (`madrip eject` on the command line).
+The window comes back as it was left: its size and place, the split
+between the tracks and the log, the columns, and the drive or disc image
+chosen last, kept in `window.ini` beside the configuration file
+(nothing is kept with `--no-config`). Shortcuts: F5 refresh, Ctrl+O open
+an image, Ctrl+R read, Ctrl+Return rip, Esc stop, Ctrl+E eject, Ctrl+,
+settings (the platform's own where it has one), F1 about, Ctrl+Q quit;
+each button's tool tip says its own.
+
 **About** shows madrip's version and the libraries it uses, each with the
 version it reports when it runs and its license; **Copy versions** puts
 them on the clipboard for a bug report, as `madrip --version` prints them.

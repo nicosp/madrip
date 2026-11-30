@@ -171,6 +171,14 @@ MADRIP_API madrip_status madrip_drive_open(madrip_ctx *ctx,
                                            madrip_error *err);
 MADRIP_API void madrip_drive_close(madrip_drive *drive);
 
+/**
+ * Open the tray of @p device (NULL: the default drive).  Not with a
+ * madrip_drive of it open, which would read a disc no longer there.
+ * MADRIP_ERR_UNSUPPORTED for a disc image, which has no tray.
+ */
+MADRIP_API madrip_status madrip_eject(madrip_ctx *ctx, const char *device,
+                                      madrip_error *err);
+
 /** The device name or image path the drive was opened with. */
 MADRIP_API const char *madrip_drive_device(const madrip_drive *drive);
 

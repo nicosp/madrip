@@ -182,6 +182,18 @@ void RipWorker::forget()
     closeSession();
 }
 
+void RipWorker::eject(const QString &device)
+{
+    closeSession(); /* it would read a disc no longer there */
+    QByteArray d = device.toUtf8();
+    madrip_error err;
+    if (madrip_eject(ctx_, d.isEmpty() ? nullptr : d.constData(), &err) ==
+        MADRIP_OK)
+        emit ejected();
+    else
+        emit failed(QString::fromUtf8(err.message), false);
+}
+
 void RipWorker::choose(int index)
 {
     madrip_error err;

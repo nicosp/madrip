@@ -133,6 +133,7 @@ static void usage(FILE *f)
         "Commands:\n"
         "  drives          list the CD drives\n"
         "  toc             print the disc's table of contents\n"
+        "  eject           open the drive's tray\n"
         "  rip             read audio tracks to files\n"
         "  lookup          look the disc up and show what is found\n"
         "  offset          find the drive's read offset\n"
@@ -228,6 +229,17 @@ static void print_duration(int32_t sectors)
     int32_t s = sectors / MADRIP_SECTORS_PER_SECOND;
     printf("%02d:%02d.%02d", s / 60, s % 60,
            sectors % MADRIP_SECTORS_PER_SECOND);
+}
+
+static int cmd_eject(const struct options *o)
+{
+    madrip_error err;
+    madrip_status st = madrip_eject(o->ctx, o->device, &err);
+    if (st != MADRIP_OK) {
+        fprintf(stderr, "madrip: %s\n", err.message);
+        return st == MADRIP_ERR_UNSUPPORTED ? EXIT_USAGE : EXIT_FAILURE;
+    }
+    return EXIT_SUCCESS;
 }
 
 static int open_drive(const struct options *o, madrip_drive **drive)
@@ -1513,6 +1525,8 @@ static int run(int argc, char **argv, struct options *o)
         return cmd_formats();
     if (strcmp(command, "toc") == 0)
         return cmd_toc(o);
+    if (strcmp(command, "eject") == 0)
+        return cmd_eject(o);
     if (strcmp(command, "lookup") == 0)
         return cmd_lookup(o);
     if (strcmp(command, "offset") == 0)

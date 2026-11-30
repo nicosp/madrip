@@ -12,6 +12,7 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFile>
+#include <QKeySequence>
 #include <QFileInfo>
 #include <QLineEdit>
 #include <QListWidget>
@@ -42,6 +43,7 @@ private slots:
     void hiddenTrack();
     void editMetadata();
     void dataTrack();
+    void windowState();
 };
 
 static void writeFile(const QString &path, const QByteArray &text)
@@ -402,6 +404,54 @@ void TestGui::dataTrack()
                      .size(),
                  qint64(298) * 2048);
     }
+}
+
+/* window.ini, beside the settings read: the window's size and the disc
+ * image last chosen come back; none with --no-config.  Shortcuts, and no
+ * tray to eject in an image. */
+void TestGui::windowState()
+{
+    QDir().mkpath(QStringLiteral("gui-work/state"));
+    QString conf = QStringLiteral("gui-work/state/madrip.conf");
+    QString ini = QStringLiteral("gui-work/state/window.ini");
+    QFile::remove(ini);
+    writeFile(conf, "[metadata]\nproviders = none\n");
+    QString disc = QFileInfo(image).absolutePath() +
+                   QStringLiteral("/enhanced.cue");
+    {
+        MainWindow w(conf);
+        auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
+        auto *eject = w.findChild<QAction *>(QStringLiteral("eject"));
+        drives->addItem(QStringLiteral("enhanced.cue"), disc);
+        drives->setCurrentIndex(drives->count() - 1);
+        QVERIFY(eject && !eject->isEnabled()); /* an image */
+        QCOMPARE(w.findChild<QAction *>(QStringLiteral("read"))->shortcut(),
+                 QKeySequence(Qt::CTRL | Qt::Key_R));
+        QCOMPARE(w.findChild<QAction *>(QStringLiteral("open"))->shortcut(),
+                 QKeySequence(QKeySequence::Open));
+        QVERIFY(w.findChild<QAction *>(QStringLiteral("quit")));
+        w.show();
+        w.resize(700, 520);
+        QTRY_COMPARE(w.size(), QSize(700, 520));
+        w.close();
+    }
+    QVERIFY(QFile::exists(ini));
+    {
+        MainWindow w(conf);
+        auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
+        QCOMPARE(drives->currentData().toString(), disc);
+        w.show();
+        QTRY_COMPARE(w.size(), QSize(700, 520));
+        w.close();
+    }
+    /* --no-config: nothing read, nothing written. */
+    QFile::remove(ini);
+    {
+        MainWindow w(QString(), true);
+        w.show();
+        w.close();
+    }
+    QVERIFY(!QFile::exists(ini));
 }
 
 int main(int argc, char **argv)

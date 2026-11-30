@@ -153,6 +153,36 @@ void madrip_drive_close(madrip_drive *drive)
     free(drive);
 }
 
+madrip_status madrip_eject(madrip_ctx *ctx, const char *device,
+                           madrip_error *err)
+{
+    madrip_drive *d = NULL;
+    madrip_status st = madrip_drive_open(ctx, device, &d, err);
+    if (st != MADRIP_OK)
+        return st;
+    if (d->is_image) {
+        st = madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
+                              "%s is a disc image: it has no tray",
+                              d->device);
+        madrip_drive_close(d);
+        return st;
+    }
+    /* libcdio closes the drive as it ejects it. */
+    CdIo_t *cdio = d->cdio;
+    d->cdio = NULL;
+    driver_return_code_t r = cdio_eject_media(&cdio);
+    if (cdio)
+        cdio_destroy(cdio);
+    st = r == DRIVER_OP_SUCCESS
+             ? MADRIP_OK
+             : madrip_set_error(err, MADRIP_ERR_OPEN, "%s: cannot eject: %s",
+                                d->device, cdio_driver_errmsg(r));
+    madrip_drive_close(d);
+    if (st == MADRIP_OK)
+        madrip_clear_error(err);
+    return st;
+}
+
 const char *madrip_drive_device(const madrip_drive *drive)
 {
     return drive ? drive->device : NULL;
