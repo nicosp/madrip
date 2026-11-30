@@ -5,6 +5,7 @@
 
 #include "mainwindow.h"
 
+#include "aboutdialog.h"
 #include "settingsdialog.h"
 #include "theme.h"
 
@@ -93,6 +94,8 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     bar->addSeparator();
     settingsAct_ = bar->addAction(tr("Settings…"), this,
                                   &MainWindow::editSettings);
+    aboutAct_ = bar->addAction(tr("About"), this, &MainWindow::showAbout);
+    aboutAct_->setObjectName(QStringLiteral("about"));
     refreshAct_->setObjectName(QStringLiteral("refresh"));
     openAct_->setObjectName(QStringLiteral("open"));
     readAct_->setObjectName(QStringLiteral("read"));
@@ -448,6 +451,11 @@ void MainWindow::editSettings()
     setBusy(false);
     statusBar()->showMessage(tr("Settings saved: read the disc again to rip "
                                 "with them."));
+}
+
+void MainWindow::showAbout()
+{
+    AboutDialog(this).exec();
 }
 
 void MainWindow::onProgress(int track, int done, int total)

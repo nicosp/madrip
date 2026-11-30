@@ -91,6 +91,23 @@ MADRIP_API const char *madrip_status_string(madrip_status status);
 /** The libmadrip version, as MADRIP_VERSION_STRING was when it was built. */
 MADRIP_API const char *madrip_version(void);
 
+/** A library libmadrip uses, for an "about" or a bug report. */
+typedef struct madrip_component {
+    const char *name;    /**< "libFLAC" */
+    /** As the library says when it runs, where it can say (a shared one
+     * may be newer than the one built with), else as built. */
+    char version[64];
+    const char *license; /**< SPDX: "BSD-3-Clause" */
+} madrip_component;
+
+/**
+ * The @p index th library this libmadrip uses, from 0, libmadrip itself
+ * first: false past the last.  Those this build left out (LAME without
+ * MP3, say) are not there.
+ */
+MADRIP_API bool madrip_component_get(size_t index,
+                                     madrip_component *component);
+
 /* ------------------------------------------------------------------ */
 /* The context                                                         */
 /* ------------------------------------------------------------------ */

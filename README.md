@@ -188,6 +188,10 @@ edits the configuration file, a field for each setting and each format's
 and provider's options, keeping the rest of the file as it was. Like the
 command line, it takes `--config FILE` and `--no-config`.
 
+**About** shows madrip's version and the libraries it uses, each with the
+version it reports when it runs and its license; **Copy versions** puts
+them on the clipboard for a bug report, as `madrip --version` prints them.
+
 Its colours follow the system's light or dark scheme, as it changes;
 `[gui] theme = light` or `dark` (Settings, Window) keeps one. Where the
 platform does not follow a scheme asked for (many Linux desktops, Qt

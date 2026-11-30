@@ -50,6 +50,7 @@ private slots:
     void rip();
     void stop();
     void editSettings();
+    void showAbout();
     void releaseChosen(int item);
 
     void onDiscRead(const DiscInfo &disc);
@@ -80,7 +81,7 @@ private:
     QProgressBar *progress_;
     QPlainTextEdit *log_;
     QAction *refreshAct_, *openAct_, *readAct_, *ripAct_, *stopAct_,
-        *settingsAct_;
+        *settingsAct_, *aboutAct_;
 
     DiscInfo disc_;
     bool busy_ = false;

@@ -177,7 +177,7 @@ static void usage(FILE *f)
         "  -q, --quiet           no progress (--no-quiet: progress)\n"
         "  -v, --verbose         more messages; twice for debugging\n"
         "  -h, --help            this help\n"
-        "  -V, --version         the version\n"
+        "  -V, --version         the version, and the libraries'\n"
         "      --config FILE     the configuration file to read, in place\n"
         "                        of the first there of madrip.conf next to\n"
         "                        madrip, yours and the system's (madrip\n"
@@ -1223,7 +1223,11 @@ static int run(int argc, char **argv, struct options *o)
             usage(stdout);
             return EXIT_SUCCESS;
         } else if (strcmp(a, "-V") == 0 || strcmp(a, "--version") == 0) {
+            /* With the libraries, for a bug report. */
             printf("madrip %s\n", madrip_version());
+            madrip_component c;
+            for (size_t k = 0; madrip_component_get(k, &c); k++)
+                printf("  %-18s %-28s %s\n", c.name, c.version, c.license);
             return EXIT_SUCCESS;
         } else if (strcmp(a, "-q") == 0 || strcmp(a, "--quiet") == 0) {
             o->quiet = 1;

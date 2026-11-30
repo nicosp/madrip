@@ -325,6 +325,31 @@ static void check_errors(madrip_drive *drive, const madrip_toc *toc)
     CHECK(err.message[0] != '\0');
 }
 
+/* The libraries libmadrip says it uses: itself first, the optional ones
+ * where this build has them. */
+static void test_components(void)
+{
+    madrip_component c;
+    bool flac = false, lame = false, curl = false, cdio = false;
+    size_t n = 0;
+    for (; madrip_component_get(n, &c); n++) {
+        CHECK(c.name && c.license && c.version[0]);
+        if (n == 0)
+            CHECK(strcmp(c.name, "libmadrip") == 0 &&
+                  strcmp(c.version, madrip_version()) == 0);
+        flac = flac || strcmp(c.name, "libFLAC") == 0;
+        lame = lame || strcmp(c.name, "LAME") == 0;
+        curl = curl || strcmp(c.name, "libcurl") == 0;
+        cdio = cdio || strcmp(c.name, "libcdio") == 0;
+    }
+    CHECK(n >= 5 && cdio); /* the five every build has */
+    CHECK(!madrip_component_get(n, &c));
+    CHECK(!madrip_component_get(0, NULL));
+    CHECK(flac == madrip_encoder_find("flac")->available);
+    CHECK(lame == madrip_encoder_find("mp3")->available);
+    CHECK(curl == madrip_provider_find("musicbrainz")->available);
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 3) {
@@ -332,6 +357,7 @@ int main(int argc, char **argv)
         return 2;
     }
     load_bin(argv[2]);
+    test_components();
 
     CHECK(strcmp(madrip_version(), MADRIP_VERSION_STRING) == 0);
 

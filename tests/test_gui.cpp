@@ -17,6 +17,7 @@
 #include <QTableWidget>
 #include <QTest>
 
+#include "aboutdialog.h"
 #include "mainwindow.h"
 #include "settingsdialog.h"
 #include "theme.h"
@@ -32,6 +33,7 @@ private slots:
     void readAndRip();
     void settingsKeepTheFile();
     void themes();
+    void about();
 };
 
 static void writeFile(const QString &path, const QByteArray &text)
@@ -186,6 +188,32 @@ void TestGui::themes()
         QVERIFY(found);
     }
     madrip_ctx_free(ctx);
+}
+
+void TestGui::about()
+{
+    AboutDialog d;
+    auto *table = d.findChild<QTableWidget *>(QStringLiteral("libraries"));
+    QVERIFY(table);
+    QStringList names;
+    for (int i = 0; i < table->rowCount(); i++) {
+        names << table->item(i, 0)->text();
+        QVERIFY(!table->item(i, 1)->text().isEmpty());
+        QVERIFY(!table->item(i, 2)->text().isEmpty());
+    }
+    for (const char *name : {"libmadrip", "libmadrip-app", "libcdio",
+                             "libcdio-paranoia", "libebur128", "cJSON", "Qt"})
+        QVERIFY2(names.contains(QLatin1String(name)), name);
+    /* What Copy puts on the clipboard: as madrip --version prints. */
+    QString text = AboutDialog::versions();
+    QVERIFY(text.startsWith(QStringLiteral("madrip ") +
+                            QString::fromUtf8(madrip_version())));
+    QVERIFY(text.contains(QStringLiteral("libcdio ")));
+    MainWindow::setUpApplication(); /* the icon it shows */
+    AboutDialog shown;
+    shown.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&shown));
+    QVERIFY(shown.grab().save(QStringLiteral("gui-work/about.png")));
 }
 
 int main(int argc, char **argv)

@@ -18,7 +18,8 @@ if portal
 endif
 
 moc = qt6.compile_moc(
-  headers: files('mainwindow.h', 'ripworker.h', 'settingsdialog.h'),
+  headers: files('aboutdialog.h', 'mainwindow.h', 'ripworker.h',
+                 'settingsdialog.h'),
   sources: portal ? files('theme.cpp') : [],
   extra_args: portal ? ['-DMADRIP_GUI_PORTAL'] : [],
   dependencies: qt6_dep,
@@ -29,7 +30,8 @@ icons = qt6.compile_resources(name: 'madrip_icons',
                               sources: files('madrip.qrc'))
 
 madrip_gui_core = static_library('madrip-gui-core',
-  'mainwindow.cpp', 'ripworker.cpp', 'settingsdialog.cpp', 'theme.cpp', moc,
+  'aboutdialog.cpp', 'mainwindow.cpp', 'ripworker.cpp', 'settingsdialog.cpp',
+  'theme.cpp', moc,
   icons,
   dependencies: gui_deps,
   cpp_args: gui_cpp_args,
