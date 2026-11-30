@@ -80,7 +80,8 @@ int main(void)
     const madrip_encoder_info *flac = madrip_encoder_find("flac");
     CHECK(is(madrip_settings_get(s, "output", "format", NULL),
              flac && flac->available ? "flac" : "wav"));
-    CHECK(madrip_settings_get_bool(s, "accuraterip", "enabled"));
+    CHECK(is(madrip_settings_get(s, "verify", "methods", &src),
+             MADRIP_VERIFY_DEFAULT));
     CHECK(!madrip_settings_get_bool(s, "cli", "quiet"));
     CHECK(madrip_settings_get_int(s, "drive", "offset", -1) == -1); /* auto */
     CHECK(madrip_settings_tags(s) == NULL);
@@ -89,8 +90,8 @@ int main(void)
     write_file("[drive]\n"
                "retries = 5\n"
                "device = ~/disc.cue\n"
-               "[accuraterip]\n"
-               "enabled = No\n"
+               "[verify]\n"
+               "methods = CTDB,double-read\n"
                "[format.wav]\n"
                "[metadata.musicbrainz]\n"
                "interval = 2000\n"
@@ -110,7 +111,12 @@ int main(void)
     CHECK(is(madrip_settings_get(s, "drive", "retries", &src), "5"));
     CHECK(src == MADRIP_SETTING_FILE);
     CHECK(madrip_settings_get_int(s, "drive", "retries", 0) == 5);
-    CHECK(!madrip_settings_get_bool(s, "accuraterip", "enabled"));
+    {
+        madrip_rip_options ro;
+        CHECK_OK(madrip_settings_rip_options(s, &ro, &err), err);
+        CHECK(ro.verify_count == 2 && ro.verify[0] == MADRIP_VERIFY_CTDB &&
+              ro.verify[1] == MADRIP_VERIFY_DOUBLE_READ);
+    }
     char *path = NULL;
     CHECK_OK(madrip_settings_get_path(s, "drive", "device", &path, &err),
              err);

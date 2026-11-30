@@ -15,6 +15,7 @@
 class QComboBox;
 class QFormLayout;
 class QLineEdit;
+class QListWidget;
 class QPlainTextEdit;
 class QTabWidget;
 class QWidget;
@@ -45,6 +46,9 @@ private:
         QString section, key;
         QComboBox *combo = nullptr; /* BOOL and CHOICE: item data is the value */
         QLineEdit *line = nullptr;  /* the others */
+        /* LIST: an item per word, checked if listed, in the list's order */
+        QListWidget *list = nullptr;
+        QString fallback;           /* LIST: the default, as the file has it */
     };
 
     QWidget *schemaTab(const char *section);

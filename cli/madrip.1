@@ -101,12 +101,7 @@ full for drives and off for images by default.
 .TP
 .BR \-r ", " \-\-retries " \fIN\fR"
 Retries of a sector that does not read back the same (default: 20).
-.TP
-.BR \-\-test-and-copy ", " \-\-no-test-and-copy
-Read each track twice, first to its checksums alone, then to the files,
-and compare their CRC32s, as EAC's Test & Copy does: a track the drive
-does not read back the same is not exact.
-Off by default: it takes twice as long.
+
 .SS What to write
 .TP
 .BR \-f ", " \-\-format " \fILIST\fR"
@@ -274,12 +269,22 @@ or
 empty saves none.
 .SS Checking and loudness
 .TP
-.BR \-\-accuraterip ", " \-\-no-accuraterip
-Check the rip against AccurateRip (the default), or not.
-.TP
-.BR \-\-ctdb ", " \-\-no-ctdb
-Check it against the CUETools database (CTDB) too (the default), or not.
-Its CRCs only match a rip of the same pressing.
+.BI \-\-verify " LIST"
+How to verify each track: methods, comma-separated, tried in order until
+one vouches for it, as one is enough; or
+.BR none .
+.B accuraterip
+matches its checksums against AccurateRip's;
+.B ctdb
+its CRC against the CUETools database's, which only match a rip of the
+same pressing;
+.B double-read
+reads it again after the copy and compares the CRC32s: a track the drive
+does not read back the same is not exact.
+Only the databases listed are asked; reading again takes as long as the
+copy.
+Default:
+.BR accuraterip,ctdb,double-read .
 .TP
 .BR \-\-replaygain ", " \-\-no-replaygain
 Measure ReplayGain 2.0 and tag it (the default), or not.

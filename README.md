@@ -46,25 +46,31 @@ it (`madrip offset` shows both). Where the shift reaches past what the
 drive can read, before the disc or past its audio, madrip puts silence, as
 EAC does. Disc images need no correction.
 
-Each track is then checked against the AccurateRip database: accurate, with
+Each track can be checked against the AccurateRip database: accurate, with
 how many other rips agree (v2 and v1 checksums counted apart), not
-matching, or not in the database. `--no-accuraterip` skips it. Enhanced CDs
+matching, or not in the database (see `--verify` below). Enhanced CDs
 are looked up under both of the IDs rippers have submitted them with.
 
 From one disc alone, the drive's offset cannot be told from another
 pressing whose audio sits elsewhere on the disc: `madrip offset` lists
 every candidate, the likeliest first, and a second disc settles it.
 
-Each rip is also checked against the CUETools database (CTDB), which
-holds plain CRC32s of each track (the first track's first 10 sectors and
-the last one's last 10 to 19 left out) and knows discs AccurateRip does
-not. Its CRCs only match a rip of the same pressing: CUETools also tries
-other pressings' offsets, which madrip does not yet. `--no-ctdb` skips it.
+Each track is verified by the first of `--verify`'s methods that vouches
+for it (`[verify] methods`; default `accuraterip,ctdb,double-read`), as
+dBpoweramp and XLD fall back to re-reading a track AccurateRip does not
+know:
 
-`--test-and-copy` (`[drive] test-and-copy`) reads each track twice, as
-EAC's Test & Copy does: first to its checksums alone, then to the files.
-A track whose two CRC32s differ was not read back the same, and is not
-exact; the log gives both. It takes twice as long, and is off by default.
+- `accuraterip`: its checksums match AccurateRip's.
+- `ctdb`: its CRC matches the CUETools database's, which holds plain
+  CRC32s of each track (the first track's first 10 sectors and the last
+  one's last 10 to 19 left out) and knows discs AccurateRip does not. Its
+  CRCs only match a rip of the same pressing: CUETools also tries other
+  pressings' offsets, which madrip does not yet.
+- `double-read`: read again after the copy, it gives the same CRC32. A
+  track whose two reads differ is not exact; the log gives both. It takes
+  as long as the copy, so it comes last.
+
+`--verify none` verifies nothing, and asks neither database.
 
 ### Metadata
 
@@ -298,7 +304,7 @@ madrip reads the first of these that is there, and only that one:
 `madrip config path` says which. `madrip config set` changes that file,
 but for the system's: then it writes yours, starting as a copy of it.
 `--config FILE` reads another, `--no-config` none. Each `--no-` option has
-its opposite (`--accuraterip`, `--replaygain`, `--no-quiet`) to undo the
+its opposite (`--replaygain`, `--no-quiet`) to undo the
 file's setting.
 
 ### The window

@@ -6,6 +6,7 @@
  * the schema's defaults.
  */
 
+#include <ctype.h>
 #include <limits.h>
 #include <stdlib.h>
 #include <string.h>
@@ -412,7 +413,6 @@ madrip_status madrip_settings_rip_options(madrip_settings *s,
                   : same_word(v, "overlap") ? MADRIP_PARANOIA_OVERLAP
                                            : MADRIP_PARANOIA_FULL;
     o->max_retries = (int)madrip_settings_get_int(s, "drive", "retries", 20);
-    o->test_and_copy = madrip_settings_get_bool(s, "drive", "test-and-copy");
 
     o->formats = madrip_settings_get(s, "output", "format", NULL);
     o->configure_output = configure_output;
@@ -441,10 +441,19 @@ madrip_status madrip_settings_rip_options(madrip_settings *s,
     madrip_setting_source source;
     o->providers = madrip_settings_get(s, "metadata", "providers", &source);
     o->skip_unbuilt_providers = source == MADRIP_SETTING_DEFAULT;
-    o->accuraterip = madrip_settings_get_bool(s, "accuraterip", "enabled");
+    v = madrip_settings_get(s, "verify", "methods", NULL);
+    char methods[64];
+    size_t mi = 0;
+    for (; v && v[mi] && mi + 1 < sizeof(methods); mi++)
+        methods[mi] = (char)tolower((unsigned char)v[mi]);
+    methods[mi] = '\0';
+    madrip_error e;
+    if (v && madrip_verify_parse(methods, o->verify, &o->verify_count, &e) !=
+                 MADRIP_OK)
+        return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                         "[verify] methods: %s", e.message);
     v = madrip_settings_get(s, "accuraterip", "server", NULL);
     o->accuraterip_server = v && *v ? v : NULL;
-    o->ctdb = madrip_settings_get_bool(s, "ctdb", "enabled");
     v = madrip_settings_get(s, "ctdb", "server", NULL);
     o->ctdb_server = v && *v ? v : NULL;
 

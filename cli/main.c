@@ -77,7 +77,7 @@ struct options {
     const char *accuraterip_server;     /* NULL: the real one */
     const char *ctdb_server;            /* NULL: the real one */
     int single_file;                    /* -1, 0 or 1: --[no-]single-file */
-    int test_and_copy;                  /* -1, 0 or 1: --[no-]test-and-copy */
+    const char *verify;                 /* --verify LIST */
     const char *deemphasis;             /* --deemphasis */
     const char *data_tracks;            /* --data-tracks */
     int cover_art;                      /* -1, 0 or 1, as below */
@@ -89,8 +89,6 @@ struct options {
     int retries;                        /* 0: the default */
     int verbose;
     /* -1 until the command line or the configuration says; then 0 or 1. */
-    int accuraterip;
-    int ctdb;
     int replaygain;
     int true_peak;
     int quiet;
@@ -196,18 +194,15 @@ static void usage(FILE *f)
         "      --offset N|auto   the drive's read offset in samples (default:\n"
         "                        auto, from AccurateRip's list of drives or\n"
         "                        found from the disc; 0 for images)\n"
-        "      --[no-]accuraterip  check the rip against AccurateRip (the\n"
-        "                        default) or not\n"
-        "      --[no-]ctdb       check it against the CUETools database too\n"
-        "                        (the default) or not\n",
-        MADRIP_TEMPLATE_DEFAULT);
+        "      --verify LIST     how to verify each track, in order, until\n"
+        "                        one vouches for it: accuraterip, ctdb,\n"
+        "                        double-read, or none (default: %s)\n",
+        MADRIP_TEMPLATE_DEFAULT, MADRIP_VERIFY_DEFAULT);
     /* In two, for C's 4095 characters a string literal may have. */
     fprintf(f,
         "  -p, --paranoia LEVEL  off, overlap or full (default: full for\n"
         "                        drives, off for images)\n"
         "  -r, --retries N       retries of a bad sector (default: 20)\n"
-        "      --[no-]test-and-copy  read each track twice and compare the\n"
-        "                        CRC32s (off by default: twice as long)\n"
         "      --[no-]cover-art  fetch the front cover from the Cover Art\n"
         "                        Archive (the default) or not\n"
         "      --cover-size N    250, 500 (the default), 1200 or original\n"
@@ -775,10 +770,11 @@ static void rip_track_done(void *opaque, const madrip_rip_track *t)
     fprintf(stderr, "%s\n", stats->skips ? "" : ", ok");
     fprintf(stderr, "          AccurateRip v1 %08X  v2 %08X  CRC32 %08X\n",
             t->sums.accuraterip_v1, t->sums.accuraterip_v2, t->sums.crc32);
-    if (t->tested)
-        fprintf(stderr, "          Test CRC32 %08X: %s\n", t->test_crc32,
-                t->test_matches ? "as the copy's"
-                                : "NOT as the copy's: read differently");
+    if (t->reread)
+        fprintf(stderr, "          Read again: CRC32 %08X, %s\n",
+                t->reread_crc32,
+                t->reread_matches ? "as the copy's"
+                                  : "NOT as the copy's: read differently");
     if (t->deemphasized)
         fprintf(stderr, "          De-emphasised\n");
     if (o->replaygain && t->gain.valid)
@@ -788,22 +784,29 @@ static void rip_track_done(void *opaque, const madrip_rip_track *t)
                 t->gain.loudness);
     else if (o->replaygain)
         fprintf(stderr, "          ReplayGain: silence, no gain\n");
+    if (t->ar_checked) {
+        const madrip_ar_result *ar = &t->ar;
+        if (ar->accurate)
+            fprintf(stderr, "          AccurateRip: accurate, confidence %u (v2) "
+                            "+ %u (v1) of %u\n",
+                    ar->confidence_v2, ar->confidence_v1, ar->total);
+        else if (ar->silent)
+            fprintf(stderr, "          AccurateRip: digital silence, which it "
+                            "does not check\n");
+        else if (ar->in_database)
+            fprintf(stderr, "          AccurateRip: no match among %u rips\n",
+                    ar->total);
+        else
+            fprintf(stderr, "          AccurateRip: not in the database\n");
+    }
     print_ctdb(t);
-    if (!t->ar_checked)
-        return;
-    const madrip_ar_result *ar = &t->ar;
-    if (ar->accurate)
-        fprintf(stderr, "          AccurateRip: accurate, confidence %u (v2) "
-                        "+ %u (v1) of %u\n",
-                ar->confidence_v2, ar->confidence_v1, ar->total);
-    else if (ar->silent)
-        fprintf(stderr, "          AccurateRip: digital silence, which it "
-                        "does not check\n");
-    else if (ar->in_database)
-        fprintf(stderr, "          AccurateRip: no match among %u rips\n",
-                ar->total);
+    if (t->verified)
+        fprintf(stderr, "          Verified by %s\n",
+                t->verified_by == MADRIP_VERIFY_ACCURATERIP ? "AccurateRip"
+                : t->verified_by == MADRIP_VERIFY_CTDB      ? "the CTDB"
+                                                            : "reading it again");
     else
-        fprintf(stderr, "          AccurateRip: not in the database\n");
+        fprintf(stderr, "          Not verified\n");
 }
 
 /* -O must name a format that is written: it would do nothing else. */
@@ -969,6 +972,9 @@ static int cmd_rip(struct options *o)
     if (!o->quiet && sum.ctdb_checked)
         fprintf(stderr, "CTDB: %d of %d tracks accurate\n", sum.ctdb_accurate,
                 sum.ctdb_checked);
+    if (!o->quiet)
+        fprintf(stderr, "Verified: %d of %d tracks\n", sum.verified,
+                sum.tracks);
     madrip_rip_free(rip);
     return sum.exact < sum.tracks ? EXIT_INEXACT : EXIT_SUCCESS;
 }
@@ -1128,15 +1134,13 @@ static int load_settings(struct options *o)
         {"output", "naming", o->naming},
         {"output", "album-naming", o->album_naming},
         {"metadata", "providers", o->metadata},
-        {"accuraterip", "enabled", tri(o->accuraterip)},
         {"accuraterip", "server", o->accuraterip_server},
-        {"ctdb", "enabled", tri(o->ctdb)},
+        {"verify", "methods", o->verify},
         {"ctdb", "server", o->ctdb_server},
         {"replaygain", "enabled", tri(o->replaygain)},
         {"replaygain", "peak",
          o->true_peak < 0 ? NULL : o->true_peak ? "true" : "sample"},
         {"output", "single-file", tri(o->single_file)},
-        {"drive", "test-and-copy", tri(o->test_and_copy)},
         {"output", "deemphasis", o->deemphasis},
         {"output", "data-tracks", o->data_tracks},
         {"cover", "enabled", tri(o->cover_art)},
@@ -1202,7 +1206,6 @@ static int load_settings(struct options *o)
     o->album_naming = madrip_settings_get(st, "output", "album-naming", NULL);
     o->metadata = madrip_settings_get(st, "metadata", "providers", &source);
     o->metadata_by_default = source == MADRIP_SETTING_DEFAULT;
-    o->accuraterip = madrip_settings_get_bool(st, "accuraterip", "enabled");
     o->accuraterip_server = madrip_settings_get(st, "accuraterip", "server",
                                                 NULL);
     o->replaygain = madrip_settings_get_bool(st, "replaygain", "enabled");
@@ -1437,14 +1440,8 @@ static int run(int argc, char **argv, struct options *o)
             o->verbose++;
         } else if (strcmp(a, "-vv") == 0) {
             o->verbose += 2;
-        } else if (strcmp(a, "--no-accuraterip") == 0) {
-            o->accuraterip = 0;
-        } else if (strcmp(a, "--accuraterip") == 0) {
-            o->accuraterip = 1;
-        } else if (strcmp(a, "--no-ctdb") == 0) {
-            o->ctdb = 0;
-        } else if (strcmp(a, "--ctdb") == 0) {
-            o->ctdb = 1;
+        } else if (take(argc, argv, &i, NULL, "--verify", &v)) {
+            o->verify = v;
         } else if (take(argc, argv, &i, NULL, "--ctdb-server", &v)) {
             o->ctdb_server = v;
         } else if (take(argc, argv, &i, NULL, "--offset", &v)) {
@@ -1455,10 +1452,6 @@ static int run(int argc, char **argv, struct options *o)
             o->deemphasis = v;
         } else if (take(argc, argv, &i, NULL, "--data-tracks", &v)) {
             o->data_tracks = v;
-        } else if (strcmp(a, "--test-and-copy") == 0) {
-            o->test_and_copy = 1;
-        } else if (strcmp(a, "--no-test-and-copy") == 0) {
-            o->test_and_copy = 0;
         } else if (strcmp(a, "--single-file") == 0) {
             o->single_file = 1;
         } else if (strcmp(a, "--no-single-file") == 0) {
@@ -1621,12 +1614,9 @@ int main(int argc, char **argv)
     struct options o = {0};
     o.paranoia = -1;
     o.replaygain = -1;
-    o.accuraterip = -1;
-    o.ctdb = -1;
     o.true_peak = -1;
     o.quiet = -1;
     o.single_file = -1;
-    o.test_and_copy = -1;
     o.cover_art = -1;
     o.cover_embed = -1;
     madrip_error err;

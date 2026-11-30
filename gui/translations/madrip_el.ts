@@ -400,48 +400,28 @@
             </translation>
         </message>
         <message>
-            <source>Read, not checked</source>
-            <translation type="unfinished">Διαβάστηκε, χωρίς έλεγχο</translation>
+            <source>Read differently twice</source>
+            <translation type="unfinished">Διαβάστηκε διαφορετικά δύο φορές</translation>
         </message>
         <message>
-            <source>Accurate (%1 + %2 of %3)</source>
-            <translation type="unfinished">Ακριβές (%1 + %2 από %3)</translation>
+            <source>Accurate: AccurateRip, %1 + %2 of %3</source>
+            <translation type="unfinished">Ακριβές: AccurateRip, %1 + %2 από %3</translation>
         </message>
         <message>
-            <source>Silence (not checked)</source>
-            <translation type="unfinished">Σιωπή (χωρίς έλεγχο)</translation>
+            <source>Accurate: CTDB, %1 of %2</source>
+            <translation type="unfinished">Ακριβές: CTDB, %1 από %2</translation>
         </message>
         <message>
-            <source>No match among %1 rips</source>
-            <translation type="unfinished">Καμία αντιστοιχία ανάμεσα σε %1 αντιγραφές</translation>
+            <source>Verified: read the same twice</source>
+            <translation type="unfinished">Επαληθεύτηκε: διαβάστηκε ίδιο δύο φορές</translation>
         </message>
         <message>
-            <source>Not in AccurateRip</source>
-            <translation type="unfinished">Δεν υπάρχει στο AccurateRip</translation>
-        </message>
-        <message>
-            <source>, CTDB %1 of %2</source>
-            <translation type="unfinished">, CTDB %1 από %2</translation>
-        </message>
-        <message>
-            <source>, no CTDB match</source>
-            <translation type="unfinished">, καμία αντιστοιχία στο CTDB</translation>
-        </message>
-        <message>
-            <source>, not in CTDB</source>
-            <translation type="unfinished">, δεν υπάρχει στο CTDB</translation>
+            <source>Not verified</source>
+            <translation type="unfinished">Δεν επαληθεύτηκε</translation>
         </message>
         <message>
             <source>, de-emphasised</source>
             <translation type="unfinished">, χωρίς pre-emphasis</translation>
-        </message>
-        <message>
-            <source>, test and copy match</source>
-            <translation type="unfinished">, η δοκιμή και η αντιγραφή συμφωνούν</translation>
-        </message>
-        <message>
-            <source>, test and copy DIFFER</source>
-            <translation type="unfinished">, η δοκιμή και η αντιγραφή ΔΙΑΦΕΡΟΥΝ</translation>
         </message>
         <message>
             <source>Read the disc first.</source>
@@ -477,6 +457,10 @@
         <message>
             <source>Metadata</source>
             <translation type="unfinished">Μεταδεδομένα</translation>
+        </message>
+        <message>
+            <source>Verification</source>
+            <translation type="unfinished">Επαλήθευση</translation>
         </message>
         <message>
             <source>AccurateRip</source>
@@ -529,6 +513,14 @@
         <message>
             <source>not set</source>
             <translation type="unfinished">δεν έχει οριστεί</translation>
+        </message>
+        <message>
+            <source>Earlier</source>
+            <translation type="unfinished">Νωρίτερα</translation>
+        </message>
+        <message>
+            <source>Later</source>
+            <translation type="unfinished">Αργότερα</translation>
         </message>
         <message>
             <source>Default (%1)</source>

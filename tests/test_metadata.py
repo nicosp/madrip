@@ -283,17 +283,31 @@ def main():
     assert p.stderr.count('AccurateRip: accurate, confidence 9 (v2) + 0 '
                           '(v1) of 9') == 3, p.stderr
     assert 'AccurateRip: 3 of 3 tracks accurate' in p.stderr, p.stderr
-    # The CTDB: asked with its TOC; tracks 1 and 2 agree with all 7 rips,
-    # track 3 with the 5 of one entry.
+    # AccurateRip, first, vouches for every track: the CTDB, asked (with
+    # its TOC), is not needed.
+    assert p.stderr.count('Verified by AccurateRip') == 3, p.stderr
+    assert 'Verified: 3 of 3 tracks' in p.stderr, p.stderr
+    assert 'CTDB: accurate' not in p.stderr, p.stderr
     asked = [r for r in Handler.requests if r[0] == '/ctdb/lookup2.php']
     assert len(asked) == 1, asked
     query = urllib.parse.parse_qs(asked[0][1])
     assert {k: v[0] for k, v in query.items() if k != 'toc'} == {
         'version': '3', 'ctdb': '1', 'fuzzy': '0', 'metadata': 'none'}, query
     assert re.fullmatch(r'0(:\d+){3}', query['toc'][0]), query
-    assert p.stderr.count('CTDB: accurate, confidence 7 of 7') == 2, p.stderr
-    assert p.stderr.count('CTDB: accurate, confidence 5 of 7') == 1, p.stderr
-    assert 'CTDB: 3 of 3 tracks accurate' in p.stderr, p.stderr
+    # The CTDB first: tracks 1 and 2 agree with all 7 of its rips, track 3
+    # with the 5 of one entry; AccurateRip is not asked.
+    p2 = subprocess.run([madrip, 'rip', '-d', cue, '-o',
+                         work + '-ctdb-first', '-f', 'pcm',
+                         '-m', 'none', *ar, *nocaa,
+                         '--verify', 'ctdb,accuraterip'],
+                        capture_output=True, text=True, encoding='utf-8')
+    assert p2.returncode == 0, p2.stderr
+    assert p2.stderr.count('CTDB: accurate, confidence 7 of 7') == 2, p2.stderr
+    assert p2.stderr.count('CTDB: accurate, confidence 5 of 7') == 1, \
+        p2.stderr
+    assert 'CTDB: 3 of 3 tracks accurate' in p2.stderr, p2.stderr
+    assert p2.stderr.count('Verified by the CTDB') == 3, p2.stderr
+    assert 'AccurateRip: accurate' not in p2.stderr, p2.stderr
     names = audio(work)
     assert names == ['01 - First Track.flac', '02 - Second Track.flac',
                      '03 - Third_ Track_.flac'], names
@@ -406,6 +420,10 @@ def main():
     assert p.returncode == 0, p.stderr
     assert 'only close ones' in p.stderr, p.stderr
     assert 'AccurateRip does not know this disc yet' in p.stderr, p.stderr
+    # Neither database knows it: read again, by default, as the last way.
+    assert 'The CTDB does not know this disc yet' in p.stderr, p.stderr
+    assert 'Read again: CRC32' in p.stderr, p.stderr
+    assert 'Verified by reading it again' in p.stderr, p.stderr
     assert audio(out2) == ['01.flac'], audio(out2)
     p = subprocess.run([madrip, 'rip', '-q', '-d', cue, '-o', out2, '-t', '1',
                         '-n', '%tracknumber%[ - %title%]',
@@ -524,7 +542,7 @@ def main():
     out4 = os.path.join(work, 'searched')
     p = subprocess.run([madrip, 'rip', '-q', '-d', cue, '-o', out4, '-f', 'pcm',
                         '-m', 'musicbrainz', *search_server, '--no-cover-art',
-                        '--no-accuraterip', '--no-ctdb', '-n', '%tracknumber% - %title%',
+                        '--verify', 'none', '-n', '%tracknumber% - %title%',
                         '--search-title', 'Noise Café', '--release', '2'],
                        capture_output=True, text=True, encoding='utf-8')
     assert p.returncode == 0, p.stderr

@@ -111,8 +111,7 @@ static void options(madrip_rip_options *o, struct seen *s, const char *dir)
     o->directory = dir;
     o->naming = "%tracknumber%";
     o->providers = "cdtext";
-    o->accuraterip = false;
-    o->ctdb = false;
+    o->verify_count = 0; /* no database: no network */
     o->deemphasis = MADRIP_DEEMPHASIS_NEVER; /* track 2's, compared */
 }
 
@@ -158,7 +157,8 @@ static void test_options(madrip_ctx *ctx)
 
     madrip_rip_options_init(&o);
     CHECK(o.offset_auto && o.paranoia == -1 && o.replaygain && o.true_peak);
-    CHECK(o.accuraterip && o.skip_unbuilt_providers && !o.formats);
+    CHECK(o.verify_count == 3 && o.verify[0] == MADRIP_VERIFY_ACCURATERIP &&
+          o.skip_unbuilt_providers && !o.formats);
 
     struct {
         const char *formats, *naming, *directory;
@@ -387,17 +387,33 @@ static void test_edits(madrip_ctx *ctx)
     madrip_rip_free(rip);
 }
 
-/* Test & Copy: every track read twice, the CRC32s alike (an image reads
- * the same each time); the progress, over both reads, never goes back. */
-static void test_test_and_copy(madrip_ctx *ctx)
+/* Verified by reading again: every track read twice, the CRC32s alike
+ * (an image reads the same each time); the progress, over both reads,
+ * never goes back.  The method names, parsed. */
+static void test_double_read(madrip_ctx *ctx)
 {
     madrip_error err;
     madrip_rip_options o;
     struct seen s = {0};
-    options(&o, &s, "rip-work/test-and-copy");
+    madrip_verify_method m[MADRIP_VERIFY_METHODS];
+    int count = -1;
+    CHECK_OK(madrip_verify_parse(MADRIP_VERIFY_DEFAULT, m, &count, &err), err);
+    CHECK(count == 3 && m[0] == MADRIP_VERIFY_ACCURATERIP &&
+          m[1] == MADRIP_VERIFY_CTDB && m[2] == MADRIP_VERIFY_DOUBLE_READ);
+    CHECK_OK(madrip_verify_parse("none", m, &count, &err), err);
+    CHECK(count == 0);
+    CHECK(madrip_verify_parse("ctdb,ctdb", m, &count, &err) ==
+              MADRIP_ERR_INVALID_ARGUMENT && count == 0);
+    CHECK(madrip_verify_parse("double_read", m, &count, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(strcmp(madrip_verify_method_name(MADRIP_VERIFY_DOUBLE_READ),
+                 "double-read") == 0);
+
+    options(&o, &s, "rip-work/double-read");
     o.formats = "pcm";
     o.providers = "none";
-    o.test_and_copy = true;
+    o.verify[0] = MADRIP_VERIFY_DOUBLE_READ;
+    o.verify_count = 1;
     s.progress_track = -1;
     madrip_rip_callbacks cb = {&s, on_progress, NULL, on_message, NULL};
     madrip_rip *rip = NULL;
@@ -408,13 +424,15 @@ static void test_test_and_copy(madrip_ctx *ctx)
     CHECK_OK(madrip_rip_run(rip, NULL, &err), err);
     madrip_rip_summary sum;
     madrip_rip_summary_get(rip, &sum);
-    CHECK(sum.tracks == 3 && sum.tested == 3 && sum.test_mismatches == 0);
-    CHECK(sum.exact == 3);
+    CHECK(sum.tracks == 3 && sum.reread == 3 && sum.reread_mismatches == 0);
+    CHECK(sum.exact == 3 && sum.verified == 3 &&
+          sum.verified_by[MADRIP_VERIFY_DOUBLE_READ] == 3);
     for (size_t i = 0; i < 3; i++) {
         const madrip_rip_track *t = madrip_rip_track_at(rip, i);
-        CHECK(t && t->tested && t->test_matches &&
-              t->test_crc32 == t->sums.crc32 &&
-              t->test_stats.sectors == t->stats.sectors);
+        CHECK(t && t->reread && t->reread_matches && t->verified &&
+              t->verified_by == MADRIP_VERIFY_DOUBLE_READ &&
+              t->reread_crc32 == t->sums.crc32 &&
+              t->reread_stats.sectors == t->stats.sectors);
     }
     CHECK(s.backwards == 0);
     CHECK(s.last_done == s.last_total);
@@ -445,7 +463,7 @@ int main(int argc, char **argv)
     test_whole(ctx);
     test_cancel(ctx);
     test_edits(ctx);
-    test_test_and_copy(ctx);
+    test_double_read(ctx);
     madrip_ctx_free(ctx);
     free(disc);
     if (failures)

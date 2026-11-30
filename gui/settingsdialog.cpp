@@ -13,6 +13,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QScrollArea>
@@ -34,6 +35,7 @@ const SectionTitle sections[] = {
     {"output", QT_TRANSLATE_NOOP("SettingsDialog", "Output")},
     {"drive", QT_TRANSLATE_NOOP("SettingsDialog", "Drive")},
     {"metadata", QT_TRANSLATE_NOOP("SettingsDialog", "Metadata")},
+    {"verify", QT_TRANSLATE_NOOP("SettingsDialog", "Verification")},
     {"accuraterip", QT_TRANSLATE_NOOP("SettingsDialog", "AccurateRip")},
     {"ctdb", QT_TRANSLATE_NOOP("SettingsDialog", "CTDB")},
     {"cover", QT_TRANSLATE_NOOP("SettingsDialog", "Cover art")},
@@ -133,7 +135,57 @@ QWidget *SettingsDialog::schemaTab(const char *section)
         QString fallback = k->fallback ? str(k->fallback) : tr("not set");
         QWidget *field;
 
-        if (k->type == MADRIP_CONFIG_BOOL || k->type == MADRIP_CONFIG_CHOICE) {
+        if (k->type == MADRIP_CONFIG_LIST) {
+            /* The words listed, checked, in their order; the others after,
+             * not.  Dragged, or moved with the buttons, to reorder. */
+            f.fallback = fallback;
+            f.list = new QListWidget;
+            f.list->setObjectName(f.section + QLatin1Char('/') + f.key);
+            f.list->setDragDropMode(QAbstractItemView::InternalMove);
+            QStringList words = str(k->values).split(QLatin1Char('|'));
+            QString listed = current.isEmpty() ? fallback : current;
+            QStringList on;
+            if (listed.compare(QLatin1String("none"), Qt::CaseInsensitive))
+                for (const QString &w : listed.split(QLatin1Char(',')))
+                    if (words.contains(w.trimmed().toLower()))
+                        on << w.trimmed().toLower();
+            int listedCount = int(on.size());
+            for (const QString &w : words)
+                if (!on.contains(w))
+                    on << w;
+            for (int w = 0; w < on.size(); w++) {
+                auto *item = new QListWidgetItem(on[w], f.list);
+                item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+                item->setCheckState(w < listedCount ? Qt::Checked
+                                                    : Qt::Unchecked);
+            }
+            f.list->setMaximumHeight(
+                f.list->sizeHintForRow(0) * (int(on.size()) + 1));
+            auto *row = new QWidget;
+            auto *h = new QHBoxLayout(row);
+            h->setContentsMargins(0, 0, 0, 0);
+            h->addWidget(f.list);
+            auto *buttons = new QVBoxLayout;
+            QListWidget *list = f.list;
+            for (int step : {-1, 1}) {
+                auto *move = new QToolButton;
+                move->setArrowType(step < 0 ? Qt::UpArrow : Qt::DownArrow);
+                move->setToolTip(step < 0 ? tr("Earlier") : tr("Later"));
+                connect(move, &QToolButton::clicked, this, [list, step] {
+                    int at = list->currentRow();
+                    int to = at + step;
+                    if (at < 0 || to < 0 || to >= list->count())
+                        return;
+                    list->insertItem(to, list->takeItem(at));
+                    list->setCurrentRow(to);
+                });
+                buttons->addWidget(move);
+            }
+            buttons->addStretch();
+            h->addLayout(buttons);
+            field = row;
+        } else if (k->type == MADRIP_CONFIG_BOOL ||
+                   k->type == MADRIP_CONFIG_CHOICE) {
             f.combo = new QComboBox;
             f.combo->addItem(tr("Default (%1)").arg(fallback), QString());
             QStringList words =
@@ -263,6 +315,14 @@ QString SettingsDialog::value(const Field &f) const
 {
     if (f.combo)
         return f.combo->currentData().toString();
+    if (f.list) {
+        QStringList on;
+        for (int i = 0; i < f.list->count(); i++)
+            if (f.list->item(i)->checkState() == Qt::Checked)
+                on << f.list->item(i)->text();
+        return on.isEmpty() ? QStringLiteral("none")
+                            : on.join(QLatin1Char(','));
+    }
     return f.line->text().trimmed();
 }
 
@@ -281,7 +341,9 @@ void SettingsDialog::save()
             QMessageBox::warning(this, tr("Settings"),
                                  tr("%1: %2").arg(f.key,
                                                   QString::fromUtf8(err.message)));
-            QWidget *w = f.combo ? static_cast<QWidget *>(f.combo) : f.line;
+            QWidget *w = f.combo  ? static_cast<QWidget *>(f.combo)
+                         : f.list ? static_cast<QWidget *>(f.list)
+                                  : f.line;
             for (QWidget *p = w; p; p = p->parentWidget())
                 if (tabs_->indexOf(p) >= 0)
                     tabs_->setCurrentWidget(p);
@@ -317,6 +379,11 @@ void SettingsDialog::save()
         const char *now = madrip_config_get(config_, s.constData(),
                                             k.constData());
         bool same = now ? !v.isEmpty() && val == now : v.isEmpty();
+        if (f.list) /* unset, and still the default: left unset */
+            same = now ? v.compare(QString::fromUtf8(now).remove(
+                                       QLatin1Char(' ')),
+                                   Qt::CaseInsensitive) == 0
+                       : v == f.fallback;
         if (f.combo && now && !v.isEmpty()) {
             bool b; /* "yes" in the file is "true" here */
             same = madrip_config_get_bool(config_, s.constData(),

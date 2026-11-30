@@ -173,6 +173,9 @@ typedef enum madrip_config_type {
     MADRIP_CONFIG_FORMATS,
     /** Metadata providers, comma-separated, or none. */
     MADRIP_CONFIG_PROVIDERS,
+    /** Some of the words in values, comma-separated, in an order that
+     * matters, each once; or none. */
+    MADRIP_CONFIG_LIST,
 } madrip_config_type;
 
 typedef struct madrip_config_key {

@@ -67,7 +67,7 @@ def run(madrip, *args, expect=0, env=None):
 
 def check_mp3(madrip, cue, work, track_bytes):
     out = os.path.join(work, 'mp3')
-    run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip', '--no-ctdb', '-n', 'track%tracknumber%', '-d', cue,
+    run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none', '-n', 'track%tracknumber%', '-d', cue,
         '-f', 'mp3,wav', '-o', out, '-T', 'ARTIST=Someone')
     names = audio(os.path.join(out, 'mp3'))
     assert names == ['track01.mp3', 'track02.mp3', 'track03.mp3'], names
@@ -103,7 +103,7 @@ def check_opus(madrip, cue, work, track_bytes):
     ffprobe = shutil.which('ffprobe')
     for padding in ('4096', '0'):
         out = os.path.join(work, 'opus-' + padding)
-        run(madrip, 'rip', '-q', '-m', 'cdtext', '--no-accuraterip', '--no-ctdb',
+        run(madrip, 'rip', '-q', '-m', 'cdtext', '--verify', 'none',
             '-d', cue, '-f', 'opus', '-O', 'opus:padding=' + padding,
             '-o', out, '-n', '%tracknumber%', '-T', 'COMMENT=hello')
         path = os.path.join(out, '02.opus')
@@ -141,7 +141,7 @@ def check_htoa(madrip, cue, work, disc):
     here = os.path.dirname(cue)
     hidden = 100 * SECTOR  # make_image.py's HTOA
     name = 'The Testers - Noise Café'
-    base = ('rip', '-q', '-m', 'cdtext', '--no-accuraterip', '--no-ctdb', '-f', 'pcm',
+    base = ('rip', '-q', '-m', 'cdtext', '--verify', 'none', '-f', 'pcm',
             '-n', '%tracknumber%')
 
     out = os.path.join(work, 'htoa')
@@ -183,7 +183,7 @@ def check_single_file(madrip, cue, work, disc):
     sheet of every track's place in it."""
     here = os.path.dirname(cue)
     name = 'The Testers - Noise Café'
-    base = ('rip', '-q', '-m', 'cdtext', '--no-accuraterip', '--no-ctdb', '-f', 'pcm',
+    base = ('rip', '-q', '-m', 'cdtext', '--verify', 'none', '-f', 'pcm',
             '--single-file', '--deemphasis', 'never')
     for image, layout in (('disc.cue', [(1, 0, 0), (2, 300, 450),
                                         (3, 1500, 1500)]),
@@ -210,7 +210,7 @@ def check_deemphasis(madrip, cue, work, track_bytes):
     its cue sheet's FLAGS PRE left out; kept as read with never; track 1
     too with force.  The checksums are of the audio as read."""
     name = 'The Testers - Noise Café'
-    base = ('rip', '-q', '-m', 'cdtext', '--no-accuraterip', '--no-ctdb', '-f', 'pcm',
+    base = ('rip', '-q', '-m', 'cdtext', '--verify', 'none', '-f', 'pcm',
             '-n', '%tracknumber%', '-d', cue)
     crcs = {}
     for mode in ('auto', 'never', 'force'):
@@ -239,7 +239,7 @@ def check_track_tags(madrip, cue, work):
     """--track-tag: one track's tags over the release's; "" takes one
     out."""
     out = os.path.join(work, 'track-tags')
-    run(madrip, 'rip', '-q', '-m', 'cdtext', '--no-accuraterip', '--no-ctdb', '-f', 'pcm',
+    run(madrip, 'rip', '-q', '-m', 'cdtext', '--verify', 'none', '-f', 'pcm',
         '-d', cue, '-o', out, '-n', '%tracknumber%[ - %title%]',
         '--track-tag', '2:TITLE=Two, Edited', '--track-tag', '3:TITLE=')
     assert audio(out) == ['01 - First.pcm', '02 - Two, Edited.pcm',
@@ -249,10 +249,10 @@ def check_track_tags(madrip, cue, work):
     # MusicBrainz's vocabulary, for the tags that have one.
     for bad in (('-T', 'GENRE=nonsense'), ('--track-tag', '1:DATE=1999-13'),
                 ('-T', 'RELEASECOUNTRY=UK')):
-        run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip', '--no-ctdb', '-d', cue,
+        run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none', '-d', cue,
             '-o', out, *bad, expect=2)
     for bad in ('x:TITLE=a', '2TITLE=a', '2:=a', '100:TITLE=a'):
-        run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip', '--no-ctdb', '-d', cue,
+        run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none', '-d', cue,
             '-o', out, '--track-tag', bad, expect=2)
 
 
@@ -271,7 +271,7 @@ def check_data_tracks(madrip, cue, work):
     raw, _ = image.data_track(2, 2200, hfs=True)
     for kind in ('iso', 'directory'):
         out = os.path.join(work, f'data-hybrid-{kind}')
-        run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip', '--no-ctdb',
+        run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none',
             '-f', 'pcm', '-n', '%tracknumber%', '--data-tracks', kind,
             '-d', os.path.join(os.path.dirname(cue), 'hybrid.cue'), '-o', out)
         assert read_file(out, 'Unknown Artist - Unknown Album - '
@@ -287,7 +287,7 @@ def check_data_tracks(madrip, cue, work):
         _, user = image.data_track(mode, start, base=0)
         for kind, want in (('raw', raw), ('iso', user)):
             out = os.path.join(work, f'data-{name}-{kind}')
-            run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip', '--no-ctdb',
+            run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none',
                 '-f', 'pcm', '-n', '%tracknumber%', '--data-tracks', kind,
                 '-d', os.path.join(here, name + '.cue'), '-o', out)
             ext = 'bin' if kind == 'raw' else 'iso'
@@ -320,7 +320,7 @@ def check_data_tracks(madrip, cue, work):
         # Its files, copied out: with Rock Ridge's names (make_image.py's
         # A.TXT is a.text), the ISO they came from gone.
         out = os.path.join(work, f'data-{name}-directory')
-        run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip', '--no-ctdb',
+        run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none',
             '--data-tracks', 'directory', '-t', str(number),
             '-d', os.path.join(here, name + '.cue'), '-o', out)
         files = os.path.join(out, f'Unknown Artist - Unknown Album - '
@@ -332,37 +332,48 @@ def check_data_tracks(madrip, cue, work):
             'Unknown Artist - Unknown Album.log'], os.listdir(out)
         # Only the data track, and none without --data-tracks.
         out = os.path.join(work, f'data-{name}-only')
-        run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip', '--no-ctdb',
+        run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none',
             '--data-tracks', 'iso', '-t', str(number),
             '-d', os.path.join(here, name + '.cue'), '-o', out)
         assert sorted(os.listdir(out)) == [
             f'Unknown Artist - Unknown Album - Track {number:02d}.iso',
             'Unknown Artist - Unknown Album.log'], os.listdir(out)
-        run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip', '--no-ctdb',
+        run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none',
             '-t', str(number), '-d', os.path.join(here, name + '.cue'),
             '-o', out, expect=2)
 
 
-def check_test_and_copy(madrip, cue, work):
-    """--test-and-copy: each track read twice; an image reads the same
-    both times, so the files are those of one read, and the log has each
-    test CRC32 as the copy's."""
+def check_double_read(madrip, cue, work):
+    """--verify double-read: each track read again; an image reads the
+    same both times, so the files are those of one read, and the log has
+    each track verified so."""
     plain = os.path.join(work, 'tc-plain')
     tested = os.path.join(work, 'tc-tested')
-    for out, more in ((plain, []), (tested, ['--test-and-copy'])):
-        run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip', '--no-ctdb', '-f', 'pcm',
+    for out, how in ((plain, 'none'), (tested, 'double-read')):
+        run(madrip, 'rip', '-q', '-m', 'none', '--verify', how, '-f', 'pcm',
             '--deemphasis', 'never', '-n', '%tracknumber%', '-d', cue,
-            '-o', out, *more)
+            '-o', out)
     for name in ('01.pcm', '02.pcm', '03.pcm'):
         assert read_file(plain, name) == read_file(tested, name), name
     log = read_file(tested, 'Unknown Artist - Unknown Album.log').decode()
-    assert 'Test & copy:    each track read twice' in log, log
-    tests = re.findall(r'Test CRC32:   ([0-9A-F]{8}), as the copy\'s\n'
-                       r'  CRC32:        ([0-9A-F]{8})', log)
-    assert len(tests) == 3 and all(a == b for a, b in tests), tests
+    assert 'Verification:   double-read, until one vouches' in log, log
+    assert 'AccurateRip:    not asked' in log, log
+    copies = re.findall(r'  CRC32:        ([0-9A-F]{8})\n', log)
+    again = re.findall(r'Read again:   CRC32 ([0-9A-F]{8}), as the copy\'s\n'
+                       r'  Verified:     by reading it again', log)
+    assert len(again) == 3 and again == copies, (again, copies)
+    assert 'Verified:     3 of 3 tracks: 0 by AccurateRip, 0 by the CTDB, ' \
+           '3 by reading them again' in log, log
     assert 'Result:       3 of 3 tracks read exactly\n' in log, log
     plain_log = read_file(plain, 'Unknown Artist - Unknown Album.log').decode()
-    assert 'Test & copy:    off' in plain_log and 'Test CRC32' not in plain_log
+    assert 'Verification:   none' in plain_log, plain_log
+    assert 'Read again' not in plain_log
+    assert '  Verified:     no: no method asked' in plain_log, plain_log
+    # Not a method, or one twice: a usage error.
+    for bad in ('fast', 'ctdb,ctdb'):
+        p = run(madrip, 'rip', '-q', '-m', 'none', '--verify', bad, '-d', cue,
+                '-o', os.path.join(work, 'tc-bad'), expect=2)
+        assert b'verify' in p.stderr, p.stderr
 
 
 def files_under(directory):
@@ -393,11 +404,8 @@ naming = %tracknumber% %comment%
 [metadata]
 providers = none
 
-[accuraterip]
-enabled = false
-
-[ctdb]
-enabled = false
+[verify]
+methods = none
 
 [replaygain]
 enabled = false
@@ -429,7 +437,8 @@ COMMENT = from the config
     assert read_file(out, '01 from the config.pcm') == track_bytes(1)
     log = read_file(out, name).decode()
     assert 'ReplayGain:     off' in log, log
-    assert 'AccurateRip:    off' in log, log
+    assert 'Verification:   none' in log, log
+    assert 'AccurateRip:    not asked' in log, log
     assert 'Release:        none' in log, log
 
     # The options given override it.
@@ -445,7 +454,7 @@ COMMENT = from the config
     # --no-config reads none.
     out = os.path.join(work, 'conf-none')
     run(madrip, '--config', conf, '--no-config', '-q', *rip, '-o', out,
-        '-m', 'none', '--no-accuraterip', '--no-ctdb', '-f', 'pcm', '-n', 'x')
+        '-m', 'none', '--verify', 'none', '-f', 'pcm', '-n', 'x')
     assert files_under(out) == sorted(['x.pcm', name]), files_under(out)
 
     # A bad value stops it, saying where; an unknown key is a warning.
@@ -459,7 +468,7 @@ COMMENT = from the config
     assert f'{bad}:2: [format.pcm] level:' in p.stderr.decode(), p.stderr
     write_text(bad, '[output]\ncolour = blue\n[cli]\nquiet = true\n'
                     '[metadata]\nproviders = none\n')
-    p = run(madrip, '--config', bad, *rip, '-o', out, '--no-accuraterip', '--no-ctdb',
+    p = run(madrip, '--config', bad, *rip, '-o', out, '--verify', 'none',
             '-f', 'pcm')
     assert f'warning: {bad}:2: [output] colour is not a setting' in \
         p.stderr.decode(), p.stderr
@@ -485,7 +494,7 @@ COMMENT = from the config
     write_text(system, '# For everyone.\n[output]\nformat = pcm\n'
                        'directory = ~/Music\nnaming = sys%tracknumber%\n'
                        '[cli]\nquiet = true\n[metadata]\nproviders = none\n'
-                       '[accuraterip]\nenabled = no\n[ctdb]\nenabled = no\n')
+                       '[verify]\nmethods = none\n')
     p = run(madrip, 'config', 'path', env=env)
     assert p.stdout.decode().strip() == system, p.stdout
     assert "(the system's)" in run(madrip, 'config', env=env).stdout.decode()
@@ -542,7 +551,7 @@ def check_silent(madrip, cue, work, track_bytes):
     other, so that the cue sheet describes the disc."""
     silent = os.path.join(os.path.dirname(cue), 'silent.cue')
     out = os.path.join(work, 'silent')
-    run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip', '--no-ctdb', '-d', silent,
+    run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none', '-d', silent,
         '-f', 'pcm', '-o', out, '-n', '%tracknumber%')
     name = 'Unknown Artist - Unknown Album'
     assert files_under(out) == ['01.pcm', '02.pcm', '03.pcm', name + '.cue',
@@ -595,7 +604,7 @@ def main():
     # A format this build left out is refused, saying why.
     for name in ('flac', 'opus', 'mp3'):
         if name not in built:
-            p = run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '--no-ctdb', '-n', 'track%tracknumber%', '-d', cue,
+            p = run(madrip, 'rip', '-m', 'none', '--verify', 'none', '-n', 'track%tracknumber%', '-d', cue,
                     '-f', name, '-o', os.path.join(work, 'x'), expect=2)
             assert b'built without' in p.stderr, p.stderr
 
@@ -604,7 +613,7 @@ def main():
     check_single_file(madrip, cue, work, disc)
     check_deemphasis(madrip, cue, work, track_bytes)
     check_track_tags(madrip, cue, work)
-    check_test_and_copy(madrip, cue, work)
+    check_double_read(madrip, cue, work)
     check_data_tracks(madrip, cue, work)
     check_silent(madrip, cue, work, track_bytes)
     if 'mp3' in built:
@@ -618,17 +627,17 @@ def main():
 
     # FLAC by default, into the directory itself.
     out = os.path.join(work, 'default')
-    p = run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '--no-ctdb', '-n', 'track%tracknumber%', '-q', '-d', cue, '-t', '1', '-o', out)
+    p = run(madrip, 'rip', '-m', 'none', '--verify', 'none', '-n', 'track%tracknumber%', '-q', '-d', cue, '-t', '1', '-o', out)
     assert audio(out) == ['track01.flac'], audio(out)
     assert read('default', 'track01.flac')[:4] == b'fLaC'
 
     # The default names: by album artist and album, unknown here.
     out = os.path.join(work, 'named')
-    run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip', '--no-ctdb', '-d', cue,
+    run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none', '-d', cue,
         '-t', '2', '-o', out)
     assert os.path.isfile(os.path.join(out, 'Unknown Artist', 'Unknown Album',
                                        '02.flac')), list(os.walk(out))
-    run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip', '--no-ctdb', '-d', cue,
+    run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none', '-d', cue,
         '-t', '2', '-o', out, '-T', 'ARTIST=AC/DC', '-T', 'ALBUM=Back: In',
         '-T', 'TITLE=Hells Bells?')
     assert os.path.isfile(os.path.join(out, 'AC_DC', 'Back_ In',
@@ -638,7 +647,7 @@ def main():
     # %codec% (and cyanrip's %format%) in the names replaces the directory
     # a format gets of its own.
     out = os.path.join(work, 'codec')
-    run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip', '--no-ctdb', '-d', cue,
+    run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none', '-d', cue,
         '-t', '2', '-f', 'wav,pcm', '-o', out,
         '-n', "'['%codec%']'/%tracknumber% [%format%]")
     for f in ('[WAV]/02 WAV.wav', '[PCM]/02 PCM.pcm'):
@@ -647,7 +656,7 @@ def main():
     # The cue sheet describes the disc: read as players read a multi-file
     # cue sheet, it gives the tracks' starts and pregaps.
     out = os.path.join(work, 'cue')
-    run(madrip, 'rip', '-q', '-m', 'cdtext', '--no-accuraterip', '--no-ctdb', '-d', cue,
+    run(madrip, 'rip', '-q', '-m', 'cdtext', '--verify', 'none', '-d', cue,
         '-f', 'pcm', '-o', out, '-n', '%tracknumber%')
     sheet = os.path.join(out, 'The Testers - Noise Café.cue')
     with open(sheet, 'rb') as f:
@@ -660,7 +669,7 @@ def main():
     # Tracks in directories of their own: the cue sheet, next to the first,
     # finds the others.
     out = os.path.join(work, 'apart')
-    run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip', '--no-ctdb', '-d', cue,
+    run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none', '-d', cue,
         '-f', 'pcm', '-o', out, '-n', '%tracknumber%/audio')
     with open(os.path.join(out, '01', 'Unknown Artist - Unknown Album.cue'),
               'rb') as f:
@@ -673,7 +682,7 @@ def main():
 
     # Some tracks only: a log, no cue sheet.
     out = os.path.join(work, 'some')
-    p = run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '--no-ctdb', '-d', cue,
+    p = run(madrip, 'rip', '-m', 'none', '--verify', 'none', '-d', cue,
             '-t', '2', '-f', 'pcm', '-o', out, '-n', '%tracknumber%')
     assert sorted(os.listdir(out)) == ['02.pcm',
                                        'Unknown Artist - Unknown Album.log']
@@ -681,7 +690,7 @@ def main():
 
     # Three formats at once, a directory each, with tags and ReplayGain.
     out = os.path.join(work, 'all')
-    p = run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '--no-ctdb', '-n', 'track%tracknumber%', '-d', cue, '-f', 'flac,wav,pcm', '-o', out,
+    p = run(madrip, 'rip', '-m', 'none', '--verify', 'none', '-n', 'track%tracknumber%', '-d', cue, '-f', 'flac,wav,pcm', '-o', out,
             '-O', 'flac:compression-level=5', '-T', 'ARTIST=Someone',
             '-T', 'ALBUM=Noise', '--deemphasis', 'never')
     log = p.stderr.decode()
@@ -740,7 +749,7 @@ def main():
 
     # Without ReplayGain.
     out = os.path.join(work, 'norg')
-    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '--no-ctdb', '-n', 'track%tracknumber%', '-q', '-d', cue, '-t', '3', '-o', out,
+    run(madrip, 'rip', '-m', 'none', '--verify', 'none', '-n', 'track%tracknumber%', '-q', '-d', cue, '-t', '3', '-o', out,
         '--no-replaygain')
     if metaflac:
         tags = subprocess.run(
@@ -749,12 +758,12 @@ def main():
         assert 'REPLAYGAIN' not in tags, tags
 
     # Raw PCM on standard output, several tracks back to back.
-    p = run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '--no-ctdb', '--deemphasis', 'never', '-n', 'track%tracknumber%', '-q', '-d', cue, '-t', '2-3', '-f', 'pcm',
+    p = run(madrip, 'rip', '-m', 'none', '--verify', 'none', '--deemphasis', 'never', '-n', 'track%tracknumber%', '-q', '-d', cue, '-t', '2-3', '-f', 'pcm',
             '-o', '-')
     assert p.stdout == track_bytes(2) + track_bytes(3), 'stdout PCM differs'
 
     # One FLAC track on standard output.
-    p = run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '--no-ctdb', '--deemphasis', 'never', '-n', 'track%tracknumber%', '-q', '-d', cue, '-t', '2', '-o', '-')
+    p = run(madrip, 'rip', '-m', 'none', '--verify', 'none', '--deemphasis', 'never', '-n', 'track%tracknumber%', '-q', '-d', cue, '-t', '2', '-o', '-')
     assert p.stdout[:4] == b'fLaC'
     if flac:
         raw = subprocess.run(
@@ -765,21 +774,21 @@ def main():
 
     # With paranoia too.
     out = os.path.join(work, 'paranoia')
-    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '--no-ctdb', '-n', 'track%tracknumber%', '-q', '-d', cue, '-t', '3', '-f', 'pcm', '-p', 'full',
+    run(madrip, 'rip', '-m', 'none', '--verify', 'none', '-n', 'track%tracknumber%', '-q', '-d', cue, '-t', '3', '-f', 'pcm', '-p', 'full',
         '-o', out)
     assert read('paranoia', 'track03.pcm') == track_bytes(3)
 
     # Usage errors.
-    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '--no-ctdb', '-n', 'track%tracknumber%', '-d', cue, '-t', '4', expect=2)
-    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '--no-ctdb', '-n', 'track%tracknumber%', '-d', cue, '-t', 'x', expect=2)
-    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '--no-ctdb', '-n', 'track%tracknumber%', '-d', cue, '-o', '-', expect=2)  # FLAC, three tracks
-    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '--no-ctdb', '-n', 'track%tracknumber%', '-d', cue, '-f', 'flac,wav', '-o', '-', expect=2)
-    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '--no-ctdb', '-n', 'track%tracknumber%', '-d', cue, '-f', 'mp9', expect=2)
-    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '--no-ctdb', '-n', 'track%tracknumber%', '-d', cue, '-f', 'flac,flac', expect=2)
-    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '--no-ctdb', '-n', 'track%tracknumber%', '-d', cue, '-O', 'wav:level=1', expect=2)
-    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '--no-ctdb', '-n', 'track%tracknumber%', '-d', cue, '-O', 'flac:compression-level=99',
+    run(madrip, 'rip', '-m', 'none', '--verify', 'none', '-n', 'track%tracknumber%', '-d', cue, '-t', '4', expect=2)
+    run(madrip, 'rip', '-m', 'none', '--verify', 'none', '-n', 'track%tracknumber%', '-d', cue, '-t', 'x', expect=2)
+    run(madrip, 'rip', '-m', 'none', '--verify', 'none', '-n', 'track%tracknumber%', '-d', cue, '-o', '-', expect=2)  # FLAC, three tracks
+    run(madrip, 'rip', '-m', 'none', '--verify', 'none', '-n', 'track%tracknumber%', '-d', cue, '-f', 'flac,wav', '-o', '-', expect=2)
+    run(madrip, 'rip', '-m', 'none', '--verify', 'none', '-n', 'track%tracknumber%', '-d', cue, '-f', 'mp9', expect=2)
+    run(madrip, 'rip', '-m', 'none', '--verify', 'none', '-n', 'track%tracknumber%', '-d', cue, '-f', 'flac,flac', expect=2)
+    run(madrip, 'rip', '-m', 'none', '--verify', 'none', '-n', 'track%tracknumber%', '-d', cue, '-O', 'wav:level=1', expect=2)
+    run(madrip, 'rip', '-m', 'none', '--verify', 'none', '-n', 'track%tracknumber%', '-d', cue, '-O', 'flac:compression-level=99',
         expect=2)
-    run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '--no-ctdb', '-n', 'track%tracknumber%', '-d', cue, '-T', 'NOEQUALS', expect=2)
+    run(madrip, 'rip', '-m', 'none', '--verify', 'none', '-n', 'track%tracknumber%', '-d', cue, '-T', 'NOEQUALS', expect=2)
     run(madrip, 'frobnicate', expect=2)
     run(madrip, 'toc', '-d', os.path.join(work, 'missing.cue'), expect=1)
 

@@ -58,7 +58,8 @@ struct madrip_rip {
     int ripped_count;
     int accurate, checked, silent;
     int ctdb_accurate, ctdb_checked;
-    int tested, test_mismatches; /* Test & Copy */
+    int verified, verified_by[MADRIP_VERIFY_METHODS];
+    int reread, reread_mismatches; /* MADRIP_VERIFY_DOUBLE_READ */
     bool album_gain, cue_sheet;
     madrip_gain album;
     char *log_path;
@@ -109,6 +110,56 @@ static bool cancelled(void *opaque)
 /* --------------------------------------------------------------------- */
 /* Setting up                                                             */
 
+static const char *const verify_names[MADRIP_VERIFY_METHODS] = {
+    "accuraterip", "ctdb", "double-read"};
+
+const char *madrip_verify_method_name(madrip_verify_method m)
+{
+    return (unsigned)m < MADRIP_VERIFY_METHODS ? verify_names[m] : NULL;
+}
+
+madrip_status madrip_verify_parse(const char *list,
+                                  madrip_verify_method *methods, int *count,
+                                  madrip_error *err)
+{
+    if (!methods || !count)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no place for the methods");
+    *count = 0;
+    if (!list || !*list || strcmp(list, "none") == 0) {
+        madrip_clear_error(err);
+        return MADRIP_OK;
+    }
+    for (const char *p = list;;) {
+        size_t n = strcspn(p, ",");
+        int found = -1;
+        for (int m = 0; m < MADRIP_VERIFY_METHODS; m++)
+            if (strlen(verify_names[m]) == n &&
+                strncmp(p, verify_names[m], n) == 0)
+                found = m;
+        if (found < 0) {
+            *count = 0;
+            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                    "\"%.*s\" is not a way to verify: "
+                                    "accuraterip, ctdb or double-read",
+                                    (int)n, p);
+        }
+        for (int i = 0; i < *count; i++)
+            if (methods[i] == (madrip_verify_method)found) {
+                *count = 0;
+                return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                        "%s is listed twice",
+                                        verify_names[found]);
+            }
+        methods[(*count)++] = (madrip_verify_method)found;
+        if (!p[n])
+            break;
+        p += n + 1;
+    }
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
+
 void madrip_rip_options_init(madrip_rip_options *o)
 {
     memset(o, 0, sizeof(*o));
@@ -117,8 +168,10 @@ void madrip_rip_options_init(madrip_rip_options *o)
     o->replaygain = true;
     o->true_peak = true;
     o->skip_unbuilt_providers = true;
-    o->accuraterip = true;
-    o->ctdb = true;
+    o->verify[0] = MADRIP_VERIFY_ACCURATERIP;
+    o->verify[1] = MADRIP_VERIFY_CTDB;
+    o->verify[2] = MADRIP_VERIFY_DOUBLE_READ;
+    o->verify_count = 3;
     o->cover_art = true;
     o->cover_size = 500;
     o->cover_embed = true;
@@ -929,10 +982,11 @@ static bool on_progress(void *opaque, int32_t done, int32_t total)
                           passes * total);
 }
 
-/* Test & Copy's first read: to the checksums alone, nothing written. */
-static madrip_status test_read(madrip_rip *r, int n, const madrip_track *t,
-                               uint64_t frames, struct progress *progress,
-                               madrip_rip_track *pub, madrip_error *err)
+/* MADRIP_VERIFY_DOUBLE_READ: the track read again, to its checksums
+ * alone, nothing written. */
+static madrip_status reread(madrip_rip *r, int n, const madrip_track *t,
+                            uint64_t frames, struct progress *progress,
+                            madrip_rip_track *pub, madrip_error *err)
 {
     madrip_checksum checksum;
     checksum_start(r, n, frames, &checksum);
@@ -944,18 +998,95 @@ static madrip_status test_read(madrip_rip *r, int n, const madrip_track *t,
     ro.sink_opaque = &checksum;
     ro.progress = on_progress;
     ro.progress_opaque = progress;
-    ro.stats = &pub->test_stats;
+    ro.stats = &pub->reread_stats;
     ro.offset = r->offset;
     madrip_error e;
     madrip_status st = n ? madrip_read_track(r->drive, &r->toc, n, &ro, &e)
                          : madrip_read_audio(r->drive, 0, t->length, &ro, &e);
     if (st != MADRIP_OK)
-        return madrip_set_error(err, st, "track %d, testing: %s", n,
-                                e.message);
+        return madrip_set_error(err, st, "track %d, reading it again: %s",
+                                n, e.message);
     madrip_checksums sums;
     madrip_checksum_result(&checksum, &sums);
-    pub->tested = true;
-    pub->test_crc32 = sums.crc32;
+    pub->reread = true;
+    pub->reread_crc32 = sums.crc32;
+    pub->reread_matches = sums.crc32 == pub->sums.crc32;
+    r->reread++;
+    if (!pub->reread_matches) {
+        r->reread_mismatches++;
+        say(r, MADRIP_LOG_WARNING, "track %d: read again, its CRC32 is "
+                                   "%08X, not the copy's %08X: the drive "
+                                   "does not read it back the same",
+            n, pub->reread_crc32, pub->sums.crc32);
+    }
+    return MADRIP_OK;
+}
+
+static bool verifies_by(const madrip_rip *r, madrip_verify_method m)
+{
+    for (int i = 0; i < r->o.verify_count; i++)
+        if (r->o.verify[i] == m)
+            return true;
+    return false;
+}
+
+/* The track not read back the same, nor vouched for otherwise. */
+static bool track_exact(const madrip_rip_track *d)
+{
+    return d->stats.skips == 0 &&
+           (d->verified || !d->reread || d->reread_matches);
+}
+
+/* Each of the methods in turn, until one vouches for the track. */
+static madrip_status verify_track(madrip_rip *r, int n,
+                                  const madrip_track *t, uint64_t frames,
+                                  struct progress *progress,
+                                  madrip_rip_track *pub, madrip_error *err)
+{
+    for (int i = 0; i < r->o.verify_count && !pub->verified; i++) {
+        madrip_verify_method m = r->o.verify[i];
+        bool ok = false;
+        /* Neither database has what is before track 1. */
+        if (m == MADRIP_VERIFY_ACCURATERIP && n && r->ar &&
+            madrip_accuraterip_pressings(r->ar)) {
+            madrip_accuraterip_verify(r->ar, ar_number(&r->toc, n),
+                                      &pub->sums, &pub->ar);
+            pub->ar_checked = true;
+            if (pub->ar.silent && !pub->ar.accurate) {
+                r->silent++;
+            } else {
+                r->checked++;
+                r->accurate += pub->ar.accurate;
+            }
+            ok = pub->ar.accurate;
+        } else if (m == MADRIP_VERIFY_CTDB && n && r->ctdb &&
+                   madrip_ctdb_entries(r->ctdb)) {
+            madrip_ctdb_verify(r->ctdb, ar_number(&r->toc, n),
+                               pub->sums.ctdb_crc32, &pub->ctdb);
+            pub->ctdb_checked = true;
+            r->ctdb_checked++;
+            r->ctdb_accurate += pub->ctdb.accurate;
+            ok = pub->ctdb.accurate;
+        } else if (m == MADRIP_VERIFY_DOUBLE_READ) {
+            progress->pass = 1;
+            madrip_status st = reread(r, n, t, frames, progress, pub, err);
+            if (st != MADRIP_OK)
+                return st;
+            ok = pub->reread_matches;
+        }
+        if (ok) {
+            pub->verified = true;
+            pub->verified_by = m;
+            r->verified++;
+            r->verified_by[m]++;
+        }
+    }
+    /* Not read again: the progress, of two reads, is done. */
+    if (progress->passes > 1 && !pub->reread && r->cb.progress) {
+        int32_t total = (int32_t)(frames / MADRIP_FRAMES_PER_SECTOR);
+        r->cb.progress(r->cb.opaque, n, progress->passes * total,
+                       progress->passes * total);
+    }
     return MADRIP_OK;
 }
 
@@ -1043,13 +1174,10 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
     pub->path_count = r->output_count;
 
     uint64_t frames = (uint64_t)t->length * MADRIP_FRAMES_PER_SECTOR;
-    /* Test & Copy: a first read, to the checksums alone, before any file
-     * is made; then the copy. */
-    struct progress progress = {r, n, 0, r->o.test_and_copy ? 2 : 1};
-    if (r->o.test_and_copy &&
-        (st = test_read(r, n, t, frames, &progress, pub, err)) != MADRIP_OK)
-        return st;
-    progress.pass = progress.passes - 1;
+    /* The copy; then, if it is to be, another read: each its half of the
+     * progress. */
+    struct progress progress = {
+        r, n, 0, verifies_by(r, MADRIP_VERIFY_DOUBLE_READ) ? 2 : 1};
     madrip_writer *writer = r->image;
     madrip_error e;
     if (!writer &&
@@ -1106,15 +1234,6 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
     }
     madrip_checksum_result(&checksum, &pub->sums);
     *silent = pub->sums.silent;
-    if (pub->tested) {
-        pub->test_matches = pub->test_crc32 == pub->sums.crc32;
-        if (!pub->test_matches)
-            say(r, MADRIP_LOG_WARNING, "track %d: the test read's CRC32 "
-                                       "%08X is not the copy's, %08X: the "
-                                       "drive does not read it back the "
-                                       "same",
-                n, pub->test_crc32, pub->sums.crc32);
-    }
     if (n == 0 && *silent) {
         /* Silence before track 1: the cue sheet's PREGAP, not a file. */
         madrip_writer_abort(writer);
@@ -1141,30 +1260,9 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
             update_tags(r, done);
         }
     }
-    /* AccurateRip has no checksums of what is before track 1. */
-    if (n && r->ar && madrip_accuraterip_pressings(r->ar)) {
-        madrip_accuraterip_verify(r->ar, ar_number(&r->toc, n), &pub->sums,
-                                  &pub->ar);
-        pub->ar_checked = true;
-        if (pub->ar.silent && !pub->ar.accurate) {
-            r->silent++;
-        } else {
-            r->checked++;
-            r->accurate += pub->ar.accurate;
-        }
-    }
-    /* Nor has the CTDB. */
-    if (n && r->ctdb && madrip_ctdb_entries(r->ctdb)) {
-        madrip_ctdb_verify(r->ctdb, ar_number(&r->toc, n),
-                           pub->sums.ctdb_crc32, &pub->ctdb);
-        pub->ctdb_checked = true;
-        r->ctdb_checked++;
-        r->ctdb_accurate += pub->ctdb.accurate;
-    }
-    if (pub->tested) {
-        r->tested++;
-        r->test_mismatches += !pub->test_matches;
-    }
+    if ((st = verify_track(r, n, t, frames, &progress, pub, err)) !=
+        MADRIP_OK)
+        return st;
     if (pub->stats.skips)
         say(r, MADRIP_LOG_WARNING, "track %d: %u sectors could not be read "
                                    "back the same and were skipped: the rip "
@@ -1454,9 +1552,6 @@ static void build_log(const madrip_rip *r, text *t)
           o->deemphasis == MADRIP_DEEMPHASIS_NEVER   ? "never: kept as read"
           : o->deemphasis == MADRIP_DEEMPHASIS_FORCE ? "every track (forced)"
                                                      : "where flagged");
-    textf(t, "%-16s%s\n", "Test & copy:",
-          o->test_and_copy ? "each track read twice, its CRC32s compared"
-                           : "off");
     textf(t, "%-16s%s\n", "Layout:",
           o->single_file ? "one file for the disc" : "one file per track");
     textf(t, "%-16s%s\n", "Before track 1:", r->htoa_note);
@@ -1470,14 +1565,20 @@ static void build_log(const madrip_rip *r, text *t)
               ? "directory: the ISO's files, copied out"
               : "not kept");
     textf(t, "%-16s%s\n", "Cover art:", r->cover_note);
+    textf(t, "%-16s", "Verification:");
+    for (int i = 0; i < o->verify_count; i++)
+        textf(t, "%s%s", i ? ", then " : "",
+              madrip_verify_method_name(o->verify[i]));
+    textf(t, "%s\n", o->verify_count ? ", until one vouches for a track"
+                                     : "none");
     textf(t, "%-16s%s\n", "AccurateRip:",
-          !o->accuraterip ? "off"
-          : !r->ar        ? "could not be asked"
+          !verifies_by(r, MADRIP_VERIFY_ACCURATERIP) ? "not asked"
+          : !r->ar ? "could not be asked"
           : madrip_accuraterip_pressings(r->ar)
               ? "the disc is in the database"
               : "the disc is not in the database");
     textf(t, "%-16s%s\n", "CTDB:",
-          !o->ctdb   ? "off"
+          !verifies_by(r, MADRIP_VERIFY_CTDB) ? "not asked"
           : !r->ctdb ? "could not be asked"
           : madrip_ctdb_entries(r->ctdb)
               ? "the disc is in the database"
@@ -1507,11 +1608,7 @@ static void build_log(const madrip_rip *r, text *t)
                  "%u drift, %u skipped\n",
               d->stats.sectors, d->stats.read_errors, d->stats.fixups,
               d->stats.drift, d->stats.skips);
-        exact += d->stats.skips == 0 && (!d->tested || d->test_matches);
-        if (d->tested)
-            textf(t, "  Test CRC32:   %08X, %s\n", d->test_crc32,
-                  d->test_matches ? "as the copy's"
-                                  : "NOT as the copy's: read differently");
+        exact += track_exact(d);
         textf(t, "  CRC32:        %08X\n", d->sums.crc32);
         if (d->number == 0)
             textf(t, "  AccurateRip:  has none of what is before track 1");
@@ -1531,7 +1628,7 @@ static void build_log(const madrip_rip *r, text *t)
             textf(t, ": not in the database\n");
         if (d->number == 0)
             textf(t, "  CTDB:         has none of what is before track 1\n");
-        else if (o->ctdb) {
+        else {
             textf(t, "  CTDB:         CRC %08X", d->sums.ctdb_crc32);
             if (!d->ctdb_checked)
                 textf(t, "\n");
@@ -1543,6 +1640,18 @@ static void build_log(const madrip_rip *r, text *t)
             else
                 textf(t, ": not in the database\n");
         }
+        if (d->reread)
+            textf(t, "  Read again:   CRC32 %08X, %s\n", d->reread_crc32,
+                  d->reread_matches ? "as the copy's"
+                                    : "NOT as the copy's: read differently");
+        textf(t, "  Verified:     %s\n",
+              d->verified ? (d->verified_by == MADRIP_VERIFY_ACCURATERIP
+                                 ? "by AccurateRip"
+                             : d->verified_by == MADRIP_VERIFY_CTDB
+                                 ? "by the CTDB"
+                                 : "by reading it again")
+              : o->verify_count ? "no"
+                                : "no: no method asked");
         const madrip_track *k = d->number ? madrip_toc_track(&r->toc,
                                                              d->number)
                                           : &r->toc.tracks[0];
@@ -1631,10 +1740,17 @@ static void build_log(const madrip_rip *r, text *t)
     if (r->ctdb_checked)
         textf(t, "CTDB:         %d of %d tracks accurate\n", r->ctdb_accurate,
               r->ctdb_checked);
+    if (o->verify_count)
+        textf(t, "Verified:     %d of %d tracks: %d by AccurateRip, %d by the "
+                 "CTDB, %d by reading them again\n",
+              r->verified, r->ripped_count,
+              r->verified_by[MADRIP_VERIFY_ACCURATERIP],
+              r->verified_by[MADRIP_VERIFY_CTDB],
+              r->verified_by[MADRIP_VERIFY_DOUBLE_READ]);
     textf(t, "Result:       %d of %d tracks read exactly%s\n", exact,
           r->ripped_count,
           exact == r->ripped_count ? ""
-          : r->test_mismatches     ? "; the others had sectors skipped, or "
+          : r->reread_mismatches   ? "; the others had sectors skipped, or "
                                      "read differently twice"
                                    : "; the others had sectors skipped");
 }
@@ -2074,9 +2190,11 @@ madrip_status madrip_rip_run(madrip_rip *r, const bool *selected,
                 e.message);
     }
 
-    if (r->o.accuraterip && (st = fetch_accuraterip(r, err)) != MADRIP_OK)
+    if (verifies_by(r, MADRIP_VERIFY_ACCURATERIP) &&
+        (st = fetch_accuraterip(r, err)) != MADRIP_OK)
         return st;
-    if (r->o.ctdb && (st = fetch_ctdb(r, err)) != MADRIP_OK)
+    if (verifies_by(r, MADRIP_VERIFY_CTDB) &&
+        (st = fetch_ctdb(r, err)) != MADRIP_OK)
         return st;
     if ((st = resolve_offset(r, err)) != MADRIP_OK)
         return st;
@@ -2171,9 +2289,7 @@ void madrip_rip_summary_get(const madrip_rip *r, madrip_rip_summary *s)
         return;
     s->tracks = r->ripped_count;
     for (int i = 0; i < r->ripped_count; i++)
-        s->exact += r->ripped[i].pub.stats.skips == 0 &&
-                    (!r->ripped[i].pub.tested ||
-                     r->ripped[i].pub.test_matches);
+        s->exact += track_exact(&r->ripped[i].pub);
     s->checked = r->checked;
     s->accurate = r->accurate;
     s->silent = r->silent;
@@ -2187,8 +2303,11 @@ void madrip_rip_summary_get(const madrip_rip *r, madrip_rip_summary *s)
     s->cover_art = r->cover != NULL;
     s->log_path = r->log_path;
     s->data_tracks = r->data_count;
-    s->tested = r->tested;
-    s->test_mismatches = r->test_mismatches;
+    s->verified = r->verified;
+    for (int i = 0; i < MADRIP_VERIFY_METHODS; i++)
+        s->verified_by[i] = r->verified_by[i];
+    s->reread = r->reread;
+    s->reread_mismatches = r->reread_mismatches;
 }
 
 const madrip_rip_track *madrip_rip_track_at(const madrip_rip *r,

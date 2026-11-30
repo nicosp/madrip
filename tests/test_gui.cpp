@@ -81,10 +81,8 @@ void TestGui::readAndRip()
                     "naming = %tracknumber%\n"
                     "[metadata]\n"
                     "providers = cdtext\n"
-                    "[accuraterip]\n"
-                    "enabled = false\n"
-                    "[ctdb]\n"
-                    "enabled = false\n");
+                    "[verify]\n"
+                    "methods = none\n");
     MainWindow w(conf);
     w.show();
     auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
@@ -118,10 +116,10 @@ void TestGui::readAndRip()
     rip->trigger();
     QVERIFY(!rip->isEnabled());
     QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
-    QCOMPARE(table->item(0, 5)->text(), QStringLiteral("Read, not checked"));
+    QCOMPARE(table->item(0, 5)->text(), QStringLiteral("Not verified"));
     /* Track 2 is flagged pre-emphasised: de-emphasised, by default. */
     QCOMPARE(table->item(1, 5)->text(),
-             QStringLiteral("Read, not checked, de-emphasised"));
+             QStringLiteral("Not verified, de-emphasised"));
     QCOMPARE(table->item(2, 5)->text(), QString());
     QVERIFY(QFile::exists(QStringLiteral("gui-work/rips/01.pcm")));
     QVERIFY(QFile::exists(QStringLiteral("gui-work/rips/02.pcm")));
@@ -147,8 +145,8 @@ void TestGui::settingsKeepTheFile()
                       "\n"
                       "[drive]\n"
                       "Paranoia = Overlap\n"
-                      "[accuraterip]\n"
-                      "enabled = yes\n"
+                      "[verify]\n"
+                      "methods = ctdb, accuraterip\n"
                       "[tags]\n"
                       "COMMENT = kept\n";
     writeFile(conf, text);
@@ -161,6 +159,40 @@ void TestGui::settingsKeepTheFile()
     }
     /* Nothing changed, so nothing was rewritten. */
     QCOMPARE(readFile(conf), text);
+
+    /* The verification methods: the file's, checked, in its order, then
+     * the one it leaves out; one more checked and moved first, saved. */
+    {
+        SettingsDialog d(ctx, conf, conf);
+        auto *list = d.findChild<QListWidget *>(
+            QStringLiteral("verify/methods"));
+        QVERIFY(list);
+        QCOMPARE(list->count(), 3);
+        QStringList order;
+        for (int i = 0; i < list->count(); i++)
+            order << list->item(i)->text() +
+                         (list->item(i)->checkState() == Qt::Checked
+                              ? QStringLiteral("+")
+                              : QStringLiteral("-"));
+        QCOMPARE(order, (QStringList{QStringLiteral("ctdb+"),
+                                     QStringLiteral("accuraterip+"),
+                                     QStringLiteral("double-read-")}));
+        list->item(2)->setCheckState(Qt::Checked);
+        list->setCurrentRow(2);
+        QToolButton *up = nullptr;
+        for (auto *b : d.findChildren<QToolButton *>())
+            if (b->arrowType() == Qt::UpArrow)
+                up = b;
+        QVERIFY(up);
+        up->click();
+        up->click();
+        list->item(2)->setCheckState(Qt::Unchecked); /* accuraterip */
+        d.findChild<QDialogButtonBox *>()
+            ->button(QDialogButtonBox::Save)
+            ->click();
+        QCOMPARE(d.result(), int(QDialog::Accepted));
+    }
+    QVERIFY(readFile(conf).contains("methods = double-read,ctdb\n"));
     madrip_ctx_free(ctx);
 }
 
@@ -270,7 +302,7 @@ void TestGui::hiddenTrack()
     struct {
         const char *cue, *status;
         bool file;
-    } discs[] = {{"htoa.cue", "Read, not checked", true},
+    } discs[] = {{"htoa.cue", "Not verified", true},
                  {"htoa-silent.cue", "Silence: the cue sheet's PREGAP", false}};
     for (const auto &d : discs) {
         QString out = QStringLiteral("gui-work/hidden-") +
@@ -280,7 +312,7 @@ void TestGui::hiddenTrack()
                             out.toUtf8() +
                             "\nnaming = %tracknumber%\n"
                             "[metadata]\nproviders = none\n"
-                            "[accuraterip]\nenabled = false\n[ctdb]\nenabled = false\n");
+                            "[verify]\nmethods = none\n");
         MainWindow w(conf);
         auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
         auto *table = w.findChild<QTableWidget *>(QStringLiteral("tracks"));
@@ -316,7 +348,7 @@ void TestGui::editMetadata()
     writeFile(conf, "[output]\nformat = pcm\ndirectory = gui-work/edited\n"
                     "naming = %tracknumber% - %title%\n"
                     "[metadata]\nproviders = cdtext\n"
-                    "[accuraterip]\nenabled = false\n[ctdb]\nenabled = false\n");
+                    "[verify]\nmethods = none\n");
     MainWindow w(conf);
     auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
     auto *release = w.findChild<QComboBox *>(QStringLiteral("release"));
@@ -385,7 +417,7 @@ void TestGui::dataTrack()
                                    "data-tracks = ") +
                             (keep ? "iso" : "none") +
                             "\n[metadata]\nproviders = none\n"
-                            "[accuraterip]\nenabled = false\n[ctdb]\nenabled = false\n");
+                            "[verify]\nmethods = none\n");
         MainWindow w(conf);
         auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
         auto *table = w.findChild<QTableWidget *>(QStringLiteral("tracks"));
@@ -475,7 +507,7 @@ void TestGui::coverPreview()
                     "[metadata.musicbrainz]\nserver = " +
                         server + "/exact\ninterval = 0\n"
                     "[cover]\nserver = " + server + "/caa\n"
-                    "[accuraterip]\nenabled = false\n[ctdb]\nenabled = false\n");
+                    "[verify]\nmethods = none\n");
     MainWindow w(conf);
     auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
     auto *release = w.findChild<QComboBox *>(QStringLiteral("release"));
@@ -508,7 +540,7 @@ void TestGui::searchRelease()
                     "[metadata.musicbrainz]\nserver = " +
                         server + "/search\ninterval = 0\n"
                     "[cover]\nenabled = false\n"
-                    "[accuraterip]\nenabled = false\n[ctdb]\nenabled = false\n");
+                    "[verify]\nmethods = none\n");
     MainWindow w(conf);
     auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
     auto *release = w.findChild<QComboBox *>(QStringLiteral("release"));

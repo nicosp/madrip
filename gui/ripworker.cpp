@@ -98,7 +98,8 @@ void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
 {
     TrackResult r;
     r.number = t->number;
-    r.exact = t->stats.skips == 0 && (!t->tested || t->test_matches);
+    r.exact = t->stats.skips == 0 &&
+              (t->verified || !t->reread || t->reread_matches);
     if (t->is_data) {
         r.status = t->extracted
                        ? RipWorker::tr("Files copied out: %n", nullptr,
@@ -111,36 +112,26 @@ void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
                                        static_cast<int>(t->data.sectors));
         if (t->data.left_out)
             r.status += RipWorker::tr(" (run-out left out)");
-    } else if (!r.exact)
+    } else if (t->stats.skips)
         r.status = RipWorker::tr("%n sectors skipped", nullptr,
                                  static_cast<int>(t->stats.skips));
-    else if (!t->ar_checked)
-        r.status = RipWorker::tr("Read, not checked");
-    else if (t->ar.accurate)
-        r.status = RipWorker::tr("Accurate (%1 + %2 of %3)")
+    else if (!r.exact)
+        r.status = RipWorker::tr("Read differently twice");
+    else if (t->verified && t->verified_by == MADRIP_VERIFY_ACCURATERIP)
+        r.status = RipWorker::tr("Accurate: AccurateRip, %1 + %2 of %3")
                        .arg(t->ar.confidence_v2)
                        .arg(t->ar.confidence_v1)
                        .arg(t->ar.total);
-    else if (t->ar.silent)
-        r.status = RipWorker::tr("Silence (not checked)");
-    else if (t->ar.in_database)
-        r.status = RipWorker::tr("No match among %1 rips").arg(t->ar.total);
+    else if (t->verified && t->verified_by == MADRIP_VERIFY_CTDB)
+        r.status = RipWorker::tr("Accurate: CTDB, %1 of %2")
+                       .arg(t->ctdb.confidence)
+                       .arg(t->ctdb.total);
+    else if (t->verified)
+        r.status = RipWorker::tr("Verified: read the same twice");
     else
-        r.status = RipWorker::tr("Not in AccurateRip");
-    if (t->ctdb_checked && r.exact)
-        r.status += t->ctdb.accurate
-                        ? RipWorker::tr(", CTDB %1 of %2")
-                              .arg(t->ctdb.confidence)
-                              .arg(t->ctdb.total)
-                    : t->ctdb.in_database
-                        ? RipWorker::tr(", no CTDB match")
-                        : RipWorker::tr(", not in CTDB");
+        r.status = RipWorker::tr("Not verified");
     if (t->deemphasized)
         r.status += RipWorker::tr(", de-emphasised");
-    if (t->tested)
-        r.status += t->test_matches
-                        ? RipWorker::tr(", test and copy match")
-                        : RipWorker::tr(", test and copy DIFFER");
     for (size_t i = 0; i < t->path_count; i++)
         r.paths << QString::fromUtf8(t->paths[i]);
     emit static_cast<RipWorker *>(opaque)->trackDone(r);

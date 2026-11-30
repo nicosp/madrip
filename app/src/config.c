@@ -720,11 +720,6 @@ static const madrip_config_key schema[] = {
      "if not set."},
     {"drive", "retries", MADRIP_CONFIG_INT, NULL, 1, 1000, "20", "--retries",
      "Retries of a sector that does not read back the same."},
-    {"drive", "test-and-copy", MADRIP_CONFIG_BOOL, NULL, 0, 0, "false",
-     "--test-and-copy, --no-test-and-copy",
-     "Read each track twice, first to its checksums alone, and compare "
-     "their CRC32s: a track the drive does not read back the same is not "
-     "exact.  Twice as long."},
 
     {"output", "directory", MADRIP_CONFIG_PATH, NULL, 0, 0, ".", "--output",
      "Where the files go, with a directory per format when there are "
@@ -761,16 +756,16 @@ static const madrip_config_key schema[] = {
      "musicbrainz,cdtext", "--metadata",
      "Where to look the disc up, in order, or none."},
 
-    {"accuraterip", "enabled", MADRIP_CONFIG_BOOL, NULL, 0, 0, "true",
-     "--accuraterip, --no-accuraterip",
-     "Check the rip against AccurateRip."},
+    {"verify", "methods", MADRIP_CONFIG_LIST, "accuraterip|ctdb|double-read",
+     0, 0, "accuraterip,ctdb,double-read", "--verify",
+     "How to verify each track, in order, until one vouches for it: "
+     "AccurateRip, the CUETools database (CTDB), or reading it again "
+     "(double-read, which takes twice as long); or none."},
+
     {"accuraterip", "server", MADRIP_CONFIG_STRING, NULL, 0, 0, NULL,
      "--accuraterip-server",
      "Another AccurateRip server than the real one, as http://host:port."},
 
-    {"ctdb", "enabled", MADRIP_CONFIG_BOOL, NULL, 0, 0, "true",
-     "--ctdb, --no-ctdb",
-     "Check the rip against the CUETools database (CTDB) too."},
     {"ctdb", "server", MADRIP_CONFIG_STRING, NULL, 0, 0, NULL,
      "--ctdb-server",
      "Another CTDB server than the real one, as http://host:port."},
@@ -876,6 +871,37 @@ static void list_words(const char *words, char *out, size_t size)
 }
 
 /* Each name of a comma-separated list: a format or a provider, once. */
+/* MADRIP_CONFIG_LIST: words of k->values, each once, or none. */
+static madrip_status check_word_list(const madrip_config_key *k,
+                                     const char *value, madrip_error *err)
+{
+    if (same(value, "none"))
+        return MADRIP_OK;
+    char words[256];
+    list_words(k->values, words, sizeof(words));
+    for (const char *p = value;;) {
+        size_t n = strcspn(p, ",");
+        char word[64];
+        if (n == 0 || n >= sizeof(word))
+            return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                             "\"%s\" is not a list of %s, or none", value,
+                             words);
+        memcpy(word, p, n);
+        word[n] = '\0';
+        if (!one_of(word, k->values))
+            return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                             "%s is not %s", word, words);
+        for (const char *q = value; q < p; q++)
+            if ((q == value || q[-1] == ',') && strncmp(q, word, n) == 0 &&
+                (q[n] == ',' || q[n] == '\0'))
+                return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                 "%s is listed twice", word);
+        if (!p[n])
+            return MADRIP_OK;
+        p += n + 1;
+    }
+}
+
 static madrip_status check_list(const char *value, bool formats,
                                 madrip_error *err)
 {
@@ -955,6 +981,8 @@ static madrip_status check_schema_value(const madrip_config_key *k,
         return check_list(value, true, err);
     case MADRIP_CONFIG_PROVIDERS:
         return check_list(value, false, err);
+    case MADRIP_CONFIG_LIST:
+        return check_word_list(k, value, err);
     }
     return MADRIP_OK;
 }

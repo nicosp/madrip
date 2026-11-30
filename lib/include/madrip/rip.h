@@ -56,6 +56,36 @@ typedef enum madrip_deemphasis_mode {
 /** Most formats written at once. */
 #define MADRIP_RIP_MAX_FORMATS 8
 
+/** A way to vouch for a track's rip. */
+typedef enum madrip_verify_method {
+    /** Its checksums match AccurateRip's (madrip/accuraterip.h). */
+    MADRIP_VERIFY_ACCURATERIP,
+    /** Its CRC matches the CUETools database's (madrip/ctdb.h). */
+    MADRIP_VERIFY_CTDB,
+    /** Read again after the copy, it gives the same CRC32: the drive reads
+     * it back the same, as EAC's Test & Copy checks (a test read first)
+     * and dBpoweramp's and XLD's re-reads do for a track AccurateRip does
+     * not know.  The one method that takes time: the track is read
+     * twice. */
+    MADRIP_VERIFY_DOUBLE_READ,
+    MADRIP_VERIFY_METHODS /**< how many there are */
+} madrip_verify_method;
+
+/** The default methods, in order. */
+#define MADRIP_VERIFY_DEFAULT "accuraterip,ctdb,double-read"
+
+/** "accuraterip", "ctdb" or "double-read". */
+MADRIP_API const char *madrip_verify_method_name(madrip_verify_method m);
+
+/**
+ * Methods from a comma-separated list of their names, in order, each
+ * once; "none" (or "") for none.  @p methods has room for
+ * MADRIP_VERIFY_METHODS.
+ */
+MADRIP_API madrip_status madrip_verify_parse(const char *list,
+                                             madrip_verify_method *methods,
+                                             int *count, madrip_error *err);
+
 /** A track ripped, for madrip_rip_callbacks.track_done and
  * madrip_rip_track_at(). */
 typedef struct madrip_rip_track {
@@ -91,11 +121,16 @@ typedef struct madrip_rip_track {
      * iso_problem says why. */
     bool extracted;
     madrip_iso_extraction files;
-    /** Test & Copy (madrip_rip_options.test_and_copy): the test read's
-     * CRC32 and how it went; test_matches if it is the copy's (sums). */
-    bool tested, test_matches;
-    uint32_t test_crc32;
-    madrip_read_stats test_stats;
+    /** A method of madrip_rip_options.verify vouched for it: verified_by
+     * says which, the first in the list that did. */
+    bool verified;
+    madrip_verify_method verified_by;
+    /** MADRIP_VERIFY_DOUBLE_READ: the track was read again after the copy,
+     * to its checksums alone; reread_matches if that read's CRC32 is the
+     * copy's (sums).  One that differs makes the track not exact. */
+    bool reread, reread_matches;
+    uint32_t reread_crc32;
+    madrip_read_stats reread_stats;
 } madrip_rip_track;
 
 typedef struct madrip_rip_callbacks {
@@ -123,10 +158,6 @@ typedef struct madrip_rip_options {
     int paranoia;        /**< MADRIP_PARANOIA_*, or -1: full for drives,
                               off for images */
     int max_retries;     /**< 0: 20 */
-    /** Test & Copy: each track read twice, first to its checksums alone,
-     * then to the files, and their CRC32s compared; two that differ make
-     * the track not exact (the drive does not read it back the same). */
-    bool test_and_copy;
 
     /* What to write. */
     /** Comma-separated: "flac,mp3"; NULL: flac if this build has it, else
@@ -183,12 +214,12 @@ typedef struct madrip_rip_options {
                                         madrip_provider *provider,
                                         madrip_error *err);
 
-    /* AccurateRip. */
-    bool accuraterip;
+    /* Verification: the methods, in order, tried on each track until one
+     * vouches for it; one is enough.  The databases are asked only if
+     * listed; with none, nothing is verified. */
+    madrip_verify_method verify[MADRIP_VERIFY_METHODS];
+    int verify_count;
     const char *accuraterip_server; /**< NULL: the real one */
-
-    /* The CUETools database (madrip/ctdb.h). */
-    bool ctdb;
     const char *ctdb_server;        /**< NULL: the real one */
 
     /* Cover art: the release's front cover, from the Cover Art Archive
@@ -203,8 +234,9 @@ typedef struct madrip_rip_options {
 } madrip_rip_options;
 
 /** The defaults: the default drive, auto offset, flac, ReplayGain with
- * true peaks, MusicBrainz and CD-Text, AccurateRip, cover art of 500
- * pixels embedded and saved as "cover". */
+ * true peaks, MusicBrainz and CD-Text, verification by
+ * MADRIP_VERIFY_DEFAULT, cover art of 500 pixels embedded and saved as
+ * "cover". */
 MADRIP_API void madrip_rip_options_init(madrip_rip_options *options);
 
 /** A session.  @p options and what it points to must stay as they are
@@ -298,8 +330,10 @@ typedef struct madrip_rip_summary {
     madrip_gain album;      /**< if album_gain */
     bool cue_sheet;         /**< cue sheets were written */
     bool cover_art;         /**< cover art was embedded or saved */
-    int tested;             /**< read twice, by Test & Copy */
-    int test_mismatches;    /**< of those, whose two reads differ */
+    int verified;           /**< vouched for by some method */
+    int verified_by[MADRIP_VERIFY_METHODS]; /**< by each */
+    int reread;             /**< read again, by MADRIP_VERIFY_DOUBLE_READ */
+    int reread_mismatches;  /**< of those, whose two reads differ */
     int data_tracks;        /**< kept (madrip_rip_track_at() has them
                                  after the audio tracks) */
     /** The first format's log, or NULL if none was written. */
