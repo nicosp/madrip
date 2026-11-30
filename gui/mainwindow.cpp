@@ -137,6 +137,20 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
 
     connect(release_, &QComboBox::currentIndexChanged, this,
             &MainWindow::releaseChosen);
+    /* Track 0's tick is track 1's: it is ripped with it. */
+    connect(table_, &QTableWidget::itemChanged, this,
+            [this](QTableWidgetItem *item) {
+                int row = item->row();
+                if (item->column() != Rip || row < 1 ||
+                    row >= disc_.tracks.size() ||
+                    !disc_.tracks[row - 1].hidden)
+                    return;
+                QTableWidgetItem *hidden = table_->item(row - 1, Rip);
+                if (hidden && hidden->checkState() != item->checkState()) {
+                    QSignalBlocker block(table_);
+                    hidden->setCheckState(item->checkState());
+                }
+            });
 
     /* The worker, on its thread. */
     qRegisterMetaType<DiscInfo>();
@@ -349,7 +363,14 @@ void MainWindow::showTracks()
     for (int row = 0; row < disc_.tracks.size(); row++) {
         const TrackInfo &t = disc_.tracks[row];
         auto *tick = new QTableWidgetItem;
-        if (t.audio) {
+        if (t.hidden) {
+            /* Ripped with track 1, the next row: its tick is that one's. */
+            tick->setFlags(Qt::ItemIsEnabled);
+            tick->setToolTip(tr("Ripped with track 1: as track 0 if it is "
+                                "audio, the cue sheet's PREGAP if silence"));
+            QTableWidgetItem *next = table_->item(row + 1, Rip);
+            tick->setCheckState(next ? next->checkState() : Qt::Checked);
+        } else if (t.audio) {
             tick->setFlags(Qt::ItemIsUserCheckable | Qt::ItemIsEnabled);
             QTableWidgetItem *old = table_->item(row, Rip);
             tick->setCheckState(old ? old->checkState() : Qt::Checked);
@@ -367,6 +388,8 @@ void MainWindow::showTracks()
             title = r->tracks[t.number].first;
             artist = r->tracks[t.number].second;
         }
+        if (t.hidden && title.isEmpty())
+            title = tr("Hidden track (before track 1)");
         table_->setItem(row, Title, new QTableWidgetItem(title));
         table_->setItem(row, Artist, new QTableWidgetItem(artist));
         table_->setItem(row, Length, new QTableWidgetItem(duration(t.sectors)));
@@ -404,8 +427,12 @@ void MainWindow::rip()
     ripSectors_ = doneSectors_ = 0;
     for (int row = 0; row < table_->rowCount(); row++) {
         QTableWidgetItem *tick = table_->item(row, Rip);
+        /* Track 0 goes with track 1. */
+        if (disc_.tracks[row].hidden && row + 1 < table_->rowCount())
+            tick->setCheckState(table_->item(row + 1, Rip)->checkState());
         if (tick && tick->checkState() == Qt::Checked) {
-            tracks << disc_.tracks[row].number;
+            if (!disc_.tracks[row].hidden)
+                tracks << disc_.tracks[row].number;
             ripSectors_ += disc_.tracks[row].sectors;
             table_->item(row, Status)->setText(tr("Waiting"));
         } else if (table_->item(row, Status)) {
@@ -508,6 +535,14 @@ void MainWindow::onTrackDone(const TrackResult &track)
 
 void MainWindow::onRipped(const QString &summary, bool exact)
 {
+    /* Track 0 not kept as a file: silence, or in the disc's one file. */
+    int hidden = rowOf(0);
+    QTableWidgetItem *s = hidden >= 0 ? table_->item(hidden, Status) : nullptr;
+    if (s && (s->text() == tr("Waiting") ||
+              s->text().startsWith(tr("Reading"))))
+        s->setText(madrip_settings_get_bool(settings_, "output", "single-file")
+                       ? tr("In the file, as track 1's pregap")
+                       : tr("Silence: the cue sheet's PREGAP"));
     progress_->setValue(progress_->maximum());
     setBusy(false);
     onMessage(exact ? MADRIP_LOG_INFO : MADRIP_LOG_WARNING, summary);

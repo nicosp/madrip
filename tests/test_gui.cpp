@@ -12,6 +12,7 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -36,6 +37,7 @@ private slots:
     void settingsKeepTheFile();
     void themes();
     void about();
+    void hiddenTrack();
 };
 
 static void writeFile(const QString &path, const QByteArray &text)
@@ -243,6 +245,53 @@ void TestGui::about()
     auto *tabs = shown.findChild<QTabWidget *>(QStringLiteral("tabs"));
     tabs->setCurrentIndex(2);
     QVERIFY(shown.grab().save(QStringLiteral("gui-work/about-libraries.png")));
+}
+
+/* Track 0, what is before track 1: a row of its own, ripped with track
+ * 1; a file if it is audio, the cue sheet's PREGAP if silence. */
+void TestGui::hiddenTrack()
+{
+    QString dir = QFileInfo(image).absolutePath();
+    struct {
+        const char *cue, *status;
+        bool file;
+    } discs[] = {{"htoa.cue", "Read, not checked", true},
+                 {"htoa-silent.cue", "Silence: the cue sheet's PREGAP", false}};
+    for (const auto &d : discs) {
+        QString out = QStringLiteral("gui-work/hidden-") +
+                      QString::fromLatin1(d.cue);
+        QString conf = out + QStringLiteral(".conf");
+        writeFile(conf, QByteArray("[output]\nformat = pcm\ndirectory = ") +
+                            out.toUtf8() +
+                            "\nnaming = %tracknumber%\n"
+                            "[metadata]\nproviders = none\n"
+                            "[accuraterip]\nenabled = false\n");
+        MainWindow w(conf);
+        auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
+        auto *table = w.findChild<QTableWidget *>(QStringLiteral("tracks"));
+        auto *read = w.findChild<QAction *>(QStringLiteral("read"));
+        auto *rip = w.findChild<QAction *>(QStringLiteral("rip"));
+        drives->addItem(QString::fromLatin1(d.cue),
+                        dir + QLatin1Char('/') + QString::fromLatin1(d.cue));
+        drives->setCurrentIndex(drives->count() - 1);
+        read->trigger();
+        QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
+        QCOMPARE(table->rowCount(), 4);
+        QCOMPARE(table->item(0, 1)->text(), QStringLiteral("0"));
+        QCOMPARE(table->item(0, 2)->text(),
+                 QStringLiteral("Hidden track (before track 1)"));
+        QCOMPARE(table->item(0, 4)->text(), QStringLiteral("0:01"));
+        /* Its tick follows track 1's. */
+        table->item(1, 0)->setCheckState(Qt::Unchecked);
+        QCOMPARE(table->item(0, 0)->checkState(), Qt::Unchecked);
+        table->item(1, 0)->setCheckState(Qt::Checked);
+        QCOMPARE(table->item(0, 0)->checkState(), Qt::Checked);
+        rip->trigger();
+        QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
+        QCOMPARE(table->item(0, 5)->text(), QString::fromLatin1(d.status));
+        QCOMPARE(QFile::exists(out + QStringLiteral("/00.pcm")), d.file);
+        QVERIFY(QFile::exists(out + QStringLiteral("/01.pcm")));
+    }
 }
 
 int main(int argc, char **argv)

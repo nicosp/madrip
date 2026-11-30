@@ -136,9 +136,12 @@ void RipWorker::readDisc(const QString &device)
                               QString::fromUtf8(info.revision))
                          .simplified();
     const madrip_toc *toc = madrip_rip_toc(rip_);
+    /* What is before track 1, if anything: track 0. */
+    if (toc->track_count && toc->tracks[0].audio && toc->tracks[0].start > 0)
+        disc.tracks.push_back({0, toc->tracks[0].start, true, true});
     for (int i = 0; i < toc->track_count; i++)
         disc.tracks.push_back({toc->tracks[i].number, toc->tracks[i].length,
-                               toc->tracks[i].audio});
+                               toc->tracks[i].audio, false});
     size_t count = madrip_rip_release_count(rip_);
     const madrip_release *chosen = madrip_rip_chosen(rip_);
     for (size_t i = 0; i < count; i++) {
