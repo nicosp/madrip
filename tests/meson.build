@@ -95,6 +95,9 @@ if get_option('cli').allowed()
   # independently of libFLAC as linked into madrip.
   flac_prog = find_program('flac', required: false)
   metaflac_prog = find_program('metaflac', required: false)
+  test('man', python,
+    args: [files('test_man.py'), madrip_exe, files('../cli/madrip.1')],
+    depends: madrip_exe)
   test('cli', python,
     args: [files('test_cli.py'), madrip_exe, image[0], image[1],
            meson.current_build_dir() / 'cli-work',

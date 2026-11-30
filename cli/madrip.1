@@ -1,0 +1,384 @@
+.\" This file is part of madrip.
+.\" SPDX-License-Identifier: GPL-3.0-or-later
+.TH MADRIP 1 2026-11-30 "madrip 0.1.0" "User Commands"
+.SH NAME
+madrip \- rip audio CDs exactly
+.SH SYNOPSIS
+.B madrip
+.RI [ OPTIONS ]
+.I COMMAND
+.RI [ ARGUMENTS ]
+.SH DESCRIPTION
+.B madrip
+reads audio CDs exactly, and checks what it read against AccurateRip, the
+database of other people's rips of the same disc.
+It corrects the drive's read offset, reads the pregaps from the disc,
+tags the files from MusicBrainz or the disc's CD-Text, fetches cover art,
+measures ReplayGain 2.0, and writes FLAC, Opus, MP3, WAV or raw PCM,
+several formats at once, with a cue sheet and a log whose last line is a
+checksum of the rest.
+.PP
+A drive can be a disc image too: a cue sheet with its BIN, a cdrdao TOC
+or a Nero NRG.
+.PP
+Its settings come from the command line, then the configuration file, then
+madrip's defaults; see
+.BR CONFIGURATION .
+.SH COMMANDS
+.TP
+.B drives
+List the CD drives.
+.TP
+.B toc
+Print the disc's table of contents: its tracks with their starts, lengths,
+pregaps, flags and ISRCs, and the disc's MCN.
+.TP
+.B rip
+Read the audio tracks to files.
+.TP
+.B lookup
+Look the disc up, and show its IDs and the releases found.
+.TP
+.B offset
+Find the drive's read offset: from AccurateRip's list of drives, and from
+the disc in it, if AccurateRip knows it.
+.TP
+.BI check-log " LOG" \fR...
+Check the checksum that ends each of madrip's logs.
+.TP
+\fBconfig\fR [\fBlist\fR|\fBpath\fR|\fBget\fR \fIKEY\fR|\fBset\fR \fIKEY VALUE\fR|\fBadd\fR \fIKEY VALUE\fR|\fBunset\fR \fIKEY\fR]
+Show or change the configuration file:
+.B list
+(the default) shows every setting, with its option, default and value;
+.B path
+the file;
+.B get
+a value;
+.B set
+gives a setting its value, checked first;
+.B add
+another value, for tags;
+.B unset
+takes it out.
+A
+.I KEY
+is
+.IR SECTION . NAME ,
+such as
+.BR output.format .
+The rest of the file stays as it was, comments included.
+.TP
+.B formats
+List the output formats and metadata providers, with their options.
+.SH OPTIONS
+.SS What to read
+.TP
+.BR \-d ", " \-\-device " \fIDEV\fR"
+The drive, or a disc image (.cue, .bin, .toc, .nrg); the default drive if
+not given.
+.TP
+.BR \-t ", " \-\-tracks " \fILIST\fR"
+The tracks to rip, such as
+.BR 1,3-5 ;
+every audio track if not given.
+.TP
+.BR \-\-offset " \fIN\fR|" auto
+The drive's read offset in samples.
+.B auto
+(the default) takes it from AccurateRip's list of drives, or else finds it
+from the disc; images need none.
+.TP
+.BR \-p ", " \-\-paranoia " \fILEVEL\fR"
+How hard to check what is read:
+.BR off ,
+.B overlap
+or
+.BR full ;
+full for drives and off for images by default.
+.TP
+.BR \-r ", " \-\-retries " \fIN\fR"
+Retries of a sector that does not read back the same (default: 20).
+.SS What to write
+.TP
+.BR \-f ", " \-\-format " \fILIST\fR"
+The formats to write, all at once, such as
+.BR flac,opus :
+.BR flac ,
+.BR opus ,
+.BR mp3 ,
+.B wav
+and
+.BR pcm ,
+the audio exactly as read.
+FLAC by default, where this madrip has it, else WAV.
+.TP
+.BR \-O ", " \-\-option " \fIF\fB:\fIN\fB=\fIV\fR"
+Set format
+.IR F 's
+option
+.I N
+to
+.IR V ,
+such as
+.BR flac:compression-level=5 ;
+.B madrip formats
+lists them.
+.TP
+.BR \-o ", " \-\-output " \fIDIR\fR"
+The directory for the files (default: the current one), with a directory
+per format when there are several;
+.B \-
+writes one format to standard output.
+.TP
+.BR \-n ", " \-\-naming " \fITEMPLATE\fR"
+The files' names, in foobar2000's title formatting, with
+.B /
+between directories.
+The default is the album artist, the album, then the track:
+.IR "Artist/Album/07 - Title" .
+.TP
+.BI \-\-album-naming " TEMPLATE"
+The name of the cue sheet and log, next to the first track (default:
+.IR "%album artist% - %album%" ).
+.TP
+.BR \-\-single-file ", " \-\-no-single-file
+One file per format for the whole disc, named as the cue sheet and log
+beside it, with a cue sheet of every track's place in it; or one per track
+(the default).
+It takes no
+.BR \-t .
+.TP
+.BR \-T ", " \-\-tag " \fIKEY\fB=\fIVALUE\fR"
+Tag every track, over what the metadata says, such as
+.BR COMMENT=Ripped .
+.SS Metadata and cover art
+.TP
+.BR \-m ", " \-\-metadata " \fILIST\fR"
+Where to look the disc up, in order (default:
+.BR musicbrainz,cdtext ),
+or
+.BR none .
+.TP
+.BR \-M ", " \-\-metadata-option " \fIP\fB:\fIN\fB=\fIV\fR"
+Set provider
+.IR P 's
+option
+.I N
+to
+.IR V ,
+such as
+.BR musicbrainz:server=https://... .
+.TP
+.BI \-\-release " N"
+Tag with the
+.IR N th
+release
+.B madrip lookup
+shows, instead of the first that matches the disc ID.
+A release that matches the disc's TOC only closely is not used without
+it.
+.TP
+.BR \-\-cover-art ", " \-\-no-cover-art
+Fetch the release's front cover from the Cover Art Archive (the default),
+or not.
+.TP
+.BI \-\-cover-size " N"
+.BR 250 ,
+.B 500
+(the default),
+.B 1200
+pixels wide at most, or
+.BR original .
+.TP
+.BR \-\-cover-embed ", " \-\-no-cover-embed
+Embed it in each FLAC, Opus and MP3 file (the default), or not.
+.TP
+.BI \-\-cover-file " NAME"
+Save it beside the cue sheet and log as
+.IB NAME .jpg
+or
+.IB NAME .png
+(default:
+.BR cover );
+empty saves none.
+.SS Checking and loudness
+.TP
+.BR \-\-accuraterip ", " \-\-no-accuraterip
+Check the rip against AccurateRip (the default), or not.
+.TP
+.BR \-\-replaygain ", " \-\-no-replaygain
+Measure ReplayGain 2.0 and tag it (the default), or not.
+Opus files get Opus's own R128 gains.
+.TP
+.BI \-\-peak " KIND"
+The ReplayGain peak to tag:
+.B true
+(the default) or
+.BR sample .
+.SS Messages and settings
+.TP
+.BR \-q ", " \-\-quiet ", " \-\-no-quiet
+No progress, or progress.
+.TP
+.BR \-v ", " \-\-verbose
+More messages; twice for debugging.
+.TP
+.BI \-\-config " FILE"
+Read this configuration file instead of the one found; it must be there.
+.TP
+.B \-\-no-config
+Read no configuration file.
+.TP
+.BR \-h ", " \-\-help
+The options, in short.
+.TP
+.BR \-V ", " \-\-version
+The version, the libraries madrip uses with theirs, and its license.
+.SS For tests
+.TP
+.BI \-\-accuraterip-server " URL"
+.TQ
+.BI \-\-cover-art-server " URL"
+Another AccurateRip or Cover Art Archive than the real one.
+.SH CONFIGURATION
+Each option but
+.BR \-t ,
+.B \-\-release
+and
+.B \-T
+has a setting in a configuration file, an INI file:
+.PP
+.RS
+.nf
+[output]
+format = flac,opus
+directory = ~/Music
+
+[format.flac]
+compression-level = 8
+
+[tags]
+COMMENT = Ripped with madrip
+.fi
+.RE
+.PP
+.BI [format. NAME ]
+holds a format's options (as
+.BR \-O ),
+.BI [metadata. NAME ]
+a provider's (as
+.BR \-M ),
+and
+.B [tags]
+tags for every rip, under
+.BR \-T .
+.B madrip config
+lists every setting.
+A value that is wrong stops madrip, naming the file and line; an unknown
+key is a warning.
+.PP
+madrip reads the first of these that is there, and only that one:
+.IP 1. 4
+.B madrip.conf
+in the directory of the madrip program;
+.IP 2. 4
+the user's:
+.IB $XDG_CONFIG_HOME /madrip/madrip.conf\fR,
+else
+.BR ~/.config/madrip/madrip.conf ;
+.IP 3. 4
+the system's:
+.B madrip/madrip.conf
+in each directory of
+.B $XDG_CONFIG_DIRS
+.RB ( /etc/xdg ),
+then in the configuration directory of the build
+.RB ( /etc
+or
+.BR /usr/local/etc ).
+.PP
+.B madrip config set
+changes the file read, but for the system's: then it writes the user's,
+starting as a copy of it.
+.SH FILES
+Next to the first track (or the one file), for each format:
+.TP
+.IB "Artist - Album" .cue
+The cue sheet, in the layout EAC calls "gaps appended": each pregap at the
+end of the previous track's file.
+UTF-8, without a byte order mark, its lines ending in CR LF.
+Only a rip of the whole disc has one.
+.TP
+.IB "Artist - Album" .log
+What madrip did and found, track by track.
+Its last line is a SHA-256 checksum of the rest, which
+.B madrip check-log
+checks: it shows a change to the log, though as madrip is open source it
+cannot prove one was not made on purpose.
+.TP
+.BR cover.jpg ", " cover.png
+The front cover, when there is one.
+.SH EXIT STATUS
+.TP
+.B 0
+Done.
+.TP
+.B 1
+It failed: no disc, a read or write error.
+.TP
+.B 2
+A command, option or setting that is wrong.
+.TP
+.B 3
+A rip with sectors that could not be read back the same and were
+skipped: not exact.
+For
+.BR check-log ,
+a log that was changed, or has no checksum.
+.TP
+.B 130
+Stopped (Ctrl-C).
+.SH ENVIRONMENT
+.TP
+.BR XDG_CONFIG_HOME ", " XDG_CONFIG_DIRS ", " HOME
+Where the configuration file is looked for; on Windows,
+.B APPDATA
+and
+.BR PROGRAMDATA .
+.SH EXAMPLES
+Rip the disc in the default drive to FLAC, in the current directory:
+.PP
+.RS
+madrip rip
+.RE
+.PP
+To FLAC and Opus at once, in
+.BR ~/Music :
+.PP
+.RS
+madrip rip \-f flac,opus \-o ~/Music
+.RE
+.PP
+The whole disc to one FLAC file with its cue sheet:
+.PP
+.RS
+madrip rip \-\-single-file
+.RE
+.PP
+Keep MP3 as the format from now on:
+.PP
+.RS
+madrip config set output.format mp3
+.RE
+.SH AUTHORS
+The madrip authors, whom the
+.B AUTHORS
+file lists.
+.SH BUGS
+At https://github.com/nicosp/madrip/issues.
+.SH SEE ALSO
+.BR cdparanoia (1),
+.BR flac (1),
+.BR opusenc (1)
+.PP
+madrip-gui, madrip in a window, takes the same settings.

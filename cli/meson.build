@@ -5,3 +5,5 @@ madrip_exe = executable('madrip', 'main.c', madrip_win_resources,
   override_options: strict_options,
   install: true,
 )
+
+install_man('madrip.1')

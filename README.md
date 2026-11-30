@@ -252,6 +252,9 @@ meson test -C build
 meson install -C build
 ```
 
+`man madrip` has every command and option; `madrip --help` has them in
+short.
+
 It uses libcdio (2.3 or newer, the first to follow a cue sheet's FILE
 line), libcdio-paranoia, libebur128 and cJSON, and if they are there libFLAC,
 libopusenc (and libopus), LAME and libcurl. Each comes
