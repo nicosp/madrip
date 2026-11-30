@@ -23,6 +23,7 @@
 #include <QTabWidget>
 #include <QStatusBar>
 #include <QTableWidget>
+#include <QToolButton>
 #include <QTest>
 
 #include "aboutdialog.h"
@@ -47,6 +48,7 @@ private slots:
     void dataTrack();
     void windowState();
     void coverPreview();
+    void searchRelease();
 };
 
 static void writeFile(const QString &path, const QByteArray &text)
@@ -487,6 +489,43 @@ void TestGui::coverPreview()
     QTRY_VERIFY_WITH_TIMEOUT(cover->isHidden(), 10000);
     release->setCurrentIndex(1);
     QTRY_VERIFY_WITH_TIMEOUT(!cover->isHidden(), 10000);
+}
+
+/* A disc its ID does not find, searched for by artist and title in
+ * with_servers.py's fake MusicBrainz: the releases found are listed, and
+ * the first is chosen. */
+void TestGui::searchRelease()
+{
+    QByteArray server = qgetenv("MADRIP_TEST_SERVER");
+    if (server.isEmpty())
+        QSKIP("no test server (run by with_servers.py)");
+    QString conf = QStringLiteral("gui-work/search.conf");
+    writeFile(conf, "[metadata]\nproviders = musicbrainz\n"
+                    "[metadata.musicbrainz]\nserver = " +
+                        server + "/search\ninterval = 0\n"
+                    "[cover]\nenabled = false\n"
+                    "[accuraterip]\nenabled = false\n");
+    MainWindow w(conf);
+    auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
+    auto *release = w.findChild<QComboBox *>(QStringLiteral("release"));
+    auto *table = w.findChild<QTableWidget *>(QStringLiteral("tracks"));
+    auto *search = w.findChild<QToolButton *>(QStringLiteral("search"));
+    auto *rip = w.findChild<QAction *>(QStringLiteral("rip"));
+    QVERIFY(search && !search->isEnabled()); /* no disc read yet */
+    drives->addItem(QStringLiteral("disc.cue"), image);
+    drives->setCurrentIndex(drives->count() - 1);
+    w.findChild<QAction *>(QStringLiteral("read"))->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
+    QCOMPARE(release->count(), 1); /* none: the disc ID is unknown */
+    QVERIFY(search->isEnabled());
+    QVERIFY(QMetaObject::invokeMethod(&w, "startSearch",
+                                      Q_ARG(QString, QStringLiteral("The Testers")),
+                                      Q_ARG(QString, QStringLiteral("Noise Café"))));
+    QTRY_COMPARE_WITH_TIMEOUT(release->count(), 3, 20000);
+    QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
+    QCOMPARE(release->currentIndex(), 1);
+    QVERIFY(release->currentText().contains(QStringLiteral(", search")));
+    QCOMPARE(table->item(0, 2)->text(), QStringLiteral("First Track"));
 }
 
 int main(int argc, char **argv)

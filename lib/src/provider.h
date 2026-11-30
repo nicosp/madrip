@@ -37,6 +37,10 @@ typedef struct madrip_provider_class {
     /* Add what is found to @out; finding nothing is not an error. */
     madrip_status (*lookup)(void *settings, const madrip_lookup *lookup,
                             madrip_releases *out, madrip_error *err);
+    /* The same by artist and title (either NULL): NULL if it cannot. */
+    madrip_status (*search)(void *settings, const madrip_lookup *lookup,
+                            const char *artist, const char *title,
+                            madrip_releases *out, madrip_error *err);
 } madrip_provider_class;
 
 extern const madrip_provider_class madrip_provider_musicbrainz;

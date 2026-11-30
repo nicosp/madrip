@@ -17,6 +17,11 @@
 #include <QCloseEvent>
 #include <QDir>
 #include <QFileInfo>
+#include <QToolButton>
+#include <QPushButton>
+#include <QFormLayout>
+#include <QDialogButtonBox>
+#include <QDialog>
 #include <QKeySequence>
 #include <QSettings>
 #include <QHeaderView>
@@ -158,7 +163,16 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     release_->setToolTip(tr("The release to tag with"));
     /* The release and the album, its cover beside them. */
     auto *headText = new QVBoxLayout;
-    headText->addWidget(release_);
+    auto *releaseRow = new QHBoxLayout;
+    releaseRow->addWidget(release_, 1);
+    search_ = new QToolButton;
+    search_->setObjectName(QStringLiteral("search"));
+    search_->setText(tr("Search…"));
+    search_->setToolTip(tr("Search MusicBrainz by artist and title, for a "
+                           "disc its ID does not find"));
+    connect(search_, &QToolButton::clicked, this, &MainWindow::askSearch);
+    releaseRow->addWidget(search_);
+    headText->addLayout(releaseRow);
     cover_ = new QLabel;
     cover_->setObjectName(QStringLiteral("cover"));
     cover_->setFixedSize(96, 96);
@@ -269,6 +283,8 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     connect(this, &MainWindow::requestEject, worker_, &RipWorker::eject);
     connect(worker_, &RipWorker::ejected, this, &MainWindow::onEjected);
     connect(worker_, &RipWorker::cover, this, &MainWindow::onCover);
+    connect(this, &MainWindow::requestSearch, worker_, &RipWorker::search);
+    connect(worker_, &RipWorker::searched, this, &MainWindow::onSearched);
     connect(worker_, &RipWorker::discRead, this, &MainWindow::onDiscRead);
     connect(worker_, &RipWorker::progress, this, &MainWindow::onProgress);
     connect(worker_, &RipWorker::message, this, &MainWindow::onMessage);
@@ -425,6 +441,7 @@ void MainWindow::setBusy(bool busy)
                                .isFile());
     drives_->setEnabled(!busy);
     release_->setEnabled(!busy && canRip_ && release_->count() > 1);
+    search_->setEnabled(!busy && canRip_);
     ripAct_->setEnabled(!busy && canRip_);
     stopAct_->setEnabled(busy);
     table_->setEnabled(!busy);
@@ -539,15 +556,7 @@ void MainWindow::onDiscRead(const DiscInfo &disc)
 {
     disc_ = disc;
     canRip_ = true;
-    QSignalBlocker block(release_);
-    release_->clear();
-    release_->addItem(tr("No release: tag with what the disc says"));
-    for (const ReleaseInfo &r : disc_.releases)
-        release_->addItem(QStringLiteral("%1 [%2%3]")
-                              .arg(r.description, r.provider,
-                                   r.exact ? QString()
-                                           : tr(", close TOC only")));
-    release_->setCurrentIndex(disc_.chosen + 1);
+    fillReleases();
     showTracks();
     setBusy(false);
     int audio = 0;
@@ -559,6 +568,80 @@ void MainWindow::onDiscRead(const DiscInfo &disc)
     if (!disc_.releases.isEmpty() && disc_.chosen < 0)
         onMessage(MADRIP_LOG_INFO, tr("No release matches the disc ID: "
                                       "choose one above, or none."));
+}
+
+void MainWindow::fillReleases()
+{
+    QSignalBlocker block(release_);
+    release_->clear();
+    release_->addItem(tr("No release: tag with what the disc says"));
+    for (const ReleaseInfo &r : disc_.releases)
+        release_->addItem(QStringLiteral("%1 [%2%3]")
+                              .arg(r.description, r.provider,
+                                   r.searched ? tr(", search")
+                                   : r.exact  ? QString()
+                                              : tr(", close TOC only")));
+    release_->setCurrentIndex(disc_.chosen + 1);
+}
+
+void MainWindow::askSearch()
+{
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Search MusicBrainz"));
+    auto *form = new QFormLayout(&dialog);
+    auto *artist = new QLineEdit(albumArtist_->text());
+    auto *title = new QLineEdit(albumTitle_->text());
+    form->addRow(tr("Artist:"), artist);
+    form->addRow(tr("Title:"), title);
+    form->addRow(new QLabel(tr("Releases with a disc of as many tracks as "
+                               "this one are listed with the others.")));
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok |
+                                         QDialogButtonBox::Cancel);
+    buttons->button(QDialogButtonBox::Ok)->setText(tr("Search"));
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    form->addRow(buttons);
+    if (dialog.exec() == QDialog::Accepted)
+        startSearch(artist->text(), title->text());
+}
+
+void MainWindow::startSearch(const QString &artist, const QString &title)
+{
+    if (artist.trimmed().isEmpty() && title.trimmed().isEmpty()) {
+        statusBar()->showMessage(tr("A search needs an artist or a title."));
+        return;
+    }
+    setBusy(true);
+    statusBar()->showMessage(tr("Searching MusicBrainz…"));
+    emit requestSearch(artist, title);
+}
+
+void MainWindow::onSearched(const DiscInfo &releases, int found,
+                            const QString &error)
+{
+    setBusy(false);
+    disc_.releases = releases.releases;
+    disc_.chosen = releases.chosen;
+    if (found < 0) {
+        fillReleases();
+        onMessage(MADRIP_LOG_WARNING, tr("Search: %1").arg(error));
+        statusBar()->showMessage(tr("Search: %1").arg(error));
+        return;
+    }
+    fillReleases();
+    statusBar()->showMessage(tr("The search found %n release(s)", nullptr,
+                                found));
+    /* Asked for: the first found is chosen (another, or none, can be). */
+    if (found > 0) {
+        int first = static_cast<int>(disc_.releases.size()) - found + 1;
+        {
+            QSignalBlocker block(release_);
+            release_->setCurrentIndex(first);
+        }
+        releaseChosen(first);
+    } else {
+        showTracks();
+    }
 }
 
 void MainWindow::releaseChosen(int item)

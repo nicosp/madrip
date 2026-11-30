@@ -135,6 +135,27 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.reply(200, COVER, 'image/png')
         if parts[:1] == ['nocaa']:
             return self.reply(404, 'not found', 'text/plain')
+        # A search: the disc ID unknown; releases found by artist and
+        # title, one of them of 12 tracks; each found by its MBID.
+        if parts[:1] == ['search'] and parts[1:4] == ['ws', '2', 'discid']:
+            return self.reply(404, '{"error": "Not Found"}')
+        if parts[:1] == ['search'] and parts[1:4] == ['ws', '2', 'release']:
+            releases = json.loads(self.data['exact'])['releases']
+            if len(parts) == 4:
+                found = [{'id': r['id'], 'title': r['title'], 'score': 100,
+                          'media': [{'format': m.get('format'),
+                                     'track-count': m['track-count']}
+                                    for m in r['media']]}
+                         for r in releases]
+                found.insert(1, {'id': '99999999-9999-4999-8999-999999999999',
+                                 'title': 'Too Long', 'score': 90,
+                                 'media': [{'format': 'CD',
+                                            'track-count': 12}]})
+                return self.reply(200, json.dumps({'releases': found}))
+            for r in releases:
+                if r['id'] == parts[4]:
+                    return self.reply(200, json.dumps(r))
+            return self.reply(404, '{"error": "Not Found"}')
         if len(parts) != 5 or parts[1:4] != ['ws', '2', 'discid']:
             return self.reply(400, '{}')
         kind, discid = parts[0], parts[4]
@@ -421,6 +442,46 @@ def main():
     assert 'going on without it' in p.stderr, p.stderr
     # CD-Text, the next provider, gave the names.
     assert audio(out3) == ['02 - Second.flac'], audio(out3)
+
+    # A search by artist and title, where the disc ID finds nothing: the
+    # releases with a CD of 3 tracks, fetched whole; the one of 12, not.
+    search_server = ['-M', f'musicbrainz:server={base}/search',
+                     '-M', 'musicbrainz:interval=0']
+    before = len(Handler.requests)
+    p = subprocess.run([madrip, 'lookup', '-d', cue, '-m', 'musicbrainz',
+                        *search_server, '--search-artist', 'The Testers',
+                        '--search-title', 'Noise "Café"'],
+                       capture_output=True, text=True, encoding='utf-8')
+    assert p.returncode == 0, p.stderr
+    assert 'the search found 2 releases' in p.stderr, p.stderr
+    assert '2 releases found' in p.stdout, p.stdout
+    assert '1. [musicbrainz, search] The Testers & Ms. Guest' in p.stdout, \
+        p.stdout
+    asked = Handler.requests[before:]
+    queries = [urllib.parse.parse_qs(q)['query'][0] for path, q, _, _ in asked
+               if path == '/search/ws/2/release']
+    assert queries == ['release:"Noise \\"Café\\"" AND artist:"The Testers"'
+                       ' AND tracksmedium:3'], queries
+    fetched = [path.rsplit('/', 1)[1] for path, _, _, _ in asked
+               if path.startswith('/search/ws/2/release/')]
+    assert fetched == ['11111111-1111-4111-8111-111111111111',
+                       '55555555-5555-4555-8555-555555555555'], fetched
+    # Ripped with one: --release picks it, as a search's are not exact.
+    out4 = os.path.join(work, 'searched')
+    p = subprocess.run([madrip, 'rip', '-q', '-d', cue, '-o', out4, '-f', 'pcm',
+                        '-m', 'musicbrainz', *search_server, '--no-cover-art',
+                        '--no-accuraterip', '-n', '%tracknumber% - %title%',
+                        '--search-title', 'Noise Café', '--release', '2'],
+                       capture_output=True, text=True, encoding='utf-8')
+    assert p.returncode == 0, p.stderr
+    assert sorted(os.listdir(out4))[:3] == [
+        '01 - First Track.pcm', '02 - Second Track.pcm',
+        '03 - Third_ Track_.pcm'], os.listdir(out4)
+    # No provider that can search.
+    p = subprocess.run([madrip, 'lookup', '-d', cue, '-m', 'cdtext',
+                        '--search-title', 'Noise Café'],
+                       capture_output=True, text=True)
+    assert p.returncode == 2 and 'can search' in p.stderr, p.stderr
 
     # Usage errors.
     for args in (['-m', 'nope'], ['--release', '9'],

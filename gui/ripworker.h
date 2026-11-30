@@ -34,6 +34,7 @@ struct ReleaseInfo {
     QString description, provider;
     bool exact = false;
     QString album, artist, date, genre;
+    bool searched = false; /* found by a search, not the lookup */
     QMap<int, QPair<QString, QString>> tracks; /* title, artist */
 };
 
@@ -89,11 +90,16 @@ public slots:
     void rip(const QVector<int> &tracks, const TagEdits &edits);
     /* Let the session go: the settings it was made from change. */
     void forget();
+    /* Search MusicBrainz by artist and title (either empty): searched,
+     * with every release (those found last), how many were found, or -1
+     * and why not. */
+    void search(const QString &artist, const QString &title);
     /* Let the session go, then open @device's tray: ejected or failed. */
     void eject(const QString &device);
 
 signals:
     void ejected();
+    void searched(const DiscInfo &releases, int found, const QString &error);
     /* The chosen release's front cover, small, for the window; empty
      * for none (no release, none at the Cover Art Archive, cover art
      * off). */
@@ -123,6 +129,8 @@ private:
     std::atomic<bool> stop_{false};
     /* Covers fetched for this session's releases. */
     QHash<const madrip_release *, QByteArray> covers_;
+    size_t lookedUp_ = 0; /* releases the lookup found; a search's after */
+    void describeReleases(DiscInfo &disc) const;
     void fetchCover();
 };
 

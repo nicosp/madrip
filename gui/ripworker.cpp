@@ -199,16 +199,50 @@ void RipWorker::readDisc(const QString &device)
     for (int i = 0; i < toc->track_count; i++)
         disc.tracks.push_back({toc->tracks[i].number, toc->tracks[i].length,
                                toc->tracks[i].audio, false});
+    lookedUp_ = madrip_rip_release_count(rip_);
+    describeReleases(disc);
+    emit discRead(disc);
+    fetchCover();
+}
+
+void RipWorker::describeReleases(DiscInfo &disc) const
+{
     size_t count = madrip_rip_release_count(rip_);
     const madrip_release *chosen = madrip_rip_chosen(rip_);
+    disc.releases.clear();
+    disc.chosen = -1;
     for (size_t i = 0; i < count; i++) {
         const madrip_release *rel = madrip_rip_release_at(rip_, i);
         disc.releases.push_back(describe(rel));
+        disc.releases.back().searched = i >= lookedUp_;
         if (rel == chosen)
             disc.chosen = static_cast<int>(i);
     }
-    emit discRead(disc);
-    fetchCover();
+}
+
+void RipWorker::search(const QString &artist, const QString &title)
+{
+    DiscInfo releases;
+    if (!rip_) {
+        emit searched(releases, -1, tr("Read the disc first."));
+        return;
+    }
+    stop_ = false;
+    QByteArray a = artist.trimmed().toUtf8(), t = title.trimmed().toUtf8();
+    size_t found = 0;
+    madrip_error err;
+    madrip_status st = madrip_rip_search(rip_, a.isEmpty() ? nullptr : a.constData(),
+                                         t.isEmpty() ? nullptr : t.constData(),
+                                         &found, &err);
+    /* The releases an earlier search found are gone: their covers too. */
+    covers_.clear();
+    describeReleases(releases);
+    if (st == MADRIP_OK)
+        emit searched(releases, static_cast<int>(found), QString());
+    else
+        emit searched(releases, -1,
+                      st == MADRIP_ERR_CANCELLED ? tr("Stopped.")
+                                                 : QString::fromUtf8(err.message));
 }
 
 void RipWorker::forget()

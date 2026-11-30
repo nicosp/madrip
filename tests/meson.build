@@ -105,7 +105,8 @@ if gui_enabled
     if curl_dep.found()
       test('gui-fetch', python,
         args: [files('with_servers.py'), meson.current_source_dir() / 'data',
-               image[1], test_gui.full_path(), image[0], 'coverPreview'],
+               image[1], test_gui.full_path(), image[0], 'coverPreview',
+               'searchRelease'],
         depends: [test_gui, image],
         workdir: meson.current_build_dir(), env: config_env, timeout: 120,
         is_parallel: false)

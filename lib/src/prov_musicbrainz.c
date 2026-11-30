@@ -387,6 +387,60 @@ static int map_tracks(const madrip_toc *toc, int medium_tracks,
     return n;
 }
 
+/* One release, @rel, as the medium of it that is this disc: exact if
+ * @exact (a disc ID match) and the medium carries the disc ID. */
+static madrip_status parse_release(const cJSON *rel, const madrip_lookup *l,
+                                   bool exact, madrip_releases *out,
+                                   madrip_error *err)
+{
+    int numbers[MADRIP_MAX_TRACKS];
+    int position = 0, discs = 0;
+    const cJSON *medium = find_medium(rel, l->ids->musicbrainz,
+                                      l->ids->audio_tracks, &position, &discs);
+    if (!medium)
+        return MADRIP_OK;
+    const cJSON *tracks = arr(medium, "tracks");
+    int count = cJSON_GetArraySize(tracks);
+    int mapped = map_tracks(l->toc, count, numbers);
+
+    madrip_release *r = madrip_releases_add(out, "musicbrainz");
+    if (!r)
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    bool medium_exact = false;
+    if (exact) {
+        /* Every medium carrying the ID is exact; one found by its track
+         * count is not. */
+        const cJSON *d;
+        FOR_EACH(d, arr(medium, "discs"))
+        {
+            const char *did = str(d, "id");
+            medium_exact = medium_exact ||
+                           (did && strcmp(did, l->ids->musicbrainz) == 0);
+        }
+    }
+    madrip_release_set_exact(r, medium_exact);
+
+    madrip_tags *album = madrip_release_album(r);
+    bool ok = album_tags(album, rel, medium, position, discs,
+                         medium_exact ? l->ids->musicbrainz : NULL);
+    int i = 0;
+    const cJSON *track;
+    FOR_EACH(track, tracks)
+    {
+        if (!ok || i >= mapped)
+            break;
+        const cJSON *pos = cJSON_GetObjectItemCaseSensitive(track, "position");
+        int number = cJSON_IsNumber(pos) ? pos->valueint : i + 1;
+        madrip_tags *t = madrip_release_track(r, numbers[i]);
+        ok = t && track_tags(t, track, number);
+        i++;
+    }
+    if (ok)
+        ok = describe(r, album);
+    return ok ? MADRIP_OK
+              : madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+}
+
 static madrip_status parse(const char *body, const madrip_lookup *l,
                            madrip_releases *out, madrip_error *err)
 {
@@ -400,67 +454,32 @@ static madrip_status parse(const char *body, const madrip_lookup *l,
      * is a list of releases. */
     const char *id = str(root, "id");
     bool exact = id && strcmp(id, l->ids->musicbrainz) == 0;
-    const cJSON *releases = arr(root, "releases");
-
     madrip_status st = MADRIP_OK;
     const cJSON *rel;
-    FOR_EACH(rel, releases)
+    FOR_EACH(rel, arr(root, "releases"))
     {
-        int numbers[MADRIP_MAX_TRACKS];
-        int position = 0, discs = 0;
-        const cJSON *medium = find_medium(rel, l->ids->musicbrainz,
-                                          l->ids->audio_tracks, &position,
-                                          &discs);
-        if (!medium)
-            continue;
-        const cJSON *tracks = arr(medium, "tracks");
-        int count = cJSON_GetArraySize(tracks);
-        int mapped = map_tracks(l->toc, count, numbers);
-
-        madrip_release *r = madrip_releases_add(out, "musicbrainz");
-        if (!r) {
-            st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        if ((st = parse_release(rel, l, exact, out, err)) != MADRIP_OK)
             break;
-        }
-        bool medium_exact = exact;
-        if (exact) {
-            /* Every medium carrying the ID is exact; one found by its track
-             * count is not. */
-            medium_exact = false;
-            const cJSON *d;
-            FOR_EACH(d, arr(medium, "discs"))
-            {
-                const char *did = str(d, "id");
-                medium_exact = medium_exact ||
-                               (did && strcmp(did, l->ids->musicbrainz) == 0);
-            }
-        }
-        madrip_release_set_exact(r, medium_exact);
-
-        madrip_tags *album = madrip_release_album(r);
-        bool ok = album_tags(album, rel, medium, position, discs,
-                             medium_exact ? l->ids->musicbrainz : NULL);
-        int i = 0;
-        const cJSON *track;
-        FOR_EACH(track, tracks)
-        {
-            if (!ok || i >= mapped)
-                break;
-            const cJSON *pos = cJSON_GetObjectItemCaseSensitive(track,
-                                                                "position");
-            int number = cJSON_IsNumber(pos) ? pos->valueint : i + 1;
-            madrip_tags *t = madrip_release_track(r, numbers[i]);
-            ok = t && track_tags(t, track, number);
-            i++;
-        }
-        if (ok)
-            ok = describe(r, album);
-        if (!ok) {
-            st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
-            break;
-        }
     }
     cJSON_Delete(root);
+    return st;
+}
+
+/* GET @url, waiting our turn; 503 means slow down: try again, waiting
+ * longer each time.  @res is the last answer. */
+static madrip_status get(const mb_settings *s, const madrip_lookup *l,
+                         const char *url, madrip_http_response *res,
+                         madrip_error *err)
+{
+    madrip_status st = MADRIP_OK;
+    for (int attempt = 0; attempt < 4; attempt++) {
+        wait_turn(l->ctx, s->interval_ms * (attempt + 1));
+        st = madrip_http_get(l->ctx, url, "application/json", l->cancel,
+                             l->cancel_opaque, res, err);
+        if (st != MADRIP_OK || res->status != 503 || attempt == 3)
+            break;
+        madrip_http_response_free(res);
+    }
     return st;
 }
 
@@ -488,17 +507,8 @@ static madrip_status mb_lookup(void *settings, const madrip_lookup *l,
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     }
 
-    /* 503 means slow down: try again, waiting longer each time. */
     madrip_http_response res = {0};
-    madrip_status st = MADRIP_OK;
-    for (int attempt = 0; attempt < 4; attempt++) {
-        wait_turn(l->ctx, s->interval_ms * (attempt + 1));
-        st = madrip_http_get(l->ctx, url.s, "application/json", l->cancel,
-                             l->cancel_opaque, &res, err);
-        if (st != MADRIP_OK || res.status != 503)
-            break;
-        madrip_http_response_free(&res);
-    }
+    madrip_status st = get(s, l, url.s, &res, err);
     if (st == MADRIP_OK) {
         if (res.status == 404) {
             /* Unknown disc, and no TOC close to it. */
@@ -515,11 +525,142 @@ static madrip_status mb_lookup(void *settings, const madrip_lookup *l,
     return st;
 }
 
+#define SEARCH_LIMIT 25   /* releases a search asks for */
+#define SEARCH_FETCH 5    /* of those that fit the disc, fetched whole */
+
+/* @value as a Lucene phrase: in quotes, its quotes and backslashes
+ * escaped. */
+static void phrase(madrip_strbuf *b, const char *value)
+{
+    madrip_strbuf_add(b, "\"");
+    for (const char *c = value; *c; c++) {
+        char one[3] = {0};
+        if (*c == '"' || *c == '\\')
+            one[0] = '\\';
+        one[one[0] ? 1 : 0] = *c;
+        madrip_strbuf_add(b, one);
+    }
+    madrip_strbuf_add(b, "\"");
+}
+
+/* An MBID, as MusicBrainz gives them: put in a URL as it is. */
+static bool mbid(const char *id)
+{
+    if (!id || strlen(id) != 36)
+        return false;
+    for (int i = 0; i < 36; i++) {
+        char c = id[i];
+        bool dash = i == 8 || i == 13 || i == 18 || i == 23;
+        if (dash ? c != '-' : !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))
+            return false;
+    }
+    return true;
+}
+
+/* Whether a release found by a search has a CD (or a medium of no
+ * format) of as many tracks as the disc. */
+static bool fits(const cJSON *rel, int tracks)
+{
+    const cJSON *m;
+    FOR_EACH(m, arr(rel, "media"))
+    {
+        const cJSON *tc = cJSON_GetObjectItemCaseSensitive(m, "track-count");
+        const char *format = str(m, "format");
+        if (cJSON_IsNumber(tc) && tc->valueint == tracks &&
+            (!format || strstr(format, "CD")))
+            return true;
+    }
+    return false;
+}
+
+static madrip_status mb_search(void *settings, const madrip_lookup *l,
+                               const char *artist, const char *title,
+                               madrip_releases *out, madrip_error *err)
+{
+    const mb_settings *s = settings;
+    if (!s->server)
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+
+    /* Releases by that artist and title, with a medium of as many tracks:
+     * the search gives their media, not their tracks. */
+    madrip_strbuf q = {0};
+    if (title) {
+        madrip_strbuf_add(&q, "release:");
+        phrase(&q, title);
+    }
+    if (artist) {
+        madrip_strbuf_add(&q, title ? " AND artist:" : "artist:");
+        phrase(&q, artist);
+    }
+    madrip_strbuf_addf(&q, " AND tracksmedium:%d", l->ids->audio_tracks);
+    char *query = q.failed ? NULL : madrip_url_escape(q.s);
+    madrip_strbuf_free(&q);
+    madrip_strbuf url = {0};
+    if (query)
+        madrip_strbuf_addf(&url, "%s/ws/2/release?query=%s&limit=%d&fmt=json",
+                           s->server, query, SEARCH_LIMIT);
+    free(query);
+    if (!query || url.failed) {
+        madrip_strbuf_free(&url);
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    }
+    madrip_http_response res = {0};
+    madrip_status st = get(s, l, url.s, &res, err);
+    madrip_strbuf_free(&url);
+    if (st == MADRIP_OK && res.status != 200)
+        st = madrip_set_error(err, MADRIP_ERR_NETWORK,
+                              "musicbrainz: %s answered %ld to a search",
+                              s->server, res.status);
+    cJSON *found = st == MADRIP_OK ? cJSON_Parse(res.body) : NULL;
+    madrip_http_response_free(&res);
+    if (st != MADRIP_OK)
+        return st;
+    if (!found || !cJSON_IsObject(found)) {
+        cJSON_Delete(found);
+        return madrip_set_error(err, MADRIP_ERR_PARSE,
+                                "musicbrainz: the search's answer is not JSON");
+    }
+
+    /* Each that fits, in the search's order, whole: its tracks too. */
+    int fetched = 0;
+    const cJSON *rel;
+    FOR_EACH(rel, arr(found, "releases"))
+    {
+        const char *id = str(rel, "id");
+        if (st != MADRIP_OK || fetched == SEARCH_FETCH)
+            break;
+        if (!mbid(id) || !fits(rel, l->ids->audio_tracks))
+            continue;
+        fetched++;
+        madrip_strbuf_addf(&url, "%s/ws/2/release/%s?fmt=json&inc="
+                                 "artist-credits%%2Blabels%%2Brecordings"
+                                 "%%2Brelease-groups%%2Bisrcs",
+                           s->server, id);
+        st = url.failed ? madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
+                                           "out of memory")
+                        : get(s, l, url.s, &res, err);
+        madrip_strbuf_free(&url);
+        if (st == MADRIP_OK && res.status == 200) {
+            cJSON *one = cJSON_Parse(res.body);
+            if (one && cJSON_IsObject(one))
+                st = parse_release(one, l, false, out, err);
+            cJSON_Delete(one);
+        } else if (st == MADRIP_OK && res.status != 404) {
+            st = madrip_set_error(err, MADRIP_ERR_NETWORK,
+                                  "musicbrainz: %s answered %ld", s->server,
+                                  res.status);
+        }
+        madrip_http_response_free(&res);
+    }
+    cJSON_Delete(found);
+    return st;
+}
+
 const madrip_provider_class madrip_provider_musicbrainz = {
     .info = {
         .name = "musicbrainz",
         .description = "MusicBrainz (musicbrainz.org): by disc ID, or by a "
-                       "close TOC",
+                       "close TOC; or a search by artist and title",
         .network = true,
         .options =
             "server=https://musicbrainz.org: the MusicBrainz server\n"
@@ -528,10 +669,12 @@ const madrip_provider_class madrip_provider_musicbrainz = {
 #ifdef MADRIP_HAVE_CURL
         .available = true,
 #endif
+        .search = true,
     },
     .settings_size = sizeof(mb_settings),
     .init = mb_init,
     .uninit = mb_uninit,
     .set_option = mb_set_option,
     .lookup = mb_lookup,
+    .search = mb_search,
 };

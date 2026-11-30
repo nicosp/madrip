@@ -217,6 +217,20 @@ MADRIP_API const madrip_toc *madrip_rip_toc(const madrip_rip *rip);
  */
 MADRIP_API madrip_status madrip_rip_lookup(madrip_rip *rip,
                                            madrip_error *err);
+/**
+ * Search the providers that can (MusicBrainz) for releases of the disc by
+ * @p artist and @p title (either may be NULL or "", not both): for when
+ * the lookup found nothing, or not the right release.  What is found
+ * comes after the lookup's releases, none of them exact, and replaces
+ * what an earlier search found (a release chosen from those is let go).
+ * @p found, if not NULL, gets how many.  After madrip_rip_open().
+ * Errors: MADRIP_ERR_UNSUPPORTED when no provider in the list can search,
+ * MADRIP_ERR_NETWORK, MADRIP_ERR_CANCELLED.
+ */
+MADRIP_API madrip_status madrip_rip_search(madrip_rip *rip,
+                                           const char *artist,
+                                           const char *title, size_t *found,
+                                           madrip_error *err);
 /** How many releases were found, from every provider. */
 MADRIP_API size_t madrip_rip_release_count(const madrip_rip *rip);
 MADRIP_API const madrip_release *madrip_rip_release_at(const madrip_rip *rip,

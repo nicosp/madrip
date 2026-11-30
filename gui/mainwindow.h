@@ -15,6 +15,7 @@
 class QAction;
 class QCloseEvent;
 class QSplitter;
+class QToolButton;
 class QComboBox;
 class QLabel;
 class QLineEdit;
@@ -46,6 +47,7 @@ signals:
     void requestRip(const QVector<int> &tracks, const TagEdits &edits);
     void requestForget();
     void requestEject(const QString &device);
+    void requestSearch(const QString &artist, const QString &title);
 
 private slots:
     void refreshDrives();
@@ -58,6 +60,11 @@ private slots:
     void eject();
     void onEjected();
     void onCover(const QByteArray &image);
+    /* Search MusicBrainz: askSearch() asks what for, startSearch() does. */
+    void askSearch();
+    void startSearch(const QString &artist, const QString &title);
+    void onSearched(const DiscInfo &releases, int found,
+                    const QString &error);
     void releaseChosen(int item);
 
     void onDiscRead(const DiscInfo &disc);
@@ -77,6 +84,7 @@ private:
     void restoreWindowState();
     void saveWindowState();
     void clearDisc();
+    void fillReleases();
     void loadSettings();
     void readSettings();
     void setBusy(bool busy);
@@ -104,6 +112,7 @@ private:
         *ejectAct_, *settingsAct_, *aboutAct_, *quitAct_;
     QSplitter *split_ = nullptr;
     QLabel *cover_ = nullptr;      /* the release's front cover, small */
+    QToolButton *search_ = nullptr;
     QString lastDrive_;            /* from window.ini */
 
     DiscInfo disc_;

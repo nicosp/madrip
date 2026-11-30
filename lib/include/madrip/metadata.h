@@ -106,6 +106,8 @@ typedef struct madrip_provider_info {
     /** False if this build left it out (MusicBrainz without libcurl):
      * madrip_provider_new() then fails with MADRIP_ERR_UNSUPPORTED. */
     bool available;
+    /** It can search by artist and title: madrip_provider_search(). */
+    bool search;
 } madrip_provider_info;
 
 /** The providers built in, @p index from 0 until NULL. */
@@ -135,6 +137,21 @@ typedef bool (*madrip_cancel_cb)(void *opaque);
 MADRIP_API void madrip_provider_set_cancel(madrip_provider *provider,
                                            madrip_cancel_cb cancel,
                                            void *opaque);
+
+/**
+ * Search for releases of the disc by @p artist and @p title (either may be
+ * NULL or "", not both): those with a medium of as many tracks as the
+ * disc has audio tracks, none of them exact.  For when looking the disc
+ * up finds nothing, or not the right release.  Finding nothing is not an
+ * error.  MADRIP_ERR_UNSUPPORTED for a provider that cannot search
+ * (madrip_provider_info.search).
+ */
+MADRIP_API madrip_status madrip_provider_search(madrip_provider *provider,
+                                                const madrip_toc *toc,
+                                                const char *artist,
+                                                const char *title,
+                                                madrip_releases **releases,
+                                                madrip_error *err);
 
 /**
  * Look the disc up.  @p drive is needed by providers that read the disc

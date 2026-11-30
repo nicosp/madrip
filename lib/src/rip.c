@@ -44,6 +44,7 @@ struct madrip_rip {
     int first_audio, last_audio, audio_count;
 
     madrip_releases *lists[MAX_PROVIDERS];
+    madrip_releases *searched; /* madrip_rip_search()'s, after the lists */
     size_t list_count;
     const madrip_release *release;
 
@@ -286,6 +287,7 @@ void madrip_rip_free(madrip_rip *r)
     }
     for (size_t i = 0; i < r->list_count; i++)
         madrip_releases_free(r->lists[i]);
+    madrip_releases_free(r->searched);
     madrip_template_free(r->naming);
     madrip_accuraterip_free(r->ar);
     madrip_replaygain_free(r->rg);
@@ -356,6 +358,8 @@ size_t madrip_rip_release_count(const madrip_rip *r)
     size_t n = 0;
     for (size_t i = 0; r && i < r->list_count; i++)
         n += madrip_releases_count(r->lists[i]);
+    if (r && r->searched)
+        n += madrip_releases_count(r->searched);
     return n;
 }
 
@@ -368,7 +372,81 @@ const madrip_release *madrip_rip_release_at(const madrip_rip *r,
             return madrip_releases_at(r->lists[i], index);
         index -= n;
     }
+    if (r && r->searched && index < madrip_releases_count(r->searched))
+        return madrip_releases_at(r->searched, index);
     return NULL;
+}
+
+/* A provider named in the options' list, set up as for a lookup. */
+static madrip_status provider_for(madrip_rip *r, const char *name,
+                                  madrip_provider **provider,
+                                  madrip_error *err)
+{
+    madrip_status st = madrip_provider_new(r->ctx, name, provider, err);
+    if (st != MADRIP_OK)
+        return st;
+    if (r->o.configure_provider &&
+        (st = r->o.configure_provider(r->o.configure_opaque, *provider,
+                                      err)) != MADRIP_OK) {
+        madrip_provider_free(*provider);
+        *provider = NULL;
+        return st;
+    }
+    madrip_provider_set_cancel(*provider, cancelled, r);
+    return MADRIP_OK;
+}
+
+madrip_status madrip_rip_search(madrip_rip *r, const char *artist,
+                                const char *title, size_t *found,
+                                madrip_error *err)
+{
+    if (found)
+        *found = 0;
+    if (!r || !r->drive)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no disc to search for");
+    /* The first provider of the list that can search, and is built. */
+    const char *list = r->o.providers ? r->o.providers : "musicbrainz,cdtext";
+    char name[32] = "";
+    for (const char *p = list; p && !name[0];) {
+        const char *end = strchr(p, ',');
+        size_t n = end ? (size_t)(end - p) : strlen(p);
+        if (n && n < sizeof(name)) {
+            char one[32];
+            memcpy(one, p, n);
+            one[n] = '\0';
+            const madrip_provider_info *info = madrip_provider_find(one);
+            if (info && info->search && info->available)
+                memcpy(name, one, n + 1);
+        }
+        p = end ? end + 1 : NULL;
+    }
+    if (!name[0])
+        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
+                                "none of the metadata providers (%s) can "
+                                "search; musicbrainz can", list);
+
+    madrip_provider *provider = NULL;
+    madrip_releases *releases = NULL;
+    madrip_status st = provider_for(r, name, &provider, err);
+    if (st == MADRIP_OK)
+        st = madrip_provider_search(provider, &r->toc, artist, title,
+                                    &releases, err);
+    madrip_provider_free(provider);
+    if (st != MADRIP_OK)
+        return st;
+
+    /* What an earlier search found goes, and a choice among it. */
+    for (size_t i = 0; r->searched && i < madrip_releases_count(r->searched);
+         i++)
+        if (r->release == madrip_releases_at(r->searched, i))
+            r->release = NULL;
+    madrip_releases_free(r->searched);
+    r->searched = releases;
+    if (found)
+        *found = madrip_releases_count(releases);
+    madrip_clear_error(err);
+    return MADRIP_OK;
 }
 
 madrip_status madrip_rip_lookup(madrip_rip *r, madrip_error *err)
@@ -403,16 +481,9 @@ madrip_status madrip_rip_lookup(madrip_rip *r, madrip_error *err)
             continue;
 
         madrip_provider *provider;
-        madrip_status st = madrip_provider_new(r->ctx, name, &provider, err);
+        madrip_status st = provider_for(r, name, &provider, err);
         if (st != MADRIP_OK)
             return st;
-        if (r->o.configure_provider &&
-            (st = r->o.configure_provider(r->o.configure_opaque, provider,
-                                          err)) != MADRIP_OK) {
-            madrip_provider_free(provider);
-            return st;
-        }
-        madrip_provider_set_cancel(provider, cancelled, r);
 
         madrip_releases *releases = NULL;
         madrip_error e;

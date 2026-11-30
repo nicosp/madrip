@@ -156,6 +156,48 @@ madrip_status madrip_provider_lookup(madrip_provider *provider,
     return MADRIP_OK;
 }
 
+madrip_status madrip_provider_search(madrip_provider *provider,
+                                     const madrip_toc *toc,
+                                     const char *artist, const char *title,
+                                     madrip_releases **releases,
+                                     madrip_error *err)
+{
+    if (!provider || !toc || !releases)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no provider, TOC or place for releases");
+    *releases = NULL;
+    if (artist && !*artist)
+        artist = NULL;
+    if (title && !*title)
+        title = NULL;
+    if (!artist && !title)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "a search needs an artist or a title");
+    if (!provider->cls->search)
+        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
+                                "%s cannot search", provider->cls->info.name);
+    madrip_use_ctx(provider->ctx);
+
+    madrip_disc_ids ids;
+    madrip_status st = madrip_disc_ids_compute(toc, &ids, err);
+    if (st != MADRIP_OK)
+        return st;
+    madrip_releases *list = madrip_releases_new();
+    if (!list)
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    madrip_lookup lookup = {provider->ctx, NULL, toc, &ids,
+                            provider->cancel, provider->cancel_opaque};
+    st = provider->cls->search(provider->settings, &lookup, artist, title,
+                               list, err);
+    if (st != MADRIP_OK) {
+        madrip_releases_free(list);
+        return st;
+    }
+    *releases = list;
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
+
 /* --------------------------------------------------------------------- */
 
 struct madrip_release {

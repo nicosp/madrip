@@ -71,6 +71,8 @@ struct options {
     const char *provider_settings[MAX_SETTINGS]; /* -M PROVIDER:N=V */
     int provider_setting_count;
     int release;                        /* --release N, 0: pick */
+    const char *search_artist;          /* --search-artist */
+    const char *search_title;           /* --search-title */
     const char *offset;                 /* --offset N or auto */
     const char *accuraterip_server;     /* NULL: the real one */
     int single_file;                    /* -1, 0 or 1: --[no-]single-file */
@@ -185,6 +187,9 @@ static void usage(FILE *f)
         "                        as musicbrainz:server=https://...\n"
         "      --release N       use the Nth release lookup shows (default:\n"
         "                        the first that matches the disc ID)\n"
+        "      --search-artist NAME, --search-title TITLE  also search\n"
+        "                        MusicBrainz by them (lookup lists what is\n"
+        "                        found after the rest; --release picks)\n"
         "      --offset N|auto   the drive's read offset in samples (default:\n"
         "                        auto, from AccurateRip's list of drives or\n"
         "                        found from the disc; 0 for images)\n"
@@ -423,6 +428,22 @@ static bool rip_cancelled(void *opaque)
 static void rip_message(void *opaque, madrip_log_level level,
                         const char *text);
 
+/* --search-artist, --search-title: MusicBrainz searched too, its
+ * releases after the lookup's. */
+static madrip_status search(const struct options *o, madrip_rip *rip,
+                            madrip_error *err)
+{
+    if (!o->search_artist && !o->search_title)
+        return MADRIP_OK;
+    size_t found = 0;
+    madrip_status st = madrip_rip_search(rip, o->search_artist,
+                                         o->search_title, &found, err);
+    if (st == MADRIP_OK && !o->quiet)
+        fprintf(stderr, "madrip: the search found %lu release%s\n",
+                (unsigned long)found, found == 1 ? "" : "s");
+    return st;
+}
+
 static int cmd_lookup(struct options *o)
 {
     madrip_error err;
@@ -453,7 +474,13 @@ static int cmd_lookup(struct options *o)
     printf("AccurateRip IDs:     %03d-%08x-%08x-%08x\n", ids.audio_tracks,
            ids.accuraterip_id1, ids.accuraterip_id2, ids.accuraterip_cddb);
 
-    if ((st = madrip_rip_lookup(rip, &err)) != MADRIP_OK) {
+    /* The lookup's releases, then a search's. */
+    size_t looked_up = 0;
+    if ((st = madrip_rip_lookup(rip, &err)) == MADRIP_OK) {
+        looked_up = madrip_rip_release_count(rip);
+        st = search(o, rip, &err);
+    }
+    if (st != MADRIP_OK) {
         fprintf(stderr, "madrip: %s\n", err.message);
         madrip_rip_free(rip);
         return exit_status(st);
@@ -465,7 +492,9 @@ static int cmd_lookup(struct options *o)
         const madrip_release *r = madrip_rip_release_at(rip, i);
         printf("\n%lu. [%s, %s] %s\n", (unsigned long)i + 1,
                madrip_release_provider(r),
-               madrip_release_exact(r) ? "disc ID" : "close TOC",
+               i >= looked_up           ? "search"
+               : madrip_release_exact(r) ? "disc ID"
+                                         : "close TOC",
                madrip_release_description(r));
         if (o->verbose) {
             print_tags(madrip_release_album_tags(r), "    ");
@@ -866,6 +895,8 @@ static int cmd_rip(struct options *o)
     }
 
     st = madrip_rip_lookup(rip, &err);
+    if (st == MADRIP_OK)
+        st = search(o, rip, &err);
     if (st == MADRIP_OK && o->track_tag_count) {
         int ret = set_track_tags(o, rip);
         if (ret != EXIT_SUCCESS) {
@@ -1441,6 +1472,10 @@ static int run(int argc, char **argv, struct options *o)
                 return EXIT_USAGE;
             }
             o->provider_settings[o->provider_setting_count++] = v;
+        } else if (take(argc, argv, &i, NULL, "--search-artist", &v)) {
+            o->search_artist = v;
+        } else if (take(argc, argv, &i, NULL, "--search-title", &v)) {
+            o->search_title = v;
         } else if (take(argc, argv, &i, NULL, "--release", &v)) {
             char *end;
             long n = strtol(v, &end, 10);

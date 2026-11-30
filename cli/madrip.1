@@ -231,6 +231,18 @@ shows, instead of the first that matches the disc ID.
 A release that matches the disc's TOC only closely is not used without
 it.
 .TP
+.BI \-\-search-artist " NAME"
+.TQ
+.BI \-\-search-title " TITLE"
+Also search MusicBrainz for releases of the disc by artist and title,
+either or both: for a disc its ID does not find, or not as the right
+release.
+Those with a disc of as many tracks are listed after the rest by
+.BR "madrip lookup" ,
+none of them exact;
+.B \-\-release
+picks one to rip with.
+.TP
 .BR \-\-cover-art ", " \-\-no-cover-art
 Fetch the release's front cover from the Cover Art Archive (the default),
 or not.

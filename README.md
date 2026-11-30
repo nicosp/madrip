@@ -65,6 +65,13 @@ picked with `--release N`. A provider that fails (no network, say) is
 reported and skipped. The tags are those MusicBrainz Picard writes, so the
 two agree.
 
+For a disc its ID does not find (or not as the right release),
+`--search-artist NAME` and `--search-title TITLE` search MusicBrainz too:
+`madrip lookup` lists the releases found with a disc of as many tracks,
+after the rest, and `--release N` rips with one. In the window, **Search…**
+beside the releases asks for the artist and title (the album's, to start
+with) and chooses the first release found.
+
 Each track gets TRACKNUMBER, TRACKTOTAL, its ISRC and the disc's MCN (as
 BARCODE); the release's tags replace those, except the ISRC the disc gives,
 which is that pressing's own; `-T` tags replace everything.
