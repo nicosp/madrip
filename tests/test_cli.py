@@ -371,6 +371,7 @@ def check_double_read(madrip, cue, work):
     log = read_file(tested, 'Unknown Artist - Unknown Album.log').decode()
     assert 'Verification:   double-read, until one vouches' in log, log
     assert 'AccurateRip:    not asked' in log, log
+    assert 'Drive cache:    none: a disc image' in log, log
     copies = re.findall(r'  CRC32:        ([0-9A-F]{8})\n', log)
     again = re.findall(r'Read again:   CRC32 ([0-9A-F]{8}), as the copy\'s\n'
                        r'  Verified:     by reading it again', log)

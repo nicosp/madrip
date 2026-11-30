@@ -368,6 +368,42 @@ MADRIP_API madrip_status madrip_read_track(madrip_drive *drive,
                                            const madrip_read_options *options,
                                            madrip_error *err);
 
+/**
+ * What a drive's cache does to reading again.  A drive that keeps what it
+ * read answers the same read again from its cache, not the disc, and
+ * reading twice proves nothing.  Most keep a few segments, one for each
+ * place they were reading: reading at more places than it has evicts
+ * them.
+ */
+typedef struct madrip_cache_info {
+    /** It answered a read repeated at once from its cache. */
+    bool caches;
+    /** Reads at this many other places evict what it keeps; 0 if no
+     * number up to 16 did (or it does not cache). */
+    int places;
+} madrip_cache_info;
+
+/**
+ * Find out, by timing reads of the first audio track: a read repeated at
+ * once against the next, then whether reading elsewhere evicts it.
+ * Takes a few seconds; disc images have no cache.
+ */
+MADRIP_API madrip_status madrip_drive_probe_cache(madrip_drive *drive,
+                                                  const madrip_toc *toc,
+                                                  madrip_cache_info *info,
+                                                  madrip_error *err);
+
+/**
+ * Evict what the drive keeps: one sector read at @p places places of the
+ * disc's audio, far from @p away_from (the LSN about to be read again)
+ * and from each other.
+ */
+MADRIP_API madrip_status madrip_drive_flush_cache(madrip_drive *drive,
+                                                  const madrip_toc *toc,
+                                                  int32_t away_from,
+                                                  int places,
+                                                  madrip_error *err);
+
 /** How a data track is kept. */
 typedef enum madrip_data_mode {
     MADRIP_DATA_NONE = 0,

@@ -61,6 +61,9 @@ struct madrip_rip {
     int verified, verified_by[MADRIP_VERIFY_METHODS];
     int unverified, contradicted;
     int data_misread;
+    /* MADRIP_VERIFY_DOUBLE_READ: the drive's cache, found once. */
+    bool cache_probed;
+    madrip_cache_info cache;
     int reread, reread_mismatches; /* MADRIP_VERIFY_DOUBLE_READ */
     bool album_gain, cue_sheet;
     madrip_gain album;
@@ -1073,13 +1076,37 @@ static madrip_status verify_track(madrip_rip *r, int n,
             ok = pub->ctdb.accurate;
             pub->contradicted |= pub->ctdb.in_database && !pub->ctdb.accurate;
         } else if (m == MADRIP_VERIFY_DOUBLE_READ) {
+            /* What the drive keeps would be read again, not the disc:
+             * evicted first, if it can be. */
+            madrip_status st = MADRIP_OK;
+            if (!r->cache_probed) {
+                r->cache_probed = true;
+                madrip_error e;
+                if (madrip_drive_probe_cache(r->drive, &r->toc, &r->cache,
+                                             &e) != MADRIP_OK) {
+                    say(r, MADRIP_LOG_WARNING, "the drive's cache could not "
+                                               "be probed: %s", e.message);
+                    r->cache.caches = true; /* not known: not trusted */
+                    r->cache.places = 0;
+                } else if (r->cache.caches && !r->cache.places) {
+                    say(r, MADRIP_LOG_WARNING,
+                        "the drive keeps what it read, whatever else is "
+                        "read: reading a track again cannot verify it");
+                }
+            }
+            if (r->cache.places)
+                st = madrip_drive_flush_cache(r->drive, &r->toc, t->start,
+                                              r->cache.places, err);
+            if (st != MADRIP_OK)
+                return st;
             progress->pass = 1;
-            madrip_status st = reread(r, n, t, frames, progress, pub, err);
+            st = reread(r, n, t, frames, progress, pub, err);
             if (st != MADRIP_OK)
                 return st;
             /* Read the same twice, but not as the database's rips: the
              * same misread twice, or another pressing. */
-            ok = pub->reread_matches && !pub->contradicted;
+            ok = pub->reread_matches && !pub->contradicted &&
+                 (!r->cache.caches || r->cache.places);
         }
         if (ok) {
             pub->contradicted = false;
@@ -1593,6 +1620,16 @@ static void build_log(const madrip_rip *r, text *t)
           : madrip_accuraterip_pressings(r->ar)
               ? "the disc is in the database"
               : "the disc is not in the database");
+    if (r->cache_probed)
+        textf(t, "%-16s%s%.0d%s\n", "Drive cache:",
+              !r->cache.caches ? (madrip_drive_is_image(r->drive)
+                                      ? "none: a disc image"
+                                      : "none found")
+              : r->cache.places
+                  ? "found; evicted before each read again, by reading at "
+                  : "found, and nothing evicts it: reading again cannot "
+                    "verify",
+              r->cache.places, r->cache.places ? " other places" : "");
     textf(t, "%-16s%s\n", "CTDB:",
           !verifies_by(r, MADRIP_VERIFY_CTDB) ? "not asked"
           : !r->ctdb ? "could not be asked"
