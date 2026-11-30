@@ -87,12 +87,17 @@ typedef struct madrip_checksum {
     uint64_t frame;      /* frames seen, counting from 1 */
     uint64_t check_from, check_to;
     uint32_t v1, v2_high, crc;
+    uint32_t any;        /* every sample ORed: 0 while all are */
 } madrip_checksum;
 
 typedef struct madrip_checksums {
     uint32_t accuraterip_v1;
     uint32_t accuraterip_v2;
     uint32_t crc32;      /**< Of every sample, as EAC's copy CRC. */
+    /** Every sample is 0: the track is digital silence.  (Unlike
+     * AccurateRip's checksums of 0, this counts the first and last
+     * track's edges, which they leave out.) */
+    bool silent;
 } madrip_checksums;
 
 /**

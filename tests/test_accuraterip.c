@@ -137,12 +137,12 @@ static void test_verify(madrip_drive *drive, const madrip_toc *toc)
         CHECK(r.in_database && !r.accurate && r.total == 60);
     }
     madrip_ar_result r;
-    madrip_checksums none = {0, 0, 0};
+    madrip_checksums none = {0, 0, 0, true};
     madrip_accuraterip_verify(db, 4, &none, &r);
     CHECK(!r.in_database && !r.accurate);
     /* Checksums of 0: digital silence, which the database does not hold. */
     CHECK(r.silent);
-    madrip_checksums some = {1, 2, 3};
+    madrip_checksums some = {1, 2, 3, false};
     madrip_accuraterip_verify(db, 1, &some, &r);
     CHECK(!r.silent);
     madrip_accuraterip_free(db);

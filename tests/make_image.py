@@ -6,6 +6,9 @@ Three audio tracks of deterministic noise (silence would not show swapped
 or misplaced bytes), track 2 with a two-second pregap and the pre-emphasis
 and copy flags, an MCN, an ISRC and CD-Text.  The layout here is what the
 tests expect, so keep them in step.
+
+silent.cue and silent.bin are the same disc with track 2, from its
+INDEX 01, all zeros: digital silence.
 """
 
 import os
@@ -34,8 +37,13 @@ def main():
     outdir = sys.argv[1]
     os.makedirs(outdir, exist_ok=True)
     total = TRACKS[-1][0] + TRACKS[-1][1]
+    audio = noise(total * SECTOR)
     with open(os.path.join(outdir, 'disc.bin'), 'wb') as f:
-        f.write(noise(total * SECTOR))
+        f.write(audio)
+    start, length = TRACKS[1]
+    with open(os.path.join(outdir, 'silent.bin'), 'wb') as f:
+        f.write(audio[:start * SECTOR] + bytes(length * SECTOR) +
+                audio[(start + length) * SECTOR:])
 
     start2 = TRACKS[1][0]
     # CD-Text: track 3 has no PERFORMER, so it takes the album's.
@@ -67,6 +75,9 @@ FILE "disc.bin" BINARY
     with open(os.path.join(outdir, 'disc-latin1.cue'), 'w', newline='\n',
               encoding='iso-8859-1') as f:
         f.write(cue)
+    with open(os.path.join(outdir, 'silent.cue'), 'w', newline='\n',
+              encoding='utf-8') as f:
+        f.write(cue.replace('FILE "disc.bin"', 'FILE "silent.bin"'))
 
 
 if __name__ == '__main__':

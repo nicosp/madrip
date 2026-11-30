@@ -431,6 +431,34 @@ static void test_checksums(madrip_drive *drive, const madrip_toc *toc)
     madrip_checksum_sink(&c, pair, 2);
     madrip_checksum_result(&c, &s);
     CHECK(s.crc32 == 0x9AE0DAAFu);
+    CHECK(!s.silent);
+
+    /* Digital silence: every sample 0. */
+    memset(frames, 0, sizeof(frames));
+    madrip_checksum_init(&c, N, false, false);
+    madrip_checksum_sink(&c, frames, N);
+    madrip_checksum_result(&c, &s);
+    CHECK(s.silent);
+    CHECK(s.accuraterip_v1 == 0 && s.accuraterip_v2 == 0);
+    /* Sound only where AccurateRip does not look, at the start of the
+     * first track: its checksums are 0, but it is not silence. */
+    frames[2 * 100 + 1] = -1;
+    madrip_checksum_init(&c, N, true, false);
+    madrip_checksum_sink(&c, frames, N);
+    madrip_checksum_result(&c, &s);
+    CHECK(s.accuraterip_v1 == 0 && s.accuraterip_v2 == 0);
+    CHECK(!s.silent);
+    /* One sample in the last frame. */
+    frames[2 * 100 + 1] = 0;
+    frames[2 * (N - 1)] = 1;
+    madrip_checksum_init(&c, N, false, false);
+    madrip_checksum_sink(&c, frames, N);
+    madrip_checksum_result(&c, &s);
+    CHECK(!s.silent);
+    /* No audio at all is not called silence. */
+    madrip_checksum_init(&c, 0, false, false);
+    madrip_checksum_result(&c, &s);
+    CHECK(!s.silent);
 }
 
 /* --------------------------------------------------------------------- */

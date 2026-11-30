@@ -77,13 +77,14 @@ void madrip_checksum_init(madrip_checksum *c, uint64_t frames, bool first,
 int madrip_checksum_sink(void *opaque, const int16_t *samples, size_t frames)
 {
     madrip_checksum *c = opaque;
-    uint32_t v1 = c->v1, high = c->v2_high, crc = c->crc;
+    uint32_t v1 = c->v1, high = c->v2_high, crc = c->crc, any = c->any;
     uint64_t pos = c->frame;
 
     for (size_t i = 0; i < frames; i++) {
         uint32_t left = (uint16_t)samples[2 * i];
         uint32_t right = (uint16_t)samples[2 * i + 1];
         uint32_t word = left | right << 16;
+        any |= word;
         pos++;
         if (pos >= c->check_from && pos <= c->check_to) {
             uint64_t product = (uint64_t)word * (uint32_t)pos;
@@ -101,6 +102,7 @@ int madrip_checksum_sink(void *opaque, const int16_t *samples, size_t frames)
     c->v1 = v1;
     c->v2_high = high;
     c->crc = crc;
+    c->any = any;
     c->frame = pos;
     return 0;
 }
@@ -110,4 +112,5 @@ void madrip_checksum_result(const madrip_checksum *c, madrip_checksums *out)
     out->accuraterip_v1 = c->v1;
     out->accuraterip_v2 = c->v1 + c->v2_high;
     out->crc32 = c->crc ^ 0xFFFFFFFFu;
+    out->silent = c->frame > 0 && c->any == 0;
 }

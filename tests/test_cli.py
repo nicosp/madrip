@@ -96,6 +96,33 @@ def check_mp3(madrip, cue, work, track_bytes):
     assert str(tags1['TSRC']) == 'GBAYE2600001', tags1
 
 
+def files_under(directory):
+    return sorted(os.path.relpath(os.path.join(d, f), directory)
+                  for d, _, names in os.walk(directory) for f in names)
+
+
+def read_file(*parts):
+    with open(os.path.join(*parts), 'rb') as f:
+        return f.read()
+
+
+def check_silent(madrip, cue, work, track_bytes):
+    """silent.cue's track 2 is digital silence: it is ripped like any
+    other, so that the cue sheet describes the disc."""
+    silent = os.path.join(os.path.dirname(cue), 'silent.cue')
+    out = os.path.join(work, 'silent')
+    run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip', '-d', silent,
+        '-f', 'pcm', '-o', out, '-n', '%tracknumber%')
+    name = 'Unknown Artist - Unknown Album'
+    assert files_under(out) == ['01.pcm', '02.pcm', '03.pcm', name + '.cue',
+                                name + '.log'], files_under(out)
+    assert read_file(out, '02.pcm') == bytes(len(track_bytes(2)))
+    assert read_file(out, '03.pcm') == track_bytes(3)
+    layout = [(1, 0, 0), (2, 300, 450), (3, 1500, 1500)]
+    sheet = os.path.join(out, name + '.cue')
+    assert cue_layout(sheet) == layout, cue_layout(sheet)
+
+
 def main():
     madrip, cue, bin_path, work = sys.argv[1:5]
     flac = sys.argv[5] if len(sys.argv) > 5 and sys.argv[5] else None
@@ -133,6 +160,7 @@ def main():
                     '-f', name, '-o', os.path.join(work, 'x'), expect=2)
             assert b'built without' in p.stderr, p.stderr
 
+    check_silent(madrip, cue, work, track_bytes)
     if 'mp3' in built:
         check_mp3(madrip, cue, work, track_bytes)
     if 'flac' not in built:
