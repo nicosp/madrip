@@ -12,6 +12,8 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFile>
+#include <QListWidget>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QTabWidget>
 #include <QTableWidget>
@@ -211,11 +213,34 @@ void TestGui::about()
     QVERIFY(text.contains(QStringLiteral("libcdio ")));
     QVERIFY(text.contains(QStringLiteral("Copyright \u00a9 " MADRIP_COPYRIGHT_YEARS
                                          " " MADRIP_COPYRIGHT_HOLDER)));
-    MainWindow::setUpApplication(); /* the icon it shows */
+    MainWindow::setUpApplication(); /* the icon and texts it shows */
+    /* The tabs: AUTHORS and COPYING from the program's resources. */
+    QCOMPARE(AboutDialog::authors(), QStringList{QStringLiteral("Nicos Panayides")});
+    {
+        AboutDialog tabbed;
+        auto *tabs = tabbed.findChild<QTabWidget *>(QStringLiteral("tabs"));
+        QVERIFY(tabs);
+        QStringList titles;
+        for (int i = 0; i < tabs->count(); i++)
+            titles << tabs->tabText(i);
+        QCOMPARE(titles, (QStringList{QStringLiteral("About"),
+                                      QStringLiteral("Authors"),
+                                      QStringLiteral("Libraries"),
+                                      QStringLiteral("License")}));
+        auto *license = tabbed.findChild<QPlainTextEdit *>(
+            QStringLiteral("license"));
+        QVERIFY(license && license->toPlainText().contains(
+                               QStringLiteral("GNU GENERAL PUBLIC LICENSE")));
+        auto *names = tabbed.findChild<QListWidget *>(QStringLiteral("authors"));
+        QVERIFY(names && names->count() == 1);
+    }
     AboutDialog shown;
     shown.show();
     QVERIFY(QTest::qWaitForWindowExposed(&shown));
     QVERIFY(shown.grab().save(QStringLiteral("gui-work/about.png")));
+    auto *tabs = shown.findChild<QTabWidget *>(QStringLiteral("tabs"));
+    tabs->setCurrentIndex(2);
+    QVERIFY(shown.grab().save(QStringLiteral("gui-work/about-libraries.png")));
 }
 
 int main(int argc, char **argv)

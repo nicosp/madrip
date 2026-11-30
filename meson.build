@@ -119,6 +119,10 @@ subdir('lib')
 subdir('app')
 subdir('data')
 
+# Who wrote it, under what, and how to use it.
+install_data('AUTHORS', 'COPYING', 'README.md',
+             install_dir: get_option('datadir') / 'doc' / 'madrip')
+
 if get_option('cli').allowed()
   subdir('cli')
 endif

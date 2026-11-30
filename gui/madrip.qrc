@@ -9,4 +9,8 @@
     <file alias="128.png">../data/icons/madrip-128.png</file>
     <file alias="256.png">../data/icons/madrip-256.png</file>
   </qresource>
+  <qresource prefix="/text">
+    <file alias="AUTHORS">../AUTHORS</file>
+    <file alias="COPYING">../COPYING</file>
+  </qresource>
 </RCC>

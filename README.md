@@ -318,4 +318,7 @@ and libcdio and libcdio-paranoia are GPL-3.0-or-later.
 
 ## License
 
+madrip is copyright the madrip authors, whom `AUTHORS` lists: a
+contribution adds its author's name there.
+
 GPL-3.0-or-later. See `COPYING`.

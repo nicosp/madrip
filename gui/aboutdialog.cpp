@@ -6,6 +6,12 @@
 #include "aboutdialog.h"
 
 #include <QApplication>
+#include <QTabWidget>
+#include <QPlainTextEdit>
+#include <QMessageBox>
+#include <QListWidget>
+#include <QFontDatabase>
+#include <QFile>
 #include <QClipboard>
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
@@ -64,14 +70,32 @@ QString AboutDialog::versions()
     return text + QLatin1Char('\n') + copyright() + QLatin1Char('\n');
 }
 
+/* The names in AUTHORS, from the program's resources. */
+QStringList AboutDialog::authors()
+{
+    QFile f(QStringLiteral(":/text/AUTHORS"));
+    QStringList names;
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+        return names;
+    for (const QString &line :
+         QString::fromUtf8(f.readAll()).split(QLatin1Char('\n'))) {
+        QString name = line.trimmed();
+        if (!name.isEmpty() && !name.startsWith(QLatin1Char('#')))
+            names << name;
+    }
+    return names;
+}
+
 AboutDialog::AboutDialog(QWidget *parent) : QDialog(parent)
 {
     setWindowTitle(tr("About madrip"));
+    auto *tabs = new QTabWidget;
+    tabs->setObjectName(QStringLiteral("tabs"));
 
+    /* About: what madrip is, whose, under what. */
     auto *icon = new QLabel;
     icon->setPixmap(QApplication::windowIcon().pixmap(96, 96));
     icon->setAlignment(Qt::AlignTop);
-
     auto *text = new QLabel(
         tr("<h2>madrip %1</h2>"
            "<p>Reads audio CDs exactly: every track checked against "
@@ -88,12 +112,29 @@ AboutDialog::AboutDialog(QWidget *parent) : QDialog(parent)
     text->setWordWrap(true);
     text->setOpenExternalLinks(true);
     text->setTextInteractionFlags(Qt::TextBrowserInteraction);
+    text->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+    auto *aboutPage = new QWidget;
+    auto *aboutLayout = new QHBoxLayout(aboutPage);
+    aboutLayout->addWidget(icon);
+    aboutLayout->addWidget(text, 1);
+    tabs->addTab(aboutPage, tr("About"));
 
-    auto *top = new QHBoxLayout;
-    top->addWidget(icon);
-    top->addWidget(text, 1);
+    /* Authors: AUTHORS, the copyright's holders. */
+    auto *authorsPage = new QWidget;
+    auto *authorsLayout = new QVBoxLayout(authorsPage);
+    auto *intro = new QLabel(tr("madrip is written by its authors, who "
+                                "hold its copyright together:"));
+    intro->setWordWrap(true);
+    authorsLayout->addWidget(intro);
+    auto *names = new QListWidget;
+    names->setObjectName(QStringLiteral("authors"));
+    names->addItems(authors());
+    names->setSelectionMode(QAbstractItemView::NoSelection);
+    names->setFocusPolicy(Qt::NoFocus);
+    authorsLayout->addWidget(names, 1);
+    tabs->addTab(authorsPage, tr("Authors"));
 
-    /* The libraries, as they say their versions now. */
+    /* Libraries: as they say their versions now. */
     QVector<Row> list = rows();
     auto *table = new QTableWidget(static_cast<int>(list.size()), 3);
     table->setObjectName(QStringLiteral("libraries"));
@@ -111,6 +152,18 @@ AboutDialog::AboutDialog(QWidget *parent) : QDialog(parent)
         table->setItem(i, 1, new QTableWidgetItem(list[i].version));
         table->setItem(i, 2, new QTableWidgetItem(list[i].license));
     }
+    tabs->addTab(table, tr("Libraries"));
+
+    /* License: COPYING, the GPL in full. */
+    auto *license = new QPlainTextEdit;
+    license->setObjectName(QStringLiteral("license"));
+    license->setReadOnly(true);
+    license->setLineWrapMode(QPlainTextEdit::NoWrap);
+    license->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    QFile copying(QStringLiteral(":/text/COPYING"));
+    if (copying.open(QIODevice::ReadOnly | QIODevice::Text))
+        license->setPlainText(QString::fromUtf8(copying.readAll()));
+    tabs->addTab(license, tr("License"));
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close);
     QPushButton *copy =
@@ -119,12 +172,15 @@ AboutDialog::AboutDialog(QWidget *parent) : QDialog(parent)
                         "clipboard, for a bug report"));
     connect(copy, &QPushButton::clicked, this,
             [] { QApplication::clipboard()->setText(versions()); });
+    QPushButton *qt =
+        buttons->addButton(tr("About Qt"), QDialogButtonBox::ActionRole);
+    connect(qt, &QPushButton::clicked, this, [this] {
+        QMessageBox::aboutQt(this);
+    });
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
     auto *layout = new QVBoxLayout(this);
-    layout->addLayout(top);
-    layout->addWidget(new QLabel(tr("Libraries:")));
-    layout->addWidget(table, 1);
+    layout->addWidget(tabs, 1);
     layout->addWidget(buttons);
-    resize(560, 520);
+    resize(600, 500);
 }
