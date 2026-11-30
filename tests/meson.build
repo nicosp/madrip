@@ -98,6 +98,7 @@ if gui_enabled
       qt6.compile_moc(sources: files('test_gui.cpp'),
                       dependencies: qt6_test_dep),
       dependencies: [madrip_gui_core_dep, qt6_test_dep],
+      cpp_args: not is_disabler(lrelease) ? ['-DMADRIP_GUI_TRANSLATIONS'] : [],
       override_options: strict_options)
     test('gui', test_gui, args: [image[0]],
       workdir: meson.current_build_dir(), env: config_env, timeout: 120)

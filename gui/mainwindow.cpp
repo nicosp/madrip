@@ -311,6 +311,9 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
 static void initResources()
 {
     Q_INIT_RESOURCE(madrip_icons);
+#ifdef MADRIP_GUI_TRANSLATIONS
+    Q_INIT_RESOURCE(madrip_translations);
+#endif
 }
 
 void MainWindow::setUpApplication()

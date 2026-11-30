@@ -29,10 +29,65 @@ moc = qt6.compile_moc(
 icons = qt6.compile_resources(name: 'madrip_icons',
                               sources: files('madrip.qrc'))
 
+# The window's translations: translations/madrip_LANG.ts, compiled by Qt
+# 6's lrelease into the program's resources (:/i18n), registered as
+# madrip_translations.  Qt 6's directory is looked in first; Qt 5's
+# tools, which qtchooser may put on PATH under the same names, do not
+# count.  Their version is asked with -version (Meson asks --version,
+# which they refuse; it can be told otherwise only from Meson 1.5).
+translation_languages = ['el']
+qt6_bins = [qt6_dep.get_variable(pkgconfig: 'bindir', configtool: 'QT_HOST_BINS',
+                                 default_value: '/usr/lib/qt6/bin'),
+            '/usr/lib/qt6/bin', '/usr/lib/qt6/libexec']
+
+# A Qt tool named @name, of Qt 6 or later, or a not-found program.
+qt6_tools = {}
+foreach name : ['lrelease', 'lupdate']
+  tool = disabler()
+  foreach candidate : [name, name + '-qt6', name + '6']
+    if not is_disabler(tool)
+      continue
+    endif
+    found = find_program(candidate, dirs: qt6_bins, required: false)
+    if found.found()
+      version = run_command(found, '-version', check: false).stdout().strip()
+      if version.split(' ').length() > 0 and version.split(' ')[-1].version_compare('>= 6')
+        tool = found
+      endif
+    endif
+  endforeach
+  qt6_tools += {name: tool}
+endforeach
+lrelease = get_option('translations').disabled() ? disabler() \
+                                                : qt6_tools['lrelease']
+if is_disabler(lrelease) and get_option('translations').enabled()
+  error('the window\'s translations need Qt 6\'s lrelease')
+endif
+translations = []
+if not is_disabler(lrelease)
+  subdir('translations') # sets translations
+  gui_cpp_args += '-DMADRIP_GUI_TRANSLATIONS'
+endif
+summary('Translations', not is_disabler(lrelease), section: 'Window')
+
+# Bringing the .ts files up to date with the sources: meson compile
+# madrip-lupdate (Qt 6's lupdate).
+lupdate = qt6_tools['lupdate']
+if not is_disabler(lupdate)
+  ts_files = []
+  foreach lang : translation_languages
+    ts_files += meson.current_source_dir() / 'translations' / 'madrip_' + lang + '.ts'
+  endforeach
+  run_target('madrip-lupdate',
+    command: [lupdate, '-locations', 'none', '-no-obsolete',
+              '-extensions', 'cpp,h', meson.current_source_dir(),
+              '-ts', ts_files])
+endif
+
 madrip_gui_core = static_library('madrip-gui-core',
   'aboutdialog.cpp', 'mainwindow.cpp', 'ripworker.cpp', 'settingsdialog.cpp',
-  'theme.cpp', moc,
-  icons,
+  'theme.cpp', 'translations.cpp', moc,
+  icons, translations,
   dependencies: gui_deps,
   cpp_args: gui_cpp_args,
   override_options: strict_options,

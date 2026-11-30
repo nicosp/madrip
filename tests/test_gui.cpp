@@ -28,6 +28,7 @@
 
 #include "aboutdialog.h"
 #include "mainwindow.h"
+#include "translations.h"
 #include "settingsdialog.h"
 #include "theme.h"
 
@@ -49,6 +50,7 @@ private slots:
     void windowState();
     void coverPreview();
     void searchRelease();
+    void language();
 };
 
 static void writeFile(const QString &path, const QByteArray &text)
@@ -526,6 +528,36 @@ void TestGui::searchRelease()
     QCOMPARE(release->currentIndex(), 1);
     QVERIFY(release->currentText().contains(QStringLiteral(", search")));
     QCOMPARE(table->item(0, 2)->text(), QStringLiteral("First Track"));
+}
+
+/* [gui] language: the window in Greek, from its resources, plural forms
+ * included; English for en, and for a language with no translation. */
+void TestGui::language()
+{
+    QString conf = QStringLiteral("gui-work/language.conf");
+    writeFile(conf, "[gui]\nlanguage = el\n");
+    QCOMPARE(configuredLanguage(conf, false), QStringLiteral("el"));
+    QCOMPARE(configuredLanguage(conf, true), QStringLiteral("auto"));
+#ifdef MADRIP_GUI_TRANSLATIONS
+    QCOMPARE(installTranslations(QStringLiteral("el")).language(),
+             QLocale::Greek);
+    {
+        MainWindow w(conf);
+        QCOMPARE(w.findChild<QAction *>(QStringLiteral("rip"))->text(),
+                 QStringLiteral("Αντιγραφή"));
+        QCOMPARE(QCoreApplication::translate("RipWorker", "%n sectors skipped",
+                                             nullptr, 1),
+                 QStringLiteral("1 τομέας παραλείφθηκε"));
+        QCOMPARE(QCoreApplication::translate("RipWorker", "%n sectors skipped",
+                                             nullptr, 3),
+                 QStringLiteral("3 τομείς παραλείφθηκαν"));
+    }
+#endif
+    QCOMPARE(installTranslations(QStringLiteral("xx")).language(), QLocale::C);
+    QCOMPARE(installTranslations(QStringLiteral("en")).language(), QLocale::C);
+    MainWindow w(conf);
+    QCOMPARE(w.findChild<QAction *>(QStringLiteral("rip"))->text(),
+             QStringLiteral("Rip"));
 }
 
 int main(int argc, char **argv)

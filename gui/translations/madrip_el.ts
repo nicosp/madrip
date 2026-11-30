@@ -1,0 +1,561 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="el_GR">
+    <context>
+        <name>AboutDialog</name>
+        <message>
+            <source>About madrip</source>
+            <translation type="unfinished">Σχετικά με το madrip</translation>
+        </message>
+        <message>
+            <source>&lt;h2&gt;madrip %1&lt;/h2&gt;&lt;p&gt;Reads audio CDs exactly: every track checked against AccurateRip, tagged from MusicBrainz, written to FLAC, MP3, WAV or raw PCM with a cue sheet and a checksummed log.&lt;/p&gt;&lt;p&gt;%2&lt;/p&gt;&lt;p&gt;Free software, under the &lt;a href="https://www.gnu.org/licenses/gpl-3.0.html"&gt;GNU General Public License&lt;/a&gt;, version 3 or later.&lt;/p&gt;&lt;p&gt;&lt;a href="https://github.com/nicosp/madrip"&gt;github.com/nicosp/madrip&lt;/a&gt;&lt;/p&gt;</source>
+            <translation type="unfinished">&lt;h2&gt;madrip %1&lt;/h2&gt;&lt;p&gt;Διαβάζει CD ήχου με ακρίβεια: κάθε κομμάτι ελέγχεται με το AccurateRip, παίρνει ετικέτες από το MusicBrainz και γράφεται σε FLAC, MP3, WAV ή ακατέργαστο PCM, με cue sheet και αρχείο καταγραφής με άθροισμα ελέγχου.&lt;/p&gt;&lt;p&gt;%2&lt;/p&gt;&lt;p&gt;Ελεύθερο λογισμικό, υπό την &lt;a href="https://www.gnu.org/licenses/gpl-3.0.html"&gt;Άδεια Δημόσιας Χρήσης GNU&lt;/a&gt;, έκδοση 3 ή νεότερη.&lt;/p&gt;&lt;p&gt;&lt;a href="https://github.com/nicosp/madrip"&gt;github.com/nicosp/madrip&lt;/a&gt;&lt;/p&gt;</translation>
+        </message>
+        <message>
+            <source>About</source>
+            <translation type="unfinished">Σχετικά</translation>
+        </message>
+        <message>
+            <source>madrip is written by its authors, who hold its copyright together:</source>
+            <translation type="unfinished">Το madrip γράφεται από τους δημιουργούς του, που κατέχουν από κοινού τα πνευματικά του δικαιώματα:</translation>
+        </message>
+        <message>
+            <source>Authors</source>
+            <translation type="unfinished">Δημιουργοί</translation>
+        </message>
+        <message>
+            <source>Library</source>
+            <translation type="unfinished">Βιβλιοθήκη</translation>
+        </message>
+        <message>
+            <source>Version</source>
+            <translation type="unfinished">Έκδοση</translation>
+        </message>
+        <message>
+            <source>License</source>
+            <translation type="unfinished">Άδεια</translation>
+        </message>
+        <message>
+            <source>Libraries</source>
+            <translation type="unfinished">Βιβλιοθήκες</translation>
+        </message>
+        <message>
+            <source>Copy versions</source>
+            <translation type="unfinished">Αντιγραφή εκδόσεων</translation>
+        </message>
+        <message>
+            <source>Put madrip's and its libraries' versions on the clipboard, for a bug report</source>
+            <translation type="unfinished">Αντιγραφή των εκδόσεων του madrip και των βιβλιοθηκών του στο πρόχειρο, για αναφορά σφάλματος</translation>
+        </message>
+        <message>
+            <source>About Qt</source>
+            <translation type="unfinished">Σχετικά με το Qt</translation>
+        </message>
+    </context>
+    <context>
+        <name>MainWindow</name>
+        <message>
+            <source>Rip</source>
+            <translation type="unfinished">Αντιγραφή</translation>
+        </message>
+        <message>
+            <source>The drive or disc image to read</source>
+            <translation type="unfinished">Η μονάδα δίσκου ή το είδωλο δίσκου προς ανάγνωση</translation>
+        </message>
+        <message>
+            <source>Refresh</source>
+            <translation type="unfinished">Ανανέωση</translation>
+        </message>
+        <message>
+            <source>Look for drives again</source>
+            <translation type="unfinished">Νέα αναζήτηση μονάδων δίσκου</translation>
+        </message>
+        <message>
+            <source>Open image…</source>
+            <translation type="unfinished">Άνοιγμα ειδώλου…</translation>
+        </message>
+        <message>
+            <source>Read disc</source>
+            <translation type="unfinished">Ανάγνωση δίσκου</translation>
+        </message>
+        <message>
+            <source>Read the disc's table of contents and look it up</source>
+            <translation type="unfinished">Ανάγνωση του πίνακα περιεχομένων του δίσκου και αναζήτησή του</translation>
+        </message>
+        <message>
+            <source>Rip the tracks ticked</source>
+            <translation type="unfinished">Αντιγραφή των επιλεγμένων κομματιών</translation>
+        </message>
+        <message>
+            <source>Stop</source>
+            <translation type="unfinished">Διακοπή</translation>
+        </message>
+        <message>
+            <source>Eject</source>
+            <translation type="unfinished">Εξαγωγή</translation>
+        </message>
+        <message>
+            <source>Open the drive's tray</source>
+            <translation type="unfinished">Άνοιγμα της θήκης της μονάδας δίσκου</translation>
+        </message>
+        <message>
+            <source>Settings…</source>
+            <translation type="unfinished">Ρυθμίσεις…</translation>
+        </message>
+        <message>
+            <source>About</source>
+            <translation type="unfinished">Σχετικά</translation>
+        </message>
+        <message>
+            <source>Quit</source>
+            <translation type="unfinished">Τερματισμός</translation>
+        </message>
+        <message>
+            <source>The release to tag with</source>
+            <translation type="unfinished">Η κυκλοφορία για τις ετικέτες</translation>
+        </message>
+        <message>
+            <source>Search…</source>
+            <translation type="unfinished">Αναζήτηση…</translation>
+        </message>
+        <message>
+            <source>Search MusicBrainz by artist and title, for a disc its ID does not find</source>
+            <translation type="unfinished">Αναζήτηση στο MusicBrainz κατά καλλιτέχνη και τίτλο, για δίσκο που δεν βρίσκεται από το αναγνωριστικό του</translation>
+        </message>
+        <message>
+            <source>The release's front cover, from the Cover Art Archive</source>
+            <translation type="unfinished">Το εξώφυλλο της κυκλοφορίας, από το Cover Art Archive</translation>
+        </message>
+        <message>
+            <source>Album artist</source>
+            <translation type="unfinished">Καλλιτέχνης άλμπουμ</translation>
+        </message>
+        <message>
+            <source>Album</source>
+            <translation type="unfinished">Άλμπουμ</translation>
+        </message>
+        <message>
+            <source>Date</source>
+            <translation type="unfinished">Ημερομηνία</translation>
+        </message>
+        <message>
+            <source>Genre</source>
+            <translation type="unfinished">Είδος</translation>
+        </message>
+        <message>
+            <source>%1: as the release says, or as you type it; empty takes it out</source>
+            <translation type="unfinished">%1: όπως λέει η κυκλοφορία, ή όπως το πληκτρολογείτε· κενό το αφαιρεί</translation>
+        </message>
+        <message>
+            <source>Genre: one of MusicBrainz's, or several with "; " between; empty takes it out</source>
+            <translation type="unfinished">Είδος: ένα από του MusicBrainz, ή περισσότερα με "; " ανάμεσα· κενό το αφαιρεί</translation>
+        </message>
+        <message>
+            <source>Date: YYYY, YYYY-MM or YYYY-MM-DD; empty takes it out</source>
+            <translation type="unfinished">Ημερομηνία: ΕΕΕΕ, ΕΕΕΕ-ΜΜ ή ΕΕΕΕ-ΜΜ-ΗΗ· κενό την αφαιρεί</translation>
+        </message>
+        <message>
+            <source>#</source>
+            <translation type="unfinished">#</translation>
+        </message>
+        <message>
+            <source>Title</source>
+            <translation type="unfinished">Τίτλος</translation>
+        </message>
+        <message>
+            <source>Artist</source>
+            <translation type="unfinished">Καλλιτέχνης</translation>
+        </message>
+        <message>
+            <source>Length</source>
+            <translation type="unfinished">Διάρκεια</translation>
+        </message>
+        <message>
+            <source>Status</source>
+            <translation type="unfinished">Κατάσταση</translation>
+        </message>
+        <message>
+            <source>Put a disc in, and read it.</source>
+            <translation type="unfinished">Βάλτε έναν δίσκο και διαβάστε τον.</translation>
+        </message>
+        <message>
+            <source>The settings are not used: %1</source>
+            <translation type="unfinished">Οι ρυθμίσεις δεν χρησιμοποιούνται: %1</translation>
+        </message>
+        <message>
+            <source>Settings from %1</source>
+            <translation type="unfinished">Ρυθμίσεις από %1</translation>
+        </message>
+        <message>
+            <source>Default drive</source>
+            <translation type="unfinished">Προεπιλεγμένη μονάδα δίσκου</translation>
+        </message>
+        <message>
+            <source>Open a disc image</source>
+            <translation type="unfinished">Άνοιγμα ειδώλου δίσκου</translation>
+        </message>
+        <message>
+            <source>Disc images (*.cue *.bin *.toc *.nrg);;All files (*)</source>
+            <translation type="unfinished">Είδωλα δίσκων (*.cue *.bin *.toc *.nrg);;Όλα τα αρχεία (*)</translation>
+        </message>
+        <message>
+            <source>Ejecting…</source>
+            <translation type="unfinished">Εξαγωγή…</translation>
+        </message>
+        <message>
+            <source>Ejected</source>
+            <translation type="unfinished">Ο δίσκος εξήχθη</translation>
+        </message>
+        <message>
+            <source>Reading the disc…</source>
+            <translation type="unfinished">Ανάγνωση του δίσκου…</translation>
+        </message>
+        <message numerus="yes">
+            <source>%1: %n audio tracks</source>
+            <translation type="unfinished">
+                <numerusform>%1: %n κομμάτι ήχου</numerusform>
+                <numerusform>%1: %n κομμάτια ήχου</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>No release matches the disc ID: choose one above, or none.</source>
+            <translation type="unfinished">Καμία κυκλοφορία δεν αντιστοιχεί στο αναγνωριστικό του δίσκου: επιλέξτε μία παραπάνω, ή καμία.</translation>
+        </message>
+        <message>
+            <source>No release: tag with what the disc says</source>
+            <translation type="unfinished">Χωρίς κυκλοφορία: ετικέτες από ό,τι λέει ο δίσκος</translation>
+        </message>
+        <message>
+            <source>, search</source>
+            <translation type="unfinished">, αναζήτηση</translation>
+        </message>
+        <message>
+            <source>, close TOC only</source>
+            <translation type="unfinished">, μόνο παρόμοιος TOC</translation>
+        </message>
+        <message>
+            <source>Search MusicBrainz</source>
+            <translation type="unfinished">Αναζήτηση στο MusicBrainz</translation>
+        </message>
+        <message>
+            <source>Artist:</source>
+            <translation type="unfinished">Καλλιτέχνης:</translation>
+        </message>
+        <message>
+            <source>Title:</source>
+            <translation type="unfinished">Τίτλος:</translation>
+        </message>
+        <message>
+            <source>Releases with a disc of as many tracks as this one are listed with the others.</source>
+            <translation type="unfinished">Οι κυκλοφορίες με δίσκο ίδιου αριθμού κομματιών με αυτόν εμφανίζονται μαζί με τις άλλες.</translation>
+        </message>
+        <message>
+            <source>Search</source>
+            <translation type="unfinished">Αναζήτηση</translation>
+        </message>
+        <message>
+            <source>A search needs an artist or a title.</source>
+            <translation type="unfinished">Η αναζήτηση χρειάζεται καλλιτέχνη ή τίτλο.</translation>
+        </message>
+        <message>
+            <source>Searching MusicBrainz…</source>
+            <translation type="unfinished">Αναζήτηση στο MusicBrainz…</translation>
+        </message>
+        <message>
+            <source>Search: %1</source>
+            <translation type="unfinished">Αναζήτηση: %1</translation>
+        </message>
+        <message numerus="yes">
+            <source>The search found %n release(s)</source>
+            <translation type="unfinished">
+                <numerusform>Η αναζήτηση βρήκε %n κυκλοφορία</numerusform>
+                <numerusform>Η αναζήτηση βρήκε %n κυκλοφορίες</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Ripped with track 1: as track 0 if it is audio, the cue sheet's PREGAP if silence</source>
+            <translation type="unfinished">Αντιγράφεται με το κομμάτι 1: ως κομμάτι 0 αν είναι ήχος, ως PREGAP του cue sheet αν είναι σιωπή</translation>
+        </message>
+        <message>
+            <source>Data: kept %1, beside the log</source>
+            <translation type="unfinished">Δεδομένα: φυλάσσονται ως %1, δίπλα στο αρχείο καταγραφής</translation>
+        </message>
+        <message>
+            <source>(data)</source>
+            <translation type="unfinished">(δεδομένα)</translation>
+        </message>
+        <message>
+            <source>Hidden track (before track 1)</source>
+            <translation type="unfinished">Κρυφό κομμάτι (πριν από το κομμάτι 1)</translation>
+        </message>
+        <message>
+            <source>Double-click to change it</source>
+            <translation type="unfinished">Διπλό κλικ για αλλαγή</translation>
+        </message>
+        <message>
+            <source>One file holds the whole disc: every track is ripped.</source>
+            <translation type="unfinished">Ένα αρχείο περιέχει όλο τον δίσκο: αντιγράφονται όλα τα κομμάτια.</translation>
+        </message>
+        <message>
+            <source>Waiting</source>
+            <translation type="unfinished">Σε αναμονή</translation>
+        </message>
+        <message>
+            <source>Tick the tracks to rip.</source>
+            <translation type="unfinished">Επιλέξτε τα κομμάτια για αντιγραφή.</translation>
+        </message>
+        <message>
+            <source>Ripping…</source>
+            <translation type="unfinished">Αντιγραφή…</translation>
+        </message>
+        <message>
+            <source>Stopping…</source>
+            <translation type="unfinished">Διακοπή…</translation>
+        </message>
+        <message>
+            <source>Settings</source>
+            <translation type="unfinished">Ρυθμίσεις</translation>
+        </message>
+        <message>
+            <source>madrip-gui was started with --no-config: there is no file to change.</source>
+            <translation type="unfinished">Το madrip-gui ξεκίνησε με --no-config: δεν υπάρχει αρχείο για αλλαγή.</translation>
+        </message>
+        <message>
+            <source>Settings saved: read the disc again to rip with them.</source>
+            <translation type="unfinished">Οι ρυθμίσεις αποθηκεύτηκαν: διαβάστε ξανά τον δίσκο για να αντιγράψετε με αυτές.</translation>
+        </message>
+        <message>
+            <source>Reading %1%</source>
+            <translation type="unfinished">Ανάγνωση %1%</translation>
+        </message>
+        <message>
+            <source>No match</source>
+            <translation type="unfinished">Καμία αντιστοιχία</translation>
+        </message>
+        <message>
+            <source>Reading</source>
+            <translation type="unfinished">Ανάγνωση</translation>
+        </message>
+        <message>
+            <source>In the file, as track 1's pregap</source>
+            <translation type="unfinished">Στο αρχείο, ως pregap του κομματιού 1</translation>
+        </message>
+        <message>
+            <source>Silence: the cue sheet's PREGAP</source>
+            <translation type="unfinished">Σιωπή: το PREGAP του cue sheet</translation>
+        </message>
+        <message>
+            <source>Done: %1</source>
+            <translation type="unfinished">Ολοκληρώθηκε: %1</translation>
+        </message>
+        <message>
+            <source>Done, not exact: %1</source>
+            <translation type="unfinished">Ολοκληρώθηκε, όχι ακριβώς: %1</translation>
+        </message>
+        <message>
+            <source>Stopped</source>
+            <translation type="unfinished">Διακόπηκε</translation>
+        </message>
+        <message>
+            <source>Stopped.</source>
+            <translation type="unfinished">Διακόπηκε.</translation>
+        </message>
+    </context>
+    <context>
+        <name>RipWorker</name>
+        <message>
+            <source>Cover art: %1</source>
+            <translation type="unfinished">Εξώφυλλο: %1</translation>
+        </message>
+        <message numerus="yes">
+            <source>Files copied out: %n</source>
+            <translation type="unfinished">
+                <numerusform>Αντιγράφηκε %n αρχείο</numerusform>
+                <numerusform>Αντιγράφηκαν %n αρχεία</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>Kept as an ISO, %n sectors</source>
+            <translation type="unfinished">
+                <numerusform>Φυλάχτηκε ως ISO, %n τομέας</numerusform>
+                <numerusform>Φυλάχτηκε ως ISO, %n τομείς</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>Kept raw, %n sectors</source>
+            <translation type="unfinished">
+                <numerusform>Φυλάχτηκε ακατέργαστο, %n τομέας</numerusform>
+                <numerusform>Φυλάχτηκε ακατέργαστο, %n τομείς</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source> (run-out left out)</source>
+            <translation type="unfinished"> (χωρίς τους τομείς run-out)</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n sectors skipped</source>
+            <translation type="unfinished">
+                <numerusform>%n τομέας παραλείφθηκε</numerusform>
+                <numerusform>%n τομείς παραλείφθηκαν</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Read, not checked</source>
+            <translation type="unfinished">Διαβάστηκε, χωρίς έλεγχο</translation>
+        </message>
+        <message>
+            <source>Accurate (%1 + %2 of %3)</source>
+            <translation type="unfinished">Ακριβές (%1 + %2 από %3)</translation>
+        </message>
+        <message>
+            <source>Silence (not checked)</source>
+            <translation type="unfinished">Σιωπή (χωρίς έλεγχο)</translation>
+        </message>
+        <message>
+            <source>No match among %1 rips</source>
+            <translation type="unfinished">Καμία αντιστοιχία ανάμεσα σε %1 αντιγραφές</translation>
+        </message>
+        <message>
+            <source>Not in AccurateRip</source>
+            <translation type="unfinished">Δεν υπάρχει στο AccurateRip</translation>
+        </message>
+        <message>
+            <source>, de-emphasised</source>
+            <translation type="unfinished">, χωρίς pre-emphasis</translation>
+        </message>
+        <message>
+            <source>Read the disc first.</source>
+            <translation type="unfinished">Διαβάστε πρώτα τον δίσκο.</translation>
+        </message>
+        <message>
+            <source>Stopped.</source>
+            <translation type="unfinished">Διακόπηκε.</translation>
+        </message>
+        <message>
+            <source>%1 of %2 tracks read exactly</source>
+            <translation type="unfinished">%1 από %2 κομμάτια διαβάστηκαν ακριβώς</translation>
+        </message>
+        <message>
+            <source>; AccurateRip: %1 of %2 accurate</source>
+            <translation type="unfinished">· AccurateRip: %1 από %2 ακριβή</translation>
+        </message>
+        <message>
+            <source>; log: %1</source>
+            <translation type="unfinished">· αρχείο καταγραφής: %1</translation>
+        </message>
+    </context>
+    <context>
+        <name>SettingsDialog</name>
+        <message>
+            <source>Output</source>
+            <translation type="unfinished">Αρχεία εξόδου</translation>
+        </message>
+        <message>
+            <source>Drive</source>
+            <translation type="unfinished">Μονάδα δίσκου</translation>
+        </message>
+        <message>
+            <source>Metadata</source>
+            <translation type="unfinished">Μεταδεδομένα</translation>
+        </message>
+        <message>
+            <source>AccurateRip</source>
+            <translation type="unfinished">AccurateRip</translation>
+        </message>
+        <message>
+            <source>Cover art</source>
+            <translation type="unfinished">Εξώφυλλο</translation>
+        </message>
+        <message>
+            <source>ReplayGain</source>
+            <translation type="unfinished">ReplayGain</translation>
+        </message>
+        <message>
+            <source>Window</source>
+            <translation type="unfinished">Παράθυρο</translation>
+        </message>
+        <message>
+            <source>Settings</source>
+            <translation type="unfinished">Ρυθμίσεις</translation>
+        </message>
+        <message>
+            <source>The configuration file cannot be read: %1</source>
+            <translation type="unfinished">Το αρχείο ρυθμίσεων δεν διαβάζεται: %1</translation>
+        </message>
+        <message>
+            <source>Formats</source>
+            <translation type="unfinished">Μορφές</translation>
+        </message>
+        <message>
+            <source>Providers</source>
+            <translation type="unfinished">Πηγές</translation>
+        </message>
+        <message>
+            <source>Tags every track gets, over what the metadata says: KEY=VALUE, one a line, such as COMMENT=Ripped with madrip.</source>
+            <translation type="unfinished">Ετικέτες για κάθε κομμάτι, πάνω από ό,τι λένε τα μεταδεδομένα: KEY=VALUE, μία ανά γραμμή, όπως COMMENT=Ripped with madrip.</translation>
+        </message>
+        <message>
+            <source>Tags</source>
+            <translation type="unfinished">Ετικέτες</translation>
+        </message>
+        <message>
+            <source>Saved to %1</source>
+            <translation type="unfinished">Αποθηκεύτηκε στο %1</translation>
+        </message>
+        <message>
+            <source>not set</source>
+            <translation type="unfinished">δεν έχει οριστεί</translation>
+        </message>
+        <message>
+            <source>Default (%1)</source>
+            <translation type="unfinished">Προεπιλογή (%1)</translation>
+        </message>
+        <message>
+            <source>…</source>
+            <translation type="unfinished">…</translation>
+        </message>
+        <message>
+            <source>Directory</source>
+            <translation type="unfinished">Φάκελος</translation>
+        </message>
+        <message>
+            <source>Disc image</source>
+            <translation type="unfinished">Είδωλο δίσκου</translation>
+        </message>
+        <message>
+            <source>Disc images (*.cue *.bin *.toc *.nrg)</source>
+            <translation type="unfinished">Είδωλα δίσκων (*.cue *.bin *.toc *.nrg)</translation>
+        </message>
+        <message>
+            <source>%1 (not in this build)</source>
+            <translation type="unfinished">%1 (δεν περιλαμβάνεται σε αυτή την έκδοση)</translation>
+        </message>
+        <message>
+            <source>%1: %2</source>
+            <translation type="unfinished">%1: %2</translation>
+        </message>
+        <message>
+            <source>Tags: "%1" is not KEY=VALUE with a tag's name</source>
+            <translation type="unfinished">Ετικέτες: το "%1" δεν είναι KEY=VALUE με όνομα ετικέτας</translation>
+        </message>
+        <message>
+            <source>The settings cannot be saved: %1</source>
+            <translation type="unfinished">Οι ρυθμίσεις δεν αποθηκεύονται: %1</translation>
+        </message>
+    </context>
+    <context>
+        <name>main</name>
+        <message>
+            <source>Read audio CDs exactly.</source>
+            <translation type="unfinished">Διαβάζει CD ήχου με ακρίβεια.</translation>
+        </message>
+        <message>
+            <source>The configuration file to read, in place of the one found.</source>
+            <translation type="unfinished">Το αρχείο ρυθμίσεων προς ανάγνωση, στη θέση αυτού που βρίσκεται.</translation>
+        </message>
+        <message>
+            <source>Read no configuration file.</source>
+            <translation type="unfinished">Χωρίς ανάγνωση αρχείου ρυθμίσεων.</translation>
+        </message>
+    </context>
+</TS>

@@ -790,6 +790,10 @@ static const madrip_config_key schema[] = {
      "madrip-gui",
      "The window's colours: the system's (auto, following it as it "
      "changes), light or dark."},
+    {"gui", "language", MADRIP_CONFIG_STRING, NULL, 0, 0, "auto",
+     "madrip-gui",
+     "The window's language: the system's (auto), or one such as en or el; "
+     "English where there is no translation."},
 
     {"cli", "quiet", MADRIP_CONFIG_BOOL, NULL, 0, 0, "false",
      "--quiet, --no-quiet", "No progress."},

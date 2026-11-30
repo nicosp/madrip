@@ -10,6 +10,7 @@
 #include <QCommandLineParser>
 
 #include "mainwindow.h"
+#include "translations.h"
 
 int main(int argc, char **argv)
 {
@@ -35,6 +36,10 @@ int main(int argc, char **argv)
     args.addOption(noConfig);
     args.process(app);
 
+    /* The language the settings ask for, before the window says anything
+     * (--help's text, printed before they are read, stays English). */
+    installTranslations(configuredLanguage(args.value(config),
+                                           args.isSet(noConfig)));
     MainWindow window(args.value(config), args.isSet(noConfig));
     window.show();
     return QApplication::exec();

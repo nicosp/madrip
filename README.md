@@ -315,6 +315,18 @@ The release chosen shows its front cover, small, beside it, as the Cover
 Art Archive has it (when `[cover] enabled`); the rip fetches its own, at
 the size set.
 
+The window speaks the system's language where it has a translation, and
+Qt's own dialogs with it; `[gui] language = en` keeps it English, or names
+another (`el`). Greek is the first, a draft still to be checked. Only the
+window's own text is translated: the settings' descriptions, and the
+library's and command line's messages, are English. A language is
+`gui/translations/madrip_LANG.ts`, listed in that directory's
+`madrip_translations.qrc` and in `gui/meson.build`'s
+`translation_languages`; `meson compile madrip-lupdate` brings the .ts
+files up to date with the sources, and Qt Linguist edits them. Building
+them needs Qt 6's Linguist tools (`qt6-l10n-tools` on Debian), else the
+window is built without (`-Dtranslations=enabled` insists on them).
+
 **About** shows madrip's version and the libraries it uses, each with the
 version it reports when it runs and its license; **Copy versions** puts
 them on the clipboard for a bug report, as `madrip --version` prints them.

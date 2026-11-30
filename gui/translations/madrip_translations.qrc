@@ -1,0 +1,8 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+  <!-- Each language's madrip_LANG.qm, from madrip_LANG.ts beside this file
+       (meson.build's translation_languages names them too). -->
+  <qresource prefix="/i18n">
+    <file>madrip_el.qm</file>
+  </qresource>
+</RCC>
