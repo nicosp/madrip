@@ -1,6 +1,6 @@
 /* Made by vocab/make_vocab.py: do not edit.
  * Genres: MusicBrainz's (2228).
- * Countries: ISO 3166-1, and historical countries NOT CONFIRMED against MusicBrainz's list (257).
+ * Countries: ISO 3166-1, MusicBrainz's XW and XE, and historical ones (257).
  * Languages: ISO 639-3 (7923); scripts: ISO 15924 (226). */
 
 static const char *const mb_genres[] = {
