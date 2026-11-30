@@ -15,6 +15,7 @@
 class QAction;
 class QComboBox;
 class QLabel;
+class QLineEdit;
 class QPlainTextEdit;
 class QProgressBar;
 class QTableWidget;
@@ -40,7 +41,7 @@ public:
 signals:
     void requestRead(const QString &device);
     void requestChoose(int index);
-    void requestRip(const QVector<int> &tracks);
+    void requestRip(const QVector<int> &tracks, const TagEdits &edits);
     void requestForget();
 
 private slots:
@@ -66,6 +67,7 @@ private:
     void setBusy(bool busy);
     void showTracks();
     int rowOf(int track) const;
+    TagEdits edits() const;
 
     QString configPath_;
     bool noConfig_;
@@ -76,7 +78,8 @@ private:
 
     QComboBox *drives_;
     QComboBox *release_;
-    QLabel *album_;
+    /* The album's tags, editable; each keeps the release's as "original". */
+    QLineEdit *albumArtist_, *albumTitle_, *date_, *genre_;
     QTableWidget *table_;
     QProgressBar *progress_;
     QPlainTextEdit *log_;

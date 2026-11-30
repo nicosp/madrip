@@ -164,6 +164,16 @@ It takes no
 .BR \-T ", " \-\-tag " \fIKEY\fB=\fIVALUE\fR"
 Tag every track, over what the metadata says, such as
 .BR COMMENT=Ripped .
+.TP
+.BI \-\-track-tag " N\fB:\fIKEY\fB=\fIVALUE"
+Tag track
+.I N
+so, over everything, such as
+.BR "3:TITLE=The Real Title" ;
+an empty
+.I VALUE
+takes the tag out.
+Track 0 is what is before track 1.
 .SS Metadata and cover art
 .TP
 .BR \-m ", " \-\-metadata " \fILIST\fR"

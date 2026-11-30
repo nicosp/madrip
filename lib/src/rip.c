@@ -66,6 +66,9 @@ struct madrip_rip {
     char *image_paths[MADRIP_RIP_MAX_FORMATS];
     madrip_tags *image_tags;
     int32_t image_start;
+    /* The caller's tags over everything, for the album and each track. */
+    madrip_tags *album_edits;
+    madrip_tags *track_edits[MADRIP_MAX_TRACKS + 1];
 };
 
 /* --------------------------------------------------------------------- */
@@ -272,6 +275,9 @@ void madrip_rip_free(madrip_rip *r)
     for (size_t k = 0; k < MADRIP_RIP_MAX_FORMATS; k++)
         free(r->image_paths[k]);
     madrip_tags_free(r->image_tags);
+    madrip_tags_free(r->album_edits);
+    for (int i = 0; i <= MADRIP_MAX_TRACKS; i++)
+        madrip_tags_free(r->track_edits[i]);
     free(r);
 }
 
@@ -436,6 +442,59 @@ const madrip_release *madrip_rip_chosen(const madrip_rip *r)
     return r ? r->release : NULL;
 }
 
+static madrip_status set_edits(madrip_rip *r, madrip_tags **slot,
+                               const madrip_tags *tags, madrip_error *err)
+{
+    if (r->ran)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "the rip has been run already");
+    madrip_tags *copy = NULL;
+    if (tags && !(copy = madrip_tags_copy(tags)))
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    madrip_tags_free(*slot);
+    *slot = copy;
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
+
+madrip_status madrip_rip_set_album_tags(madrip_rip *r,
+                                        const madrip_tags *tags,
+                                        madrip_error *err)
+{
+    if (!r)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no rip");
+    return set_edits(r, &r->album_edits, tags, err);
+}
+
+madrip_status madrip_rip_set_track_tags(madrip_rip *r, int number,
+                                        const madrip_tags *tags,
+                                        madrip_error *err)
+{
+    if (!r || number < 0 || number > MADRIP_MAX_TRACKS)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no rip, or no track %d", number);
+    return set_edits(r, &r->track_edits[number], tags, err);
+}
+
+/* @edits over @tags: their values in place of its, and their keys of ""
+ * taken out.  False without memory. */
+static bool apply_edits(madrip_tags *tags, const madrip_tags *edits)
+{
+    if (!edits)
+        return true;
+    madrip_tags *values = madrip_tags_new();
+    if (!values)
+        return false;
+    const char *key, *value;
+    bool ok = true;
+    for (size_t i = 0; ok && madrip_tags_at(edits, i, &key, &value); i++)
+        ok = *value ? madrip_tags_add(values, key, value)
+                    : madrip_tags_set(tags, key, NULL) || true;
+    ok = ok && madrip_tags_merge(tags, values);
+    madrip_tags_free(values);
+    return ok;
+}
+
 /* --------------------------------------------------------------------- */
 /* Tags                                                                   */
 
@@ -464,9 +523,12 @@ static madrip_tags *track_tags(const madrip_rip *r, const madrip_track *t)
     /* ...except the ISRC, which the disc gives for this very pressing... */
     if (ok && t->isrc[0])
         ok = madrip_tags_set(tags, "ISRC", t->isrc);
-    /* ...and the options' over everything. */
+    /* ...then the options'; and the caller's over everything. */
     if (ok && r->o.tags)
         ok = madrip_tags_merge(tags, r->o.tags);
+    if (ok)
+        ok = apply_edits(tags, r->album_edits) &&
+             apply_edits(tags, r->track_edits[t->number]);
     if (!ok) {
         madrip_tags_free(tags);
         return NULL;
@@ -949,6 +1011,8 @@ static madrip_tags *album_tags(const madrip_rip *r)
         ok = madrip_tags_merge(tags, madrip_release_album_tags(r->release));
     if (ok && r->o.tags)
         ok = madrip_tags_merge(tags, r->o.tags);
+    if (ok)
+        ok = apply_edits(tags, r->album_edits);
     if (!ok) {
         madrip_tags_free(tags);
         return NULL;

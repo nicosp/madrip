@@ -16,7 +16,9 @@
 #include <QFileInfo>
 #include <QHeaderView>
 #include <QIcon>
+#include <QHBoxLayout>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QProgressBar>
@@ -54,7 +56,8 @@ QString duration(int sectors)
 } // namespace
 
 MainWindow::MainWindow(const QString &configPath, bool noConfig)
-    : configPath_(configPath), noConfig_(noConfig), drives_(new QComboBox), release_(new QComboBox), album_(new QLabel),
+    : configPath_(configPath), noConfig_(noConfig), drives_(new QComboBox), release_(new QComboBox), albumArtist_(new QLineEdit),
+      albumTitle_(new QLineEdit), date_(new QLineEdit), genre_(new QLineEdit),
       table_(new QTableWidget(0, Columns)), progress_(new QProgressBar),
       log_(new QPlainTextEdit)
 {
@@ -108,14 +111,35 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     auto *v = new QVBoxLayout(top);
     release_->setToolTip(tr("The release to tag with"));
     v->addWidget(release_);
-    album_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    v->addWidget(album_);
+    /* The album: as the release says, or as typed over it. */
+    auto *albumRow = new QHBoxLayout;
+    struct {
+        QLineEdit *edit;
+        const char *name, *tip;
+        int stretch;
+    } fields[] = {
+        {albumArtist_, "albumartist", QT_TR_NOOP("Album artist"), 3},
+        {albumTitle_, "album", QT_TR_NOOP("Album"), 4},
+        {date_, "date", QT_TR_NOOP("Date"), 1},
+        {genre_, "genre", QT_TR_NOOP("Genre"), 2},
+    };
+    for (const auto &f : fields) {
+        f.edit->setObjectName(QString::fromLatin1(f.name));
+        f.edit->setPlaceholderText(tr(f.tip));
+        f.edit->setToolTip(tr("%1: as the release says, or as you type it; "
+                              "empty takes it out")
+                               .arg(tr(f.tip)));
+        f.edit->setEnabled(false);
+        albumRow->addWidget(f.edit, f.stretch);
+    }
+    v->addLayout(albumRow);
     table_->setHorizontalHeaderLabels(
         {QString(), tr("#"), tr("Title"), tr("Artist"), tr("Length"),
          tr("Status")});
     table_->verticalHeader()->hide();
     table_->setSelectionMode(QAbstractItemView::NoSelection);
-    table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    table_->setEditTriggers(QAbstractItemView::DoubleClicked |
+                            QAbstractItemView::EditKeyPressed);
     QHeaderView *h = table_->horizontalHeader();
     h->setSectionResizeMode(QHeaderView::ResizeToContents);
     h->setSectionResizeMode(Title, QHeaderView::Stretch);
@@ -155,6 +179,7 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     /* The worker, on its thread. */
     qRegisterMetaType<DiscInfo>();
     qRegisterMetaType<TrackResult>();
+    qRegisterMetaType<TagEdits>();
     qRegisterMetaType<QVector<int>>();
     worker_ = new RipWorker(ctx_, settings_);
     worker_->moveToThread(&thread_);
@@ -253,6 +278,8 @@ void MainWindow::setBusy(bool busy)
     ripAct_->setEnabled(!busy && canRip_);
     stopAct_->setEnabled(busy);
     table_->setEnabled(!busy);
+    for (QLineEdit *e : {albumArtist_, albumTitle_, date_, genre_})
+        e->setEnabled(!busy && canRip_);
     if (busy)
         QApplication::setOverrideCursor(Qt::BusyCursor);
     else
@@ -306,7 +333,10 @@ void MainWindow::readDisc()
     disc_ = DiscInfo();
     table_->setRowCount(0);
     release_->clear();
-    album_->clear();
+    for (QLineEdit *e : {albumArtist_, albumTitle_, date_, genre_}) {
+        e->clear();
+        e->setProperty("original", QString());
+    }
     progress_->setValue(0);
     setBusy(true);
     statusBar()->showMessage(tr("Reading the disc…"));
@@ -352,13 +382,18 @@ void MainWindow::showTracks()
 {
     const ReleaseInfo *r = disc_.chosen >= 0 ? &disc_.releases[disc_.chosen]
                                              : nullptr;
-    album_->setText(r ? QStringLiteral("<b>%1</b> — %2 %3")
-                            .arg(r->artist.toHtmlEscaped(),
-                                 r->album.toHtmlEscaped(),
-                                 r->date.isEmpty()
-                                     ? QString()
-                                     : QStringLiteral("(%1)").arg(r->date))
-                      : QString());
+    /* The album's fields, and the tracks' titles and artists below: the
+     * release's, which typing over changes. */
+    const QPair<QLineEdit *, QString> album[] = {
+        {albumArtist_, r ? r->artist : QString()},
+        {albumTitle_, r ? r->album : QString()},
+        {date_, r ? r->date : QString()},
+        {genre_, r ? r->genre : QString()},
+    };
+    for (const auto &a : album) {
+        a.first->setText(a.second);
+        a.first->setProperty("original", a.second);
+    }
     table_->setRowCount(static_cast<int>(disc_.tracks.size()));
     for (int row = 0; row < disc_.tracks.size(); row++) {
         const TrackInfo &t = disc_.tracks[row];
@@ -390,12 +425,50 @@ void MainWindow::showTracks()
         }
         if (t.hidden && title.isEmpty())
             title = tr("Hidden track (before track 1)");
-        table_->setItem(row, Title, new QTableWidgetItem(title));
-        table_->setItem(row, Artist, new QTableWidgetItem(artist));
+        for (auto [column, text] : {std::pair{int(Title), title},
+                                    std::pair{int(Artist), artist}}) {
+            auto *item = new QTableWidgetItem(text);
+            item->setData(Qt::UserRole, text); /* the release's */
+            item->setFlags(t.audio ? Qt::ItemIsEnabled | Qt::ItemIsEditable
+                                   : Qt::ItemIsEnabled);
+            if (t.audio)
+                item->setToolTip(tr("Double-click to change it"));
+            table_->setItem(row, column, item);
+        }
         table_->setItem(row, Length, new QTableWidgetItem(duration(t.sectors)));
         if (!table_->item(row, Status))
             table_->setItem(row, Status, new QTableWidgetItem);
     }
+}
+
+/* What was typed over the release's tags: only what changed. */
+TagEdits MainWindow::edits() const
+{
+    TagEdits e;
+    const QPair<QLineEdit *, const char *> album[] = {
+        {albumArtist_, "ALBUMARTIST"},
+        {albumTitle_, "ALBUM"},
+        {date_, "DATE"},
+        {genre_, "GENRE"},
+    };
+    for (const auto &a : album) {
+        QString now = a.first->text().trimmed();
+        if (now != a.first->property("original").toString())
+            e.album.insert(QString::fromLatin1(a.second), now);
+    }
+    for (int row = 0; row < table_->rowCount(); row++) {
+        for (auto [column, key] : {std::pair{int(Title), "TITLE"},
+                                   std::pair{int(Artist), "ARTIST"}}) {
+            const QTableWidgetItem *item = table_->item(row, column);
+            if (!item || !(item->flags() & Qt::ItemIsEditable))
+                continue;
+            QString now = item->text().trimmed();
+            if (now != item->data(Qt::UserRole).toString())
+                e.tracks[disc_.tracks[row].number].insert(
+                    QString::fromLatin1(key), now);
+        }
+    }
+    return e;
 }
 
 int MainWindow::rowOf(int track) const
@@ -447,7 +520,7 @@ void MainWindow::rip()
     progress_->setValue(0);
     setBusy(true);
     statusBar()->showMessage(tr("Ripping…"));
-    emit requestRip(tracks);
+    emit requestRip(tracks, edits());
 }
 
 void MainWindow::stop()

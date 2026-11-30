@@ -235,6 +235,22 @@ def check_deemphasis(madrip, cue, work, track_bytes):
     assert crcs['auto'] == crcs['never'] == crcs['force'], crcs
 
 
+def check_track_tags(madrip, cue, work):
+    """--track-tag: one track's tags over the release's; "" takes one
+    out."""
+    out = os.path.join(work, 'track-tags')
+    run(madrip, 'rip', '-q', '-m', 'cdtext', '--no-accuraterip', '-f', 'pcm',
+        '-d', cue, '-o', out, '-n', '%tracknumber%[ - %title%]',
+        '--track-tag', '2:TITLE=Two, Edited', '--track-tag', '3:TITLE=')
+    assert audio(out) == ['01 - First.pcm', '02 - Two, Edited.pcm',
+                          '03.pcm'], audio(out)
+    sheet = read_file(out, 'The Testers - Noise Café.cue').decode()
+    assert 'TITLE "Two, Edited"' in sheet and 'TITLE "Third"' not in sheet
+    for bad in ('x:TITLE=a', '2TITLE=a', '2:=a', '100:TITLE=a'):
+        run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip', '-d', cue,
+            '-o', out, '--track-tag', bad, expect=2)
+
+
 def files_under(directory):
     return sorted(os.path.relpath(os.path.join(d, f), directory)
                   for d, _, names in os.walk(directory) for f in names)
@@ -470,6 +486,7 @@ def main():
     check_htoa(madrip, cue, work, disc)
     check_single_file(madrip, cue, work, disc)
     check_deemphasis(madrip, cue, work, track_bytes)
+    check_track_tags(madrip, cue, work)
     check_silent(madrip, cue, work, track_bytes)
     if 'mp3' in built:
         check_mp3(madrip, cue, work, track_bytes)

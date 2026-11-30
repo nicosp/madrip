@@ -90,6 +90,7 @@ static ReleaseInfo describe(const madrip_release *rel)
     if (info.artist.isEmpty())
         info.artist = tag(album, "ARTIST");
     info.date = tag(album, "DATE");
+    info.genre = tag(album, "GENRE");
     for (int n = 1; n <= MADRIP_MAX_TRACKS; n++) {
         const madrip_tags *t = madrip_release_track_tags(rel, n);
         if (t)
@@ -167,11 +168,34 @@ void RipWorker::choose(int index)
         emit message(MADRIP_LOG_WARNING, QString::fromUtf8(err.message));
 }
 
-void RipWorker::rip(const QVector<int> &tracks)
+/* @edits as madrip_tags (NULL for none). */
+static madrip_tags *to_tags(const QMap<QString, QString> &edits)
+{
+    if (edits.isEmpty())
+        return nullptr;
+    madrip_tags *t = madrip_tags_new();
+    for (auto i = edits.constBegin(); t && i != edits.constEnd(); ++i) {
+        QByteArray k = i.key().toUtf8(), v = i.value().toUtf8();
+        madrip_tags_set(t, k.constData(), v.constData());
+    }
+    return t;
+}
+
+void RipWorker::rip(const QVector<int> &tracks, const TagEdits &edits)
 {
     if (!rip_) {
         emit failed(tr("Read the disc first."), false);
         return;
+    }
+    madrip_error e;
+    madrip_tags *album = to_tags(edits.album);
+    madrip_rip_set_album_tags(rip_, album, &e);
+    madrip_tags_free(album);
+    for (auto i = edits.tracks.constBegin(); i != edits.tracks.constEnd();
+         ++i) {
+        madrip_tags *t = to_tags(i.value());
+        madrip_rip_set_track_tags(rip_, i.key(), t, &e);
+        madrip_tags_free(t);
     }
     stop_ = false;
     bool selected[MADRIP_MAX_TRACKS + 1] = {};

@@ -204,6 +204,22 @@ MADRIP_API madrip_status madrip_rip_choose(madrip_rip *rip, size_t index,
 MADRIP_API const madrip_release *madrip_rip_chosen(const madrip_rip *rip);
 
 /**
+ * Tags of the caller's (edited by hand, say) over everything else: the
+ * release's, the disc's and the options'.  For the album, they are every
+ * track's, the cue sheet's and log's name's, and the disc's one file's;
+ * for a track, that track's (0: what is before track 1).  A tag whose
+ * value is "" is taken out.  @p tags is copied; NULL takes back what was
+ * set.  Before madrip_rip_run().
+ */
+MADRIP_API madrip_status madrip_rip_set_album_tags(madrip_rip *rip,
+                                                   const madrip_tags *tags,
+                                                   madrip_error *err);
+MADRIP_API madrip_status madrip_rip_set_track_tags(madrip_rip *rip,
+                                                   int number,
+                                                   const madrip_tags *tags,
+                                                   madrip_error *err);
+
+/**
  * Rip: @p selected[n] for each track n to rip (MADRIP_MAX_TRACKS + 1 of
  * them), or NULL for every audio track.  The cue sheet needs the whole
  * audio session; the log is written whichever were ripped.  A track

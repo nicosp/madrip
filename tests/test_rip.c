@@ -320,6 +320,68 @@ static void test_cancel(madrip_ctx *ctx)
     madrip_rip_free(rip);
 }
 
+static char *slurp_text(const char *path)
+{
+    size_t size = 0;
+    unsigned char *data = read_all(path, &size);
+    char *text = data ? realloc(data, size + 1) : NULL;
+    if (text)
+        text[size] = '\0';
+    else
+        free(data);
+    return text;
+}
+
+/* Tags edited by hand, over the release's (CD-Text's here). */
+static void test_edits(madrip_ctx *ctx)
+{
+    madrip_error err;
+    madrip_rip_options o;
+    struct seen s = {0};
+    options(&o, &s, "rip-work/edited");
+    o.formats = "pcm";
+    o.naming = "%tracknumber%[ - %title%]";
+    madrip_rip *rip = NULL;
+    CHECK_OK(madrip_rip_new(ctx, &o, NULL, &rip, &err), err);
+    if (!rip)
+        return;
+    CHECK_OK(madrip_rip_open(rip, &err), err);
+    CHECK_OK(madrip_rip_lookup(rip, &err), err);
+
+    madrip_tags *album = madrip_tags_new(), *two = madrip_tags_new(),
+                *three = madrip_tags_new();
+    madrip_tags_set(album, "ALBUM", "Edited Album");
+    madrip_tags_set(two, "TITLE", "Edited Two");
+    madrip_tags_set(three, "TITLE", ""); /* out */
+    CHECK_OK(madrip_rip_set_album_tags(rip, album, &err), err);
+    CHECK_OK(madrip_rip_set_track_tags(rip, 2, two, &err), err);
+    CHECK_OK(madrip_rip_set_track_tags(rip, 3, three, &err), err);
+    CHECK(madrip_rip_set_track_tags(rip, 100, two, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    madrip_tags_free(album);
+    madrip_tags_free(two);
+    madrip_tags_free(three);
+
+    CHECK_OK(madrip_rip_run(rip, NULL, &err), err);
+    CHECK(exists("rip-work/edited/01 - First.pcm"));
+    CHECK(exists("rip-work/edited/02 - Edited Two.pcm"));
+    CHECK(exists("rip-work/edited/03.pcm"));
+    madrip_rip_summary sum;
+    madrip_rip_summary_get(rip, &sum);
+    CHECK(sum.log_path && strcmp(sum.log_path, "rip-work/edited/The Testers "
+                                               "- Edited Album.log") == 0);
+    char *sheet = slurp_text("rip-work/edited/The Testers - Edited Album.cue");
+    CHECK(sheet && strstr(sheet, "TITLE \"Edited Album\"\r\n"));
+    CHECK(sheet &&
+          strstr(sheet, "TRACK 02 AUDIO\r\n    TITLE \"Edited Two\""));
+    CHECK(sheet && !strstr(sheet, "TITLE \"Third\""));
+    free(sheet);
+    /* After the rip, too late. */
+    CHECK(madrip_rip_set_album_tags(rip, NULL, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    madrip_rip_free(rip);
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 3) {
@@ -343,6 +405,7 @@ int main(int argc, char **argv)
     test_some(ctx);
     test_whole(ctx);
     test_cancel(ctx);
+    test_edits(ctx);
     madrip_ctx_free(ctx);
     free(disc);
     if (failures)

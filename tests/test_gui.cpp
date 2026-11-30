@@ -13,6 +13,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -38,6 +39,7 @@ private slots:
     void themes();
     void about();
     void hiddenTrack();
+    void editMetadata();
 };
 
 static void writeFile(const QString &path, const QByteArray &text)
@@ -292,6 +294,50 @@ void TestGui::hiddenTrack()
         QCOMPARE(QFile::exists(out + QStringLiteral("/00.pcm")), d.file);
         QVERIFY(QFile::exists(out + QStringLiteral("/01.pcm")));
     }
+}
+
+/* Tags typed over the release's: the album's fields, a track's title. */
+void TestGui::editMetadata()
+{
+    QString conf = QStringLiteral("gui-work/edit.conf");
+    writeFile(conf, "[output]\nformat = pcm\ndirectory = gui-work/edited\n"
+                    "naming = %tracknumber% - %title%\n"
+                    "[metadata]\nproviders = cdtext\n"
+                    "[accuraterip]\nenabled = false\n");
+    MainWindow w(conf);
+    auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
+    auto *release = w.findChild<QComboBox *>(QStringLiteral("release"));
+    auto *table = w.findChild<QTableWidget *>(QStringLiteral("tracks"));
+    auto *album = w.findChild<QLineEdit *>(QStringLiteral("album"));
+    auto *artist = w.findChild<QLineEdit *>(QStringLiteral("albumartist"));
+    auto *read = w.findChild<QAction *>(QStringLiteral("read"));
+    auto *rip = w.findChild<QAction *>(QStringLiteral("rip"));
+    QVERIFY(album && artist);
+    QVERIFY(!album->isEnabled()); /* nothing to edit yet */
+    drives->addItem(QStringLiteral("disc.cue"), image);
+    drives->setCurrentIndex(drives->count() - 1);
+    read->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
+    QVERIFY(album->isEnabled());
+    QCOMPARE(album->text(), QStringLiteral("Noise Café"));
+    QCOMPARE(artist->text(), QStringLiteral("The Testers"));
+    QVERIFY(table->item(1, 2)->flags() & Qt::ItemIsEditable);
+
+    /* Typed over, then a release chosen again: the release's once more. */
+    album->setText(QStringLiteral("Lost"));
+    release->setCurrentIndex(0);
+    release->setCurrentIndex(1);
+    QCOMPARE(album->text(), QStringLiteral("Noise Café"));
+
+    album->setText(QStringLiteral("Edited Album"));
+    table->item(1, 2)->setText(QStringLiteral("Edited Two"));
+    table->item(0, 0)->setCheckState(Qt::Unchecked);
+    table->item(2, 0)->setCheckState(Qt::Unchecked);
+    rip->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
+    QVERIFY(QFile::exists(QStringLiteral("gui-work/edited/02 - Edited Two.pcm")));
+    QVERIFY(QFile::exists(
+        QStringLiteral("gui-work/edited/The Testers - Edited Album.log")));
 }
 
 int main(int argc, char **argv)

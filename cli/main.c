@@ -65,6 +65,8 @@ struct options {
     const char *settings[MAX_SETTINGS]; /* -O FORMAT:NAME=VALUE */
     int setting_count;
     madrip_tags *tags;                  /* -T KEY=VALUE */
+    const char *track_tags[MAX_SETTINGS]; /* --track-tag N:KEY=VALUE */
+    int track_tag_count;
     const char *metadata;               /* providers, or "none" */
     const char *provider_settings[MAX_SETTINGS]; /* -M PROVIDER:N=V */
     int provider_setting_count;
@@ -169,6 +171,8 @@ static void usage(FILE *f)
         "                        (the default)\n"
         "  -T, --tag KEY=VALUE   tag every track, such as ARTIST=Someone; it\n"
         "                        overrides what the metadata says\n"
+        "      --track-tag N:KEY=VALUE  tag track N so, over everything;\n"
+        "                        an empty VALUE takes the tag out\n"
         "  -m, --metadata LIST   where to look the disc up, in order (default:\n"
         "                        musicbrainz,cdtext), or none\n"
         "  -M, --metadata-option P:N=V  set provider P's option N to V, such\n"
@@ -736,6 +740,51 @@ static bool check_format_options(const struct options *o, const char *formats)
     return true;
 }
 
+/* --track-tag N:KEY=VALUE: one track's tags over everything; "" takes
+ * a tag out. */
+static int set_track_tags(const struct options *o, madrip_rip *rip)
+{
+    madrip_tags *by_track[MADRIP_MAX_TRACKS + 1] = {NULL};
+    int ret = EXIT_SUCCESS;
+    for (int i = 0; i < o->track_tag_count && ret == EXIT_SUCCESS; i++) {
+        const char *s = o->track_tags[i];
+        char *end;
+        long n = strtol(s, &end, 10);
+        const char *eq = *end == ':' ? strchr(end + 1, '=') : NULL;
+        char key[128];
+        size_t kl = eq ? (size_t)(eq - end - 1) : 0;
+        if (end == s || n < 0 || n > MADRIP_MAX_TRACKS || !eq || !kl ||
+            kl >= sizeof(key)) {
+            fprintf(stderr, "madrip: --track-tag takes N:KEY=VALUE, not "
+                            "\"%s\"\n", s);
+            ret = EXIT_USAGE;
+            break;
+        }
+        memcpy(key, end + 1, kl);
+        key[kl] = '\0';
+        if (!by_track[n] && !(by_track[n] = madrip_tags_new())) {
+            ret = EXIT_FAILURE;
+            break;
+        }
+        if (!madrip_tags_add(by_track[n], key, eq + 1)) {
+            fprintf(stderr, "madrip: --track-tag %s: \"%s\" is not a tag's "
+                            "name\n", s, key);
+            ret = EXIT_USAGE;
+        }
+    }
+    madrip_error err;
+    for (int n = 0; n <= MADRIP_MAX_TRACKS; n++) {
+        if (ret == EXIT_SUCCESS && by_track[n] &&
+            madrip_rip_set_track_tags(rip, n, by_track[n], &err) !=
+                MADRIP_OK) {
+            fprintf(stderr, "madrip: %s\n", err.message);
+            ret = EXIT_USAGE;
+        }
+        madrip_tags_free(by_track[n]);
+    }
+    return ret;
+}
+
 static int cmd_rip(struct options *o)
 {
     madrip_error err;
@@ -782,6 +831,13 @@ static int cmd_rip(struct options *o)
     }
 
     st = madrip_rip_lookup(rip, &err);
+    if (st == MADRIP_OK && o->track_tag_count) {
+        int ret = set_track_tags(o, rip);
+        if (ret != EXIT_SUCCESS) {
+            madrip_rip_free(rip);
+            return ret;
+        }
+    }
     if (st == MADRIP_OK && o->release > 0)
         st = madrip_rip_choose(rip, (size_t)o->release - 1, &err);
     else if (st == MADRIP_OK && madrip_rip_release_count(rip) &&
@@ -1355,6 +1411,12 @@ static int run(int argc, char **argv, struct options *o)
                 return EXIT_USAGE;
             }
             o->release = (int)n;
+        } else if (take(argc, argv, &i, NULL, "--track-tag", &v)) {
+            if (o->track_tag_count == MAX_SETTINGS) {
+                fprintf(stderr, "madrip: too many --track-tag\n");
+                return EXIT_USAGE;
+            }
+            o->track_tags[o->track_tag_count++] = v;
         } else if (take(argc, argv, &i, "-T", "--tag", &v)) {
             const char *eq = strchr(v, '=');
             char key[128];

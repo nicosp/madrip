@@ -32,7 +32,7 @@ struct TrackInfo {
 struct ReleaseInfo {
     QString description, provider;
     bool exact = false;
-    QString album, artist, date;
+    QString album, artist, date, genre;
     QMap<int, QPair<QString, QString>> tracks; /* title, artist */
 };
 
@@ -50,8 +50,16 @@ struct TrackResult {
     QStringList paths;
 };
 
+/* Tags edited by hand: KEY to its value, "" to take it out; for the album,
+ * and by track number. */
+struct TagEdits {
+    QMap<QString, QString> album;
+    QMap<int, QMap<QString, QString>> tracks;
+};
+
 Q_DECLARE_METATYPE(DiscInfo)
 Q_DECLARE_METATYPE(TrackResult)
+Q_DECLARE_METATYPE(TagEdits)
 
 /*
  * A rip session (madrip/rip.h) on a thread of its own: the window asks
@@ -75,9 +83,9 @@ public slots:
     void readDisc(const QString &device);
     /* The release to tag with: an index of DiscInfo::releases, or -1. */
     void choose(int index);
-    /* Rip the tracks numbered, then let the session go: trackDone for
-     * each, then ripped or failed. */
-    void rip(const QVector<int> &tracks);
+    /* Rip the tracks numbered, with @edits over the release's tags, then
+     * let the session go: trackDone for each, then ripped or failed. */
+    void rip(const QVector<int> &tracks, const TagEdits &edits);
     /* Let the session go: the settings it was made from change. */
     void forget();
 
