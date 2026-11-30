@@ -57,6 +57,7 @@ private slots:
     void showAbout();
     void eject();
     void onEjected();
+    void onCover(const QByteArray &image);
     void releaseChosen(int item);
 
     void onDiscRead(const DiscInfo &disc);
@@ -102,6 +103,7 @@ private:
     QAction *refreshAct_, *openAct_, *readAct_, *ripAct_, *stopAct_,
         *ejectAct_, *settingsAct_, *aboutAct_, *quitAct_;
     QSplitter *split_ = nullptr;
+    QLabel *cover_ = nullptr;      /* the release's front cover, small */
     QString lastDrive_;            /* from window.ini */
 
     DiscInfo disc_;

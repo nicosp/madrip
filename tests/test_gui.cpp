@@ -12,6 +12,8 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFile>
+#include <QVector>
+#include <QLabel>
 #include <QKeySequence>
 #include <QFileInfo>
 #include <QLineEdit>
@@ -44,6 +46,7 @@ private slots:
     void editMetadata();
     void dataTrack();
     void windowState();
+    void coverPreview();
 };
 
 static void writeFile(const QString &path, const QByteArray &text)
@@ -454,6 +457,38 @@ void TestGui::windowState()
     QVERIFY(!QFile::exists(ini));
 }
 
+/* The chosen release's cover, from with_servers.py's fake MusicBrainz and
+ * Cover Art Archive: none for no release, and back when chosen again. */
+void TestGui::coverPreview()
+{
+    QByteArray server = qgetenv("MADRIP_TEST_SERVER");
+    if (server.isEmpty())
+        QSKIP("no test server (run by with_servers.py)");
+    QString conf = QStringLiteral("gui-work/cover.conf");
+    writeFile(conf, "[metadata]\nproviders = musicbrainz\n"
+                    "[metadata.musicbrainz]\nserver = " +
+                        server + "/exact\ninterval = 0\n"
+                    "[cover]\nserver = " + server + "/caa\n"
+                    "[accuraterip]\nenabled = false\n");
+    MainWindow w(conf);
+    auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
+    auto *release = w.findChild<QComboBox *>(QStringLiteral("release"));
+    auto *cover = w.findChild<QLabel *>(QStringLiteral("cover"));
+    auto *rip = w.findChild<QAction *>(QStringLiteral("rip"));
+    QVERIFY(cover);
+    drives->addItem(QStringLiteral("disc.cue"), image);
+    drives->setCurrentIndex(drives->count() - 1);
+    w.findChild<QAction *>(QStringLiteral("read"))->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
+    QVERIFY(release->currentIndex() > 0); /* found by its disc ID */
+    QTRY_VERIFY_WITH_TIMEOUT(!cover->isHidden(), 10000);
+    QVERIFY(!cover->pixmap().isNull());
+    release->setCurrentIndex(0); /* no release: no cover */
+    QTRY_VERIFY_WITH_TIMEOUT(cover->isHidden(), 10000);
+    release->setCurrentIndex(1);
+    QTRY_VERIFY_WITH_TIMEOUT(!cover->isHidden(), 10000);
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) {
@@ -466,8 +501,11 @@ int main(int argc, char **argv)
     qputenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/madrip-test");
     QApplication app(argc, argv);
     TestGui t;
-    char *args[] = {argv[0]};
-    return QTest::qExec(&t, 1, args);
+    /* QtTest's own arguments, such as a test's name, after the image. */
+    QVector<char *> args{argv[0]};
+    for (int i = 2; i < argc; i++)
+        args.append(argv[i]);
+    return QTest::qExec(&t, static_cast<int>(args.size()), args.data());
 }
 
 #include "test_gui.moc"

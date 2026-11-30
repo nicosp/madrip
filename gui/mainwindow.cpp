@@ -25,6 +25,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QPixmap>
 #include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QSplitter>
@@ -155,7 +156,16 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     auto *top = new QWidget;
     auto *v = new QVBoxLayout(top);
     release_->setToolTip(tr("The release to tag with"));
-    v->addWidget(release_);
+    /* The release and the album, its cover beside them. */
+    auto *headText = new QVBoxLayout;
+    headText->addWidget(release_);
+    cover_ = new QLabel;
+    cover_->setObjectName(QStringLiteral("cover"));
+    cover_->setFixedSize(96, 96);
+    cover_->setAlignment(Qt::AlignCenter);
+    cover_->setToolTip(tr("The release's front cover, from the Cover Art "
+                          "Archive"));
+    cover_->hide();
     /* The album: as the release says, or as typed over it. */
     auto *albumRow = new QHBoxLayout;
     struct {
@@ -177,7 +187,11 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
         f.edit->setEnabled(false);
         albumRow->addWidget(f.edit, f.stretch);
     }
-    v->addLayout(albumRow);
+    headText->addLayout(albumRow);
+    auto *head = new QHBoxLayout;
+    head->addWidget(cover_);
+    head->addLayout(headText, 1);
+    v->addLayout(head);
     /* MusicBrainz's genres, to pick from; and each field checked as it
      * is typed against what MusicBrainz takes. */
     {
@@ -254,6 +268,7 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     connect(this, &MainWindow::requestForget, worker_, &RipWorker::forget);
     connect(this, &MainWindow::requestEject, worker_, &RipWorker::eject);
     connect(worker_, &RipWorker::ejected, this, &MainWindow::onEjected);
+    connect(worker_, &RipWorker::cover, this, &MainWindow::onCover);
     connect(worker_, &RipWorker::discRead, this, &MainWindow::onDiscRead);
     connect(worker_, &RipWorker::progress, this, &MainWindow::onProgress);
     connect(worker_, &RipWorker::message, this, &MainWindow::onMessage);
@@ -481,6 +496,8 @@ void MainWindow::clearDisc()
         e->setProperty("original", QString());
     }
     progress_->setValue(0);
+    cover_->clear();
+    cover_->hide();
 }
 
 void MainWindow::eject()
@@ -489,6 +506,19 @@ void MainWindow::eject()
     setBusy(true);
     statusBar()->showMessage(tr("Ejecting…"));
     emit requestEject(drives_->currentData().toString());
+}
+
+void MainWindow::onCover(const QByteArray &image)
+{
+    QPixmap picture;
+    if (image.isEmpty() || !picture.loadFromData(image)) {
+        cover_->clear();
+        cover_->hide();
+        return;
+    }
+    cover_->setPixmap(picture.scaled(cover_->size(), Qt::KeepAspectRatio,
+                                     Qt::SmoothTransformation));
+    cover_->show();
 }
 
 void MainWindow::onEjected()

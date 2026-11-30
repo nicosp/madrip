@@ -20,8 +20,41 @@ RipWorker::~RipWorker()
 
 void RipWorker::closeSession()
 {
+    covers_.clear(); /* keyed by the session's releases */
     madrip_rip_free(rip_);
     rip_ = nullptr;
+}
+
+void RipWorker::fetchCover()
+{
+    const madrip_release *rel = rip_ ? madrip_rip_chosen(rip_) : nullptr;
+    if (!rel || !options_.cover_art) {
+        emit cover(QByteArray());
+        return;
+    }
+    auto it = covers_.constFind(rel);
+    if (it != covers_.constEnd()) {
+        emit cover(*it);
+        return;
+    }
+    unsigned char *data = nullptr;
+    size_t length = 0;
+    madrip_error err;
+    QByteArray image;
+    /* The Cover Art Archive's thumbnail: the rip fetches its own size. */
+    if (madrip_cover_art_fetch(ctx_, rel, 250, options_.cover_art_server,
+                               onCancelled, this, &data, &length,
+                               &err) == MADRIP_OK) {
+        if (data)
+            image = QByteArray(reinterpret_cast<const char *>(data),
+                               static_cast<qsizetype>(length));
+        covers_.insert(rel, image);
+    } else if (err.status != MADRIP_ERR_CANCELLED) {
+        emit message(MADRIP_LOG_WARNING,
+                     tr("Cover art: %1").arg(QString::fromUtf8(err.message)));
+    }
+    free(data);
+    emit cover(image);
 }
 
 bool RipWorker::onProgress(void *opaque, int track, int32_t done,
@@ -175,6 +208,7 @@ void RipWorker::readDisc(const QString &device)
             disc.chosen = static_cast<int>(i);
     }
     emit discRead(disc);
+    fetchCover();
 }
 
 void RipWorker::forget()
@@ -201,6 +235,7 @@ void RipWorker::choose(int index)
         madrip_rip_choose(rip_, index < 0 ? SIZE_MAX : static_cast<size_t>(index),
                           &err) != MADRIP_OK)
         emit message(MADRIP_LOG_WARNING, QString::fromUtf8(err.message));
+    fetchCover();
 }
 
 /* @edits as madrip_tags (NULL for none). */

@@ -101,6 +101,15 @@ if gui_enabled
       override_options: strict_options)
     test('gui', test_gui, args: [image[0]],
       workdir: meson.current_build_dir(), env: config_env, timeout: 120)
+    # What the window fetches, from test_metadata.py's fake servers.
+    if curl_dep.found()
+      test('gui-fetch', python,
+        args: [files('with_servers.py'), meson.current_source_dir() / 'data',
+               image[1], test_gui.full_path(), image[0], 'coverPreview'],
+        depends: [test_gui, image],
+        workdir: meson.current_build_dir(), env: config_env, timeout: 120,
+        is_parallel: false)
+    endif
   endif
 endif
 

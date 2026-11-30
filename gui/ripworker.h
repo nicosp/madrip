@@ -7,6 +7,7 @@
 #define MADRIP_GUI_RIPWORKER_H
 
 #include <QMap>
+#include <QHash>
 #include <QObject>
 #include <QPair>
 #include <QString>
@@ -93,6 +94,10 @@ public slots:
 
 signals:
     void ejected();
+    /* The chosen release's front cover, small, for the window; empty
+     * for none (no release, none at the Cover Art Archive, cover art
+     * off). */
+    void cover(const QByteArray &image);
     void discRead(const DiscInfo &disc);
     void progress(int track, int done, int total);
     void message(int level, const QString &text);
@@ -116,6 +121,9 @@ private:
     madrip_rip_options options_; /* points into settings_ and device_ */
     QByteArray device_;
     std::atomic<bool> stop_{false};
+    /* Covers fetched for this session's releases. */
+    QHash<const madrip_release *, QByteArray> covers_;
+    void fetchCover();
 };
 
 #endif
