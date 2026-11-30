@@ -737,8 +737,7 @@ static int cmd_verify(struct options *o)
         return st == MADRIP_ERR_CANCELLED ? 130 : EXIT_FAILURE;
     }
     if (r->toc_from_log)
-        fprintf(stderr, "TOC:         from the log, %s (%s's)\n",
-                r->log_path, r->log_kind);
+        fprintf(stderr, "TOC:         from the log, %s\n", r->log_path);
     else
         fprintf(stderr, "TOC:         from the cue sheet%s: an audio-only "
                         "disc is assumed\n",

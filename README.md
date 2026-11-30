@@ -212,8 +212,8 @@ artist% - %album%`), madrip writes for each format:
 audio (FLAC, WAV or raw) against AccurateRip and the CTDB, by `--verify`'s
 methods, and against the CRC32s of the rip's log, which shows a file
 changed since. The disc's TOC, which the databases' IDs need, comes from
-the log beside the cue sheet (madrip's or EAC's), or `--log`'s; without
-one the disc is taken to be the cue sheet's, which an Enhanced CD is not.
+madrip's log beside the cue sheet, or `--log`'s; without one the disc is
+taken to be the cue sheet's, which an Enhanced CD is not.
 Tracks de-emphasised when written are not checked: their audio is not the
 disc's.
 

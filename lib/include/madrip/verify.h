@@ -9,10 +9,10 @@
  *
  * A cue sheet says where each track is in its files (FLAC, WAV, or raw
  * PCM, as a BINARY image has it), in EAC's "gaps appended" layout or one
- * file for the disc, as madrip and EAC write them.  The disc's TOC, which
- * AccurateRip's and the CTDB's IDs come from, is the rip log's (madrip's
- * or EAC's) when there is one: only it knows an Enhanced CD's data
- * session.  Without one the disc is taken to be what the cue sheet has.
+ * file for the disc, as madrip writes them.  The disc's TOC, which
+ * AccurateRip's and the CTDB's IDs come from, is madrip's rip log's when
+ * there is one: only it knows an Enhanced CD's data session.  Without one
+ * the disc is taken to be what the cue sheet has.
  *
  * Lossy files cannot be verified: their audio is not the disc's.  Nor can
  * a track de-emphasised when written (the log says so).
@@ -35,18 +35,13 @@ extern "C" {
 /* Rip logs                                                            */
 /* ------------------------------------------------------------------ */
 
-/** What madrip_rip_log_parse() finds in a rip log. */
+/** What madrip_rip_log_parse() finds in madrip's rip log. */
 typedef struct madrip_rip_log {
-    /** "madrip" or "EAC". */
-    const char *kind;
-    /** The disc's TOC, if the log has it.  An EAC log does not mark data
-     * tracks: one after a gap of a session's lead-out and lead-in (more
-     * than a sector after the track before it ends) is taken for one. */
+    /** The disc's TOC, if the log has it. */
     bool has_toc;
     madrip_toc toc;
     /** By track number: the CRC32 the ripper gave the track as it read it
-     * (madrip's "CRC32", EAC's "Copy CRC"), and whether it was written
-     * de-emphasised (madrip's logs say so). */
+     * ("CRC32"), and whether it was written de-emphasised. */
     struct {
         bool has_crc;
         uint32_t crc32;
@@ -55,8 +50,8 @@ typedef struct madrip_rip_log {
 } madrip_rip_log;
 
 /**
- * Read a rip log, madrip's or EAC's (UTF-16 as EAC writes it, or UTF-8).
- * MADRIP_ERR_PARSE for one it does not know.
+ * Read one of madrip's rip logs.  MADRIP_ERR_PARSE for anything else
+ * (another ripper's log).
  */
 MADRIP_API madrip_status madrip_rip_log_parse(const void *data, size_t size,
                                               madrip_rip_log *log,
@@ -70,8 +65,8 @@ typedef struct madrip_files_options {
     const char *cue;     /**< the cue sheet; its files beside it */
     const char *log;     /**< the rip log, or NULL */
     /** Without @c log: the one beside the cue sheet, named alike
-     * ("Album.cue", "Album.log"), as madrip and EAC write them, if there
-     * is one. */
+     * ("Album.cue", "Album.log"), as madrip writes them, if there is
+     * one. */
     bool find_log;
     /** AccurateRip and the CTDB, in order, until one vouches for a track
      * (double-read, which needs the disc, is left out). */
@@ -119,7 +114,6 @@ typedef struct madrip_file_track {
 typedef struct madrip_files_report {
     madrip_toc toc;
     bool toc_from_log;   /**< else from the cue sheet */
-    const char *log_kind; /**< "madrip", "EAC", or NULL without a log */
     char *log_path;      /**< the log read, or NULL */
     madrip_db_state accuraterip, ctdb;
     char accuraterip_problem[256], ctdb_problem[256];

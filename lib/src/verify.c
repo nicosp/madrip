@@ -66,30 +66,16 @@ static madrip_status read_whole(const char *path, char **out, size_t *size,
     return MADRIP_OK;
 }
 
-/* @data as text with ASCII alone (what the logs' numbers and words are):
- * UTF-16 (EAC's) narrowed, a UTF-8 BOM dropped; other characters '?'. */
+/* @data as text with ASCII alone (what the log's numbers and words are);
+ * other bytes '?'. */
 static char *ascii_text(const unsigned char *d, size_t size)
 {
     char *out = malloc(size + 1);
     if (!out)
         return NULL;
-    size_t o = 0;
-    bool le = size >= 2 && d[0] == 0xFF && d[1] == 0xFE;
-    bool be = size >= 2 && d[0] == 0xFE && d[1] == 0xFF;
-    if (le || be) {
-        for (size_t i = 2; i + 1 < size; i += 2) {
-            unsigned c = le ? (unsigned)d[i] | (unsigned)d[i + 1] << 8
-                            : (unsigned)d[i + 1] | (unsigned)d[i] << 8;
-            out[o++] = c < 128 ? (char)c : '?';
-        }
-    } else {
-        size_t i = size >= 3 && d[0] == 0xEF && d[1] == 0xBB && d[2] == 0xBF
-                       ? 3
-                       : 0;
-        for (; i < size; i++)
-            out[o++] = d[i] < 128 && d[i] ? (char)d[i] : '?';
-    }
-    out[o] = '\0';
+    for (size_t i = 0; i < size; i++)
+        out[i] = d[i] < 128 && d[i] ? (char)d[i] : '?';
+    out[size] = '\0';
     return out;
 }
 
@@ -186,7 +172,6 @@ static int32_t duration(const char *s)
 
 static void parse_madrip_log(char *text, madrip_rip_log *log)
 {
-    log->kind = "madrip";
     bool in_toc = false;
     int track = 0;
     for (char *line; (line = next_line(&text));) {
@@ -231,47 +216,6 @@ static void parse_madrip_log(char *text, madrip_rip_log *log)
     }
 }
 
-static void parse_eac_log(char *text, madrip_rip_log *log)
-{
-    log->kind = "EAC";
-    int track = 0, rows = 0;
-    int32_t prev_end = -1;
-    bool toc_done = false;
-    madrip_toc *toc = &log->toc;
-    for (char *line; (line = next_line(&text));) {
-        int n, m1, s1, f1, m2, s2, f2, start, end;
-        if (!toc_done &&
-            sscanf(line, " %d | %d:%d.%d | %d:%d.%d | %d | %d", &n, &m1,
-                   &s1, &f1, &m2, &s2, &f2, &start, &end) == 9) {
-            /* A gap after the track before: a later session's data. */
-            bool data = rows && start > prev_end + 1;
-            if (!toc_add(toc, n, start, end - start + 1, !data, start))
-                toc_done = true;
-            prev_end = end;
-            rows++;
-            continue;
-        }
-        if (rows && !toc_done) {
-            toc_done = true;
-            toc->leadout = prev_end + 1;
-            log->has_toc = true;
-        }
-        int heading = track_heading(line);
-        if (heading) {
-            track = heading;
-            continue;
-        }
-        const char *p = skip_space(line);
-        if (track && strncmp(p, "Copy CRC", 8) == 0 &&
-            parse_hex32(skip_space(p + 8), &log->tracks[track].crc32))
-            log->tracks[track].has_crc = true;
-    }
-    if (rows && !toc_done) {
-        toc->leadout = prev_end + 1;
-        log->has_toc = true;
-    }
-}
-
 madrip_status madrip_rip_log_parse(const void *data, size_t size,
                                    madrip_rip_log *log, madrip_error *err)
 {
@@ -282,16 +226,12 @@ madrip_status madrip_rip_log_parse(const void *data, size_t size,
     char *text = ascii_text(data, size);
     if (!text)
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
-    if (strncmp(text, "madrip ", 7) == 0 && strstr(text, "rip log"))
-        parse_madrip_log(text, log);
-    else if (strstr(text, "Exact Audio Copy"))
-        parse_eac_log(text, log);
-    else {
+    if (strncmp(text, "madrip ", 7) != 0 || !strstr(text, "rip log")) {
         free(text);
         return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                "not a log madrip knows (madrip's or "
-                                "EAC's)");
+                                "not one of madrip's logs");
     }
+    parse_madrip_log(text, log);
     free(text);
     madrip_clear_error(err);
     return MADRIP_OK;
@@ -1062,7 +1002,6 @@ madrip_status madrip_verify_files(madrip_ctx *ctx,
             madrip_set_error(err, st, "%s: %s", r->log_path, why);
             goto done;
         }
-        r->log_kind = log->kind;
     }
 
     /* The cue sheet, and how long each of its files is. */

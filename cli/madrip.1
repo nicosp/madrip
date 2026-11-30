@@ -54,7 +54,7 @@ against AccurateRip and the CTDB, by
 methods but reading again, and against the CRC32s of the rip's log, which
 shows a file changed since.
 The disc's TOC, which the databases' IDs come from, is the log's, the
-one beside the cue sheet with its name (as madrip and EAC write them) or
+one beside the cue sheet with its name (as madrip writes them) or
 .BR \-\-log 's;
 without one, the disc is taken to be the cue sheet's alone, which is
 wrong for an Enhanced CD.
@@ -314,7 +314,8 @@ The ReplayGain peak to tag:
 .BI \-\-log " FILE"
 For
 .BR verify :
-the rip's log, madrip's or EAC's, if not the one beside the cue sheet.
+the rip's log, if not the one beside the cue sheet.
+Only madrip's logs are read.
 .SS Messages and settings
 .TP
 .BR \-q ", " \-\-quiet ", " \-\-no-quiet

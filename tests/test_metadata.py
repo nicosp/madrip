@@ -134,7 +134,7 @@ def check_verify(madrip, cue, work, name, servers, nocaa):
     # The FLAC rip: track 2 de-emphasised, so not checked; the others
     # accurate, their CRC32s the log's.
     out = verify(os.path.join(work, name + '.cue'))
-    assert "from the log, " in out and "(madrip's)" in out, out
+    assert "from the log, " in out, out
     assert out.count(', as the log\'s') == 2, out
     assert 'De-emphasised when written' in out, out
     assert out.count('Verified by AccurateRip') == 2, out
