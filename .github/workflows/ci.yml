@@ -30,7 +30,7 @@ jobs:
           # from the system, as its wrap would build OpenSSL too
           - name: wraps-static
             setup: >-
-              --force-fallback-for=libcdio,libcdio_cdda,libcdio_paranoia,flac,lame,libebur128,libcjson
+              --force-fallback-for=libcdio,libcdio_cdda,libcdio_paranoia,flac,lame,libebur128,libcjson,libopusenc,opus
               -Ddefault_library=static
             werror: -Dstrict=true
     name: linux (${{ matrix.name }})
@@ -42,7 +42,7 @@ jobs:
           # libcdio and libcdio-paranoia come from the wraps: Ubuntu's are
           # older than the 2.3 madrip needs.
           sudo apt-get install -y meson ninja-build libflac-dev libmp3lame-dev \
-            libebur128-dev libcjson-dev libcurl4-openssl-dev \
+            libebur128-dev libcjson-dev libcurl4-openssl-dev libopusenc-dev \
             qt6-base-dev qt6-base-dev-tools \
             flac python3-mutagen ffmpeg
       - name: Build and test

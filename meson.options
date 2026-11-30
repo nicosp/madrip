@@ -4,6 +4,8 @@ option('gui', type: 'feature', value: 'auto',
        description: 'Build madrip-gui, the window, with Qt 6 Widgets')
 option('flac', type: 'feature', value: 'auto',
        description: 'FLAC output, with libFLAC')
+option('opus', type: 'feature', value: 'auto',
+       description: 'Opus output, with libopusenc')
 option('mp3', type: 'feature', value: 'auto',
        description: 'MP3 output, with LAME')
 option('network', type: 'feature', value: 'auto',

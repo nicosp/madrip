@@ -1,0 +1,10 @@
+[wrap-file]
+directory = libopusenc-0.3
+source_url = https://downloads.xiph.org/releases/opus/libopusenc-0.3.tar.gz
+source_filename = libopusenc-0.3.tar.gz
+source_hash = f616d3aff9b2034547894ccb8ab56c36cf1a4acb0d922c5d7119f97bbe58642c
+# upstream builds with autotools; this adds a meson.build
+patch_directory = libopusenc
+
+[provide]
+libopusenc = libopusenc_dep

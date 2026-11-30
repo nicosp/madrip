@@ -20,6 +20,10 @@
 #ifdef MADRIP_HAVE_CURL
 #include <curl/curl.h>
 #endif
+#ifdef MADRIP_HAVE_OPUS
+#include <opus.h>
+#include <opusenc.h>
+#endif
 
 #include "internal.h"
 
@@ -70,6 +74,23 @@ static void v_lame(char *out, size_t size)
 }
 #endif
 
+#ifdef MADRIP_HAVE_OPUS
+static void v_opus(char *out, size_t size)
+{
+    /* "libopus 1.6.1": the version alone. */
+    const char *v = opus_get_version_string();
+    const char *space = strchr(v, ' ');
+    snprintf(out, size, "%s", space ? space + 1 : v);
+}
+
+static void v_opusenc(char *out, size_t size)
+{
+    const char *v = ope_get_version_string();
+    const char *space = strchr(v, ' ');
+    snprintf(out, size, "%s", space ? space + 1 : v);
+}
+#endif
+
 #ifdef MADRIP_HAVE_CURL
 static void v_curl(char *out, size_t size)
 {
@@ -92,6 +113,10 @@ static const struct {
     {"libcdio-paranoia", "GPL-3.0-or-later", v_paranoia},
 #ifdef MADRIP_HAVE_FLAC
     {"libFLAC", "BSD-3-Clause", v_flac},
+#endif
+#ifdef MADRIP_HAVE_OPUS
+    {"libopus", "BSD-3-Clause", v_opus},
+    {"libopusenc", "BSD-3-Clause", v_opusenc},
 #endif
 #ifdef MADRIP_HAVE_MP3
     {"LAME", "LGPL-2.0-or-later", v_lame},

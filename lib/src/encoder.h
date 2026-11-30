@@ -63,6 +63,16 @@ typedef struct madrip_encoder {
                "320\n"                                                     \
                "padding=4096: bytes left in the ID3 tag for tags added "  \
                "later\n"
+#define MADRIP_INFO_OPUS                                                    \
+    .name = "opus", .description = "Opus, in Ogg, with libopusenc",        \
+    .extension = "opus", .lossless = false, .tags = true,                  \
+    .library = "libopusenc",                                               \
+    .options = "bitrate=160: kbit/s, 6 to 510\n"                           \
+               "complexity=10: 0 (fastest) to 10 (best)\n"                 \
+               "vbr=true: a variable bitrate, else constant\n"             \
+               "padding=4096: bytes left in the comment header for tags "  \
+               "added later\n"
+
 #define MADRIP_INFO_WAV                                                     \
     .name = "wav", .description = "WAV: PCM with a RIFF header",           \
     .extension = "wav", .lossless = true, .tags = false, .options = ""
@@ -79,6 +89,9 @@ extern const madrip_encoder madrip_encoder_flac;
 #endif
 #ifdef MADRIP_HAVE_MP3
 extern const madrip_encoder madrip_encoder_mp3;
+#endif
+#ifdef MADRIP_HAVE_OPUS
+extern const madrip_encoder madrip_encoder_opus;
 #endif
 
 #endif

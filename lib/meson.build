@@ -51,6 +51,12 @@ if lame_dep.found()
   lib_args += '-DMADRIP_HAVE_MP3'
 endif
 
+if opusenc_dep.found()
+  sources += files('src/enc_opus.c')
+  deps += [opusenc_dep, opus_dep]
+  lib_args += '-DMADRIP_HAVE_OPUS'
+endif
+
 if flac_dep.found()
   sources += files('src/enc_flac.c')
   deps += flac_dep

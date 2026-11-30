@@ -5,7 +5,7 @@ A paranoid CD ripper: a C library, `libmadrip`, and a command-line ripper,
 
 It is early days. madrip reads the table of contents (MCN, ISRCs and
 Enhanced CD layout included), rips audio tracks exactly with
-libcdio-paranoia, and writes FLAC, MP3, WAV or raw PCM, several at once, with
+libcdio-paranoia, and writes FLAC, Opus, MP3, WAV or raw PCM, several at once, with
 ReplayGain 2.0, tagged from MusicBrainz or the disc's CD-Text, corrects the
 drive's read offset, checks every track against AccurateRip, and writes a
 cue sheet with the disc's pregaps and a checksummed log. Next:
@@ -124,6 +124,10 @@ done, and the album gain, gated over all the tracks together, when the
 album is. The peaks tagged are true peaks; `--peak sample` tags sample
 peaks, and `--no-replaygain` leaves ReplayGain out.
 
+Opus files carry Opus's own gains instead (RFC 7845): R128_TRACK_GAIN and
+R128_ALBUM_GAIN, in 1/256 dB to reach -23 LUFS, which players of Opus
+apply; no peaks.
+
 Raw PCM is 16-bit signed, little-endian, interleaved stereo at 44.1 kHz:
 the bytes on the disc.
 
@@ -218,7 +222,7 @@ meson install -C build
 
 It uses libcdio (2.3 or newer, the first to follow a cue sheet's FILE
 line), libcdio-paranoia, libebur128 and cJSON, and if they are there libFLAC,
-LAME and libcurl. Each comes
+libopusenc (and libopus), LAME and libcurl. Each comes
 from the system if it is new enough, and otherwise from the wraps in
 `subprojects/`, which build them with Meson on Linux, macOS and Windows
 (MSVC and MinGW). With libcdio from its wrap, libcdio-paranoia comes from
@@ -239,9 +243,9 @@ meson setup build -Ddefault_library=static \
   --force-fallback-for=libcdio,libcdio_cdda,libcdio_paranoia,flac,lame,libebur128,libcjson
 ```
 
-Options: `-Dcli=disabled` builds only the library; `-Dflac`, `-Dmp3` and
-`-Dnetwork` (`auto` by default) take libFLAC, LAME and libcurl, and so FLAC,
-MP3 and MusicBrainz, or leave them out: a format or provider left out is
+Options: `-Dcli=disabled` builds only the library; `-Dflac`, `-Dopus`,
+`-Dmp3` and `-Dnetwork` (`auto` by default) take libFLAC, libopusenc, LAME
+and libcurl, and so FLAC, Opus, MP3 and MusicBrainz, or leave them out: a format or provider left out is
 still listed by `madrip formats`, as not built, and asking for it says what
 it needs. `-Dtests=false` skips the tests. The tests rip a generated disc image and
 compare every byte, and look it up on a fake MusicBrainz on localhost, so
@@ -310,8 +314,8 @@ programs that keep their settings their own way:
   applied from them; and a rip session's options from them
   (`madrip_settings_rip_options()`).
 
-The bundled libraries' licenses: LAME is LGPL-2.0-or-later, libFLAC and
-libogg are BSD-3-Clause,
+The bundled libraries' licenses: LAME is LGPL-2.0-or-later, libFLAC,
+libogg, libopus and libopusenc are BSD-3-Clause,
 libebur128 is MIT (its bundled `sys/queue.h`, used on Windows, is
 BSD-3-Clause), cJSON is MIT, libcurl is under the curl license (MIT-style),
 and libcdio and libcdio-paranoia are GPL-3.0-or-later.

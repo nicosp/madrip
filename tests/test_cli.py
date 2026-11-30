@@ -96,6 +96,45 @@ def check_mp3(madrip, cue, work, track_bytes):
     assert str(tags1['TSRC']) == 'GBAYE2600001', tags1
 
 
+def check_opus(madrip, cue, work, track_bytes):
+    """Opus: gapless at 48 kHz, tagged, with R128 gains written in place,
+    or the file written again when they do not fit (padding=0)."""
+    ffmpeg = shutil.which('ffmpeg')
+    ffprobe = shutil.which('ffprobe')
+    for padding in ('4096', '0'):
+        out = os.path.join(work, 'opus-' + padding)
+        run(madrip, 'rip', '-q', '-m', 'cdtext', '--no-accuraterip',
+            '-d', cue, '-f', 'opus', '-O', 'opus:padding=' + padding,
+            '-o', out, '-n', '%tracknumber%', '-T', 'COMMENT=hello')
+        path = os.path.join(out, '02.opus')
+        with open(path, 'rb') as f:
+            head = f.read(64)
+        assert head[:4] == b'OggS' and b'OpusHead' in head, head
+        if not ffmpeg or not ffprobe:
+            continue
+        # Gapless: decoded, exactly the track's length at 48 kHz.
+        pcm = subprocess.run([ffmpeg, '-v', 'error', '-i', path, '-f',
+                              's16le', '-'], capture_output=True, check=True,
+                             env=TOOL_ENV).stdout
+        want = len(track_bytes(2)) // 4 * 48000 // 44100
+        assert len(pcm) // 4 == want, (len(pcm) // 4, want)
+        errors = subprocess.run([ffmpeg, '-v', 'warning', '-i', path, '-f',
+                                 'null', '-'], capture_output=True,
+                                env=TOOL_ENV).stderr
+        assert not errors, errors
+        tags = subprocess.run([ffprobe, '-v', 'error', '-show_entries',
+                               'stream_tags', '-of', 'default=nw=1', path],
+                              capture_output=True, check=True,
+                              env=TOOL_ENV).stdout.decode()
+        tags = dict(line[4:].split('=', 1) for line in tags.splitlines())
+        tags = {k.upper(): v for k, v in tags.items()}
+        assert tags['TITLE'] == 'Second', tags
+        assert tags['COMMENT'] == 'hello', tags
+        for key in ('R128_TRACK_GAIN', 'R128_ALBUM_GAIN'):
+            assert re.fullmatch(r'-?\d+', tags[key]), tags
+        assert not any(k.startswith('REPLAYGAIN_') for k in tags), tags
+
+
 def files_under(directory):
     return sorted(os.path.relpath(os.path.join(d, f), directory)
                   for d, _, names in os.walk(directory) for f in names)
@@ -313,14 +352,15 @@ def main():
     assert any(line.startswith('Copyright (C) ') for line in version), version
 
     formats = run(madrip, 'formats').stdout.decode()
-    for name in ('flac', 'mp3', 'wav', 'pcm', 'musicbrainz', 'cdtext'):
+    for name in ('flac', 'opus', 'mp3', 'wav', 'pcm', 'musicbrainz',
+                 'cdtext'):
         assert name in formats, formats
     built = {line.split()[0] for line in formats.splitlines()
              if line and not line.startswith(' ') and
              '(not built)' not in line}
 
     # A format this build left out is refused, saying why.
-    for name in ('flac', 'mp3'):
+    for name in ('flac', 'opus', 'mp3'):
         if name not in built:
             p = run(madrip, 'rip', '-m', 'none', '--no-accuraterip', '-n', 'track%tracknumber%', '-d', cue,
                     '-f', name, '-o', os.path.join(work, 'x'), expect=2)
@@ -330,6 +370,8 @@ def main():
     check_silent(madrip, cue, work, track_bytes)
     if 'mp3' in built:
         check_mp3(madrip, cue, work, track_bytes)
+    if 'opus' in built:
+        check_opus(madrip, cue, work, track_bytes)
     if 'flac' not in built:
         print('FLAC is not built: skipping its checks')
         shutil.rmtree(work)

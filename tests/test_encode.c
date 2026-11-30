@@ -235,7 +235,8 @@ static void test_encoders(madrip_drive *drive, const madrip_toc *toc)
     size_t n = 0;
     while (madrip_encoder_get(n))
         n++;
-    CHECK(n == 4);
+    CHECK(n == 5); /* flac, opus, mp3, wav, pcm: built or not */
+    CHECK(madrip_encoder_find("opus") && madrip_encoder_find("opus")->tags);
     for (size_t i = 0; i < n; i++)
         if (!madrip_encoder_get(i)->available) {
             madrip_output *missing = NULL;
