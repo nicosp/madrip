@@ -1,0 +1,12 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+  <qresource prefix="/icons">
+    <file alias="16.png">../data/icons/madrip-16.png</file>
+    <file alias="24.png">../data/icons/madrip-24.png</file>
+    <file alias="32.png">../data/icons/madrip-32.png</file>
+    <file alias="48.png">../data/icons/madrip-48.png</file>
+    <file alias="64.png">../data/icons/madrip-64.png</file>
+    <file alias="128.png">../data/icons/madrip-128.png</file>
+    <file alias="256.png">../data/icons/madrip-256.png</file>
+  </qresource>
+</RCC>

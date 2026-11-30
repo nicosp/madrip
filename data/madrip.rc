@@ -1,0 +1,5 @@
+// This file is part of madrip.  SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The icon, for madrip.exe and madrip-gui.exe: Explorer and the task bar
+// take the first icon of the program.
+1 ICON "icons/madrip.ico"

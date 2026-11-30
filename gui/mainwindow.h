@@ -30,6 +30,10 @@ public:
                         bool noConfig = false);
     ~MainWindow() override;
 
+    /* What the application needs before a window: its icon, and the
+     * desktop entry's name, by which Wayland finds the icon. */
+    static void setUpApplication();
+
     /* A message for the log, from any thread. */
     void post(int level, const QString &text);
 
@@ -57,6 +61,7 @@ private slots:
 
 private:
     void loadSettings();
+    void readSettings();
     void setBusy(bool busy);
     void showTracks();
     int rowOf(int track) const;

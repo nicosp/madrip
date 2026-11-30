@@ -12,9 +12,14 @@ moc = qt6.compile_moc(
   headers: files('mainwindow.h', 'ripworker.h', 'settingsdialog.h'),
   dependencies: qt6_dep,
 )
+# The window's icon, in the program: named, as a static library's
+# resources are registered by name (Q_INIT_RESOURCE(madrip_icons)).
+icons = qt6.compile_resources(name: 'madrip_icons',
+                              sources: files('madrip.qrc'))
 
 madrip_gui_core = static_library('madrip-gui-core',
-  'mainwindow.cpp', 'ripworker.cpp', 'settingsdialog.cpp', moc,
+  'mainwindow.cpp', 'ripworker.cpp', 'settingsdialog.cpp', 'theme.cpp', moc,
+  icons,
   dependencies: [madrip_app_dep, qt6_dep],
   cpp_args: gui_cpp_args,
   override_options: strict_options,
@@ -25,10 +30,32 @@ madrip_gui_core_dep = declare_dependency(
   dependencies: [madrip_app_dep, qt6_dep],
 )
 
-madrip_gui = executable('madrip-gui', 'main.cpp',
+madrip_gui = executable('madrip-gui', 'main.cpp', madrip_win_resources,
   dependencies: madrip_gui_core_dep,
   cpp_args: gui_cpp_args,
   override_options: strict_options,
   win_subsystem: 'windows',
   install: true,
 )
+
+# The desktop entry and the icon, where desktops look for them (Windows
+# and macOS take the icon from the program).
+if host_machine.system() not in ['windows', 'darwin']
+  install_data('../data/io.github.nicosp.madrip.desktop',
+               install_dir: get_option('datadir') / 'applications')
+  install_data('../data/icons/madrip.svg',
+               rename: app_id + '.svg',
+               install_dir: get_option('datadir') / 'icons' / 'hicolor' /
+                            'scalable' / 'apps')
+  foreach size : [16, 24, 32, 48, 64, 128, 256, 512]
+    install_data('../data/icons/madrip-@0@.png'.format(size),
+                 rename: app_id + '.png',
+                 install_dir: get_option('datadir') / 'icons' / 'hicolor' /
+                              '@0@x@0@'.format(size) / 'apps')
+  endforeach
+  desktop_validate = find_program('desktop-file-validate', required: false)
+  if desktop_validate.found() and get_option('tests')
+    test('desktop-file', desktop_validate,
+         args: files('../data/io.github.nicosp.madrip.desktop'))
+  endif
+endif

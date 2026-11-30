@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=madrip
+GenericName=CD Ripper
+Comment=Rip audio CDs exactly, checked against AccurateRip
+Exec=madrip-gui
+Icon=io.github.nicosp.madrip
+Terminal=false
+Categories=AudioVideo;Audio;Qt;
+Keywords=CD;rip;ripper;FLAC;MP3;AccurateRip;MusicBrainz;cue;
+StartupWMClass=madrip-gui

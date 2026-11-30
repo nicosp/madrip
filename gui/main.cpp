@@ -16,6 +16,7 @@ int main(int argc, char **argv)
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("madrip"));
     QApplication::setApplicationVersion(QString::fromUtf8(madrip_version()));
+    MainWindow::setUpApplication();
 
     QCommandLineParser args;
     args.setApplicationDescription(

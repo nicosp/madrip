@@ -6,6 +6,7 @@
 #include "mainwindow.h"
 
 #include "settingsdialog.h"
+#include "theme.h"
 
 #include <QAction>
 #include <QApplication>
@@ -13,6 +14,7 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHeaderView>
+#include <QIcon>
 #include <QLabel>
 #include <QMessageBox>
 #include <QPlainTextEdit>
@@ -158,6 +160,25 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     resize(860, 640);
 }
 
+/* The resources of a static library are kept only if asked for; the
+ * macro is for the global namespace. */
+static void initResources()
+{
+    Q_INIT_RESOURCE(madrip_icons);
+}
+
+void MainWindow::setUpApplication()
+{
+    initResources();
+    QGuiApplication::setDesktopFileName(
+        QStringLiteral("io.github.nicosp.madrip"));
+    QIcon icon;
+    for (int size : {16, 24, 32, 48, 64, 128, 256})
+        icon.addFile(QStringLiteral(":/icons/%1.png").arg(size),
+                     QSize(size, size));
+    QApplication::setWindowIcon(icon);
+}
+
 MainWindow::~MainWindow()
 {
     if (worker_)
@@ -181,8 +202,15 @@ void MainWindow::post(int level, const QString &text)
 
 void MainWindow::loadSettings()
 {
-    if (noConfig_)
-        return;
+    if (!noConfig_)
+        readSettings();
+    /* The window's colours, as they say (or the system's). */
+    applyTheme(themeFromName(QString::fromUtf8(
+        madrip_settings_get(settings_, "gui", "theme", nullptr))));
+}
+
+void MainWindow::readSettings()
+{
     madrip_error err;
     QByteArray given = configPath_.toUtf8();
     if (madrip_settings_load(settings_,

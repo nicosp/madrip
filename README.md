@@ -188,6 +188,17 @@ edits the configuration file, a field for each setting and each format's
 and provider's options, keeping the rest of the file as it was. Like the
 command line, it takes `--config FILE` and `--no-config`.
 
+Its colours follow the system's light or dark scheme, as it changes;
+`[gui] theme = light` or `dark` (Settings, Window) keeps one. Where the
+platform does not follow a scheme asked for (many Linux desktops, Qt
+before 6.8), the window takes Qt's Fusion style with madrip's palette.
+
+On Linux it installs a desktop entry and its icon under the ID
+`io.github.nicosp.madrip`; on Windows both programs carry the icon. The
+icon is drawn in `data/icons/madrip.svg` (and `madrip-small.svg`, bolder,
+for 16 and 24 px); `data/icons/make-icons.sh` makes the PNGs and the .ico
+from them, which are kept in the repository.
+
 ## Building
 
 madrip needs Meson 1.3 or newer and a C11 compiler: GCC, Clang or MSVC.

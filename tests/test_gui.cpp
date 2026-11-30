@@ -13,11 +13,13 @@
 #include <QDir>
 #include <QFile>
 #include <QPushButton>
+#include <QTabWidget>
 #include <QTableWidget>
 #include <QTest>
 
 #include "mainwindow.h"
 #include "settingsdialog.h"
+#include "theme.h"
 
 static QString image;
 
@@ -29,6 +31,7 @@ private slots:
     void initTestCase();
     void readAndRip();
     void settingsKeepTheFile();
+    void themes();
 };
 
 static void writeFile(const QString &path, const QByteArray &text)
@@ -135,6 +138,53 @@ void TestGui::settingsKeepTheFile()
     }
     /* Nothing changed, so nothing was rewritten. */
     QCOMPARE(readFile(conf), text);
+    madrip_ctx_free(ctx);
+}
+
+void TestGui::themes()
+{
+    /* The icon, in every size, from the program's resources. */
+    MainWindow::setUpApplication();
+    QIcon icon = QApplication::windowIcon();
+    QCOMPARE(icon.availableSizes().size(), 7);
+    QVERIFY(!icon.pixmap(16, 16).isNull());
+
+    /* Dark and light, as the settings say; then back, without the file. */
+    QString conf = QStringLiteral("gui-work/theme.conf");
+    writeFile(conf, "[gui]\ntheme = dark\n");
+    {
+        MainWindow w(conf);
+        QVERIFY(themeIsDark());
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        /* Each widget has the palette, not only the application. */
+        auto *table = w.findChild<QTableWidget *>(QStringLiteral("tracks"));
+        QTRY_VERIFY(table->palette().color(QPalette::Base).lightness() < 128);
+        QVERIFY(w.grab().save(QStringLiteral("gui-work/window-dark.png")));
+    }
+    writeFile(conf, "[gui]\ntheme = Light\n");
+    {
+        MainWindow w(conf);
+        QVERIFY(!themeIsDark());
+    }
+    applyTheme(Theme::Dark);
+    QVERIFY(themeIsDark());
+    applyTheme(Theme::Auto); /* offscreen has no scheme: light */
+    QVERIFY(!themeIsDark());
+
+    /* The settings dialog has the theme, under Window. */
+    madrip_error err;
+    madrip_ctx *ctx = nullptr;
+    QCOMPARE(madrip_ctx_new(&ctx, &err), MADRIP_OK);
+    {
+        SettingsDialog d(ctx, conf, conf);
+        auto *tabs = d.findChild<QTabWidget *>();
+        QVERIFY(tabs);
+        bool found = false;
+        for (int i = 0; i < tabs->count(); i++)
+            found = found || tabs->tabText(i) == QStringLiteral("Window");
+        QVERIFY(found);
+    }
     madrip_ctx_free(ctx);
 }
 

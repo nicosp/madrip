@@ -753,6 +753,11 @@ static const madrip_config_key schema[] = {
      "--peak", "The ReplayGain peak to tag: the true peak or the sample "
                "peak."},
 
+    {"gui", "theme", MADRIP_CONFIG_CHOICE, "auto|light|dark", 0, 0, "auto",
+     "madrip-gui",
+     "The window's colours: the system's (auto, following it as it "
+     "changes), light or dark."},
+
     {"cli", "quiet", MADRIP_CONFIG_BOOL, NULL, 0, 0, "false",
      "--quiet, --no-quiet", "No progress."},
     {"cli", "verbose", MADRIP_CONFIG_INT, NULL, 0, 2, "0", "--verbose",

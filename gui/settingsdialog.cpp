@@ -36,6 +36,7 @@ const SectionTitle sections[] = {
     {"metadata", QT_TRANSLATE_NOOP("SettingsDialog", "Metadata")},
     {"accuraterip", QT_TRANSLATE_NOOP("SettingsDialog", "AccurateRip")},
     {"replaygain", QT_TRANSLATE_NOOP("SettingsDialog", "ReplayGain")},
+    {"gui", QT_TRANSLATE_NOOP("SettingsDialog", "Window")},
 };
 
 /* "album-naming" as "Album naming". */

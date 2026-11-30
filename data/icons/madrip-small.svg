@@ -1,0 +1,30 @@
+<!-- This file is part of madrip.  SPDX-License-Identifier: GPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="100%" height="100%">
+  <defs>
+    <linearGradient id="wave" x1="30.0" y1="0" x2="226.0" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#12b4d9"/><stop offset="0.5" stop-color="#7b5cff"/><stop offset="1" stop-color="#e2479d"/></linearGradient>
+    <!-- The silvered surface: from the clear ring out. -->
+    <mask id="surface">
+      <circle cx="128" cy="128" r="106" fill="#fff"/>
+      <circle cx="128" cy="128" r="50" fill="#000"/>
+    </mask>
+    <!-- The disc: a small hole, then clear plastic, then the surface. -->
+    <mask id="disc">
+      <rect width="256" height="256" fill="#fff"/>
+      <circle cx="128" cy="128" r="50" fill="#666"/>
+      <circle cx="128" cy="128" r="20" fill="#000"/>
+    </mask>
+  </defs>
+  <g mask="url(#disc)">
+    <circle cx="128" cy="128" r="114.0" fill="#e4e8ed" stroke="#8d96a3" stroke-width="20"/>
+    <g mask="url(#surface)">
+      <g transform="rotate(-35 128 128)">
+      <rect x="30.0" y="68.0" width="34" height="120" rx="17.0" fill="url(#wave)"/>
+      <rect x="84.0" y="33.0" width="34" height="190" rx="17.0" fill="url(#wave)"/>
+      <rect x="138.0" y="53.0" width="34" height="150" rx="17.0" fill="url(#wave)"/>
+      <rect x="192.0" y="80.0" width="34" height="96" rx="17.0" fill="url(#wave)"/>
+      </g>
+    </g>
+    <circle cx="128" cy="128" r="50" fill="none" stroke="#8d96a3" stroke-width="7"/>
+    <circle cx="128" cy="128" r="23.5" fill="none" stroke="#8d96a3" stroke-width="7"/>
+  </g>
+</svg>

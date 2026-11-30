@@ -117,6 +117,7 @@ curl_dep = curl_dep.as_system()
 
 subdir('lib')
 subdir('app')
+subdir('data')
 
 if get_option('cli').allowed()
   subdir('cli')
