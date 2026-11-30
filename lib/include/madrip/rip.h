@@ -130,6 +130,13 @@ typedef struct madrip_rip_track {
      * wrong the same way twice, does not outweigh (a match in another
      * database does). */
     bool contradicted;
+    /** The database that verified it did by another pressing's rips: its
+     * samples matched shifted by @c shift (within 5 sectors either way),
+     * with this much confidence of how many rips.  AccurateRip's by its
+     * v1 checksums alone. */
+    bool shifted;
+    int32_t shift;
+    uint32_t shift_confidence, shift_total;
     /** MADRIP_VERIFY_DOUBLE_READ: the track was read again after the copy,
      * to its checksums alone; reread_matches if that read's CRC32 is the
      * copy's (sums).  One that differs makes the track not exact. */

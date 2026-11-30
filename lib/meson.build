@@ -15,6 +15,7 @@ endif
 sources = files(
   'src/accuraterip.c',
   'src/cache.c',
+  'src/shift.c',
   'src/ctdb.c',
   'src/verify.c',
   'src/checksum.c',

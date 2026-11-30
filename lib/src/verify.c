@@ -788,6 +788,8 @@ void madrip_files_report_free(madrip_files_report *r)
 struct span {
     uint64_t from, to;
     madrip_checksum sum;
+    shift_capture cap;  /* for other pressings */
+    int nth;            /* among the audio tracks, from 1 */
     madrip_file_track *track;
 };
 
@@ -817,6 +819,8 @@ static int feed(void *opaque, const int16_t *samples, size_t frames)
         uint64_t b = end < s->to ? end : s->to;
         madrip_checksum_sink(&s->sum, samples + 2 * (a - p->pos),
                              (size_t)(b - a));
+        shift_capture_sink(&s->cap, samples + 2 * (a - p->pos),
+                           (size_t)(b - a));
         pos = b;
     }
     p->pos = end;
@@ -911,10 +915,53 @@ static madrip_status ask_databases(madrip_ctx *ctx,
     return MADRIP_OK;
 }
 
+/* The neighbours' samples: the spans before and after @i, if they touch
+ * it, as they were kept. */
+static void neighbours(struct span *spans, int count, int i)
+{
+    shift_capture *c = &spans[i].cap;
+    if (i > 0 && spans[i - 1].to == spans[i].from) {
+        const shift_capture *p = &spans[i - 1].cap;
+        if (p->frames >= SHIFT_RANGE + 1 && p->edge >= SHIFT_RANGE + 1) {
+            for (uint64_t k = 0; k <= SHIFT_RANGE; k++) {
+                uint64_t pos = p->frames - SHIFT_RANGE + k; /* from 1 */
+                c->before[k] = p->tail[(pos - 1) % p->edge];
+            }
+            c->has_before = true;
+        }
+    }
+    if (i + 1 < count && spans[i].to == spans[i + 1].from) {
+        const shift_capture *nx = &spans[i + 1].cap;
+        if (nx->edge >= SHIFT_RANGE + 1) {
+            memcpy(c->after, nx->head, (SHIFT_RANGE + 1) * sizeof(uint32_t));
+            c->has_after = true;
+        }
+    }
+}
+
+static bool other_pressing(const struct span *s, madrip_verify_method m,
+                           const madrip_accuraterip *ar,
+                           const madrip_ctdb *ctdb, madrip_file_track *t)
+{
+    shift_result found;
+    if (m == MADRIP_VERIFY_ACCURATERIP)
+        shift_search_ar(&s->cap, t->sums.accuraterip_v1, ar, s->nth, &found);
+    else
+        shift_search_ctdb(&s->cap, ctdb, s->nth, &found);
+    if (!found.found)
+        return false;
+    t->shifted = true;
+    t->shift = found.shift;
+    t->shift_confidence = found.confidence;
+    t->shift_total = found.total;
+    return true;
+}
+
 static void judge(const madrip_files_options *o, const madrip_toc *toc,
                   const madrip_accuraterip *ar, const madrip_ctdb *ctdb,
-                  madrip_files_report *r, madrip_file_track *t)
+                  madrip_files_report *r, const struct span *s)
 {
+    madrip_file_track *t = s->track;
     int nth = 0;
     audio_track(toc, t->number, &nth);
     if (t->in_log && !t->deemphasized) {
@@ -931,12 +978,16 @@ static void judge(const madrip_files_options *o, const madrip_toc *toc,
             madrip_accuraterip_pressings(ar)) {
             madrip_accuraterip_verify(ar, nth, &t->sums, &t->ar);
             t->ar_checked = true;
-            t->verified = t->ar.accurate;
+            t->verified = t->ar.accurate ||
+                          (t->ar.in_database && !t->ar.silent &&
+                           other_pressing(s, m, ar, ctdb, t));
         } else if (m == MADRIP_VERIFY_CTDB && ctdb &&
                    madrip_ctdb_entries(ctdb)) {
             madrip_ctdb_verify(ctdb, nth, t->sums.ctdb_crc32, &t->ctdb);
             t->ctdb_checked = true;
-            t->verified = t->ctdb.accurate;
+            t->verified = t->ctdb.accurate ||
+                          (t->ctdb.in_database &&
+                           other_pressing(s, m, ar, ctdb, t));
         }
         if (t->verified)
             t->verified_by = m;
@@ -1102,6 +1153,14 @@ madrip_status madrip_verify_files(madrip_ctx *ctx,
         uint64_t skip_start, skip_end;
         madrip_ctdb_track_window(&r->toc, nth, &skip_start, &skip_end);
         madrip_checksum_set_ctdb(&s->sum, skip_start, skip_end);
+        s->nth = nth;
+        if (shift_capture_init(&s->cap, frames, t->number == first_audio,
+                               t->number == last_audio, skip_start,
+                               skip_end) != MADRIP_OK) {
+            count++;
+            st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            goto done;
+        }
         count++;
     }
     r->count = (size_t)count;
@@ -1133,7 +1192,8 @@ madrip_status madrip_verify_files(madrip_ctx *ctx,
         goto done;
     for (int i = 0; i < count; i++) {
         madrip_checksum_result(&spans[i].sum, &spans[i].track->sums);
-        judge(o, &r->toc, ar, ctdb, r, spans[i].track);
+        neighbours(spans, count, i);
+        judge(o, &r->toc, ar, ctdb, r, &spans[i]);
     }
     *report = r;
     r = NULL;
@@ -1146,6 +1206,8 @@ done:
         cue_free(c);
     free(c);
     free(log);
+    for (int i = 0; spans && i < MADRIP_MAX_TRACKS; i++)
+        shift_capture_free(&spans[i].cap);
     free(spans);
     madrip_accuraterip_free(ar);
     madrip_ctdb_free(ctdb);

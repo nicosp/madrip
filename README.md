@@ -63,12 +63,26 @@ know:
 - `accuraterip`: its checksums match AccurateRip's.
 - `ctdb`: its CRC matches the CUETools database's, which holds plain
   CRC32s of each track (the first track's first 10 sectors and the last
-  one's last 10 to 19 left out) and knows discs AccurateRip does not. Its
-  CRCs only match a rip of the same pressing: CUETools also tries other
-  pressings' offsets, which madrip does not yet.
+  one's last 10 to 19 left out) and knows discs AccurateRip does not.
 - `double-read`: read again after the copy, it gives the same CRC32. A
   track whose two reads differ is not exact; the log gives both. It takes
-  as long as the copy, so it comes last.
+  as long as the copy, so it comes last. A drive's cache would give the
+  same read back without reading the disc: madrip finds it once, timing
+  reads, and evicts it before each read again (an Optiarc AD-7740H keeps
+  three segments, which reading at three other places evicts); a drive
+  whose cache cannot be evicted does not verify by reading again.
+
+A database that knows a track, none of whose rips match, may hold
+another pressing's, whose audio sits a few hundred samples away: madrip
+looks within 5 sectors either way, as CUETools does, from the samples at
+the track's ends, without reading again (AccurateRip's by their v1
+checksums: v2's cannot be shifted so). Without a match the database
+contradicts the rip, and reading it again, which a drive can get wrong
+the same way twice, does not outweigh that: the track is not verified.
+
+Kept data tracks are checked too: every raw sector's EDC, its own
+error-detecting code. A sector that never matches it, read as often as a
+read error is, makes the track not exact.
 
 `--verify none` verifies nothing, and asks neither database.
 

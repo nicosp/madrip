@@ -117,6 +117,13 @@ void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
                                  static_cast<int>(t->stats.skips));
     else if (!r.exact)
         r.status = RipWorker::tr("Read differently twice");
+    else if (t->verified && t->shifted)
+        r.status = RipWorker::tr("Accurate: %1, another pressing, %2 of %3")
+                       .arg(t->verified_by == MADRIP_VERIFY_ACCURATERIP
+                                ? QStringLiteral("AccurateRip")
+                                : QStringLiteral("CTDB"))
+                       .arg(t->shift_confidence)
+                       .arg(t->shift_total);
     else if (t->verified && t->verified_by == MADRIP_VERIFY_ACCURATERIP)
         r.status = RipWorker::tr("Accurate: AccurateRip, %1 + %2 of %3")
                        .arg(t->ar.confidence_v2)

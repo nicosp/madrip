@@ -15,9 +15,10 @@
  * once madrip_checksum_set_ctdb() is given madrip_ctdb_track_window()).
  *
  * The CRCs only match for audio read with the drive's offset corrected,
- * and from the same pressing: CUETools also tries other pressings'
- * offsets, which madrip does not, so a rip from a pressing whose audio
- * sits elsewhere on the disc is "not in the database" here.
+ * and from the same pressing.  A rip of a pressing whose audio sits
+ * elsewhere matches the others' with its samples shifted: the rip
+ * session and madrip_verify_files() look within 5 sectors either way, as
+ * CUETools does, when the database knows a track and nothing matches.
  */
 
 #ifndef MADRIP_CTDB_H

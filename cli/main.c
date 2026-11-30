@@ -777,7 +777,13 @@ static int cmd_verify(struct options *o)
                                 "database\n");
         }
         print_ctdb_result(t->ctdb_checked, &t->ctdb);
-        if (t->verified)
+        if (t->verified && t->shifted)
+            fprintf(stderr, "          Verified by %s, by another "
+                            "pressing's rips (%u of %u), %+d samples "
+                            "apart\n",
+                    method_title(t->verified_by), t->shift_confidence,
+                    t->shift_total, (int)t->shift);
+        else if (t->verified)
             fprintf(stderr, "          Verified by %s\n",
                     method_title(t->verified_by));
         else
@@ -963,7 +969,13 @@ static void rip_track_done(void *opaque, const madrip_rip_track *t)
             fprintf(stderr, "          AccurateRip: not in the database\n");
     }
     print_ctdb_result(t->ctdb_checked, &t->ctdb);
-    if (t->verified)
+    if (t->verified && t->shifted)
+        fprintf(stderr, "          Verified by %s, by another pressing's "
+                        "rips (%u of %u), %+d samples apart\n",
+                t->verified_by == MADRIP_VERIFY_ACCURATERIP ? "AccurateRip"
+                                                            : "the CTDB",
+                t->shift_confidence, t->shift_total, (int)t->shift);
+    else if (t->verified)
         fprintf(stderr, "          Verified by %s\n",
                 t->verified_by == MADRIP_VERIFY_ACCURATERIP ? "AccurateRip"
                 : t->verified_by == MADRIP_VERIFY_CTDB      ? "the CTDB"

@@ -109,6 +109,11 @@ typedef struct madrip_file_track {
     madrip_ctdb_result ctdb;
     bool verified;
     madrip_verify_method verified_by;
+    /** Verified by another pressing's rips, its samples @c shift from
+     * these (see madrip_rip_track.shifted). */
+    bool shifted;
+    int32_t shift;
+    uint32_t shift_confidence, shift_total;
 } madrip_file_track;
 
 typedef struct madrip_files_report {

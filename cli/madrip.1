@@ -291,11 +291,17 @@ one vouches for it, as one is enough; or
 .B accuraterip
 matches its checksums against AccurateRip's;
 .B ctdb
-its CRC against the CUETools database's, which only match a rip of the
-same pressing;
+its CRC against the CUETools database's;
 .B double-read
 reads it again after the copy and compares the CRC32s: a track the drive
 does not read back the same is not exact.
+A database that knows a track, none of whose rips match, is tried with
+the samples shifted up to 5 sectors either way, for another pressing's
+rips (AccurateRip's by their v1 checksums); without a match it
+contradicts the rip, and reading again does not outweigh it.
+Before reading again, the drive's cache is probed once and evicted each
+time: a drive that keeps what it read whatever else is read cannot
+verify by reading again.
 Only the databases listed are asked; reading again takes as long as the
 copy.
 Default:

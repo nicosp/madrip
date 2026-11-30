@@ -404,6 +404,10 @@
             <translation type="unfinished">Διαβάστηκε διαφορετικά δύο φορές</translation>
         </message>
         <message>
+            <source>Accurate: %1, another pressing, %2 of %3</source>
+            <translation type="unfinished">Ακριβές: %1, άλλη έκδοση του δίσκου, %2 από %3</translation>
+        </message>
+        <message>
             <source>Accurate: AccurateRip, %1 + %2 of %3</source>
             <translation type="unfinished">Ακριβές: AccurateRip, %1 + %2 από %3</translation>
         </message>

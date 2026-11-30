@@ -88,4 +88,39 @@ uint32_t madrip_crc32(uint32_t crc, const void *data, size_t size);
 
 char *madrip_strdup(const char *s);
 
+/* Other pressings (shift.c): a track's samples kept while it is read, for
+ * its checksums with its samples shifted up to SHIFT_RANGE either way. */
+#define SHIFT_RANGE 2939 /* 5 sectors less a sample, as CUETools */
+#define SHIFT_EDGE (20 * MADRIP_FRAMES_PER_SECTOR + SHIFT_RANGE + 2)
+
+typedef struct shift_capture {
+    uint64_t frames, edge, pos;
+    uint64_t ar_from, ar_to, ctdb_from, ctdb_to; /* the windows, from 1 */
+    uint32_t ar_sum, crc; /* AccurateRip's plain sum; the CTDB's CRC */
+    uint32_t *head, *tail; /* the first and last @edge frames */
+    uint32_t *q;          /* CRC(x[from..j]) for the last positions j */
+    /* The neighbours': the SHIFT_RANGE + 1 frames before and after. */
+    bool has_before, has_after;
+    uint32_t before[SHIFT_RANGE + 1], after[SHIFT_RANGE + 1];
+} shift_capture;
+
+typedef struct shift_result {
+    bool found;
+    int32_t shift;        /* samples: the rip's x[i + shift] matched */
+    uint32_t confidence, total;
+} shift_result;
+
+madrip_status shift_capture_init(shift_capture *c, uint64_t frames,
+                                 bool first, bool last,
+                                 uint64_t ctdb_skip_start,
+                                 uint64_t ctdb_skip_end);
+int shift_capture_sink(void *c, const int16_t *samples, size_t frames);
+void shift_capture_free(shift_capture *c);
+/* The best match, by confidence, of the shifts but 0. */
+void shift_search_ar(const shift_capture *c, uint32_t v1,
+                     const madrip_accuraterip *db, int nth,
+                     shift_result *best);
+void shift_search_ctdb(const shift_capture *c, const madrip_ctdb *db,
+                       int nth, shift_result *best);
+
 #endif

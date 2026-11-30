@@ -72,8 +72,9 @@ def flac_blocks(path):
 TRACKS = [(0, 450), (450, 1050), (1500, 700)]
 
 
-def dbar(disc):
-    """The test disc's AccurateRip entry, as the database would have it."""
+def dbar(disc, v1=False):
+    """The test disc's AccurateRip entry, as the database would have it:
+    of v2 checksums, or of v1 ones (older rippers')."""
     words = struct.unpack('<%dI' % (len(disc) // 4), disc)
     out = struct.pack('<BIII', 3, 0, 0, 0)
     for n, (start, length) in enumerate(TRACKS):
@@ -88,8 +89,17 @@ def dbar(disc):
                 hi += p >> 32
         c450 = sum((i + 1) * words[(start + 450) * 588 + i]
                    for i in range(588)) & 0xFFFFFFFF
-        out += struct.pack('<BII', 9, (lo + hi) & 0xFFFFFFFF, c450)
+        crc = lo if v1 else lo + hi
+        out += struct.pack('<BII', 9, crc & 0xFFFFFFFF, c450)
     return out
+
+
+def pressing(disc, shift):
+    """The disc as another pressing has it: its samples @shift from this
+    one's (its sample p is this one's p + shift), silence past the ends."""
+    if shift >= 0:
+        return disc[4 * shift:] + bytes(4 * shift)
+    return bytes(-4 * shift) + disc[:4 * shift]
 
 
 def ctdb(disc, toc):
@@ -156,6 +166,16 @@ def check_verify(madrip, cue, work, name, servers, nocaa):
     out = verify('--verify', 'ctdb', sheet)
     assert out.count('Verified by the CTDB') == 3, out
     assert 'AccurateRip: not asked' in out, out
+    # Another pressing's rips alone: matched shifted.
+    base = servers[1][:-len('/ar')]
+    out = verify('--accuraterip-server', base + '/shiftar', '--verify',
+                 'accuraterip', sheet)
+    assert out.count("Verified by AccurateRip, by another pressing's rips "
+                     "(9 of 9), +123 samples apart") == 3, out
+    out = verify('--ctdb-server', base + '/shiftctdb', '--verify', 'ctdb',
+                 sheet)
+    assert out.count("Verified by the CTDB, by another pressing's rips") \
+        == 3 and '-77 samples apart' in out, out
     # Without the log: the TOC from the cue sheet, the same disc.
     log = sheet[:-4] + '.log'
     os.rename(log, log + '.away')
@@ -241,6 +261,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
                               'application/xml')
         if parts == ['unknown-ctdb', 'lookup2.php']:
             return self.reply(404, 'Not Found', 'text/plain')
+        if parts[:2] == ['shiftar', 'accuraterip']:
+            # Only another pressing's rips, by v1 checksums.
+            if parts[-1].startswith('dBAR-003-'):
+                other = pressing(self.data['bin'], 123)
+                return self.reply(200, dbar(other, v1=True),
+                                  'application/octet-stream')
+            return self.reply(404, 'not found', 'text/plain')
+        if parts == ['shiftctdb', 'lookup2.php']:
+            q = urllib.parse.parse_qs(url.query)
+            other = pressing(self.data['bin'], -77)
+            return self.reply(200, ctdb(other, q['toc'][0]),
+                              'application/xml')
         if parts[:2] == ['badar', 'accuraterip']:
             # Knows the disc, with every sample of it otherwise.
             if parts[-1].startswith('dBAR-003-'):
@@ -524,6 +556,25 @@ def main():
     assert ('Verified:     NO: a database knows it, and none of its rips '
             'matches (though read the same twice)') in text, text
     assert 'Contradicted: 1 tracks' in text, text
+
+    # Another pressing's rips alone: matched with the samples shifted,
+    # AccurateRip's by v1, the CTDB's either way.
+    for how, servers, want in (
+            ('accuraterip', ['--accuraterip-server', f'{base}/shiftar'],
+             ['AccurateRip, by another pressing\'s rips (9 of 9), +123 '
+              'samples apart'] * 3),
+            ('ctdb', ['--ctdb-server', f'{base}/shiftctdb'],
+             ['the CTDB, by another pressing\'s rips (7 of 7), -77 '
+              'samples apart'] * 2 +
+             ['the CTDB, by another pressing\'s rips (5 of 7), -77 '
+              'samples apart'])):
+        pp = subprocess.run([madrip, 'rip', '-d', cue, '-f', 'pcm', '-m',
+                             'none', *nocaa, *servers, '--verify', how,
+                             '-o', work + '-pressing-' + how],
+                            capture_output=True, text=True, encoding='utf-8')
+        assert pp.returncode == 0, (how, pp.stderr)
+        got = re.findall(r'Verified by (.*)', pp.stderr)
+        assert got == want, (how, got, pp.stderr)
 
     # Neither database knows it: read again, by default, as the last way.
     assert 'The CTDB does not know this disc yet' in p.stderr, p.stderr

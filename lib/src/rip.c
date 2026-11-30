@@ -61,6 +61,9 @@ struct madrip_rip {
     int verified, verified_by[MADRIP_VERIFY_METHODS];
     int unverified, contradicted;
     int data_misread;
+    /* Other pressings: the track's samples kept while it is read. */
+    shift_capture *cap;
+    int cap_track; /* the track it holds, or -1 */
     /* MADRIP_VERIFY_DOUBLE_READ: the drive's cache, found once. */
     bool cache_probed;
     madrip_cache_info cache;
@@ -298,6 +301,7 @@ madrip_status madrip_rip_new(madrip_ctx *ctx,
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     r->ctx = ctx;
     r->o = *options;
+    r->cap_track = -1;
     if (callbacks)
         r->cb = *callbacks;
     if (options->tags) {
@@ -353,6 +357,9 @@ void madrip_rip_free(madrip_rip *r)
     madrip_template_free(r->naming);
     madrip_accuraterip_free(r->ar);
     madrip_ctdb_free(r->ctdb);
+    if (r->cap)
+        shift_capture_free(r->cap);
+    free(r->cap);
     madrip_replaygain_free(r->rg);
     madrip_drive_close(r->drive);
     free(r->log_path);
@@ -1042,6 +1049,87 @@ static bool track_exact(const madrip_rip_track *d)
            (d->verified || !d->reread || d->reread_matches);
 }
 
+/* Keeps the last @size frames of what it is given, or the first. */
+struct frames_keep {
+    uint32_t *out;
+    size_t size, seen;
+    bool last;
+};
+
+static int keep_frames(void *opaque, const int16_t *s, size_t frames)
+{
+    struct frames_keep *k = opaque;
+    for (size_t i = 0; i < frames; i++, k->seen++) {
+        uint32_t w = (uint32_t)(uint16_t)s[2 * i] |
+                     (uint32_t)(uint16_t)s[2 * i + 1] << 16;
+        if (k->last) {
+            memmove(k->out, k->out + 1, (k->size - 1) * sizeof(*k->out));
+            k->out[k->size - 1] = w;
+        } else if (k->seen < k->size) {
+            k->out[k->seen] = w;
+        }
+    }
+    return 0;
+}
+
+/* The samples just before and after track @n, from the disc, for the
+ * shifted checksums: what is not audio, or does not read, left out. */
+static void read_neighbours(madrip_rip *r, const madrip_track *t)
+{
+    shift_capture *c = r->cap;
+    enum { AROUND = 6 }; /* sectors: more than SHIFT_RANGE + 1 frames */
+    madrip_read_options ro;
+    madrip_read_options_init(&ro);
+    ro.paranoia = r->o.paranoia;
+    ro.max_retries = r->o.max_retries;
+    ro.offset = r->offset;
+    madrip_error e;
+    const madrip_track *prev = NULL, *next = NULL;
+    for (int i = 0; i < r->toc.track_count; i++)
+        if (&r->toc.tracks[i] == t) {
+            prev = i ? &r->toc.tracks[i - 1] : NULL;
+            next = i + 1 < r->toc.track_count ? &r->toc.tracks[i + 1] : NULL;
+        }
+    if (!c->has_before && prev && prev->audio && t->start >= AROUND) {
+        struct frames_keep k = {c->before, SHIFT_RANGE + 1, 0, true};
+        ro.sink = keep_frames;
+        ro.sink_opaque = &k;
+        c->has_before = madrip_read_audio(r->drive, t->start - AROUND,
+                                          AROUND, &ro, &e) == MADRIP_OK;
+    }
+    int32_t end = t->start + t->length;
+    if (!c->has_after && next && next->audio && end + AROUND <= r->toc.leadout) {
+        struct frames_keep k = {c->after, SHIFT_RANGE + 1, 0, false};
+        ro.sink = keep_frames;
+        ro.sink_opaque = &k;
+        c->has_after = madrip_read_audio(r->drive, end, AROUND, &ro, &e) ==
+                       MADRIP_OK;
+    }
+}
+
+/* A database that knows the track otherwise: its rips of another
+ * pressing, shifted. */
+static bool other_pressing(madrip_rip *r, int n, const madrip_track *t,
+                           madrip_verify_method m, madrip_rip_track *pub)
+{
+    if (r->cap_track != n || r->cap->pos < r->cap->frames)
+        return false;
+    read_neighbours(r, t);
+    shift_result found;
+    if (m == MADRIP_VERIFY_ACCURATERIP)
+        shift_search_ar(r->cap, pub->sums.accuraterip_v1, r->ar,
+                        ar_number(&r->toc, n), &found);
+    else
+        shift_search_ctdb(r->cap, r->ctdb, ar_number(&r->toc, n), &found);
+    if (!found.found)
+        return false;
+    pub->shifted = true;
+    pub->shift = found.shift;
+    pub->shift_confidence = found.confidence;
+    pub->shift_total = found.total;
+    return true;
+}
+
 /* Each of the methods in turn, until one vouches for the track. */
 static madrip_status verify_track(madrip_rip *r, int n,
                                   const madrip_track *t, uint64_t frames,
@@ -1064,7 +1152,9 @@ static madrip_status verify_track(madrip_rip *r, int n,
                 r->accurate += pub->ar.accurate;
             }
             ok = pub->ar.accurate;
-            pub->contradicted |= pub->ar.in_database && !pub->ar.accurate &&
+            if (!ok && pub->ar.in_database && !pub->ar.silent)
+                ok = other_pressing(r, n, t, m, pub);
+            pub->contradicted |= !ok && pub->ar.in_database &&
                                  !pub->ar.silent;
         } else if (m == MADRIP_VERIFY_CTDB && n && r->ctdb &&
                    madrip_ctdb_entries(r->ctdb)) {
@@ -1074,7 +1164,9 @@ static madrip_status verify_track(madrip_rip *r, int n,
             r->ctdb_checked++;
             r->ctdb_accurate += pub->ctdb.accurate;
             ok = pub->ctdb.accurate;
-            pub->contradicted |= pub->ctdb.in_database && !pub->ctdb.accurate;
+            if (!ok && pub->ctdb.in_database)
+                ok = other_pressing(r, n, t, m, pub);
+            pub->contradicted |= !ok && pub->ctdb.in_database;
         } else if (m == MADRIP_VERIFY_DOUBLE_READ) {
             /* What the drive keeps would be read again, not the disc:
              * evicted first, if it can be. */
@@ -1249,6 +1341,25 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
     madrip_deemphasis deemph;
     madrip_deemphasis_init(&deemph, madrip_tee_sink, &written);
     madrip_tee_add(&tee, madrip_checksum_sink, &checksum);
+    /* For other pressings: the samples at its ends, kept. */
+    r->cap_track = -1;
+    if (n && (verifies_by(r, MADRIP_VERIFY_ACCURATERIP) ||
+              verifies_by(r, MADRIP_VERIFY_CTDB))) {
+        if (!r->cap && !(r->cap = calloc(1, sizeof(*r->cap))))
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
+                                    "out of memory");
+        shift_capture_free(r->cap);
+        uint64_t skip_start, skip_end;
+        madrip_ctdb_track_window(&r->toc, ar_number(&r->toc, n), &skip_start,
+                                 &skip_end);
+        if (shift_capture_init(r->cap, frames, n == r->first_audio,
+                               n == r->last_audio, skip_start,
+                               skip_end) != MADRIP_OK)
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
+                                    "out of memory");
+        r->cap_track = n;
+        madrip_tee_add(&tee, shift_capture_sink, r->cap);
+    }
     if (pub->deemphasized)
         madrip_tee_add(&tee, madrip_deemphasis_sink, &deemph);
     else
@@ -1697,7 +1808,13 @@ static void build_log(const madrip_rip *r, text *t)
             textf(t, "  Read again:   CRC32 %08X, %s\n", d->reread_crc32,
                   d->reread_matches ? "as the copy's"
                                     : "NOT as the copy's: read differently");
-        textf(t, "  Verified:     %s%s\n",
+        char pressing[128] = "";
+        if (d->verified && d->shifted)
+            snprintf(pressing, sizeof(pressing),
+                     ", another pressing's rips: %u of %u, its samples "
+                     "%+d from this one's",
+                     d->shift_confidence, d->shift_total, (int)d->shift);
+        textf(t, "  Verified:     %s%s%s\n",
               d->verified ? (d->verified_by == MADRIP_VERIFY_ACCURATERIP
                                  ? "by AccurateRip"
                              : d->verified_by == MADRIP_VERIFY_CTDB
@@ -1707,6 +1824,7 @@ static void build_log(const madrip_rip *r, text *t)
                                   "rips matches"
               : o->verify_count ? "no: no method could"
                                 : "no: no method asked",
+              pressing,
               !d->verified && d->contradicted && d->reread_matches
                   ? " (though read the same twice)"
                   : "");
