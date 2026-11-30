@@ -8,8 +8,19 @@ qt6 = import('qt6')
 gui_cpp_args = cxx.get_supported_arguments('-Wshadow', '-Wnon-virtual-dtor',
                                            '-Wcast-qual', '-Wundef')
 
+# Linux and the BSDs: the colour scheme from the XDG desktop portal, over
+# D-Bus (theme.cpp).
+gui_deps = [madrip_app_dep, qt6_dep]
+portal = host_machine.system() not in ['windows', 'darwin']
+if portal
+  gui_deps += dependency('qt6', modules: ['DBus'], include_type: 'system')
+  gui_cpp_args += '-DMADRIP_GUI_PORTAL'
+endif
+
 moc = qt6.compile_moc(
   headers: files('mainwindow.h', 'ripworker.h', 'settingsdialog.h'),
+  sources: portal ? files('theme.cpp') : [],
+  extra_args: portal ? ['-DMADRIP_GUI_PORTAL'] : [],
   dependencies: qt6_dep,
 )
 # The window's icon, in the program: named, as a static library's
@@ -20,14 +31,14 @@ icons = qt6.compile_resources(name: 'madrip_icons',
 madrip_gui_core = static_library('madrip-gui-core',
   'mainwindow.cpp', 'ripworker.cpp', 'settingsdialog.cpp', 'theme.cpp', moc,
   icons,
-  dependencies: [madrip_app_dep, qt6_dep],
+  dependencies: gui_deps,
   cpp_args: gui_cpp_args,
   override_options: strict_options,
 )
 madrip_gui_core_dep = declare_dependency(
   link_with: madrip_gui_core,
   include_directories: include_directories('.'),
-  dependencies: [madrip_app_dep, qt6_dep],
+  dependencies: gui_deps,
 )
 
 madrip_gui = executable('madrip-gui', 'main.cpp', madrip_win_resources,

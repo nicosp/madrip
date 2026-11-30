@@ -196,6 +196,8 @@ int main(int argc, char **argv)
     }
     image = QString::fromLocal8Bit(argv[1]);
     qputenv("QT_QPA_PLATFORM", "offscreen");
+    /* No desktop's colour scheme either: no session bus, so no portal. */
+    qputenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/madrip-test");
     QApplication app(argc, argv);
     TestGui t;
     char *args[] = {argv[0]};

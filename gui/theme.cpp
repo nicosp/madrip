@@ -11,6 +11,25 @@
 #include <QStyleFactory>
 #include <QStyleHints>
 
+#ifdef MADRIP_GUI_PORTAL
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusVariant>
+#endif
+
+#ifdef MADRIP_GUI_PORTAL
+/* The portal's SettingChanged signal, for Auto (at file scope: moc does
+ * not take classes in an anonymous namespace). */
+class MadripPortalListener : public QObject
+{
+    Q_OBJECT
+
+public slots:
+    void settingChanged(const QString &space, const QString &key,
+                        const QDBusVariant &value);
+};
+#endif
+
 namespace {
 
 QString nativeStyle;      /* the platform's style, before any change */
@@ -49,8 +68,50 @@ QPalette darkPalette()
     return p;
 }
 
+#ifdef MADRIP_GUI_PORTAL
+/*
+ * The XDG desktop portal's colour scheme, which GNOME and KDE give: 1
+ * prefers dark, 2 light, 0 says nothing; -1 when there is no portal.
+ * Qt's GTK platform theme takes its first guess from the GTK theme's name
+ * and hears of the scheme only when it changes, so it can start light on
+ * a dark desktop: the portal is asked at the start, and listened to.
+ */
+int portalScheme = -1;
+
+QVariant unwrap(QVariant v)
+{
+    while (v.metaType() == QMetaType::fromType<QDBusVariant>())
+        v = v.value<QDBusVariant>().variant();
+    return v;
+}
+
+int readPortalScheme()
+{
+    for (const char *method : {"ReadOne", "Read"}) { /* Read: older */
+        QDBusMessage m = QDBusMessage::createMethodCall(
+            QStringLiteral("org.freedesktop.portal.Desktop"),
+            QStringLiteral("/org/freedesktop/portal/desktop"),
+            QStringLiteral("org.freedesktop.portal.Settings"),
+            QString::fromLatin1(method));
+        m << QStringLiteral("org.freedesktop.appearance")
+          << QStringLiteral("color-scheme");
+        QDBusMessage reply =
+            QDBusConnection::sessionBus().call(m, QDBus::Block, 1000);
+        if (reply.type() == QDBusMessage::ReplyMessage &&
+            !reply.arguments().isEmpty())
+            return static_cast<int>(unwrap(reply.arguments().first()).toUInt());
+    }
+    return -1;
+}
+
+#endif
+
 bool systemIsDark()
 {
+#ifdef MADRIP_GUI_PORTAL
+    if (portalScheme == 1 || portalScheme == 2)
+        return portalScheme == 1;
+#endif
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
     return QGuiApplication::styleHints()->colorScheme() ==
            Qt::ColorScheme::Dark;
@@ -59,18 +120,33 @@ bool systemIsDark()
 #endif
 }
 
-/* The platform's own look, as it was before anything was changed. */
-void useNative()
+/* What the application looks like now: the platform's own look, or
+ * Fusion with a light or a dark palette. */
+enum class Look { Unset, Native, FusionLight, FusionDark };
+Look applied = Look::Unset;
+bool nativeDarkFails = false; /* the platform's look stayed light */
+
+void setStyleNamed(const QString &name)
 {
-    QApplication::setStyle(nativeStyle);
-    QApplication::setPalette(QPalette()); /* the platform's palette */
+    /* Setting a style re-polishes every widget, even the same style. */
+    if (QApplication::style()->name().compare(name, Qt::CaseInsensitive) != 0)
+        QApplication::setStyle(name);
 }
 
-void useFusion(bool dark)
+void setLook(Look look)
 {
-    QApplication::setStyle(QStringLiteral("Fusion"));
-    QApplication::setPalette(dark ? darkPalette()
-                                  : QApplication::style()->standardPalette());
+    if (look == applied)
+        return;
+    applied = look;
+    if (look == Look::Native) {
+        setStyleNamed(nativeStyle);
+        QApplication::setPalette(QPalette()); /* the platform's palette */
+    } else {
+        setStyleNamed(QStringLiteral("Fusion"));
+        QApplication::setPalette(look == Look::FusionDark
+                                     ? darkPalette()
+                                     : QApplication::style()->standardPalette());
+    }
 }
 
 void apply()
@@ -87,12 +163,26 @@ void apply()
 #endif
     bool dark = current == Theme::Dark ||
                 (current == Theme::Auto && systemIsDark());
-    /* The platform's own look, if its colours are the ones wanted; many
-     * Linux desktops' are light whatever is asked, and older Qt cannot
-     * ask: Fusion and madrip's palette then. */
-    useNative();
-    if (themeIsDark() != dark)
-        useFusion(dark);
+    Look fusion = dark ? Look::FusionDark : Look::FusionLight;
+
+    /* The platform's own look when it says its scheme is the one wanted,
+     * and its colours turn out so; else (many Linux desktops, which stay
+     * light, and Qt before 6.8, which cannot ask) Fusion and madrip's
+     * palette.  A platform found not to do dark is not asked again. */
+    bool platformDark = false;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    platformDark = QGuiApplication::styleHints()->colorScheme() ==
+                   Qt::ColorScheme::Dark;
+#endif
+    if (platformDark != dark || (dark && nativeDarkFails)) {
+        setLook(fusion);
+        return;
+    }
+    setLook(Look::Native);
+    if (themeIsDark() != dark) {
+        nativeDarkFails = nativeDarkFails || dark;
+        setLook(fusion);
+    }
 }
 
 } // namespace
@@ -106,8 +196,35 @@ Theme themeFromName(const QString &name)
     return Theme::Auto;
 }
 
+#ifdef MADRIP_GUI_PORTAL
+void MadripPortalListener::settingChanged(const QString &space, const QString &key,
+                                    const QDBusVariant &value)
+{
+    if (space == QLatin1String("org.freedesktop.appearance") &&
+        key == QLatin1String("color-scheme")) {
+        portalScheme = static_cast<int>(unwrap(value.variant()).toUInt());
+        if (current == Theme::Auto)
+            apply();
+    }
+}
+#endif
+
 void applyTheme(Theme theme)
 {
+#ifdef MADRIP_GUI_PORTAL
+    static MadripPortalListener *listener = nullptr;
+    if (!listener) {
+        listener = new MadripPortalListener;
+        listener->setParent(qApp);
+        portalScheme = readPortalScheme();
+        QDBusConnection::sessionBus().connect(
+            QStringLiteral("org.freedesktop.portal.Desktop"),
+            QStringLiteral("/org/freedesktop/portal/desktop"),
+            QStringLiteral("org.freedesktop.portal.Settings"),
+            QStringLiteral("SettingChanged"), listener,
+            SLOT(settingChanged(QString, QString, QDBusVariant)));
+    }
+#endif
     current = theme;
     QObject::disconnect(following);
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
@@ -123,3 +240,7 @@ bool themeIsDark()
 {
     return QApplication::palette().color(QPalette::Window).lightness() < 128;
 }
+
+#ifdef MADRIP_GUI_PORTAL
+#include "theme.moc"
+#endif
