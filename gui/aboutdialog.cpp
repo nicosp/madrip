@@ -43,6 +43,15 @@ QVector<Row> rows()
 
 } // namespace
 
+/* "Copyright © 2026 ...": a wide literal, so the © is right whatever
+ * the compiler's narrow character set. */
+static QString copyright()
+{
+    return QStringLiteral("Copyright \u00a9 %1 %2")
+        .arg(QStringLiteral(MADRIP_COPYRIGHT_YEARS),
+             QString::fromUtf8(MADRIP_COPYRIGHT_HOLDER));
+}
+
 QString AboutDialog::versions()
 {
     QString text = QStringLiteral("madrip %1\n")
@@ -52,7 +61,7 @@ QString AboutDialog::versions()
                     .arg(row.name, -18)
                     .arg(row.version, -28)
                     .arg(row.license);
-    return text;
+    return text + QLatin1Char('\n') + copyright() + QLatin1Char('\n');
 }
 
 AboutDialog::AboutDialog(QWidget *parent) : QDialog(parent)
@@ -68,12 +77,14 @@ AboutDialog::AboutDialog(QWidget *parent) : QDialog(parent)
            "<p>Reads audio CDs exactly: every track checked against "
            "AccurateRip, tagged from MusicBrainz, written to FLAC, MP3, "
            "WAV or raw PCM with a cue sheet and a checksummed log.</p>"
+           "<p>%2</p>"
            "<p>Free software, under the "
            "<a href=\"https://www.gnu.org/licenses/gpl-3.0.html\">GNU "
            "General Public License</a>, version 3 or later.</p>"
            "<p><a href=\"https://github.com/nicosp/madrip\">"
            "github.com/nicosp/madrip</a></p>")
-            .arg(QString::fromUtf8(madrip_version()).toHtmlEscaped()));
+            .arg(QString::fromUtf8(madrip_version()).toHtmlEscaped(),
+                 copyright().toHtmlEscaped()));
     text->setWordWrap(true);
     text->setOpenExternalLinks(true);
     text->setTextInteractionFlags(Qt::TextBrowserInteraction);

@@ -11,4 +11,9 @@
 #define MADRIP_VERSION_MINOR @MINOR@
 #define MADRIP_VERSION_MICRO @MICRO@
 
+/* madrip's copyright, for --version and About: the years and whose.
+ * "Copyright (C) " and "Copyright \u00a9 " are the programs' to add. */
+#define MADRIP_COPYRIGHT_YEARS "2026"
+#define MADRIP_COPYRIGHT_HOLDER "Nicos Panayides"
+
 #endif

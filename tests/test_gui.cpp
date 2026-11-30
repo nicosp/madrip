@@ -209,6 +209,8 @@ void TestGui::about()
     QVERIFY(text.startsWith(QStringLiteral("madrip ") +
                             QString::fromUtf8(madrip_version())));
     QVERIFY(text.contains(QStringLiteral("libcdio ")));
+    QVERIFY(text.contains(QStringLiteral("Copyright \u00a9 " MADRIP_COPYRIGHT_YEARS
+                                         " " MADRIP_COPYRIGHT_HOLDER)));
     MainWindow::setUpApplication(); /* the icon it shows */
     AboutDialog shown;
     shown.show();

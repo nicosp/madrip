@@ -1223,11 +1223,19 @@ static int run(int argc, char **argv, struct options *o)
             usage(stdout);
             return EXIT_SUCCESS;
         } else if (strcmp(a, "-V") == 0 || strcmp(a, "--version") == 0) {
-            /* With the libraries, for a bug report. */
+            /* With the libraries, for a bug report; then, as GNU
+             * programs say it, whose and under what. */
             printf("madrip %s\n", madrip_version());
             madrip_component c;
             for (size_t k = 0; madrip_component_get(k, &c); k++)
                 printf("  %-18s %-28s %s\n", c.name, c.version, c.license);
+            printf("\nCopyright (C) %s %s\n"
+                   "License GPLv3+: GNU GPL version 3 or later "
+                   "<https://gnu.org/licenses/gpl.html>.\n"
+                   "This is free software: you are free to change and "
+                   "redistribute it.\n"
+                   "There is NO WARRANTY, to the extent permitted by law.\n",
+                   MADRIP_COPYRIGHT_YEARS, MADRIP_COPYRIGHT_HOLDER);
             return EXIT_SUCCESS;
         } else if (strcmp(a, "-q") == 0 || strcmp(a, "--quiet") == 0) {
             o->quiet = 1;

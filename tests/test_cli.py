@@ -308,7 +308,9 @@ def main():
     # --version: madrip's, then its libraries'.
     version = run(madrip, '--version').stdout.decode().splitlines()
     assert version[0].startswith('madrip '), version
-    assert any(line.split()[0] == 'libcdio' for line in version[1:]), version
+    assert any(line.split()[:1] == ['libcdio'] for line in version[1:]), \
+        version
+    assert any(line.startswith('Copyright (C) ') for line in version), version
 
     formats = run(madrip, 'formats').stdout.decode()
     for name in ('flac', 'mp3', 'wav', 'pcm', 'musicbrainz', 'cdtext'):
