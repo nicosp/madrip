@@ -43,12 +43,14 @@ jobs:
           # older than the 2.3 madrip needs.
           sudo apt-get install -y meson ninja-build libflac-dev libmp3lame-dev \
             libebur128-dev libcjson-dev libcurl4-openssl-dev \
+            qt6-base-dev qt6-base-dev-tools \
             flac python3-mutagen ffmpeg
       - name: Build and test
         env:
           CC: ${{ matrix.cc || 'cc' }}
         run: |
-          meson setup build ${{ matrix.setup }} ${{ matrix.werror }}
+          # The window too: its test runs on Qt's offscreen platform.
+          meson setup build ${{ matrix.setup }} ${{ matrix.werror }} -Dgui=enabled
           meson test -C build --print-errorlogs
 
   macos:
@@ -93,9 +95,11 @@ jobs:
           msystem: ${{ matrix.sys }}
           update: true
           pacboy: >-
-            cc:p meson:p ninja:p pkgconf:p python:p
+            cc:p meson:p ninja:p pkgconf:p python:p qt6-base:p
           install: git
       - name: Build and test
         run: |
-          meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true
+          # Qt from MSYS2: --wrap-mode=forcefallback is for madrip's own
+          # libraries, which have wraps; Qt has none.
+          meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled
           meson test -C build --print-errorlogs

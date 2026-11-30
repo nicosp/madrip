@@ -1,0 +1,107 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+#ifndef MADRIP_GUI_RIPWORKER_H
+#define MADRIP_GUI_RIPWORKER_H
+
+#include <QMap>
+#include <QObject>
+#include <QPair>
+#include <QString>
+#include <QVector>
+
+#include <atomic>
+
+#include <madrip-app/madrip-app.h>
+
+/* What the window shows of a disc, a release and a track ripped: plain
+ * Qt values, so that they cross from the worker's thread to the
+ * window's. */
+
+struct TrackInfo {
+    int number = 0;
+    int sectors = 0;
+    bool audio = true;
+};
+
+struct ReleaseInfo {
+    QString description, provider;
+    bool exact = false;
+    QString album, artist, date;
+    QMap<int, QPair<QString, QString>> tracks; /* title, artist */
+};
+
+struct DiscInfo {
+    QString device, drive;
+    QVector<TrackInfo> tracks;
+    QVector<ReleaseInfo> releases;
+    int chosen = -1;
+};
+
+struct TrackResult {
+    int number = 0;
+    bool exact = true;
+    QString status; /* "Accurate (38 + 29 of 69)", say */
+    QStringList paths;
+};
+
+Q_DECLARE_METATYPE(DiscInfo)
+Q_DECLARE_METATYPE(TrackResult)
+
+/*
+ * A rip session (madrip/rip.h) on a thread of its own: the window asks
+ * through queued slots and hears through signals.  It lives in that
+ * thread; only cancel() is called from the window's, and is atomic.
+ */
+class RipWorker : public QObject
+{
+    Q_OBJECT
+
+public:
+    RipWorker(madrip_ctx *ctx, madrip_settings *settings);
+    ~RipWorker() override;
+
+    /* Stop what runs, at its next check. */
+    void cancel() { stop_ = true; }
+
+public slots:
+    /* A new session on @device (empty: the default drive), its TOC and
+     * the releases found: discRead, or failed. */
+    void readDisc(const QString &device);
+    /* The release to tag with: an index of DiscInfo::releases, or -1. */
+    void choose(int index);
+    /* Rip the tracks numbered, then let the session go: trackDone for
+     * each, then ripped or failed. */
+    void rip(const QVector<int> &tracks);
+    /* Let the session go: the settings it was made from change. */
+    void forget();
+
+signals:
+    void discRead(const DiscInfo &disc);
+    void progress(int track, int done, int total);
+    void message(int level, const QString &text);
+    void trackDone(const TrackResult &track);
+    void ripped(const QString &summary, bool exact);
+    void failed(const QString &error, bool cancelled);
+
+private:
+    static bool onProgress(void *opaque, int track, int32_t done,
+                           int32_t total);
+    static bool onCancelled(void *opaque);
+    static void onMessage(void *opaque, madrip_log_level level,
+                          const char *text);
+    static void onTrackDone(void *opaque, const madrip_rip_track *track);
+
+    void closeSession();
+
+    madrip_ctx *ctx_;
+    madrip_settings *settings_;
+    madrip_rip *rip_ = nullptr;
+    madrip_rip_options options_; /* points into settings_ and device_ */
+    QByteArray device_;
+    std::atomic<bool> stop_{false};
+};
+
+#endif

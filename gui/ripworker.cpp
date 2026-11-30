@@ -1,0 +1,194 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+#include "ripworker.h"
+
+#include <cstdint>
+
+RipWorker::RipWorker(madrip_ctx *ctx, madrip_settings *settings)
+    : ctx_(ctx), settings_(settings)
+{
+    madrip_rip_options_init(&options_);
+}
+
+RipWorker::~RipWorker()
+{
+    closeSession();
+}
+
+void RipWorker::closeSession()
+{
+    madrip_rip_free(rip_);
+    rip_ = nullptr;
+}
+
+bool RipWorker::onProgress(void *opaque, int track, int32_t done,
+                           int32_t total)
+{
+    auto *self = static_cast<RipWorker *>(opaque);
+    emit self->progress(track, done, total);
+    return !self->stop_;
+}
+
+bool RipWorker::onCancelled(void *opaque)
+{
+    return static_cast<RipWorker *>(opaque)->stop_;
+}
+
+void RipWorker::onMessage(void *opaque, madrip_log_level level,
+                          const char *text)
+{
+    emit static_cast<RipWorker *>(opaque)->message(
+        static_cast<int>(level), QString::fromUtf8(text));
+}
+
+static QString tag(const madrip_tags *tags, const char *key)
+{
+    const char *v = madrip_tags_get(tags, key);
+    return v ? QString::fromUtf8(v) : QString();
+}
+
+void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
+{
+    TrackResult r;
+    r.number = t->number;
+    r.exact = t->stats.skips == 0;
+    if (!r.exact)
+        r.status = RipWorker::tr("%n sectors skipped", nullptr,
+                                 static_cast<int>(t->stats.skips));
+    else if (!t->ar_checked)
+        r.status = RipWorker::tr("Read, not checked");
+    else if (t->ar.accurate)
+        r.status = RipWorker::tr("Accurate (%1 + %2 of %3)")
+                       .arg(t->ar.confidence_v2)
+                       .arg(t->ar.confidence_v1)
+                       .arg(t->ar.total);
+    else if (t->ar.silent)
+        r.status = RipWorker::tr("Silence (not checked)");
+    else if (t->ar.in_database)
+        r.status = RipWorker::tr("No match among %1 rips").arg(t->ar.total);
+    else
+        r.status = RipWorker::tr("Not in AccurateRip");
+    for (size_t i = 0; i < t->path_count; i++)
+        r.paths << QString::fromUtf8(t->paths[i]);
+    emit static_cast<RipWorker *>(opaque)->trackDone(r);
+}
+
+static ReleaseInfo describe(const madrip_release *rel)
+{
+    ReleaseInfo info;
+    info.description = QString::fromUtf8(madrip_release_description(rel));
+    info.provider = QString::fromUtf8(madrip_release_provider(rel));
+    info.exact = madrip_release_exact(rel);
+    const madrip_tags *album = madrip_release_album_tags(rel);
+    info.album = tag(album, "ALBUM");
+    info.artist = tag(album, "ALBUMARTIST");
+    if (info.artist.isEmpty())
+        info.artist = tag(album, "ARTIST");
+    info.date = tag(album, "DATE");
+    for (int n = 1; n <= MADRIP_MAX_TRACKS; n++) {
+        const madrip_tags *t = madrip_release_track_tags(rel, n);
+        if (t)
+            info.tracks.insert(n, {tag(t, "TITLE"), tag(t, "ARTIST")});
+    }
+    return info;
+}
+
+void RipWorker::readDisc(const QString &device)
+{
+    closeSession();
+    stop_ = false;
+    madrip_error err;
+    madrip_status st = madrip_settings_rip_options(settings_, &options_, &err);
+    /* The window's choice of drive over the settings'; kept as long as
+     * the session, which holds the options. */
+    device_ = device.toUtf8();
+    if (!device.isEmpty())
+        options_.device = device_.constData();
+    madrip_rip_callbacks cb = {this, onProgress, onCancelled, onMessage,
+                               onTrackDone};
+    if (st == MADRIP_OK)
+        st = madrip_rip_new(ctx_, &options_, &cb, &rip_, &err);
+    if (st == MADRIP_OK)
+        st = madrip_rip_open(rip_, &err);
+    if (st == MADRIP_OK)
+        st = madrip_rip_lookup(rip_, &err);
+    if (st != MADRIP_OK) {
+        closeSession();
+        emit failed(QString::fromUtf8(err.message),
+                    st == MADRIP_ERR_CANCELLED);
+        return;
+    }
+
+    DiscInfo disc;
+    madrip_drive *drive = madrip_rip_drive(rip_);
+    disc.device = QString::fromUtf8(madrip_drive_device(drive));
+    madrip_drive_info info;
+    if (madrip_drive_get_info(drive, &info, &err) == MADRIP_OK &&
+        info.vendor[0])
+        disc.drive = QStringLiteral("%1 %2 %3")
+                         .arg(QString::fromUtf8(info.vendor),
+                              QString::fromUtf8(info.model),
+                              QString::fromUtf8(info.revision))
+                         .simplified();
+    const madrip_toc *toc = madrip_rip_toc(rip_);
+    for (int i = 0; i < toc->track_count; i++)
+        disc.tracks.push_back({toc->tracks[i].number, toc->tracks[i].length,
+                               toc->tracks[i].audio});
+    size_t count = madrip_rip_release_count(rip_);
+    const madrip_release *chosen = madrip_rip_chosen(rip_);
+    for (size_t i = 0; i < count; i++) {
+        const madrip_release *rel = madrip_rip_release_at(rip_, i);
+        disc.releases.push_back(describe(rel));
+        if (rel == chosen)
+            disc.chosen = static_cast<int>(i);
+    }
+    emit discRead(disc);
+}
+
+void RipWorker::forget()
+{
+    closeSession();
+}
+
+void RipWorker::choose(int index)
+{
+    madrip_error err;
+    if (rip_ &&
+        madrip_rip_choose(rip_, index < 0 ? SIZE_MAX : static_cast<size_t>(index),
+                          &err) != MADRIP_OK)
+        emit message(MADRIP_LOG_WARNING, QString::fromUtf8(err.message));
+}
+
+void RipWorker::rip(const QVector<int> &tracks)
+{
+    if (!rip_) {
+        emit failed(tr("Read the disc first."), false);
+        return;
+    }
+    stop_ = false;
+    bool selected[MADRIP_MAX_TRACKS + 1] = {};
+    for (int n : tracks)
+        if (n >= 1 && n <= MADRIP_MAX_TRACKS)
+            selected[n] = true;
+    madrip_error err;
+    madrip_status st = madrip_rip_run(rip_, selected, &err);
+    if (st != MADRIP_OK) {
+        closeSession();
+        emit failed(QString::fromUtf8(err.message),
+                    st == MADRIP_ERR_CANCELLED);
+        return;
+    }
+    madrip_rip_summary s;
+    madrip_rip_summary_get(rip_, &s);
+    QString summary = tr("%1 of %2 tracks read exactly").arg(s.exact).arg(s.tracks);
+    if (s.checked || s.silent)
+        summary += tr("; AccurateRip: %1 of %2 accurate").arg(s.accurate).arg(s.checked);
+    if (s.log_path)
+        summary += tr("; log: %1").arg(QString::fromUtf8(s.log_path));
+    bool exact = s.exact == s.tracks;
+    closeSession();
+    emit ripped(summary, exact);
+}

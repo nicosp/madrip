@@ -1,0 +1,40 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * madrip-gui: madrip in a window, over the same library and settings as
+ * the command line.
+ */
+
+#include <QApplication>
+#include <QCommandLineParser>
+
+#include "mainwindow.h"
+
+int main(int argc, char **argv)
+{
+    QApplication app(argc, argv);
+    QApplication::setApplicationName(QStringLiteral("madrip"));
+    QApplication::setApplicationVersion(QString::fromUtf8(madrip_version()));
+
+    QCommandLineParser args;
+    args.setApplicationDescription(
+        QApplication::translate("main", "Read audio CDs exactly."));
+    args.addHelpOption();
+    args.addVersionOption();
+    QCommandLineOption config(
+        QStringLiteral("config"),
+        QApplication::translate("main", "The configuration file to read, in "
+                                        "place of the one found."),
+        QStringLiteral("FILE"));
+    QCommandLineOption noConfig(
+        QStringLiteral("no-config"),
+        QApplication::translate("main", "Read no configuration file."));
+    args.addOption(config);
+    args.addOption(noConfig);
+    args.process(app);
+
+    MainWindow window(args.value(config), args.isSet(noConfig));
+    window.show();
+    return QApplication::exec();
+}

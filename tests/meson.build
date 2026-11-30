@@ -76,6 +76,20 @@ else
   test('metadata', test_metadata, args: [image[0], image[2], '-'])
 endif
 
+if gui_enabled
+  qt6_test_dep = dependency('qt6', modules: ['Core', 'Gui', 'Widgets', 'Test'],
+                            required: false, include_type: 'system')
+  if qt6_test_dep.found()
+    test_gui = executable('test_gui', 'test_gui.cpp',
+      qt6.compile_moc(sources: files('test_gui.cpp'),
+                      dependencies: qt6_test_dep),
+      dependencies: [madrip_gui_core_dep, qt6_test_dep],
+      override_options: strict_options)
+    test('gui', test_gui, args: [image[0]],
+      workdir: meson.current_build_dir(), env: config_env, timeout: 120)
+  endif
+endif
+
 if get_option('cli').allowed()
   # The reference flac and metaflac, if installed, check madrip's FLAC
   # independently of libFLAC as linked into madrip.

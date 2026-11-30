@@ -176,9 +176,24 @@ but for the system's: then it writes yours, starting as a copy of it.
 its opposite (`--accuraterip`, `--replaygain`, `--no-quiet`) to undo the
 file's setting.
 
+### The window
+
+`madrip-gui` is madrip in a window (Qt 6 Widgets), over the same library,
+settings and configuration file as the command line. Choose a drive, or
+open a disc image; **Read disc** reads its table of contents and looks
+it up, and the release found by disc ID is chosen (another, or none, can
+be). Tick the tracks and **Rip**: each track's row shows how its reading
+goes, then what AccurateRip says of it; **Stop** stops. **Settings**
+edits the configuration file, a field for each setting and each format's
+and provider's options, keeping the rest of the file as it was. Like the
+command line, it takes `--config FILE` and `--no-config`.
+
 ## Building
 
 madrip needs Meson 1.3 or newer and a C11 compiler: GCC, Clang or MSVC.
+The window needs a C++17 compiler and Qt 6 (Core, Gui, Widgets; Test for
+its test), and is built when they are there (`-Dgui=enabled` to insist,
+`disabled` to leave it out).
 
 ```sh
 meson setup build

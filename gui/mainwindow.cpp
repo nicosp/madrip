@@ -1,0 +1,479 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+#include "mainwindow.h"
+
+#include "settingsdialog.h"
+
+#include <QAction>
+#include <QApplication>
+#include <QComboBox>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QHeaderView>
+#include <QLabel>
+#include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QProgressBar>
+#include <QSplitter>
+#include <QStatusBar>
+#include <QTableWidget>
+#include <QToolBar>
+#include <QVBoxLayout>
+
+namespace {
+
+enum Column { Rip, Number, Title, Artist, Length, Status, Columns };
+
+/* libmadrip's and libcdio's messages, from whichever thread logs. */
+void logHandler(void *opaque, madrip_log_level level, const char *message)
+{
+    if (level >= MADRIP_LOG_WARNING)
+        static_cast<MainWindow *>(opaque)->post(static_cast<int>(level),
+                                                QString::fromUtf8(message));
+}
+
+void settingsWarning(void *opaque, const char *message)
+{
+    static_cast<MainWindow *>(opaque)->post(MADRIP_LOG_WARNING,
+                                            QString::fromUtf8(message));
+}
+
+QString duration(int sectors)
+{
+    int s = sectors / MADRIP_SECTORS_PER_SECOND;
+    return QStringLiteral("%1:%2").arg(s / 60).arg(s % 60, 2, 10,
+                                                   QLatin1Char('0'));
+}
+
+} // namespace
+
+MainWindow::MainWindow(const QString &configPath, bool noConfig)
+    : configPath_(configPath), noConfig_(noConfig), drives_(new QComboBox), release_(new QComboBox), album_(new QLabel),
+      table_(new QTableWidget(0, Columns)), progress_(new QProgressBar),
+      log_(new QPlainTextEdit)
+{
+    setWindowTitle(QStringLiteral("madrip"));
+    madrip_error err;
+    if (madrip_ctx_new(&ctx_, &err) != MADRIP_OK ||
+        madrip_settings_new(&settings_, &err) != MADRIP_OK) {
+        QMessageBox::critical(nullptr, QStringLiteral("madrip"),
+                              QString::fromUtf8(err.message));
+        return;
+    }
+    madrip_ctx_set_log_handler(ctx_, logHandler, this);
+    /* Names for tests, and for styles. */
+    drives_->setObjectName(QStringLiteral("drives"));
+    release_->setObjectName(QStringLiteral("release"));
+    table_->setObjectName(QStringLiteral("tracks"));
+    progress_->setObjectName(QStringLiteral("progress"));
+    log_->setObjectName(QStringLiteral("log"));
+
+    /* The tool bar: where from, and what to do. */
+    QToolBar *bar = addToolBar(tr("Rip"));
+    bar->setMovable(false);
+    drives_->setMinimumContentsLength(24);
+    drives_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    drives_->setToolTip(tr("The drive or disc image to read"));
+    bar->addWidget(drives_);
+    refreshAct_ = bar->addAction(tr("Refresh"), this, &MainWindow::refreshDrives);
+    refreshAct_->setToolTip(tr("Look for drives again"));
+    openAct_ = bar->addAction(tr("Open image…"), this, &MainWindow::openImage);
+    bar->addSeparator();
+    readAct_ = bar->addAction(tr("Read disc"), this, &MainWindow::readDisc);
+    readAct_->setToolTip(tr("Read the disc's table of contents and look it "
+                            "up"));
+    ripAct_ = bar->addAction(tr("Rip"), this, &MainWindow::rip);
+    ripAct_->setToolTip(tr("Rip the tracks ticked"));
+    stopAct_ = bar->addAction(tr("Stop"), this, &MainWindow::stop);
+    bar->addSeparator();
+    settingsAct_ = bar->addAction(tr("Settings…"), this,
+                                  &MainWindow::editSettings);
+    refreshAct_->setObjectName(QStringLiteral("refresh"));
+    openAct_->setObjectName(QStringLiteral("open"));
+    readAct_->setObjectName(QStringLiteral("read"));
+    ripAct_->setObjectName(QStringLiteral("rip"));
+    stopAct_->setObjectName(QStringLiteral("stop"));
+    settingsAct_->setObjectName(QStringLiteral("settings"));
+
+    /* The disc: its release, its tracks. */
+    auto *top = new QWidget;
+    auto *v = new QVBoxLayout(top);
+    release_->setToolTip(tr("The release to tag with"));
+    v->addWidget(release_);
+    album_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    v->addWidget(album_);
+    table_->setHorizontalHeaderLabels(
+        {QString(), tr("#"), tr("Title"), tr("Artist"), tr("Length"),
+         tr("Status")});
+    table_->verticalHeader()->hide();
+    table_->setSelectionMode(QAbstractItemView::NoSelection);
+    table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    QHeaderView *h = table_->horizontalHeader();
+    h->setSectionResizeMode(QHeaderView::ResizeToContents);
+    h->setSectionResizeMode(Title, QHeaderView::Stretch);
+    h->setSectionResizeMode(Artist, QHeaderView::Stretch);
+    v->addWidget(table_);
+    progress_->setRange(0, 1000);
+    progress_->setValue(0);
+    progress_->setTextVisible(false);
+    v->addWidget(progress_);
+
+    log_->setReadOnly(true);
+    log_->setMaximumBlockCount(5000);
+    auto *split = new QSplitter(Qt::Vertical);
+    split->addWidget(top);
+    split->addWidget(log_);
+    split->setStretchFactor(0, 4);
+    split->setStretchFactor(1, 1);
+    setCentralWidget(split);
+
+    connect(release_, &QComboBox::currentIndexChanged, this,
+            &MainWindow::releaseChosen);
+
+    /* The worker, on its thread. */
+    qRegisterMetaType<DiscInfo>();
+    qRegisterMetaType<TrackResult>();
+    qRegisterMetaType<QVector<int>>();
+    worker_ = new RipWorker(ctx_, settings_);
+    worker_->moveToThread(&thread_);
+    connect(this, &MainWindow::requestRead, worker_, &RipWorker::readDisc);
+    connect(this, &MainWindow::requestChoose, worker_, &RipWorker::choose);
+    connect(this, &MainWindow::requestRip, worker_, &RipWorker::rip);
+    connect(this, &MainWindow::requestForget, worker_, &RipWorker::forget);
+    connect(worker_, &RipWorker::discRead, this, &MainWindow::onDiscRead);
+    connect(worker_, &RipWorker::progress, this, &MainWindow::onProgress);
+    connect(worker_, &RipWorker::message, this, &MainWindow::onMessage);
+    connect(worker_, &RipWorker::trackDone, this, &MainWindow::onTrackDone);
+    connect(worker_, &RipWorker::ripped, this, &MainWindow::onRipped);
+    connect(worker_, &RipWorker::failed, this, &MainWindow::onFailed);
+    thread_.start();
+
+    loadSettings();
+    refreshDrives();
+    setBusy(false);
+    statusBar()->showMessage(tr("Put a disc in, and read it."));
+    resize(860, 640);
+}
+
+MainWindow::~MainWindow()
+{
+    if (worker_)
+        worker_->cancel();
+    thread_.quit();
+    thread_.wait();
+    /* Its thread is done: its session goes before the context. */
+    delete worker_;
+    if (ctx_)
+        madrip_ctx_set_log_handler(ctx_, nullptr, nullptr);
+    madrip_settings_free(settings_);
+    madrip_ctx_free(ctx_);
+}
+
+void MainWindow::post(int level, const QString &text)
+{
+    QMetaObject::invokeMethod(
+        this, [this, level, text] { onMessage(level, text); },
+        Qt::QueuedConnection);
+}
+
+void MainWindow::loadSettings()
+{
+    if (noConfig_)
+        return;
+    madrip_error err;
+    QByteArray given = configPath_.toUtf8();
+    if (madrip_settings_load(settings_,
+                             configPath_.isEmpty() ? nullptr
+                                                   : given.constData(),
+                             ctx_, settingsWarning, this, &err) != MADRIP_OK)
+        onMessage(MADRIP_LOG_ERROR,
+                  tr("The settings are not used: %1")
+                      .arg(QString::fromUtf8(err.message)));
+    const char *path = madrip_settings_path(settings_, nullptr);
+    if (path)
+        onMessage(MADRIP_LOG_INFO,
+                  tr("Settings from %1").arg(QString::fromUtf8(path)));
+}
+
+void MainWindow::setBusy(bool busy)
+{
+    busy_ = busy;
+    for (QAction *a : {refreshAct_, openAct_, readAct_, settingsAct_})
+        a->setEnabled(!busy);
+    drives_->setEnabled(!busy);
+    release_->setEnabled(!busy && canRip_ && release_->count() > 1);
+    ripAct_->setEnabled(!busy && canRip_);
+    stopAct_->setEnabled(busy);
+    table_->setEnabled(!busy);
+    if (busy)
+        QApplication::setOverrideCursor(Qt::BusyCursor);
+    else
+        while (QApplication::overrideCursor())
+            QApplication::restoreOverrideCursor();
+}
+
+void MainWindow::refreshDrives()
+{
+    QString current = drives_->currentData().toString();
+    drives_->clear();
+    drives_->addItem(tr("Default drive"), QString());
+    madrip_error err;
+    char **devices = nullptr;
+    if (madrip_list_devices(ctx_, &devices, &err) == MADRIP_OK) {
+        for (char **d = devices; *d; d++)
+            drives_->addItem(QString::fromUtf8(*d), QString::fromUtf8(*d));
+        madrip_device_list_free(devices);
+    } else {
+        onMessage(MADRIP_LOG_WARNING, QString::fromUtf8(err.message));
+    }
+    /* The settings' drive, if they name one, is the one first chosen. */
+    char *configured = nullptr;
+    if (current.isEmpty() &&
+        madrip_settings_get_path(settings_, "drive", "device", &configured,
+                                 &err) == MADRIP_OK &&
+        configured)
+        current = QString::fromUtf8(configured);
+    free(configured);
+    if (!current.isEmpty() && drives_->findData(current) < 0)
+        drives_->addItem(current, current);
+    drives_->setCurrentIndex(qMax(0, drives_->findData(current)));
+}
+
+void MainWindow::openImage()
+{
+    QString path = QFileDialog::getOpenFileName(
+        this, tr("Open a disc image"), QString(),
+        tr("Disc images (*.cue *.bin *.toc *.nrg);;All files (*)"));
+    if (path.isEmpty())
+        return;
+    if (drives_->findData(path) < 0)
+        drives_->addItem(QFileInfo(path).fileName(), path);
+    drives_->setCurrentIndex(drives_->findData(path));
+    readDisc();
+}
+
+void MainWindow::readDisc()
+{
+    canRip_ = false;
+    disc_ = DiscInfo();
+    table_->setRowCount(0);
+    release_->clear();
+    album_->clear();
+    progress_->setValue(0);
+    setBusy(true);
+    statusBar()->showMessage(tr("Reading the disc…"));
+    emit requestRead(drives_->currentData().toString());
+}
+
+void MainWindow::onDiscRead(const DiscInfo &disc)
+{
+    disc_ = disc;
+    canRip_ = true;
+    QSignalBlocker block(release_);
+    release_->clear();
+    release_->addItem(tr("No release: tag with what the disc says"));
+    for (const ReleaseInfo &r : disc_.releases)
+        release_->addItem(QStringLiteral("%1 [%2%3]")
+                              .arg(r.description, r.provider,
+                                   r.exact ? QString()
+                                           : tr(", close TOC only")));
+    release_->setCurrentIndex(disc_.chosen + 1);
+    showTracks();
+    setBusy(false);
+    int audio = 0;
+    for (const TrackInfo &t : disc_.tracks)
+        audio += t.audio;
+    statusBar()->showMessage(
+        tr("%1: %n audio tracks", nullptr, audio)
+            .arg(disc_.drive.isEmpty() ? disc_.device : disc_.drive));
+    if (!disc_.releases.isEmpty() && disc_.chosen < 0)
+        onMessage(MADRIP_LOG_INFO, tr("No release matches the disc ID: "
+                                      "choose one above, or none."));
+}
+
+void MainWindow::releaseChosen(int item)
+{
+    if (!canRip_)
+        return;
+    disc_.chosen = item - 1;
+    emit requestChoose(disc_.chosen);
+    showTracks();
+}
+
+void MainWindow::showTracks()
+{
+    const ReleaseInfo *r = disc_.chosen >= 0 ? &disc_.releases[disc_.chosen]
+                                             : nullptr;
+    album_->setText(r ? QStringLiteral("<b>%1</b> — %2 %3")
+                            .arg(r->artist.toHtmlEscaped(),
+                                 r->album.toHtmlEscaped(),
+                                 r->date.isEmpty()
+                                     ? QString()
+                                     : QStringLiteral("(%1)").arg(r->date))
+                      : QString());
+    table_->setRowCount(static_cast<int>(disc_.tracks.size()));
+    for (int row = 0; row < disc_.tracks.size(); row++) {
+        const TrackInfo &t = disc_.tracks[row];
+        auto *tick = new QTableWidgetItem;
+        if (t.audio) {
+            tick->setFlags(Qt::ItemIsUserCheckable | Qt::ItemIsEnabled);
+            QTableWidgetItem *old = table_->item(row, Rip);
+            tick->setCheckState(old ? old->checkState() : Qt::Checked);
+        } else {
+            tick->setFlags(Qt::NoItemFlags);
+        }
+        table_->setItem(row, Rip, tick);
+        auto *number = new QTableWidgetItem(QString::number(t.number));
+        number->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        table_->setItem(row, Number, number);
+        QString title, artist;
+        if (!t.audio)
+            title = tr("(data)");
+        else if (r && r->tracks.contains(t.number)) {
+            title = r->tracks[t.number].first;
+            artist = r->tracks[t.number].second;
+        }
+        table_->setItem(row, Title, new QTableWidgetItem(title));
+        table_->setItem(row, Artist, new QTableWidgetItem(artist));
+        table_->setItem(row, Length, new QTableWidgetItem(duration(t.sectors)));
+        if (!table_->item(row, Status))
+            table_->setItem(row, Status, new QTableWidgetItem);
+    }
+}
+
+int MainWindow::rowOf(int track) const
+{
+    for (int row = 0; row < disc_.tracks.size(); row++)
+        if (disc_.tracks[row].number == track)
+            return row;
+    return -1;
+}
+
+void MainWindow::rip()
+{
+    QVector<int> tracks;
+    ripSectors_ = doneSectors_ = 0;
+    for (int row = 0; row < table_->rowCount(); row++) {
+        QTableWidgetItem *tick = table_->item(row, Rip);
+        if (tick && tick->checkState() == Qt::Checked) {
+            tracks << disc_.tracks[row].number;
+            ripSectors_ += disc_.tracks[row].sectors;
+            table_->item(row, Status)->setText(tr("Waiting"));
+        } else if (table_->item(row, Status)) {
+            table_->item(row, Status)->setText(QString());
+        }
+    }
+    if (tracks.isEmpty()) {
+        statusBar()->showMessage(tr("Tick the tracks to rip."));
+        return;
+    }
+    canRip_ = false; /* a session rips once */
+    progress_->setValue(0);
+    setBusy(true);
+    statusBar()->showMessage(tr("Ripping…"));
+    emit requestRip(tracks);
+}
+
+void MainWindow::stop()
+{
+    worker_->cancel();
+    statusBar()->showMessage(tr("Stopping…"));
+}
+
+void MainWindow::editSettings()
+{
+    /* Saved where it was read from, but for the system's, which is not
+     * the user's to change: then to the user's, from it. */
+    if (noConfig_) {
+        QMessageBox::information(this, tr("Settings"),
+                                 tr("madrip-gui was started with "
+                                    "--no-config: there is no file to "
+                                    "change."));
+        return;
+    }
+    madrip_config_place place = MADRIP_CONFIG_USER;
+    const char *found = madrip_settings_path(settings_, &place);
+    QString readPath = found ? QString::fromUtf8(found) : configPath_;
+    QString writePath = readPath;
+    if (configPath_.isEmpty() &&
+        (readPath.isEmpty() || place == MADRIP_CONFIG_SYSTEM)) {
+        char *user = nullptr;
+        madrip_error err;
+        if (madrip_config_user_path(&user, &err) != MADRIP_OK) {
+            QMessageBox::warning(this, tr("Settings"),
+                                 QString::fromUtf8(err.message));
+            return;
+        }
+        writePath = QString::fromUtf8(user);
+        free(user);
+    }
+    SettingsDialog dialog(ctx_, readPath, writePath, this);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    /* The session was made from the old settings. */
+    emit requestForget();
+    canRip_ = false;
+    loadSettings();
+    setBusy(false);
+    statusBar()->showMessage(tr("Settings saved: read the disc again to rip "
+                                "with them."));
+}
+
+void MainWindow::onProgress(int track, int done, int total)
+{
+    int row = rowOf(track);
+    if (row >= 0 && total > 0)
+        table_->item(row, Status)->setText(
+            tr("Reading %1%").arg(static_cast<int>(qint64(done) * 100 / total)));
+    if (ripSectors_ > 0)
+        progress_->setValue(static_cast<int>(
+            (doneSectors_ + done) * 1000 / ripSectors_));
+}
+
+void MainWindow::onMessage(int level, const QString &text)
+{
+    const char *prefix = level >= MADRIP_LOG_ERROR     ? "Error: "
+                         : level == MADRIP_LOG_WARNING ? "Warning: "
+                                                       : "";
+    log_->appendPlainText(QString::fromUtf8(prefix) + text);
+}
+
+void MainWindow::onTrackDone(const TrackResult &track)
+{
+    int row = rowOf(track.number);
+    if (row < 0)
+        return;
+    doneSectors_ += disc_.tracks[row].sectors;
+    QTableWidgetItem *status = table_->item(row, Status);
+    status->setText(track.status);
+    status->setToolTip(track.paths.join(QLatin1Char('\n')));
+    status->setForeground(track.exact && !track.status.startsWith(tr("No match"))
+                              ? palette().text()
+                              : QBrush(Qt::red));
+}
+
+void MainWindow::onRipped(const QString &summary, bool exact)
+{
+    progress_->setValue(progress_->maximum());
+    setBusy(false);
+    onMessage(exact ? MADRIP_LOG_INFO : MADRIP_LOG_WARNING, summary);
+    statusBar()->showMessage(exact ? tr("Done: %1").arg(summary)
+                                   : tr("Done, not exact: %1").arg(summary));
+}
+
+void MainWindow::onFailed(const QString &error, bool cancelled)
+{
+    setBusy(false);
+    for (int row = 0; row < table_->rowCount(); row++) {
+        QTableWidgetItem *s = table_->item(row, Status);
+        if (s && (s->text() == tr("Waiting") ||
+                  s->text().startsWith(tr("Reading"))))
+            s->setText(cancelled ? tr("Stopped") : QString());
+    }
+    onMessage(cancelled ? MADRIP_LOG_INFO : MADRIP_LOG_ERROR,
+              cancelled ? tr("Stopped.") : error);
+    statusBar()->showMessage(cancelled ? tr("Stopped.") : error);
+}

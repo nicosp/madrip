@@ -6,6 +6,7 @@ project('madrip', 'c',
   meson_version: '>= 1.3.0',
   default_options: [
     'c_std=c11',
+    'cpp_std=c++17',
     'warning_level=3',
     'buildtype=debugoptimized',
   ],
@@ -121,6 +122,19 @@ if get_option('cli').allowed()
   subdir('cli')
 endif
 
+# The window: C++ and Qt 6 Widgets, when both are there (or asked for).
+gui_enabled = false
+if get_option('gui').allowed() and add_languages('cpp', native: false,
+                                                 required: get_option('gui'))
+  cxx = meson.get_compiler('cpp')
+  qt6_dep = dependency('qt6', modules: ['Core', 'Gui', 'Widgets'],
+                       required: get_option('gui'), include_type: 'system')
+  if qt6_dep.found()
+    subdir('gui')
+    gui_enabled = true
+  endif
+endif
+
 if get_option('tests')
   subdir('tests')
 endif
@@ -133,5 +147,6 @@ summary({
   'libebur128': libebur128_dep.version(),
   'Network (libcurl)': curl_dep.found(),
   'CLI': get_option('cli').allowed(),
+  'GUI (Qt 6)': gui_enabled,
   'Tests': get_option('tests'),
 }, section: 'madrip')
