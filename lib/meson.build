@@ -24,6 +24,7 @@ sources = files(
   'src/enc_pcm.c',
   'src/encode.c',
   'src/http.c',
+  'src/iso.c',
   'src/ctx.c',
   'src/data.c',
   'src/metadata.c',

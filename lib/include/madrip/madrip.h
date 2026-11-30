@@ -367,7 +367,9 @@ typedef enum madrip_data_mode {
     /** The 2048 bytes of user data of each Mode 1 or Mode 2 Form 1
      * sector: the file system, an .iso.  Mode 2 Form 2 sectors at the
      * end (run-out) are left out; elsewhere they are an error (a Video
-     * CD's, say, which only RAW keeps). */
+     * CD's, say, which only RAW keeps).  madrip_read_data_track() gives
+     * them as read; the rip session then fixes the file system's
+     * addresses with madrip_iso_relocate(), so that it mounts. */
     MADRIP_DATA_ISO,
 } madrip_data_mode;
 
@@ -387,6 +389,35 @@ typedef struct madrip_data_result {
 /** Takes @p size bytes of a data track; MADRIP_OK, or an error to stop. */
 typedef madrip_status (*madrip_data_sink)(void *opaque, const void *data,
                                           size_t size, madrip_error *err);
+
+/** What madrip_iso_relocate() did. */
+typedef struct madrip_iso_relocation {
+    /** Sectors taken from each address: the track's start; 0 when the
+     * file system already counts from the track (or the track is the
+     * disc's first), and nothing was changed. */
+    int32_t shift;
+    uint32_t addresses;    /**< Addresses changed. */
+    /** Left as they were: pointing before the track, at an earlier
+     * session's files, which the ISO does not hold. */
+    uint32_t outside;
+    /** What else the image has, whose addresses were left ("HFS", "UDF"),
+     * or "". */
+    char unchanged[32];
+} madrip_iso_relocation;
+
+/**
+ * Make the ISO 9660 file system in the file @p path, read from a track
+ * starting at LSN @p start, count its sectors from the file's start, so
+ * that it mounts: a later session's file system (an Enhanced CD's)
+ * counts them from the disc's.  It changes the volume descriptors'
+ * (Joliet's too), the path tables', every directory record's, Rock
+ * Ridge's continuation areas' and El Torito's addresses.  All of it is
+ * checked first: a file system that makes no sense is
+ * MADRIP_ERR_PARSE, and the file is left as it was.
+ */
+MADRIP_API madrip_status madrip_iso_relocate(const char *path, int32_t start,
+                                             madrip_iso_relocation *result,
+                                             madrip_error *err);
 
 /**
  * Read data track @p number of @p toc, as @p mode says, to @p sink: from

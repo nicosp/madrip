@@ -690,6 +690,19 @@ static void rip_track_done(void *opaque, const madrip_rip_track *t)
     if (o->quiet)
         return;
     const madrip_read_stats *stats = &t->stats;
+    if (t->is_data) {
+        fprintf(stderr, "Track %02d: data, Mode %d, %d sectors kept",
+                t->number, t->data.mode, t->data.sectors);
+        if (t->data.left_out)
+            fprintf(stderr, " (%d of run-out left out)",
+                    (int)t->data.left_out);
+        if (t->iso.shift)
+            fprintf(stderr, ", %u addresses counted from the track",
+                    t->iso.addresses);
+        fprintf(stderr, "\n          %s  CRC32 %08X\n", t->paths[0],
+                t->data.crc32);
+        return;
+    }
     fprintf(stderr, "Track %02d: %d sectors", t->number, stats->sectors);
     if (stats->read_errors || stats->fixups || stats->drift)
         fprintf(stderr, ", %u read errors, %u fixups, %u drift",

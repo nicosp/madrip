@@ -73,7 +73,11 @@ typedef struct madrip_rip_track {
     /** A data track (madrip_rip_options.data_tracks): paths[0] is its one
      * file, @p data says how it went, and the rest is unused. */
     bool is_data;
-    madrip_data_result data;
+    madrip_data_result data; /**< its crc32 of the file as written */
+    /** An ISO's file system, its addresses made to count from the track
+     * (iso.shift sectors); iso_problem says why not, if it was not. */
+    madrip_iso_relocation iso;
+    char iso_problem[256];
 } madrip_rip_track;
 
 typedef struct madrip_rip_callbacks {

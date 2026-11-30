@@ -1286,7 +1286,8 @@ static void build_log(const madrip_rip *r, text *t)
           o->data_tracks == MADRIP_DATA_RAW
               ? "raw: every 2352-byte sector"
           : o->data_tracks == MADRIP_DATA_ISO
-              ? "ISO: the 2048 bytes of user data of each sector"
+              ? "ISO: the 2048 bytes of user data of each sector, its "
+                "addresses counted from the track"
               : "not kept");
     textf(t, "%-16s%s\n", "Cover art:", r->cover_note);
     textf(t, "%-16s%s\n", "AccurateRip:",
@@ -1376,6 +1377,22 @@ static void build_log(const madrip_rip *r, text *t)
             textf(t, "  Left out:     the last %d: run-out, not user "
                      "data\n",
                   x->left_out);
+        if (o->data_tracks == MADRIP_DATA_ISO) {
+            const madrip_iso_relocation *iso = &d->iso;
+            if (d->iso_problem[0])
+                textf(t, "  Addresses:    left as read: %s\n",
+                      d->iso_problem);
+            else if (iso->shift)
+                textf(t, "  Addresses:    %u moved %d sectors, to count "
+                         "from the track, not the disc%s%s%s\n",
+                      iso->addresses, (int)iso->shift,
+                      iso->outside ? "; some point before it, at an "
+                                     "earlier session, and were left"
+                                   : "",
+                      iso->unchanged[0] ? "; left: " : "", iso->unchanged);
+            else
+                textf(t, "  Addresses:    count from the track already\n");
+        }
         textf(t, "  CRC32:        %08X\n", x->crc32);
     }
 
@@ -1462,6 +1479,24 @@ static madrip_status write_data(void *opaque, const void *data, size_t size,
                : madrip_set_error(err, MADRIP_ERR_SINK, "cannot write");
 }
 
+static madrip_status file_crc32(const char *path, uint32_t *crc,
+                                madrip_error *err)
+{
+    FILE *f = madrip_fopen(path, "rb");
+    unsigned char *buf = malloc(1 << 16);
+    *crc = 0;
+    size_t n;
+    while (f && buf && (n = fread(buf, 1, 1 << 16, f)) > 0)
+        *crc = madrip_crc32(*crc, buf, n);
+    bool ok = f && buf && !ferror(f);
+    if (f)
+        fclose(f);
+    free(buf);
+    return ok ? MADRIP_OK
+              : madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot read",
+                                 path);
+}
+
 /* Data track @n to one file, beside the first format's log. */
 static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
 {
@@ -1510,6 +1545,22 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
         d->paths[0] = NULL;
         return st;
     }
+    /* An ISO that mounts: its addresses counted from the track. */
+    if (r->o.data_tracks == MADRIP_DATA_ISO) {
+        madrip_error e;
+        if (madrip_iso_relocate(path, d->pub.data.start, &d->pub.iso, &e) !=
+            MADRIP_OK) {
+            snprintf(d->pub.iso_problem, sizeof(d->pub.iso_problem), "%s",
+                     e.message);
+            say(r, MADRIP_LOG_WARNING, "track %d: %s", n, e.message);
+        }
+        if (d->pub.iso.addresses &&
+            (st = file_crc32(path, &d->pub.data.crc32, err)) != MADRIP_OK) {
+            free(path);
+            d->paths[0] = NULL;
+            return st;
+        }
+    }
     d->pub.number = n;
     d->pub.is_data = true;
     d->pub.paths[0] = path;
@@ -1532,7 +1583,7 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
 static madrip_status write_reports(madrip_rip *r, bool whole,
                                    madrip_error *err)
 {
-    if (r->to_stdout || !r->ripped_count)
+    if (r->to_stdout || (!r->ripped_count && !r->data_count))
         return MADRIP_OK;
     char *name = NULL;
     madrip_status st = album_file_name(r, &name, err);
@@ -1551,8 +1602,11 @@ static madrip_status write_reports(madrip_rip *r, bool whole,
 
     char comment[64];
     snprintf(comment, sizeof(comment), "madrip %s", madrip_version());
-    for (size_t k = 0; k < r->output_count && st == MADRIP_OK; k++) {
-        char *dir = dir_of(r->ripped[0].paths[k]);
+    /* Only data tracks: one log, beside the first. */
+    size_t logs = r->ripped_count ? r->output_count : 1;
+    for (size_t k = 0; k < logs && st == MADRIP_OK; k++) {
+        char *dir = dir_of(r->ripped_count ? r->ripped[0].paths[k]
+                                           : r->data[0].paths[0]);
         size_t n = dir ? strlen(dir) + strlen(name) + 8 : 0;
         char *path = dir ? malloc(n) : NULL;
         if (!path) {

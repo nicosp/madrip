@@ -18,9 +18,12 @@ enhanced.cue and enhanced.bin are the disc with a fourth track of data,
 Mode 2 (CD-ROM XA) as an Enhanced CD's, its last RUN_OUT sectors Form 2:
 run-out.  mixed.cue and mixed.bin are a mixed-mode disc: a Mode 1 data
 track 1, then the three audio tracks, track 2's pregap before them.  The
-data's sector 16 is an ISO 9660 primary volume descriptor; data_track()
+data holds an ISO 9660 file system (iso9660()): Joliet, Rock Ridge with a
+continuation area, El Torito, a directory in the root, its addresses
+counting from the disc's start as a later session's do.  data_track()
 gives both tracks' raw sectors and user data, which the tests compare
-against.
+against: an ISO's addresses counted from the track are those of the
+same file system at LSN 0.
 """
 
 import os
@@ -54,21 +57,126 @@ def bcd(n):
     return (n // 10) << 4 | n % 10
 
 
-def data_track(mode, start):
+def both16(v):
+    return v.to_bytes(2, 'little') + v.to_bytes(2, 'big')
+
+
+def both32(v):
+    return v.to_bytes(4, 'little') + v.to_bytes(4, 'big')
+
+
+def record(extent, size, name, directory=False, su=b''):
+    """An ISO 9660 directory record."""
+    pad = b'' if len(name) % 2 else b'\0'
+    body = (b'\0' + both32(extent) + both32(size) + bytes(7) +
+            bytes([2 if directory else 0, 0, 0]) + both16(1) +
+            bytes([len(name)]) + name + pad + su)
+    if (len(body) + 1) % 2:
+        body += b'\0'
+    return bytes([len(body) + 1]) + body
+
+
+def sector(*records):
+    data = b''.join(records)
+    assert len(data) <= 2048
+    return data + bytes(2048 - len(data))
+
+
+def iso9660(base):
+    """The file system's sectors by index in the track, its addresses
+    counting from @base: the track's start, or 0."""
+    A = lambda i: base + i  # noqa: E731
+    PVD, SVD, BOOT, TERM = 16, 17, 18, 19
+    LPT, MPT, JLPT, JMPT = 20, 21, 22, 23
+    ROOT, DIR, JROOT, JDIR = 24, 25, 26, 27
+    CONT, FILE_A, FILE_B, CATALOG, IMAGE = 28, 29, 30, 32, 33
+    s = {}
+    # Rock Ridge: SP in the root's ".", a CE to a continuation area.
+    sp = b'SP' + bytes([7, 1, 0xBE, 0xEF, 0])
+    sp += b'ER' + bytes([8 + 10, 1, 10, 0, 0, 1]) + b'RRIP_1991A'
+    cont = b'NM' + bytes([5 + 6, 1, 0]) + b'a.text' + b'ST' + bytes([4, 1])
+    ce = b'CE' + bytes([28, 1]) + both32(A(CONT)) + both32(0) + \
+        both32(len(cont))
+    def px(mode):  # every record has Rock Ridge's POSIX attributes
+        return (b'PX' + bytes([44, 1]) + both32(mode) + both32(1) +
+                both32(0) + both32(0) + both32(0))
+    d, f = px(0o40555), px(0o100444)
+    s[ROOT] = sector(record(A(ROOT), 2048, b'\0', True, sp + d),
+                     record(A(ROOT), 2048, b'\1', True, d),
+                     record(A(FILE_A), 2048, b'A.TXT;1', su=f + ce),
+                     record(A(DIR), 2048, b'DIR', True, d))
+    s[DIR] = sector(record(A(DIR), 2048, b'\0', True, d),
+                    record(A(ROOT), 2048, b'\1', True, d),
+                    record(A(FILE_B), 4096, b'B.TXT;1', su=f))
+    j = lambda t: t.encode('utf-16-be')  # noqa: E731
+    s[JROOT] = sector(record(A(JROOT), 2048, b'\0', True),
+                      record(A(JROOT), 2048, b'\1', True),
+                      record(A(FILE_A), 2048, j('a.txt')),
+                      record(A(JDIR), 2048, j('dir'), True))
+    s[JDIR] = sector(record(A(JDIR), 2048, b'\0', True),
+                     record(A(JROOT), 2048, b'\1', True),
+                     record(A(FILE_B), 4096, j('b.txt')))
+    s[CONT] = sector(cont)
+
+    def path_table(root, sub, big, name):
+        e = 'big' if big else 'little'
+        return (bytes([1, 0]) + A(root).to_bytes(4, e) +
+                (1).to_bytes(2, e) + b'\0\0' +
+                bytes([len(name), 0]) + A(sub).to_bytes(4, e) +
+                (1).to_bytes(2, e) + name + (b'\0' if len(name) % 2 else b''))
+    size = len(path_table(ROOT, DIR, False, b'DIR'))
+    s[LPT] = sector(path_table(ROOT, DIR, False, b'DIR'))
+    s[MPT] = sector(path_table(ROOT, DIR, True, b'DIR'))
+    s[JLPT] = sector(path_table(JROOT, JDIR, False, j('dir')))
+    s[JMPT] = sector(path_table(JROOT, JDIR, True, j('dir')))
+    jsize = len(path_table(JROOT, JDIR, False, j('dir')))
+
+    def descriptor(kind, lpt, mpt, root, psize, escape=b''):
+        d = bytearray(2048)
+        d[0:7] = bytes([kind]) + b'CD001\x01'
+        d[40:72] = b'MADRIP TEST'.ljust(32)
+        d[80:88] = both32(base + DATA)
+        d[88:88 + len(escape)] = escape
+        d[120:124] = both16(1)
+        d[124:128] = both16(1)
+        d[128:132] = both16(2048)
+        d[132:140] = both32(psize)
+        d[140:144] = A(lpt).to_bytes(4, 'little')
+        d[148:152] = A(mpt).to_bytes(4, 'big')
+        d[156:190] = record(A(root), 2048, b'\0', True)
+        d[881] = 1
+        return bytes(d)
+    s[PVD] = descriptor(1, LPT, MPT, ROOT, size)
+    s[SVD] = descriptor(2, JLPT, JMPT, JROOT, jsize, b'%/E')
+    boot = bytearray(2048)
+    boot[0:7] = b'\0CD001\x01'
+    boot[7:30] = b'EL TORITO SPECIFICATION'
+    boot[71:75] = A(CATALOG).to_bytes(4, 'little')
+    s[BOOT] = bytes(boot)
+    s[TERM] = sector(b'\xffCD001\x01')
+    cat = bytearray(2048)
+    cat[0] = 1
+    cat[30:32] = b'\x55\xaa'
+    words = sum(int.from_bytes(cat[k:k + 2], 'little') for k in range(0, 32, 2))
+    cat[28:30] = ((-words) & 0xFFFF).to_bytes(2, 'little')
+    cat[32] = 0x88
+    cat[38:40] = (4).to_bytes(2, 'little')
+    cat[40:44] = A(IMAGE).to_bytes(4, 'little')
+    s[CATALOG] = bytes(cat)
+    return s
+
+
+def data_track(mode, start, base=None):
     """The data track's raw sectors and its user data (Form 1 only), as
-    at LSN @start."""
+    at LSN @start, its file system's addresses counting from @base (by
+    default @start, as on a disc)."""
+    fs = iso9660(start if base is None else base)
     raw, user = bytearray(), bytearray()
     for i in range(DATA):
         a = start + i + 150
         header = SYNC + bytes([bcd(a // 4500), bcd(a // 75 % 60),
                                bcd(a % 75), mode])
-        data = noise(2048, seed=0x1000 + i)
-        if i == 16:  # the primary volume descriptor
-            pvd = bytearray(2048)
-            pvd[0:7] = b'\x01CD001\x01'
-            pvd[80:84] = (start + DATA).to_bytes(4, 'little')
-            pvd[84:88] = (start + DATA).to_bytes(4, 'big')
-            data = bytes(pvd)
+        data = fs.get(i) or noise(2048, seed=0x1000 + i)
         if mode == 1:
             sector = header + data + bytes(288)
         elif i >= DATA - RUN_OUT:  # Form 2: run-out

@@ -258,8 +258,9 @@ def check_track_tags(madrip, cue, work):
 
 def check_data_tracks(madrip, cue, work):
     """--data-tracks raw and iso: the data track's raw sectors, and its
-    user data without the run-out; an Enhanced CD's last, a mixed-mode
-    disc's first."""
+    user data without the run-out, its file system's addresses counted
+    from the track (as the same file system at LSN 0); an Enhanced CD's
+    last, a mixed-mode disc's first."""
     import importlib.util
     spec = importlib.util.spec_from_file_location(
         'make_image', os.path.join(os.path.dirname(__file__), 'make_image.py'))
@@ -268,7 +269,8 @@ def check_data_tracks(madrip, cue, work):
     here = os.path.dirname(cue)
     for name, mode, start, number in (('enhanced', 2, 2200, 4),
                                       ('mixed', 1, 0, 1)):
-        raw, user = image.data_track(mode, start)
+        raw, _ = image.data_track(mode, start)
+        _, user = image.data_track(mode, start, base=0)
         for kind, want in (('raw', raw), ('iso', user)):
             out = os.path.join(work, f'data-{name}-{kind}')
             run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip',
@@ -282,13 +284,21 @@ def check_data_tracks(madrip, cue, work):
             assert f'Track {number:02d} (data, Mode {mode}' in log, log
             assert ('Left out:     the last 2' in log) == \
                 (name == 'enhanced' and kind == 'iso'), log
+            # 6 in each volume descriptor, El Torito's catalogue and its
+            # entry, 8 in the path tables, 30 in the directories (two each
+            # record, both-endian) with Rock Ridge's continuation area.
+            if kind == 'iso':
+                moved = ('Addresses:    52 moved 2200 sectors' if start
+                         else 'Addresses:    count from the track already')
+                assert moved in log, log
         # Only the data track, and none without --data-tracks.
         out = os.path.join(work, f'data-{name}-only')
         run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip',
             '--data-tracks', 'iso', '-t', str(number),
             '-d', os.path.join(here, name + '.cue'), '-o', out)
-        assert os.listdir(out) == [f'Unknown Artist - Unknown Album - '
-                                   f'Track {number:02d}.iso'], os.listdir(out)
+        assert sorted(os.listdir(out)) == [
+            f'Unknown Artist - Unknown Album - Track {number:02d}.iso',
+            'Unknown Artist - Unknown Album.log'], os.listdir(out)
         run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip',
             '-t', str(number), '-d', os.path.join(here, name + '.cue'),
             '-o', out, expect=2)
