@@ -371,6 +371,9 @@ typedef enum madrip_data_mode {
      * them as read; the rip session then fixes the file system's
      * addresses with madrip_iso_relocate(), so that it mounts. */
     MADRIP_DATA_ISO,
+    /** The ISO's files, in a directory of their own
+     * (madrip_iso_extract()): for madrip_read_data_track(), as ISO. */
+    MADRIP_DATA_DIRECTORY,
 } madrip_data_mode;
 
 typedef struct madrip_data_result {
@@ -418,6 +421,31 @@ typedef struct madrip_iso_relocation {
 MADRIP_API madrip_status madrip_iso_relocate(const char *path, int32_t start,
                                              madrip_iso_relocation *result,
                                              madrip_error *err);
+
+/** What madrip_iso_extract() made. */
+typedef struct madrip_iso_extraction {
+    uint32_t files, directories;
+    uint64_t bytes;
+    /** Not made: symbolic links, and names that came out the same as
+     * another's once made safe. */
+    uint32_t skipped;
+    /** Whose names: "Rock Ridge", "Joliet" or "ISO 9660". */
+    const char *names;
+} madrip_iso_extraction;
+
+/**
+ * Copy the files of the ISO 9660 file system in the file @p iso_path into
+ * the directory @p directory (made if need be), with their directories:
+ * named as Rock Ridge has them, else as Joliet does, else by their ISO
+ * 9660 names without the ";1".  A name is made safe to be one component
+ * of a path (it cannot climb out of @p directory).  Symbolic links are
+ * not made.  MADRIP_ERR_UNSUPPORTED if this build has no libiso9660,
+ * MADRIP_ERR_PARSE for a file system it cannot read.
+ */
+MADRIP_API madrip_status madrip_iso_extract(const char *iso_path,
+                                            const char *directory,
+                                            madrip_iso_extraction *result,
+                                            madrip_error *err);
 
 /**
  * Read data track @p number of @p toc, as @p mode says, to @p sink: from

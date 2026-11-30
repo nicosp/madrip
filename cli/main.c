@@ -168,8 +168,9 @@ static void usage(FILE *f)
         "                        de-emphasises flagged tracks, never keeps\n"
         "                        them as read, force does every track\n"
         "      --data-tracks MODE  data tracks: none (the default), raw\n"
-        "                        (every 2352-byte sector, a .bin) or iso\n"
-        "                        (the user data, an .iso)\n"
+        "                        (every 2352-byte sector, a .bin), iso (the\n"
+        "                        file system, an .iso that mounts) or\n"
+        "                        directory (its files, copied out)\n"
         "      --[no-]single-file  one file per format for the whole disc,\n"
         "                        named as the cue sheet, or one per track\n"
         "                        (the default)\n"
@@ -699,6 +700,8 @@ static void rip_track_done(void *opaque, const madrip_rip_track *t)
         if (t->iso.shift)
             fprintf(stderr, ", %u addresses counted from the track",
                     t->iso.addresses);
+        if (t->extracted)
+            fprintf(stderr, ", %u files copied out", t->files.files);
         fprintf(stderr, "\n          %s  CRC32 %08X\n", t->paths[0],
                 t->data.crc32);
         return;
@@ -841,8 +844,8 @@ static int cmd_rip(struct options *o)
             if (selected[n] &&
                 (!t || (!t->audio && ro.data_tracks == MADRIP_DATA_NONE))) {
                 fprintf(stderr, "madrip: track %d is %s\n", n,
-                        t ? "a data track: --data-tracks raw or iso "
-                            "keeps it"
+                        t ? "a data track: --data-tracks raw, iso or "
+                            "directory keeps it"
                           : "not on the disc");
                 madrip_rip_free(rip);
                 return EXIT_USAGE;

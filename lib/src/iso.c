@@ -445,3 +445,225 @@ done:
         madrip_clear_error(err);
     return st;
 }
+
+/* --------------------------------------------------------------------- */
+/* Its files, copied out                                                 */
+
+#ifdef MADRIP_HAVE_ISO9660
+#include <cdio/iso9660.h>
+
+#define MAX_DEPTH 64
+#define MAX_ENTRIES 1000000u
+#define READ_BLOCKS 32
+
+struct extract {
+    iso9660_t *iso;
+    madrip_iso_extraction *res;
+    unsigned char *buf;
+    uint32_t entries;
+};
+
+static char *join(const char *a, const char *b, const char *between)
+{
+    size_t n = strlen(a) + strlen(between) + strlen(b) + 1;
+    char *s = malloc(n);
+    if (s)
+        snprintf(s, n, "%s%s%s", a, between, b);
+    return s;
+}
+
+/* The name to make: without ISO 9660's version (";1"), which a Rock
+ * Ridge record without a name of its own has too; and, but for Rock
+ * Ridge's, without the "." before it when there is no extension. */
+static char *local_name(const iso9660_stat_t *s)
+{
+    const char *n = s->filename;
+    size_t len = strlen(n);
+    const char *semi = strrchr(n, ';');
+    if (semi && semi[1]) {
+        bool digits = true;
+        for (const char *c = semi + 1; *c; c++)
+            digits = digits && *c >= '0' && *c <= '9';
+        if (digits)
+            len = (size_t)(semi - n);
+    }
+    if (s->rr.b3_rock != yep && len > 1 && n[len - 1] == '.')
+        len--;
+    return madrip_path_component(n, len);
+}
+
+static madrip_status copy_file(struct extract *x, const iso9660_stat_t *s,
+                               const char *path, madrip_error *err)
+{
+    FILE *f = madrip_fopen(path, "wb");
+    if (!f)
+        return madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot write",
+                                path);
+    madrip_status st = MADRIP_OK;
+    uint64_t left = s->total_size;
+    lsn_t lsn = s->lsn;
+    while (left && st == MADRIP_OK) {
+        uint64_t blocks = (left + ISO_BLOCKSIZE - 1) / ISO_BLOCKSIZE;
+        if (blocks > READ_BLOCKS)
+            blocks = READ_BLOCKS;
+        long want = (long)blocks * ISO_BLOCKSIZE;
+        size_t n = left < (uint64_t)want ? (size_t)left : (size_t)want;
+        if (iso9660_iso_seek_read(x->iso, x->buf, lsn, (long)blocks) != want)
+            st = madrip_set_error(err, MADRIP_ERR_PARSE,
+                                  "%s: sector %ld is past the file system",
+                                  path, (long)lsn);
+        else if (fwrite(x->buf, 1, n, f) != n)
+            st = madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot write",
+                                  path);
+        lsn += (lsn_t)blocks;
+        left -= n;
+    }
+    if (fclose(f) != 0 && st == MADRIP_OK)
+        st = madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot write",
+                              path);
+    if (st == MADRIP_OK) {
+        x->res->files++;
+        x->res->bytes += s->total_size;
+    }
+    return st;
+}
+
+/* The directory @iso_path ("/DIR/") into @dir. */
+static madrip_status copy_dir(struct extract *x, const char *iso_path,
+                              const char *dir, int depth, madrip_error *err)
+{
+    if (depth > MAX_DEPTH)
+        return madrip_set_error(err, MADRIP_ERR_PARSE,
+                                "%s: directories more than %d deep", iso_path,
+                                MAX_DEPTH);
+    if (madrip_mkdir(dir) != 0)
+        return madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot make it",
+                                dir);
+    CdioISO9660FileList_t *list = iso9660_ifs_readdir(x->iso, iso_path);
+    if (!list)
+        return madrip_set_error(err, MADRIP_ERR_PARSE,
+                                "%s: cannot read the directory", iso_path);
+    madrip_status st = MADRIP_OK;
+    CdioListNode_t *node;
+    _CDIO_LIST_FOREACH(node, list)
+    {
+        const iso9660_stat_t *s = _cdio_list_node_data(node);
+        if (st != MADRIP_OK)
+            break;
+        if (strcmp(s->filename, ".") == 0 || strcmp(s->filename, "..") == 0)
+            continue;
+        if (++x->entries > MAX_ENTRIES) {
+            st = madrip_set_error(err, MADRIP_ERR_PARSE,
+                                  "more than %u files", MAX_ENTRIES);
+            break;
+        }
+        if (s->rr.b3_rock == yep && (s->rr.st_mode & 0170000) == 0120000) {
+            x->res->skipped++; /* a symbolic link */
+            continue;
+        }
+        char *name = local_name(s);
+        char *path = name ? join(dir, name, "/") : NULL;
+        char *inner = path && s->type == _STAT_DIR
+                          ? join(iso_path, s->filename, "")
+                          : NULL;
+        char *inner_dir = inner ? join(inner, "/", "") : NULL;
+        if (!path || (s->type == _STAT_DIR && !inner_dir)) {
+            st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        } else if (s->type == _STAT_DIR) {
+            st = copy_dir(x, inner_dir, path, depth + 1, err);
+            if (st == MADRIP_OK)
+                x->res->directories++;
+        } else {
+            /* Two names the same once made safe: the first is kept. */
+            FILE *there = madrip_fopen(path, "rb");
+            if (there) {
+                fclose(there);
+                x->res->skipped++;
+            } else {
+                st = copy_file(x, s, path, err);
+            }
+        }
+        free(name);
+        free(path);
+        free(inner);
+        free(inner_dir);
+    }
+    iso9660_filelist_free(list);
+    return st;
+}
+
+/* Whether the root has Rock Ridge. */
+static bool rock_ridge(iso9660_t *iso)
+{
+    CdioISO9660FileList_t *list = iso9660_ifs_readdir(iso, "/");
+    bool rock = false;
+    CdioListNode_t *node;
+    if (list) {
+        _CDIO_LIST_FOREACH(node, list)
+        {
+            const iso9660_stat_t *s = _cdio_list_node_data(node);
+            rock = rock || s->rr.b3_rock == yep;
+        }
+        iso9660_filelist_free(list);
+    }
+    return rock;
+}
+
+madrip_status madrip_iso_extract(const char *iso_path, const char *directory,
+                                 madrip_iso_extraction *result,
+                                 madrip_error *err)
+{
+    madrip_iso_extraction res = {0};
+    if (result)
+        *result = res;
+    if (!iso_path || !directory)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no ISO or directory");
+    /* Rock Ridge's names first: they are the whole name, as made; else
+     * Joliet's; else ISO 9660's. */
+    iso9660_t *iso = iso9660_open_ext(iso_path, ISO_EXTENSION_ROCK_RIDGE);
+    res.names = "Rock Ridge";
+    if (iso && !rock_ridge(iso)) {
+        iso9660_close(iso);
+        iso = iso9660_open_ext(iso_path, ISO_EXTENSION_ALL);
+        res.names = iso && iso9660_ifs_get_joliet_level(iso) ? "Joliet"
+                                                             : "ISO 9660";
+    }
+    if (!iso)
+        return madrip_set_error(err, MADRIP_ERR_PARSE,
+                                "%s: no ISO 9660 file system that can be "
+                                "read",
+                                iso_path);
+    struct extract x = {iso, &res, malloc((size_t)READ_BLOCKS * ISO_BLOCKSIZE),
+                        0};
+    madrip_status st =
+        x.buf ? madrip_make_parent_dirs(directory, err) : MADRIP_ERR_NO_MEMORY;
+    if (!x.buf)
+        madrip_set_error(err, st, "out of memory");
+    if (st == MADRIP_OK)
+        st = copy_dir(&x, "/", directory, 0, err);
+    free(x.buf);
+    iso9660_close(iso);
+    if (result)
+        *result = res;
+    if (st == MADRIP_OK)
+        madrip_clear_error(err);
+    return st;
+}
+
+#else
+
+madrip_status madrip_iso_extract(const char *iso_path, const char *directory,
+                                 madrip_iso_extraction *result,
+                                 madrip_error *err)
+{
+    (void)iso_path;
+    (void)directory;
+    if (result)
+        memset(result, 0, sizeof(*result));
+    return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
+                            "this madrip was built without libiso9660, "
+                            "which copies files out of an ISO");
+}
+
+#endif

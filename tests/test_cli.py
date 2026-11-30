@@ -291,6 +291,19 @@ def check_data_tracks(madrip, cue, work):
                 moved = ('Addresses:    52 moved 2200 sectors' if start
                          else 'Addresses:    count from the track already')
                 assert moved in log, log
+        # Its files, copied out: with Rock Ridge's names (make_image.py's
+        # A.TXT is a.text), the ISO they came from gone.
+        out = os.path.join(work, f'data-{name}-directory')
+        run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip',
+            '--data-tracks', 'directory', '-t', str(number),
+            '-d', os.path.join(here, name + '.cue'), '-o', out)
+        files = os.path.join(out, f'Unknown Artist - Unknown Album - '
+                                  f'Track {number:02d}')
+        assert read_file(files, 'a.text') == user[29 * 2048:30 * 2048]
+        assert read_file(files, 'DIR', 'B.TXT') == user[30 * 2048:32 * 2048]
+        assert sorted(os.listdir(out)) == [
+            f'Unknown Artist - Unknown Album - Track {number:02d}',
+            'Unknown Artist - Unknown Album.log'], os.listdir(out)
         # Only the data track, and none without --data-tracks.
         out = os.path.join(work, f'data-{name}-only')
         run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip',

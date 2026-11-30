@@ -78,6 +78,11 @@ typedef struct madrip_rip_track {
      * (iso.shift sectors); iso_problem says why not, if it was not. */
     madrip_iso_relocation iso;
     char iso_problem[256];
+    /** MADRIP_DATA_DIRECTORY: its files copied out (paths[0] is the
+     * directory); if they could not be, paths[0] is the ISO, kept, and
+     * iso_problem says why. */
+    bool extracted;
+    madrip_iso_extraction files;
 } madrip_rip_track;
 
 typedef struct madrip_rip_callbacks {
@@ -142,9 +147,10 @@ typedef struct madrip_rip_options {
     /** Pre-emphasis.  The checksums, and so AccurateRip, are of the
      * audio as read; ReplayGain of the audio as written. */
     madrip_deemphasis_mode deemphasis;
-    /** Data tracks: not kept (the default), raw, or as ISOs; one file
-     * each, named by @p album_naming and " - Track NN", beside the first
-     * format's log.  Without a selection of tracks, every one is kept. */
+    /** Data tracks: not kept (the default), raw, as ISOs, or their
+     * files in a directory; one file or directory each, named by
+     * @p album_naming and " - Track NN", beside the first format's log.
+     * Without a selection of tracks, every one is kept. */
     madrip_data_mode data_tracks;
 
     /* Metadata. */

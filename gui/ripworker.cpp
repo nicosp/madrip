@@ -67,8 +67,11 @@ void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
     r.number = t->number;
     r.exact = t->stats.skips == 0;
     if (t->is_data) {
-        r.status = QString::fromUtf8(t->paths[0]).endsWith(
-                       QLatin1String(".iso"))
+        r.status = t->extracted
+                       ? RipWorker::tr("Files copied out: %n", nullptr,
+                                       static_cast<int>(t->files.files))
+                   : QString::fromUtf8(t->paths[0]).endsWith(
+                         QLatin1String(".iso"))
                        ? RipWorker::tr("Kept as an ISO, %n sectors", nullptr,
                                        static_cast<int>(t->data.sectors))
                        : RipWorker::tr("Kept raw, %n sectors", nullptr,

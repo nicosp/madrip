@@ -47,6 +47,13 @@ deps = [libcdio_dep, libcdio_cdda_dep, libcdio_paranoia_dep, libebur128_dep,
         meson.get_compiler('c').find_library('m', required: false)]
 lib_args = ['-DMADRIP_BUILDING'] + static_args
 
+# libcdio's ISO 9660 library, to copy a data track's files out of it.
+iso9660_dep = dependency('libiso9660', required: false)
+if iso9660_dep.found()
+  deps += iso9660_dep
+  lib_args += '-DMADRIP_HAVE_ISO9660'
+endif
+
 if curl_dep.found()
   deps += curl_dep
   lib_args += '-DMADRIP_HAVE_CURL'

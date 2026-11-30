@@ -245,6 +245,14 @@ madrip_status madrip_rip_new(madrip_ctx *ctx,
         }
         r->o.tags = r->option_tags;
     }
+#ifndef MADRIP_HAVE_ISO9660
+    if (options->data_tracks == MADRIP_DATA_DIRECTORY) {
+        madrip_rip_free(r);
+        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
+                                "this madrip was built without libiso9660, "
+                                "which copies a data track's files out");
+    }
+#endif
     if (!r->o.offset_auto &&
         (r->o.offset < -MADRIP_MAX_OFFSET || r->o.offset > MADRIP_MAX_OFFSET)) {
         madrip_rip_free(r);
@@ -1288,6 +1296,8 @@ static void build_log(const madrip_rip *r, text *t)
           : o->data_tracks == MADRIP_DATA_ISO
               ? "ISO: the 2048 bytes of user data of each sector, its "
                 "addresses counted from the track"
+          : o->data_tracks == MADRIP_DATA_DIRECTORY
+              ? "directory: the ISO's files, copied out"
               : "not kept");
     textf(t, "%-16s%s\n", "Cover art:", r->cover_note);
     textf(t, "%-16s%s\n", "AccurateRip:",
@@ -1377,7 +1387,16 @@ static void build_log(const madrip_rip *r, text *t)
             textf(t, "  Left out:     the last %d: run-out, not user "
                      "data\n",
                   x->left_out);
-        if (o->data_tracks == MADRIP_DATA_ISO) {
+        if (d->extracted)
+            textf(t, "  Files:        %u in %u directories, %llu bytes, "
+                     "with %s's names%s\n",
+                  d->files.files, d->files.directories + 1,
+                  (unsigned long long)d->files.bytes, d->files.names,
+                  d->files.skipped ? "; some not made: symbolic links, or "
+                                     "names the same as another's"
+                                   : "");
+        if (o->data_tracks == MADRIP_DATA_ISO ||
+            o->data_tracks == MADRIP_DATA_DIRECTORY) {
             const madrip_iso_relocation *iso = &d->iso;
             if (d->iso_problem[0])
                 textf(t, "  Addresses:    left as read: %s\n",
@@ -1393,7 +1412,8 @@ static void build_log(const madrip_rip *r, text *t)
             else
                 textf(t, "  Addresses:    count from the track already\n");
         }
-        textf(t, "  CRC32:        %08X\n", x->crc32);
+        textf(t, "  CRC32:        %08X%s\n", x->crc32,
+              d->extracted ? " (of the ISO they were copied from)" : "");
     }
 
     textf(t, "\n");
@@ -1497,6 +1517,52 @@ static madrip_status file_crc32(const char *path, uint32_t *crc,
                                  path);
 }
 
+/* The files of the ISO at @*path into a directory of the same name, the
+ * ISO then removed and @*path the directory; or, if they cannot be, the
+ * ISO kept as "NAME - Track NN.iso". */
+static madrip_status extract_data(madrip_rip *r, int n, char **path,
+                                  madrip_rip_track *t, madrip_error *err)
+{
+    /* "DIR/.NAME - Track NN.iso.part" */
+    char *slash = strrchr(*path, '/');
+    size_t len = strlen(*path);
+    char *target = malloc(len + 1), *iso = malloc(len + 1);
+    if (!slash || !target || !iso) {
+        free(target);
+        free(iso);
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    }
+    size_t at = (size_t)(slash - *path) + 1;
+    memcpy(target, *path, at);
+    memcpy(target + at, *path + at + 1, len - at - 1);
+    target[len - 1 - strlen(".iso.part")] = '\0'; /* the directory */
+    snprintf(iso, len + 1, "%s.iso", target);
+
+    madrip_error e;
+    if (madrip_iso_extract(*path, target, &t->files, &e) == MADRIP_OK) {
+        t->extracted = true;
+        madrip_remove(*path);
+        free(iso);
+        free(*path);
+        *path = target;
+        return MADRIP_OK;
+    }
+    if (!t->iso_problem[0])
+        snprintf(t->iso_problem, sizeof(t->iso_problem), "%s", e.message);
+    say(r, MADRIP_LOG_WARNING, "track %d: its files could not be copied "
+                               "out (%s): kept as an ISO",
+        n, e.message);
+    free(target);
+    if (madrip_rename(*path, iso) != 0) {
+        madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot write", iso);
+        free(iso);
+        return MADRIP_ERR_SINK;
+    }
+    free(*path);
+    *path = iso;
+    return MADRIP_OK;
+}
+
 /* Data track @n to one file, beside the first format's log. */
 static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
 {
@@ -1515,8 +1581,13 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
         free(name);
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     }
-    snprintf(path, size, "%s/%s - Track %02d.%s", dir, name, n,
-             r->o.data_tracks == MADRIP_DATA_RAW ? "bin" : "iso");
+    bool to_dir = r->o.data_tracks == MADRIP_DATA_DIRECTORY;
+    /* A directory's files come from the ISO, read beside it first. */
+    snprintf(path, size, "%s/%s%s - Track %02d.%s", dir, to_dir ? "." : "",
+             name, n,
+             r->o.data_tracks == MADRIP_DATA_RAW ? "bin"
+             : to_dir                            ? "iso.part"
+                                                 : "iso");
     free(dir);
     free(name);
 
@@ -1540,13 +1611,13 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
     if (st != MADRIP_OK) {
         if (err && err->status == MADRIP_ERR_SINK)
             madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot write", path);
-        remove(path);
+        madrip_remove(path);
         free(path);
         d->paths[0] = NULL;
         return st;
     }
     /* An ISO that mounts: its addresses counted from the track. */
-    if (r->o.data_tracks == MADRIP_DATA_ISO) {
+    if (r->o.data_tracks == MADRIP_DATA_ISO || to_dir) {
         madrip_error e;
         if (madrip_iso_relocate(path, d->pub.data.start, &d->pub.iso, &e) !=
             MADRIP_OK) {
@@ -1561,6 +1632,12 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
             return st;
         }
     }
+    if (to_dir && (st = extract_data(r, n, &path, &d->pub, err)) != MADRIP_OK) {
+        free(path);
+        d->paths[0] = NULL;
+        return st;
+    }
+    d->paths[0] = path;
     d->pub.number = n;
     d->pub.is_data = true;
     d->pub.paths[0] = path;

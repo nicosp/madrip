@@ -82,9 +82,10 @@ def sector(*records):
     return data + bytes(2048 - len(data))
 
 
-def iso9660(base):
+def iso9660(base, rr_name=b'a.text'):
     """The file system's sectors by index in the track, its addresses
-    counting from @base: the track's start, or 0."""
+    counting from @base: the track's start, or 0; A.TXT's Rock Ridge name
+    @rr_name."""
     A = lambda i: base + i  # noqa: E731
     PVD, SVD, BOOT, TERM = 16, 17, 18, 19
     LPT, MPT, JLPT, JMPT = 20, 21, 22, 23
@@ -94,7 +95,8 @@ def iso9660(base):
     # Rock Ridge: SP in the root's ".", a CE to a continuation area.
     sp = b'SP' + bytes([7, 1, 0xBE, 0xEF, 0])
     sp += b'ER' + bytes([8 + 10, 1, 10, 0, 0, 1]) + b'RRIP_1991A'
-    cont = b'NM' + bytes([5 + 6, 1, 0]) + b'a.text' + b'ST' + bytes([4, 1])
+    cont = b'NM' + bytes([5 + len(rr_name), 1, 0]) + rr_name + \
+        b'ST' + bytes([4, 1])
     ce = b'CE' + bytes([28, 1]) + both32(A(CONT)) + both32(0) + \
         both32(len(cont))
     def px(mode):  # every record has Rock Ridge's POSIX attributes
@@ -246,6 +248,21 @@ FILE "disc.bin" BINARY
         with open(os.path.join(outdir, name + '.cue'), 'w', newline='\n',
                   encoding='utf-8') as f:
             f.write(hidden.replace('FILE "disc.bin"', f'FILE "{data}"'))
+
+    # File systems alone, for test_iso: as at LSN 0; counting from LSN
+    # 1000; the same with its root directory broken; and with a Rock Ridge
+    # name that would climb out of a directory.
+    def iso(fs):
+        return b''.join(fs.get(i) or noise(2048, seed=0x1000 + i)
+                        for i in range(DATA))
+    files = {'plain.iso': iso(iso9660(0)), 'absolute.iso': iso(iso9660(1000)),
+             'evil.iso': iso(iso9660(0, b'../../escape'))}
+    broken = bytearray(files['absolute.iso'])
+    broken[24 * 2048 + 182] = 3  # A.TXT's record, too short
+    files['broken.iso'] = bytes(broken)
+    for name, data in files.items():
+        with open(os.path.join(outdir, name), 'wb') as f:
+            f.write(data)
 
     # An Enhanced CD: the audio, then Mode 2 data.
     raw, _ = data_track(2, total)

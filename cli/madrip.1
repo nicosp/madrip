@@ -165,12 +165,15 @@ included, as a
 .B iso
 the 2048 bytes of user data of each sector, the file system, as an
 .IR .iso ,
-without the run-out sectors at its end.
-Each is one file beside the log, named as it with
+without the run-out sectors at its end;
+.B directory
+the files in it, copied into a directory, with Rock Ridge's or Joliet's
+names where it has them.
+Each is one file or directory beside the log, named as it with
 .BI " - Track " NN\fR.
-On an Enhanced CD the file system counts its sectors from the start of
-the disc, not of the track: a program that reads the ISO must be told
-the track's start, which the log gives.
+An Enhanced CD's file system counts its sectors from the start of the
+disc, not of the track; madrip makes it count from the track, so that the
+ISO mounts, and the log says how many addresses it changed.
 .TP
 .BR \-\-single-file ", " \-\-no-single-file
 One file per format for the whole disc, named as the cue sheet and log

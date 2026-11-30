@@ -738,11 +738,12 @@ static const madrip_config_key schema[] = {
      "it (auto), so that it plays right; kept as read (never), the cue "
      "sheet's FLAGS PRE saying so; or every track (force), for discs not "
      "flagged."},
-    {"output", "data-tracks", MADRIP_CONFIG_CHOICE, "none|raw|iso", 0, 0,
-     "none", "--data-tracks",
+    {"output", "data-tracks", MADRIP_CONFIG_CHOICE, "none|raw|iso|directory",
+     0, 0, "none", "--data-tracks",
      "Data tracks (an Enhanced CD's, a mixed-mode disc's): not kept "
-     "(none); every 2352-byte sector as on the disc (raw, a .bin); or the "
-     "file system's user data (iso, an .iso).  Beside the log."},
+     "(none); every 2352-byte sector as on the disc (raw, a .bin); the "
+     "file system, made to mount (iso, an .iso); or its files, copied "
+     "into a directory (directory).  Beside the log."},
     {"output", "single-file", MADRIP_CONFIG_BOOL, NULL, 0, 0, "false",
      "--single-file, --no-single-file",
      "One file per format for the whole disc, named as the cue sheet and "

@@ -5,7 +5,8 @@ python = find_program('python3', 'python')
 image = custom_target('test-image',
   output: ['disc.cue', 'disc.bin', 'disc-latin1.cue', 'silent.cue',
            'silent.bin', 'htoa.cue', 'htoa-silent.cue', 'htoa-silent.bin',
-           'enhanced.cue', 'enhanced.bin', 'mixed.cue', 'mixed.bin'],
+           'enhanced.cue', 'enhanced.bin', 'mixed.cue', 'mixed.bin',
+           'plain.iso', 'absolute.iso', 'evil.iso', 'broken.iso'],
   command: [python, files('make_image.py'), '@OUTDIR@'],
 )
 
@@ -25,6 +26,12 @@ test_template = executable('test_template', 'test_template.c',
   override_options: strict_options,
   dependencies: madrip_dep)
 test('template', test_template, workdir: meson.current_build_dir())
+
+test_iso = executable('test_iso', 'test_iso.c',
+  override_options: strict_options,
+  dependencies: madrip_dep)
+test('iso', test_iso, args: [image[12], image[13], image[14], image[15]],
+  workdir: meson.current_build_dir())
 
 test_vocab = executable('test_vocab', 'test_vocab.c',
   override_options: strict_options,

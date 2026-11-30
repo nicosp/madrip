@@ -78,19 +78,24 @@ the settings in the window) says how to keep it:
 - `raw`: every 2352-byte sector as on the disc, headers and error
   correction included: a `.bin`, as cdrdao and Redump keep them;
 - `iso`: the 2048 bytes of user data of each sector, the file system: an
-  `.iso`. The run-out sectors at the end of a Mode 2 track, which hold no
-  user data, are left out.
+  `.iso` that mounts (see below). The run-out sectors at the end of a
+  Mode 2 track, which hold no user data, are left out;
+- `directory`: the files in that file system, copied into a directory,
+  named as Rock Ridge or Joliet has them where it does (libcdio's
+  libiso9660 reads them).
 
-Either is one file beside the log, named as it with ` - Track NN`, and
-the log gives its mode, sectors and CRC32. A track ends where the next
+Each is one file or directory beside the log, named as it with
+` - Track NN`, and the log gives its mode, sectors and CRC32. A track ends where the next
 one's pregap starts, so a mixed-mode disc's audio pregap is not taken as
 data. Both are read as raw sectors (an ISO is their user data); where
 the drive or image cannot give them, the ISO comes from plain reads.
 
 On an Enhanced CD, the file system addresses its sectors from the start
-of the disc, not of the track (it is the disc's second session), so its
-ISO does not mount as it is: a program reading it must be told the
-track's start, which the log gives.
+of the disc, not of the track (it is the disc's second session), so the
+track's sectors as they are would not mount. madrip moves every address
+(volume descriptors, path tables, directories, Rock Ridge, El Torito) to
+count from the track, after checking them all, and the log says how many
+it moved; raw keeps the sectors as on the disc.
 
 ### Editing the metadata
 

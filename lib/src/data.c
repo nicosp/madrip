@@ -87,6 +87,8 @@ madrip_status madrip_read_data_track(madrip_drive *d, const madrip_toc *toc,
 {
     madrip_data_result res = {0};
     const madrip_track *t = toc ? madrip_toc_track(toc, number) : NULL;
+    if (mode == MADRIP_DATA_DIRECTORY)
+        mode = MADRIP_DATA_ISO; /* the files come from the ISO */
     if (!d || !t || !sink || (mode != MADRIP_DATA_RAW && mode != MADRIP_DATA_ISO))
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no drive, track %d, sink or mode", number);

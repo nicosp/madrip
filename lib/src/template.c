@@ -920,9 +920,20 @@ static void add_component(madrip_strbuf *b, const char *c, size_t n)
     char one[2] = {0, 0};
     for (size_t i = 0; i < n; i++) {
         unsigned char ch = (unsigned char)c[i];
-        one[0] = ch < 0x20 || strchr(":*?\"<>|", ch) ? '_' : (char)ch;
+        one[0] = ch < 0x20 || strchr(":*?\"<>|/\\", ch) ? '_' : (char)ch;
         madrip_strbuf_add(b, one);
     }
+}
+
+char *madrip_path_component(const char *name, size_t n)
+{
+    madrip_strbuf b = {0};
+    add_component(&b, name, n);
+    if (b.failed || !b.s) {
+        madrip_strbuf_free(&b);
+        return NULL;
+    }
+    return b.s;
 }
 
 madrip_status madrip_template_path(const madrip_template *tmpl,

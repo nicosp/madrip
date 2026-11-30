@@ -428,9 +428,10 @@ madrip_status madrip_settings_rip_options(madrip_settings *s,
                     : v && same_word(v, "force") ? MADRIP_DEEMPHASIS_FORCE
                                                  : MADRIP_DEEMPHASIS_AUTO;
     v = madrip_settings_get(s, "output", "data-tracks", NULL);
-    o->data_tracks = v && same_word(v, "raw")   ? MADRIP_DATA_RAW
-                     : v && same_word(v, "iso") ? MADRIP_DATA_ISO
-                                                : MADRIP_DATA_NONE;
+    o->data_tracks = v && same_word(v, "raw")         ? MADRIP_DATA_RAW
+                     : v && same_word(v, "iso")       ? MADRIP_DATA_ISO
+                     : v && same_word(v, "directory") ? MADRIP_DATA_DIRECTORY
+                                                      : MADRIP_DATA_NONE;
     o->tags = s->tags;
     o->replaygain = madrip_settings_get_bool(s, "replaygain", "enabled");
     v = madrip_settings_get(s, "replaygain", "peak", NULL);
