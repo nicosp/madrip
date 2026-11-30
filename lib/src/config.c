@@ -1,0 +1,1158 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * The configuration file: an INI file kept line by line, so that saving
+ * it changes only what was changed.
+ */
+
+#include <errno.h>
+#include <limits.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "internal.h"
+
+#include <madrip/config.h>
+
+enum line_kind { LINE_BLANK, LINE_COMMENT, LINE_SECTION, LINE_ENTRY };
+
+struct line {
+    enum line_kind kind;
+    char *text;    /* as it is written, without the line break */
+    char *section; /* LINE_SECTION: its name; LINE_ENTRY: its section's */
+    char *key;     /* LINE_ENTRY */
+    char *value;   /* LINE_ENTRY, unquoted */
+    int number;    /* in the file read; 0 if made since */
+};
+
+struct madrip_config {
+    struct line *lines;
+    size_t count, capacity;
+    char *name; /* for messages */
+    bool crlf;  /* the file's lines end in CR LF, so new ones do too */
+};
+
+#define MAX_FILE_SIZE (1 << 20)
+
+/* --------------------------------------------------------------------- */
+/* Strings                                                                */
+
+static char *copy_n(const char *s, size_t n)
+{
+    char *c = malloc(n + 1);
+    if (c) {
+        memcpy(c, s, n);
+        c[n] = '\0';
+    }
+    return c;
+}
+
+static char *copy(const char *s)
+{
+    return copy_n(s, strlen(s));
+}
+
+static char lower(char c)
+{
+    return c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c;
+}
+
+static bool same(const char *a, const char *b)
+{
+    for (; *a && lower(*a) == lower(*b); a++, b++)
+        ;
+    return lower(*a) == lower(*b);
+}
+
+static bool starts_with(const char *s, const char *prefix)
+{
+    for (; *prefix; s++, prefix++)
+        if (lower(*s) != lower(*prefix))
+            return false;
+    return true;
+}
+
+static bool is_space(char c)
+{
+    return c == ' ' || c == '\t';
+}
+
+static bool valid_name(const char *s, size_t n)
+{
+    if (n == 0)
+        return false;
+    for (size_t i = 0; i < n; i++) {
+        char c = s[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+              (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_'))
+            return false;
+    }
+    return true;
+}
+
+/* --------------------------------------------------------------------- */
+/* Lines                                                                  */
+
+static void line_clear(struct line *l)
+{
+    free(l->text);
+    free(l->section);
+    free(l->key);
+    free(l->value);
+    memset(l, 0, sizeof(*l));
+}
+
+/* Make room for a line at @at; NULL without memory. */
+static struct line *insert_line(madrip_config *c, size_t at)
+{
+    if (c->count == c->capacity) {
+        size_t cap = c->capacity ? 2 * c->capacity : 32;
+        struct line *l = realloc(c->lines, cap * sizeof(*l));
+        if (!l)
+            return NULL;
+        c->lines = l;
+        c->capacity = cap;
+    }
+    memmove(&c->lines[at + 1], &c->lines[at],
+            (c->count - at) * sizeof(*c->lines));
+    c->count++;
+    memset(&c->lines[at], 0, sizeof(*c->lines));
+    return &c->lines[at];
+}
+
+static void remove_line(madrip_config *c, size_t at)
+{
+    line_clear(&c->lines[at]);
+    memmove(&c->lines[at], &c->lines[at + 1],
+            (c->count - at - 1) * sizeof(*c->lines));
+    c->count--;
+}
+
+/* "key = value", quoted if the spaces at its ends or a quote at its start
+ * would be lost otherwise. */
+static char *entry_text(const char *key, const char *value)
+{
+    size_t vl = strlen(value);
+    bool quote = vl && (is_space(value[0]) || is_space(value[vl - 1]) ||
+                        value[0] == '"');
+    size_t n = strlen(key) + 3 + 2 * vl + 3;
+    char *t = malloc(n);
+    if (!t)
+        return NULL;
+    char *p = t;
+    p += strlen(strcpy(p, key));
+    p += strlen(strcpy(p, vl ? " = " : " ="));
+    if (quote)
+        *p++ = '"';
+    for (const char *v = value; *v; v++) {
+        if (quote && (*v == '"' || *v == '\\'))
+            *p++ = '\\';
+        *p++ = *v;
+    }
+    if (quote)
+        *p++ = '"';
+    *p = '\0';
+    return t;
+}
+
+/* Fill @l as an entry; false without memory. */
+static bool make_entry(struct line *l, const char *section, const char *key,
+                       const char *value)
+{
+    l->kind = LINE_ENTRY;
+    l->section = copy(section);
+    l->key = copy(key);
+    l->value = copy(value);
+    l->text = entry_text(key, value);
+    return l->section && l->key && l->value && l->text;
+}
+
+/* --------------------------------------------------------------------- */
+/* Reading                                                                */
+
+madrip_status madrip_config_new(madrip_config **out, madrip_error *err)
+{
+    if (!out)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no configuration to make");
+    *out = calloc(1, sizeof(**out));
+    if (!*out)
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
+
+void madrip_config_free(madrip_config *c)
+{
+    if (!c)
+        return;
+    for (size_t i = 0; i < c->count; i++)
+        line_clear(&c->lines[i]);
+    free(c->lines);
+    free(c->name);
+    free(c);
+}
+
+/* Parse one line (without its break) into @l; an error message in @why
+ * if it is none of the kinds. */
+static madrip_status parse_line(struct line *l, const char *s, size_t n,
+                                const char *section, const char **why)
+{
+    while (n && is_space(*s)) {
+        s++;
+        n--;
+    }
+    while (n && is_space(s[n - 1]))
+        n--;
+    if (n == 0) {
+        l->kind = LINE_BLANK;
+        return MADRIP_OK;
+    }
+    if (*s == '#' || *s == ';') {
+        l->kind = LINE_COMMENT;
+        return MADRIP_OK;
+    }
+    if (*s == '[') {
+        if (s[n - 1] != ']') {
+            *why = "a section's name ends in ]";
+            return MADRIP_ERR_PARSE;
+        }
+        const char *name = s + 1;
+        size_t nl = n - 2;
+        while (nl && is_space(*name)) {
+            name++;
+            nl--;
+        }
+        while (nl && is_space(name[nl - 1]))
+            nl--;
+        if (!valid_name(name, nl)) {
+            *why = "a section's name is letters, digits, '.', '-' and '_'";
+            return MADRIP_ERR_PARSE;
+        }
+        l->kind = LINE_SECTION;
+        l->section = copy_n(name, nl);
+        return l->section ? MADRIP_OK : MADRIP_ERR_NO_MEMORY;
+    }
+
+    const char *eq = memchr(s, '=', n);
+    if (!eq) {
+        *why = "expected [section] or key = value";
+        return MADRIP_ERR_PARSE;
+    }
+    size_t kl = (size_t)(eq - s);
+    while (kl && is_space(s[kl - 1]))
+        kl--;
+    if (!valid_name(s, kl)) {
+        *why = "a key is letters, digits, '.', '-' and '_'";
+        return MADRIP_ERR_PARSE;
+    }
+    if (!section) {
+        *why = "a key before any [section]";
+        return MADRIP_ERR_PARSE;
+    }
+    const char *v = eq + 1;
+    size_t vl = n - (size_t)(v - s);
+    while (vl && is_space(*v)) {
+        v++;
+        vl--;
+    }
+
+    char *value;
+    if (vl && *v == '"') {
+        value = malloc(vl);
+        if (!value)
+            return MADRIP_ERR_NO_MEMORY;
+        size_t o = 0, i = 1;
+        for (; i < vl && v[i] != '"'; i++) {
+            if (v[i] == '\\') {
+                if (i + 1 >= vl || (v[i + 1] != '"' && v[i + 1] != '\\')) {
+                    free(value);
+                    *why = "in quotes, a backslash comes before \" or \\ only";
+                    return MADRIP_ERR_PARSE;
+                }
+                i++;
+            }
+            value[o++] = v[i];
+        }
+        if (i >= vl || i != vl - 1) {
+            free(value);
+            *why = i >= vl ? "a quote that is not closed"
+                           : "text after the closing quote";
+            return MADRIP_ERR_PARSE;
+        }
+        value[o] = '\0';
+    } else {
+        value = copy_n(v, vl);
+        if (!value)
+            return MADRIP_ERR_NO_MEMORY;
+    }
+    l->kind = LINE_ENTRY;
+    l->value = value;
+    l->key = copy_n(s, kl);
+    l->section = copy(section);
+    return l->key && l->section ? MADRIP_OK : MADRIP_ERR_NO_MEMORY;
+}
+
+madrip_status madrip_config_parse(const char *text, size_t size,
+                                  const char *name, madrip_config **out,
+                                  madrip_error *err)
+{
+    if (!out || (!text && size))
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no text to parse");
+    *out = NULL;
+    madrip_config *c;
+    madrip_status st = madrip_config_new(&c, err);
+    if (st != MADRIP_OK)
+        return st;
+    if (!(c->name = copy(name ? name : "configuration"))) {
+        madrip_config_free(c);
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    }
+
+    size_t pos = 0;
+    if (size >= 3 && memcmp(text, "\xEF\xBB\xBF", 3) == 0)
+        pos = 3; /* a byte order mark, which is not kept */
+    const char *section = NULL;
+    for (int number = 1; pos < size; number++) {
+        const char *nl = memchr(text + pos, '\n', size - pos);
+        size_t end = nl ? (size_t)(nl - text) : size;
+        size_t n = end - pos;
+        if (n && text[pos + n - 1] == '\r') {
+            n--;
+            if (number == 1)
+                c->crlf = true;
+        }
+        if (memchr(text + pos, '\0', n)) {
+            madrip_config_free(c);
+            return madrip_set_error(err, MADRIP_ERR_PARSE,
+                                    "%s:%d: a NUL byte",
+                                    name ? name : "configuration", number);
+        }
+
+        struct line *l = insert_line(c, c->count);
+        const char *why = NULL;
+        st = l ? parse_line(l, text + pos, n, section, &why)
+               : MADRIP_ERR_NO_MEMORY;
+        if (st == MADRIP_OK && !(l->text = copy_n(text + pos, n)))
+            st = MADRIP_ERR_NO_MEMORY;
+        if (st != MADRIP_OK) {
+            madrip_config_free(c);
+            if (st == MADRIP_ERR_NO_MEMORY)
+                return madrip_set_error(err, st, "out of memory");
+            return madrip_set_error(err, st, "%s:%d: %s",
+                                    name ? name : "configuration", number,
+                                    why);
+        }
+        l->number = number;
+        if (l->kind == LINE_SECTION)
+            section = l->section;
+        pos = nl ? end + 1 : size;
+    }
+    *out = c;
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
+
+madrip_status madrip_config_load(const char *path, bool missing_ok,
+                                 madrip_config **out, madrip_error *err)
+{
+    if (!path || !out)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no configuration file");
+    *out = NULL;
+    errno = 0;
+    FILE *f = madrip_fopen(path, "rb");
+    if (!f) {
+        if (errno == ENOENT && missing_ok) {
+            madrip_status st = madrip_config_new(out, err);
+            if (st == MADRIP_OK && !((*out)->name = copy(path))) {
+                madrip_config_free(*out);
+                *out = NULL;
+                return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
+                                        "out of memory");
+            }
+            return st;
+        }
+        return madrip_set_error(err, MADRIP_ERR_OPEN, "%s: %s", path,
+                                strerror(errno));
+    }
+
+    char *text = NULL;
+    size_t size = 0, cap = 0;
+    bool failed = false;
+    for (;;) {
+        if (size == cap) {
+            cap = cap ? 2 * cap : 4096;
+            char *t = cap <= MAX_FILE_SIZE ? realloc(text, cap) : NULL;
+            if (!t) {
+                failed = true;
+                break;
+            }
+            text = t;
+        }
+        size_t got = fread(text + size, 1, cap - size, f);
+        size += got;
+        if (got == 0)
+            break;
+    }
+    bool read_error = ferror(f) != 0;
+    fclose(f);
+    if (failed || read_error) {
+        free(text);
+        if (read_error)
+            return madrip_set_error(err, MADRIP_ERR_OPEN, "%s: cannot read",
+                                    path);
+        return madrip_set_error(err, cap > MAX_FILE_SIZE
+                                         ? MADRIP_ERR_PARSE
+                                         : MADRIP_ERR_NO_MEMORY,
+                                "%s: %s", path,
+                                cap > MAX_FILE_SIZE ? "too large"
+                                                    : "out of memory");
+    }
+    madrip_status st = madrip_config_parse(text, size, path, out, err);
+    free(text);
+    return st;
+}
+
+/* --------------------------------------------------------------------- */
+/* Getting                                                                */
+
+static bool matches(const struct line *l, const char *section,
+                    const char *key)
+{
+    return l->kind == LINE_ENTRY && same(l->section, section) &&
+           (!key || same(l->key, key));
+}
+
+static const struct line *find_last(const madrip_config *c,
+                                    const char *section, const char *key)
+{
+    if (!c || !section || !key)
+        return NULL;
+    for (size_t i = c->count; i-- > 0;)
+        if (matches(&c->lines[i], section, key))
+            return &c->lines[i];
+    return NULL;
+}
+
+const char *madrip_config_get(const madrip_config *c, const char *section,
+                              const char *key)
+{
+    const struct line *l = find_last(c, section, key);
+    return l ? l->value : NULL;
+}
+
+/* @value as a bool, in any case. */
+static bool parse_bool(const char *value, bool *out)
+{
+    char low[8];
+    size_t n = strlen(value);
+    if (n >= sizeof(low))
+        return false;
+    for (size_t i = 0; i <= n; i++)
+        low[i] = lower(value[i]);
+    return madrip_parse_bool(low, out);
+}
+
+bool madrip_config_get_bool(const madrip_config *c, const char *section,
+                            const char *key, bool *value)
+{
+    const char *v = madrip_config_get(c, section, key);
+    bool b;
+    if (!v || !value || !parse_bool(v, &b))
+        return false;
+    *value = b;
+    return true;
+}
+
+bool madrip_config_get_int(const madrip_config *c, const char *section,
+                           const char *key, long *value)
+{
+    const char *v = madrip_config_get(c, section, key);
+    long n;
+    if (!v || !value || !madrip_parse_int(v, LONG_MIN, LONG_MAX, &n))
+        return false;
+    *value = n;
+    return true;
+}
+
+int madrip_config_line(const madrip_config *c, const char *section,
+                       const char *key)
+{
+    const struct line *l = find_last(c, section, key);
+    return l ? l->number : 0;
+}
+
+size_t madrip_config_count(const madrip_config *c, const char *section)
+{
+    size_t n = 0;
+    for (size_t i = 0; c && section && i < c->count; i++)
+        n += matches(&c->lines[i], section, NULL);
+    return n;
+}
+
+bool madrip_config_entry(const madrip_config *c, const char *section,
+                         size_t index, const char **key, const char **value,
+                         int *line)
+{
+    for (size_t i = 0; c && section && i < c->count; i++) {
+        const struct line *l = &c->lines[i];
+        if (!matches(l, section, NULL) || index-- > 0)
+            continue;
+        if (key)
+            *key = l->key;
+        if (value)
+            *value = l->value;
+        if (line)
+            *line = l->number;
+        return true;
+    }
+    return false;
+}
+
+const char *madrip_config_section(const madrip_config *c, size_t index)
+{
+    for (size_t i = 0; c && i < c->count; i++) {
+        const struct line *l = &c->lines[i];
+        if (l->kind != LINE_SECTION)
+            continue;
+        bool seen = false;
+        for (size_t k = 0; k < i && !seen; k++)
+            seen = c->lines[k].kind == LINE_SECTION &&
+                   same(c->lines[k].section, l->section);
+        if (!seen && index-- == 0)
+            return l->section;
+    }
+    return NULL;
+}
+
+/* --------------------------------------------------------------------- */
+/* Setting                                                                */
+
+static madrip_status check_names(const char *section, const char *key,
+                                 const char *value, madrip_error *err)
+{
+    if (!section || !valid_name(section, strlen(section)))
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "\"%s\" is not a section's name",
+                                section ? section : "");
+    if (!key || !valid_name(key, strlen(key)))
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "\"%s\" is not a key's name", key ? key : "");
+    if (value && strpbrk(value, "\r\n"))
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "[%s] %s: a value is one line", section, key);
+    return MADRIP_OK;
+}
+
+/* Add an entry after the last of its section, or in a new section at the
+ * end. */
+static madrip_status append_entry(madrip_config *c, const char *section,
+                                  const char *key, const char *value,
+                                  madrip_error *err)
+{
+    size_t had = c->count, at = c->count;
+    bool found = false;
+    for (size_t i = c->count; i-- > 0 && !found;) {
+        const struct line *l = &c->lines[i];
+        if ((l->kind == LINE_ENTRY || l->kind == LINE_SECTION) &&
+            same(l->section, section)) {
+            at = i + 1;
+            found = true;
+        }
+    }
+    if (!found) {
+        /* A blank line between sections, then the header. */
+        if (c->count && c->lines[c->count - 1].kind != LINE_BLANK) {
+            struct line *b = insert_line(c, c->count);
+            if (!b || !(b->text = copy("")))
+                goto no_memory;
+            b->kind = LINE_BLANK;
+        }
+        struct line *h = insert_line(c, c->count);
+        if (!h)
+            goto no_memory;
+        h->kind = LINE_SECTION;
+        h->section = copy(section);
+        size_t n = strlen(section) + 3;
+        h->text = malloc(n);
+        if (!h->section || !h->text)
+            goto no_memory;
+        snprintf(h->text, n, "[%s]", section);
+        at = c->count;
+    }
+    struct line *l = insert_line(c, at);
+    if (!l)
+        goto no_memory;
+    if (!make_entry(l, section, key, value)) {
+        remove_line(c, at);
+        goto no_memory;
+    }
+    return MADRIP_OK;
+
+no_memory:
+    /* Take back what was added, which is all after the old end. */
+    while (c->count > had)
+        remove_line(c, c->count - 1);
+    return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+}
+
+madrip_status madrip_config_set(madrip_config *c, const char *section,
+                                 const char *key, const char *value,
+                                 madrip_error *err)
+{
+    if (!c)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no configuration");
+    madrip_status st = check_names(section, key, value, err);
+    if (st != MADRIP_OK)
+        return st;
+
+    size_t first = c->count;
+    for (size_t i = c->count; i-- > 0;) {
+        if (!matches(&c->lines[i], section, key))
+            continue;
+        if (first != c->count)
+            remove_line(c, first); /* a later one: only the first stays */
+        first = i;
+    }
+    if (first == c->count) {
+        if (value && (st = append_entry(c, section, key, value, err)) !=
+                         MADRIP_OK)
+            return st;
+    } else if (!value) {
+        remove_line(c, first);
+    } else {
+        struct line *l = &c->lines[first];
+        char *v = copy(value);
+        char *t = entry_text(l->key, value);
+        if (!v || !t) {
+            free(v);
+            free(t);
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
+                                    "out of memory");
+        }
+        free(l->value);
+        free(l->text);
+        l->value = v;
+        l->text = t;
+        l->number = 0;
+    }
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
+
+madrip_status madrip_config_add(madrip_config *c, const char *section,
+                                const char *key, const char *value,
+                                madrip_error *err)
+{
+    if (!c || !value)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no configuration or value");
+    madrip_status st = check_names(section, key, value, err);
+    if (st == MADRIP_OK)
+        st = append_entry(c, section, key, value, err);
+    if (st == MADRIP_OK)
+        madrip_clear_error(err);
+    return st;
+}
+
+/* --------------------------------------------------------------------- */
+/* Saving                                                                 */
+
+madrip_status madrip_config_save(const madrip_config *c, const char *path,
+                                 madrip_error *err)
+{
+    if (!c || !path)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no configuration or file");
+    madrip_status st = madrip_make_parent_dirs(path, err);
+    if (st != MADRIP_OK)
+        return st;
+    size_t n = strlen(path) + 5;
+    char *tmp = malloc(n);
+    if (!tmp)
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    snprintf(tmp, n, "%s.tmp", path);
+
+    errno = 0;
+    FILE *f = madrip_fopen(tmp, "wb");
+    if (!f) {
+        st = madrip_set_error(err, MADRIP_ERR_OPEN, "%s: %s", tmp,
+                              strerror(errno));
+        free(tmp);
+        return st;
+    }
+    const char *eol = c->crlf ? "\r\n" : "\n";
+    bool ok = true;
+    for (size_t i = 0; i < c->count && ok; i++)
+        ok = fputs(c->lines[i].text, f) >= 0 && fputs(eol, f) >= 0;
+    ok = fclose(f) == 0 && ok;
+    if (!ok || madrip_rename(tmp, path) != 0) {
+        madrip_remove(tmp);
+        st = madrip_set_error(err, MADRIP_ERR_OPEN, "%s: cannot write",
+                              path);
+        free(tmp);
+        return st;
+    }
+    free(tmp);
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
+
+/* --------------------------------------------------------------------- */
+/* The schema                                                             */
+
+static const madrip_config_key schema[] = {
+    {"drive", "device", MADRIP_CONFIG_PATH, NULL, 0, 0, NULL, "--device",
+     "The drive or disc image (.cue, .bin, .toc, .nrg) to read; the "
+     "system's default drive if not set."},
+    {"drive", "offset", MADRIP_CONFIG_INT, "auto", -MADRIP_MAX_OFFSET,
+     MADRIP_MAX_OFFSET, "auto", "--offset",
+     "The drive's read offset in samples; auto takes it from AccurateRip's "
+     "list of drives, or finds it from the disc (0 for images)."},
+    {"drive", "paranoia", MADRIP_CONFIG_CHOICE, "off|overlap|full", 0, 0,
+     NULL, "--paranoia",
+     "How hard to check what is read: full for drives and off for images "
+     "if not set."},
+    {"drive", "retries", MADRIP_CONFIG_INT, NULL, 1, 1000, "20", "--retries",
+     "Retries of a sector that does not read back the same."},
+
+    {"output", "directory", MADRIP_CONFIG_PATH, NULL, 0, 0, ".", "--output",
+     "Where the files go, with a directory per format when there are "
+     "several; - is standard output."},
+    {"output", "format", MADRIP_CONFIG_FORMATS, NULL, 0, 0, "flac",
+     "--format",
+     "The formats to write, all at once (flac when this build has it, else "
+     "wav)."},
+    {"output", "naming", MADRIP_CONFIG_TEMPLATE, NULL, 0, 0,
+     MADRIP_TEMPLATE_DEFAULT, "--naming",
+     "The files' names, in foobar2000's title formatting, '/' between "
+     "directories."},
+    {"output", "album-naming", MADRIP_CONFIG_TEMPLATE, NULL, 0, 0,
+     MADRIP_TEMPLATE_ALBUM_DEFAULT, "--album-naming",
+     "The cue sheet's and log's names, next to the first track."},
+
+    {"metadata", "providers", MADRIP_CONFIG_PROVIDERS, NULL, 0, 0,
+     "musicbrainz,cdtext", "--metadata",
+     "Where to look the disc up, in order, or none."},
+
+    {"accuraterip", "enabled", MADRIP_CONFIG_BOOL, NULL, 0, 0, "true",
+     "--accuraterip, --no-accuraterip",
+     "Check the rip against AccurateRip."},
+    {"accuraterip", "server", MADRIP_CONFIG_STRING, NULL, 0, 0, NULL,
+     "--accuraterip-server",
+     "Another AccurateRip server than the real one, as http://host:port."},
+
+    {"replaygain", "enabled", MADRIP_CONFIG_BOOL, NULL, 0, 0, "true",
+     "--replaygain, --no-replaygain", "Measure and tag ReplayGain."},
+    {"replaygain", "peak", MADRIP_CONFIG_CHOICE, "true|sample", 0, 0, "true",
+     "--peak", "The ReplayGain peak to tag: the true peak or the sample "
+               "peak."},
+
+    {"cli", "quiet", MADRIP_CONFIG_BOOL, NULL, 0, 0, "false",
+     "--quiet, --no-quiet", "No progress."},
+    {"cli", "verbose", MADRIP_CONFIG_INT, NULL, 0, 2, "0", "--verbose",
+     "More messages: 1, or 2 for debugging; each -v adds one."},
+};
+
+#define SCHEMA_COUNT (sizeof(schema) / sizeof(schema[0]))
+
+const madrip_config_key *madrip_config_schema(size_t index)
+{
+    return index < SCHEMA_COUNT ? &schema[index] : NULL;
+}
+
+const madrip_config_key *madrip_config_schema_find(const char *section,
+                                                   const char *key)
+{
+    for (size_t i = 0; section && key && i < SCHEMA_COUNT; i++)
+        if (same(schema[i].section, section) && same(schema[i].key, key))
+            return &schema[i];
+    return NULL;
+}
+
+static bool schema_section(const char *section)
+{
+    for (size_t i = 0; i < SCHEMA_COUNT; i++)
+        if (same(schema[i].section, section))
+            return true;
+    return false;
+}
+
+/* Is @word one of @words, '|' between them? */
+static bool one_of(const char *word, const char *words)
+{
+    size_t wl = strlen(word);
+    for (const char *p = words; p && *p;) {
+        const char *bar = strchr(p, '|');
+        size_t n = bar ? (size_t)(bar - p) : strlen(p);
+        bool eq = n == wl;
+        for (size_t i = 0; eq && i < n; i++)
+            eq = lower(p[i]) == lower(word[i]);
+        if (eq)
+            return true;
+        p = bar ? bar + 1 : p + n;
+    }
+    return false;
+}
+
+/* "off, overlap or full", for messages. */
+static void list_words(const char *words, char *out, size_t size)
+{
+    size_t o = 0, count = 1;
+    for (const char *p = words; *p; p++)
+        count += *p == '|';
+    size_t seen = 0;
+    for (const char *p = words; *p && o + 6 < size; p++) {
+        if (*p == '|') {
+            seen++;
+            const char *sep = seen == count - 1 ? " or " : ", ";
+            size_t sl = strlen(sep);
+            memcpy(out + o, sep, sl);
+            o += sl;
+        } else {
+            out[o++] = *p;
+        }
+    }
+    out[o] = '\0';
+}
+
+/* Each name of a comma-separated list: a format or a provider, once. */
+static madrip_status check_list(const char *value, bool formats,
+                                madrip_error *err)
+{
+    if (!formats && same(value, "none"))
+        return MADRIP_OK;
+    const char *p = value;
+    for (;;) {
+        const char *end = strchr(p, ',');
+        size_t n = end ? (size_t)(end - p) : strlen(p);
+        char name[32];
+        if (n == 0 || n >= sizeof(name))
+            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                    "\"%s\" is not a list of %s", value,
+                                    formats ? "formats" : "providers");
+        memcpy(name, p, n);
+        name[n] = '\0';
+        if (formats ? !madrip_encoder_find(name) : !madrip_provider_find(name))
+            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                    "%s is not a %s madrip knows (madrip "
+                                    "formats lists them)", name,
+                                    formats ? "format" : "metadata provider");
+        for (const char *q = value; q < p; q++) {
+            if ((q == value || q[-1] == ',') && strncmp(q, name, n) == 0 &&
+                (q[n] == ',' || q[n] == '\0'))
+                return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                        "%s is listed twice", name);
+        }
+        if (!end)
+            return MADRIP_OK;
+        p = end + 1;
+    }
+}
+
+static madrip_status check_schema_value(const madrip_config_key *k,
+                                        const char *value, madrip_error *err)
+{
+    char words[128];
+    switch (k->type) {
+    case MADRIP_CONFIG_STRING:
+    case MADRIP_CONFIG_PATH:
+        return MADRIP_OK;
+    case MADRIP_CONFIG_BOOL: {
+        bool b;
+        if (parse_bool(value, &b))
+            return MADRIP_OK;
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "\"%s\" is not true or false", value);
+    }
+    case MADRIP_CONFIG_INT: {
+        long n;
+        if (one_of(value, k->values) ||
+            madrip_parse_int(value, k->min, k->max, &n))
+            return MADRIP_OK;
+        if (k->values) {
+            list_words(k->values, words, sizeof(words));
+            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                    "\"%s\" is not %s or a number from %ld "
+                                    "to %ld", value, words, k->min, k->max);
+        }
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "\"%s\" is not a number from %ld to %ld",
+                                value, k->min, k->max);
+    }
+    case MADRIP_CONFIG_CHOICE:
+        if (one_of(value, k->values))
+            return MADRIP_OK;
+        list_words(k->values, words, sizeof(words));
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "\"%s\" is not %s", value, words);
+    case MADRIP_CONFIG_TEMPLATE: {
+        madrip_template *t = NULL;
+        madrip_status st = madrip_template_parse(value, &t, err);
+        madrip_template_free(t);
+        return st;
+    }
+    case MADRIP_CONFIG_FORMATS:
+        return check_list(value, true, err);
+    case MADRIP_CONFIG_PROVIDERS:
+        return check_list(value, false, err);
+    }
+    return MADRIP_OK;
+}
+
+/* What follows "format." or "metadata.". */
+static const char *after_dot(const char *section)
+{
+    const char *dot = strchr(section, '.');
+    return dot ? dot + 1 : "";
+}
+
+madrip_status madrip_config_check_value(madrip_ctx *ctx, const char *section,
+                                        const char *key, const char *value,
+                                        madrip_error *err)
+{
+    if (!section || !key || !value)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no key or value");
+    const madrip_config_key *k = madrip_config_schema_find(section, key);
+    madrip_status st = MADRIP_OK;
+    if (k) {
+        st = check_schema_value(k, value, err);
+    } else if (starts_with(section, "format.")) {
+        const char *name = after_dot(section);
+        const madrip_encoder_info *info = madrip_encoder_find(name);
+        if (!info)
+            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                    "%s is not a format madrip knows", name);
+        madrip_output *out = NULL;
+        if (info->available &&
+            (st = madrip_output_new(info->name, &out, err)) == MADRIP_OK) {
+            st = madrip_output_set_option(out, key, value, err);
+            madrip_output_free(out);
+        }
+    } else if (starts_with(section, "metadata.")) {
+        const char *name = after_dot(section);
+        const madrip_provider_info *info = madrip_provider_find(name);
+        if (!info)
+            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                    "%s is not a metadata provider madrip "
+                                    "knows", name);
+        madrip_provider *p = NULL;
+        if (ctx && info->available &&
+            (st = madrip_provider_new(ctx, info->name, &p, err)) ==
+                MADRIP_OK) {
+            st = madrip_provider_set_option(p, key, value, err);
+            madrip_provider_free(p);
+        }
+    } else if (same(section, "tags")) {
+        madrip_tags *tags = madrip_tags_new();
+        if (!tags)
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
+                                    "out of memory");
+        bool ok = madrip_tags_add(tags, key, value);
+        madrip_tags_free(tags);
+        if (!ok)
+            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                    "\"%s\" is not a tag's name", key);
+    } else {
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "[%s] %s is not a setting madrip knows",
+                                section, key);
+    }
+    if (st == MADRIP_OK)
+        madrip_clear_error(err);
+    return st;
+}
+
+static void warnf(madrip_config_warning_fn warn, void *opaque,
+                  const char *fmt, ...) MADRIP_PRINTF(3, 4);
+
+static void warnf(madrip_config_warning_fn warn, void *opaque,
+                  const char *fmt, ...)
+{
+    if (!warn)
+        return;
+    char message[512];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(message, sizeof(message), fmt, ap);
+    va_end(ap);
+    warn(opaque, message);
+}
+
+madrip_status madrip_config_validate(const madrip_config *c, madrip_ctx *ctx,
+                                     madrip_config_warning_fn warn,
+                                     void *opaque, madrip_error *err)
+{
+    if (!c)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no configuration");
+    const char *name = c->name ? c->name : "configuration";
+    for (size_t i = 0; i < c->count; i++) {
+        const struct line *l = &c->lines[i];
+        if (l->kind == LINE_SECTION) {
+            bool known = schema_section(l->section) ||
+                         same(l->section, "tags");
+            if (starts_with(l->section, "format.")) {
+                known = true;
+                if (!madrip_encoder_find(after_dot(l->section)))
+                    warnf(warn, opaque, "%s:%d: [%s]: %s is not a format "
+                                        "madrip knows", name, l->number,
+                          l->section, after_dot(l->section));
+            } else if (starts_with(l->section, "metadata.")) {
+                known = true;
+                if (!madrip_provider_find(after_dot(l->section)))
+                    warnf(warn, opaque, "%s:%d: [%s]: %s is not a metadata "
+                                        "provider madrip knows", name,
+                          l->number, l->section, after_dot(l->section));
+            }
+            if (!known)
+                warnf(warn, opaque, "%s:%d: [%s] is not a section madrip "
+                                    "knows", name, l->number, l->section);
+            continue;
+        }
+        if (l->kind != LINE_ENTRY)
+            continue;
+        if (schema_section(l->section) &&
+            !madrip_config_schema_find(l->section, l->key)) {
+            warnf(warn, opaque, "%s:%d: [%s] %s is not a setting madrip "
+                                "knows", name, l->number, l->section,
+                  l->key);
+            continue;
+        }
+        if ((starts_with(l->section, "format.") &&
+             !madrip_encoder_find(after_dot(l->section))) ||
+            (starts_with(l->section, "metadata.") &&
+             !madrip_provider_find(after_dot(l->section))) ||
+            (!schema_section(l->section) && !same(l->section, "tags") &&
+             !starts_with(l->section, "format.") &&
+             !starts_with(l->section, "metadata.")))
+            continue; /* warned about with its section */
+        madrip_error e;
+        if (madrip_config_check_value(ctx, l->section, l->key, l->value,
+                                      &e) != MADRIP_OK)
+            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                    "%s:%d: [%s] %s: %s", name, l->number,
+                                    l->section, l->key, e.message);
+    }
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
+
+/* --------------------------------------------------------------------- */
+/* Where it is                                                            */
+
+/* An environment variable, in UTF-8 (malloc'd), or NULL. */
+static char *env(const char *name)
+{
+#ifdef _WIN32
+    wchar_t wname[64];
+    size_t n = strlen(name);
+    if (n >= 64)
+        return NULL;
+    for (size_t i = 0; i <= n; i++)
+        wname[i] = (wchar_t)(unsigned char)name[i];
+    const wchar_t *w = _wgetenv(wname);
+    if (!w || !*w)
+        return NULL;
+    int size = WideCharToMultiByte(CP_UTF8, 0, w, -1, NULL, 0, NULL, NULL);
+    char *s = size > 0 ? malloc((size_t)size) : NULL;
+    if (s && WideCharToMultiByte(CP_UTF8, 0, w, -1, s, size, NULL, NULL) !=
+                 size) {
+        free(s);
+        s = NULL;
+    }
+    return s;
+#else
+    const char *v = getenv(name);
+    return v && *v ? copy(v) : NULL;
+#endif
+}
+
+static char *join(const char *a, const char *b)
+{
+    size_t n = strlen(a) + strlen(b) + 1;
+    char *s = malloc(n);
+    if (s)
+        snprintf(s, n, "%s%s", a, b);
+    return s;
+}
+
+static char *home(void)
+{
+#ifdef _WIN32
+    return env("USERPROFILE");
+#else
+    return env("HOME");
+#endif
+}
+
+madrip_status madrip_config_default_path(char **path, madrip_error *err)
+{
+    if (!path)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "nowhere to put the path");
+    *path = NULL;
+    const char *file = "/madrip/madrip.conf";
+    char *base;
+#ifdef _WIN32
+    base = env("APPDATA");
+    if (!base)
+        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
+                                "APPDATA is not set");
+#else
+    base = env("XDG_CONFIG_HOME");
+    if (base && base[0] != '/') {
+        free(base); /* the specification says a relative one is ignored */
+        base = NULL;
+    }
+    if (!base) {
+        char *h = home();
+        if (!h)
+            return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
+                                    "HOME is not set");
+#ifdef __APPLE__
+        base = join(h, "/Library/Application Support");
+#else
+        base = join(h, "/.config");
+#endif
+        free(h);
+    }
+#endif
+    *path = base ? join(base, file) : NULL;
+    free(base);
+    if (!*path)
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
+
+madrip_status madrip_config_expand_path(const char *value, char **out,
+                                        madrip_error *err)
+{
+    if (!value || !out)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no path");
+    *out = NULL;
+    if (value[0] == '~' && (value[1] == '/' || value[1] == '\\' ||
+                            value[1] == '\0')) {
+        char *h = home();
+        if (!h)
+            return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
+                                    "%s: there is no home directory", value);
+        *out = join(h, value + 1);
+        free(h);
+    } else {
+        *out = copy(value);
+    }
+    if (!*out)
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}

@@ -1,0 +1,257 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/**
+ * @file config.h
+ * The configuration file that madrip's programs share: what a user has
+ * chosen once, so that it need not be given each time.
+ *
+ * It is an INI file, UTF-8:
+ *
+ * @code
+ * # A comment, on a line of its own.
+ * [output]
+ * format = flac,mp3
+ * naming = %album artist%/%album%/%tracknumber% - %title%
+ *
+ * [format.flac]
+ * compression-level = 8
+ * @endcode
+ *
+ * - Section and key names are ASCII letters, digits, '.', '-' and '_',
+ *   compared without regard to case.  A section may appear more than
+ *   once: its entries add up.
+ * - Spaces around the '=' and the value are not part of it; a value in
+ *   double quotes keeps them, with \" and \\ for a quote and a backslash
+ *   inside.
+ * - A key given twice has its last value, except where a section takes
+ *   several (the tags).
+ *
+ * The keys that exist, their types and defaults are in the schema below
+ * (madrip_config_schema()): one per setting of the command line, so that
+ * programs read and write the same ones.  Besides those, sections of
+ * their own hold each format's options ([format.NAME], as madrip
+ * formats lists them), each metadata provider's ([metadata.NAME]) and
+ * tags to give every rip ([tags]).
+ *
+ * Saving keeps the file as it was, comments and order included, but for
+ * what was changed.  A madrip_config is not shared between threads.
+ */
+
+#ifndef MADRIP_CONFIG_H
+#define MADRIP_CONFIG_H
+
+#include <stdbool.h>
+#include <stddef.h>
+
+#include <madrip/madrip.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct madrip_config madrip_config;
+
+/** An empty configuration. */
+MADRIP_API madrip_status madrip_config_new(madrip_config **out,
+                                           madrip_error *err);
+
+/**
+ * Parse a configuration from @p size bytes of @p text.  @p name, as a
+ * file name, starts the messages of errors ("madrip.conf:3: ...").
+ * Errors: MADRIP_ERR_PARSE, with the line, for a line that is neither a
+ * comment, a [section] nor key = value.
+ */
+MADRIP_API madrip_status madrip_config_parse(const char *text, size_t size,
+                                             const char *name,
+                                             madrip_config **out,
+                                             madrip_error *err);
+
+/**
+ * Read the file at @p path.  If there is none and @p missing_ok, give an
+ * empty configuration, which madrip_config_save() then creates; else
+ * MADRIP_ERR_OPEN.
+ */
+MADRIP_API madrip_status madrip_config_load(const char *path,
+                                            bool missing_ok,
+                                            madrip_config **out,
+                                            madrip_error *err);
+
+/**
+ * Write the configuration to @p path, making its directories: to a
+ * temporary file beside it first, then put in its place, so that a
+ * failure leaves the old file whole.
+ */
+MADRIP_API madrip_status madrip_config_save(const madrip_config *config,
+                                            const char *path,
+                                            madrip_error *err);
+
+MADRIP_API void madrip_config_free(madrip_config *config);
+
+/** The value of @p key in @p section, its last; NULL if it is not set. */
+MADRIP_API const char *madrip_config_get(const madrip_config *config,
+                                         const char *section,
+                                         const char *key);
+
+/** @p key's value as true or false (yes/no, on/off and 1/0 too, in any
+ * case); false, leaving @p value as it was, if it is not set or not
+ * one. */
+MADRIP_API bool madrip_config_get_bool(const madrip_config *config,
+                                       const char *section, const char *key,
+                                       bool *value);
+
+/** @p key's value as a whole number; false, leaving @p value as it was,
+ * if it is not set or not one. */
+MADRIP_API bool madrip_config_get_int(const madrip_config *config,
+                                      const char *section, const char *key,
+                                      long *value);
+
+/** The line @p key's value is on, for messages; 0 if it is not set or
+ * was set since the file was read. */
+MADRIP_API int madrip_config_line(const madrip_config *config,
+                                  const char *section, const char *key);
+
+/** How many entries @p section has, in every place it appears. */
+MADRIP_API size_t madrip_config_count(const madrip_config *config,
+                                      const char *section);
+
+/** The @p index th entry of @p section, in the file's order; false past
+ * the last.  @p line may be NULL. */
+MADRIP_API bool madrip_config_entry(const madrip_config *config,
+                                    const char *section, size_t index,
+                                    const char **key, const char **value,
+                                    int *line);
+
+/** The names of the sections, each once, in the order they first
+ * appear; NULL past the last.  As written in the file. */
+MADRIP_API const char *madrip_config_section(const madrip_config *config,
+                                             size_t index);
+
+/**
+ * Give @p key the one value @p value, in place of the ones it had (the
+ * first stays where it was; a new key goes at the end of its section, a
+ * new section at the end of the file).  NULL removes the key.
+ * Errors: MADRIP_ERR_INVALID_ARGUMENT for a name with other characters
+ * than those above, or a value of more than one line.  It does not check
+ * the value against the schema: madrip_config_check_value() does.
+ */
+MADRIP_API madrip_status madrip_config_set(madrip_config *config,
+                                           const char *section,
+                                           const char *key,
+                                           const char *value,
+                                           madrip_error *err);
+
+/** Add a value to @p key, after the ones it has: for the tags, which may
+ * have several. */
+MADRIP_API madrip_status madrip_config_add(madrip_config *config,
+                                           const char *section,
+                                           const char *key,
+                                           const char *value,
+                                           madrip_error *err);
+
+/* ------------------------------------------------------------------ */
+/* The schema                                                          */
+/* ------------------------------------------------------------------ */
+
+typedef enum madrip_config_type {
+    MADRIP_CONFIG_STRING,
+    /** A file or directory; "~/" at its start is the home directory
+     * (madrip_config_expand_path()). */
+    MADRIP_CONFIG_PATH,
+    /** true or false (yes/no, on/off and 1/0 are taken as well). */
+    MADRIP_CONFIG_BOOL,
+    /** A whole number from min to max, or one of the words in values. */
+    MADRIP_CONFIG_INT,
+    /** One of the words in values. */
+    MADRIP_CONFIG_CHOICE,
+    /** A template, in foobar2000's title formatting (template.h). */
+    MADRIP_CONFIG_TEMPLATE,
+    /** Output formats, comma-separated: flac,mp3. */
+    MADRIP_CONFIG_FORMATS,
+    /** Metadata providers, comma-separated, or none. */
+    MADRIP_CONFIG_PROVIDERS,
+} madrip_config_type;
+
+typedef struct madrip_config_key {
+    const char *section;     /**< "drive" */
+    const char *key;         /**< "paranoia" */
+    madrip_config_type type;
+    /** CHOICE: the words, '|' between them ("off|overlap|full"); INT:
+     * words taken besides numbers ("auto"), or NULL. */
+    const char *values;
+    long min, max;           /**< INT */
+    /** What applies when it is not set, as text; NULL where there is no
+     * one value (the default drive, say): description says. */
+    const char *fallback;
+    /** The command line's option for it: "--paranoia". */
+    const char *option;
+    const char *description;
+} madrip_config_key;
+
+/** The @p index th key of the schema; NULL past the last. */
+MADRIP_API const madrip_config_key *madrip_config_schema(size_t index);
+
+/** The key of the schema for @p section and @p key, or NULL. */
+MADRIP_API const madrip_config_key *madrip_config_schema_find(
+    const char *section, const char *key);
+
+/** A message about something the configuration holds that is not used:
+ * an unknown key, section, format or provider (from a newer madrip,
+ * perhaps), or one this build lacks. */
+typedef void (*madrip_config_warning_fn)(void *opaque, const char *message);
+
+/**
+ * Check one value as madrip_config_validate() does, before setting it
+ * (from a settings dialog, say).  An unknown key is
+ * MADRIP_ERR_INVALID_ARGUMENT here.  @p ctx checks the options of
+ * metadata providers; without it they are taken as they are.
+ */
+MADRIP_API madrip_status madrip_config_check_value(madrip_ctx *ctx,
+                                                   const char *section,
+                                                   const char *key,
+                                                   const char *value,
+                                                   madrip_error *err);
+
+/**
+ * Check every value: the schema's keys against their types, formats'
+ * and providers' options against what those take (@p ctx as above),
+ * tags' names.  The first bad value fails, MADRIP_ERR_INVALID_ARGUMENT
+ * with its line; what is unknown goes to @p warn, if given, and is left
+ * as it is.
+ */
+MADRIP_API madrip_status madrip_config_validate(const madrip_config *config,
+                                                madrip_ctx *ctx,
+                                                madrip_config_warning_fn warn,
+                                                void *opaque,
+                                                madrip_error *err);
+
+/* ------------------------------------------------------------------ */
+/* Where it is                                                         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The file a user's configuration is in, which need not exist yet
+ * (malloc'd; free it).
+ * - Windows: %APPDATA%\\madrip\\madrip.conf
+ * - elsewhere, $XDG_CONFIG_HOME/madrip/madrip.conf if that is set (and an
+ *   absolute path), else
+ * - macOS: ~/Library/Application Support/madrip/madrip.conf
+ * - others: ~/.config/madrip/madrip.conf
+ * Errors: MADRIP_ERR_UNSUPPORTED when there is no home directory.
+ */
+MADRIP_API madrip_status madrip_config_default_path(char **path,
+                                                    madrip_error *err);
+
+/** @p value with a "~/" at its start made the home directory
+ * (malloc'd; free it). */
+MADRIP_API madrip_status madrip_config_expand_path(const char *value,
+                                                   char **out,
+                                                   madrip_error *err);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

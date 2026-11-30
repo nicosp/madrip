@@ -25,6 +25,11 @@ test_template = executable('test_template', 'test_template.c',
   dependencies: madrip_dep)
 test('template', test_template, workdir: meson.current_build_dir())
 
+test_config = executable('test_config', 'test_config.c',
+  override_options: strict_options,
+  dependencies: madrip_dep)
+test('config', test_config, workdir: meson.current_build_dir())
+
 test_accuraterip = executable('test_accuraterip', 'test_accuraterip.c',
   override_options: strict_options,
   dependencies: madrip_dep)
@@ -33,6 +38,12 @@ test('accuraterip', test_accuraterip, args: [image[0], image[1]])
 test_metadata = executable('test_metadata', 'test_metadata.c',
   override_options: strict_options,
   dependencies: madrip_dep)
+# The programs' configuration file is never the user's: these name a
+# directory that does not exist, so there is none unless a test gives one.
+config_home = meson.current_build_dir() / 'no-config-home'
+config_env = environment({'XDG_CONFIG_HOME': config_home,
+                          'APPDATA': config_home})
+
 if get_option('cli').allowed() and curl_dep.found()
   # Against a fake MusicBrainz that test_metadata.py runs on localhost.
   test('metadata', python,
@@ -43,6 +54,7 @@ if get_option('cli').allowed() and curl_dep.found()
            find_program('metaflac', required: false).found()
              ? find_program('metaflac').full_path() : ''],
     depends: [test_metadata, madrip_exe, image],
+    env: config_env,
     timeout: 120,
   )
 else
@@ -60,5 +72,6 @@ if get_option('cli').allowed()
            flac_prog.found() ? flac_prog.full_path() : '',
            metaflac_prog.found() ? metaflac_prog.full_path() : ''],
     depends: [madrip_exe, image],
+    env: config_env,
   )
 endif

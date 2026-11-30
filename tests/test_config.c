@@ -1,0 +1,520 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * The configuration file: reading, changing and saving it as it was, the
+ * schema, and where it is.
+ */
+
+#if !defined(_WIN32)
+#define _POSIX_C_SOURCE 200809L /* setenv */
+#endif
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <madrip/madrip.h>
+
+static int failures;
+
+#define CHECK(cond)                                                          \
+    do {                                                                     \
+        if (!(cond)) {                                                       \
+            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
+                    #cond);                                                  \
+            failures++;                                                      \
+        }                                                                    \
+    } while (0)
+
+#define CHECK_OK(call, err)                                                  \
+    do {                                                                     \
+        if ((call) != MADRIP_OK) {                                           \
+            fprintf(stderr, "%s:%d: %s: %s\n", __FILE__, __LINE__, #call,    \
+                    (err).message);                                          \
+            failures++;                                                      \
+        }                                                                    \
+    } while (0)
+
+#define FILE_NAME "test-config.conf"
+
+static madrip_config *parse(const char *text)
+{
+    madrip_error err;
+    madrip_config *c = NULL;
+    CHECK_OK(madrip_config_parse(text, strlen(text), "t.conf", &c, &err),
+             err);
+    return c;
+}
+
+/* What saving @c writes (malloc'd). */
+static char *saved(const madrip_config *c)
+{
+    madrip_error err;
+    CHECK_OK(madrip_config_save(c, FILE_NAME, &err), err);
+    FILE *f = fopen(FILE_NAME, "rb");
+    if (!f)
+        return NULL;
+    static char buf[8192];
+    size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    buf[n] = '\0';
+    char *s = malloc(n + 1);
+    if (s)
+        memcpy(s, buf, n + 1);
+    return s;
+}
+
+static bool saves_as(const madrip_config *c, const char *want)
+{
+    char *got = saved(c);
+    bool same = got && strcmp(got, want) == 0;
+    if (!same)
+        fprintf(stderr, "saved:\n---\n%s---\nnot:\n---\n%s---\n",
+                got ? got : "(nothing)", want);
+    free(got);
+    return same;
+}
+
+static void bad(const char *text, const char *where)
+{
+    madrip_error err;
+    madrip_config *c = NULL;
+    CHECK(madrip_config_parse(text, strlen(text), "t.conf", &c, &err) ==
+          MADRIP_ERR_PARSE);
+    CHECK(c == NULL);
+    if (!strstr(err.message, where)) {
+        fprintf(stderr, "\"%s\": \"%s\" does not say \"%s\"\n", text,
+                err.message, where);
+        failures++;
+    }
+}
+
+static void test_reading(void)
+{
+    madrip_config *c = parse("# madrip\n"
+                             "\n"
+                             "[output]\n"
+                             "format = flac,mp3\n"
+                             "  Naming=%artist%/%title%  \n"
+                             "; another comment\n"
+                             "[Drive]\n"
+                             "retries = 5\n"
+                             "retries = 7\n"
+                             "device =\n"
+                             "[tags]\n"
+                             "COMMENT = \" spaced \"\n"
+                             "GENRE = \"say \\\"hi\\\" \\\\ there\"\n"
+                             "[output]\n"
+                             "directory = ~/Music\n");
+    if (!c)
+        return;
+    CHECK(strcmp(madrip_config_get(c, "output", "format"), "flac,mp3") == 0);
+    /* Names in any case; spaces around the value are not part of it. */
+    CHECK(strcmp(madrip_config_get(c, "OUTPUT", "naming"),
+                 "%artist%/%title%") == 0);
+    /* The last value; an empty one. */
+    CHECK(strcmp(madrip_config_get(c, "drive", "retries"), "7") == 0);
+    CHECK(madrip_config_line(c, "drive", "retries") == 9);
+    CHECK(strcmp(madrip_config_get(c, "drive", "device"), "") == 0);
+    CHECK(madrip_config_get(c, "drive", "offset") == NULL);
+    CHECK(madrip_config_line(c, "drive", "offset") == 0);
+    /* Quotes keep spaces; \" and \\ inside. */
+    CHECK(strcmp(madrip_config_get(c, "tags", "COMMENT"), " spaced ") == 0);
+    CHECK(strcmp(madrip_config_get(c, "tags", "genre"),
+                 "say \"hi\" \\ there") == 0);
+    /* A section twice adds up. */
+    CHECK(madrip_config_count(c, "output") == 3);
+    const char *key, *value;
+    int line;
+    CHECK(madrip_config_entry(c, "output", 2, &key, &value, &line));
+    CHECK(strcmp(key, "directory") == 0 && line == 15);
+    CHECK(!madrip_config_entry(c, "output", 3, &key, &value, NULL));
+    CHECK(strcmp(madrip_config_section(c, 0), "output") == 0);
+    CHECK(strcmp(madrip_config_section(c, 1), "Drive") == 0);
+    CHECK(strcmp(madrip_config_section(c, 2), "tags") == 0);
+    CHECK(madrip_config_section(c, 3) == NULL);
+
+    long n = 0;
+    bool b = false;
+    CHECK(madrip_config_get_int(c, "drive", "retries", &n) && n == 7);
+    CHECK(!madrip_config_get_int(c, "output", "format", &n) && n == 7);
+    CHECK(!madrip_config_get_bool(c, "drive", "retries", &b));
+    madrip_config_free(c);
+
+    c = parse("[a]\nx = Yes\ny = OFF\nz = maybe\n");
+    if (c) {
+        CHECK(madrip_config_get_bool(c, "a", "x", &b) && b);
+        CHECK(madrip_config_get_bool(c, "a", "y", &b) && !b);
+        CHECK(!madrip_config_get_bool(c, "a", "z", &b));
+        madrip_config_free(c);
+    }
+
+    /* Nothing at all, and a byte order mark. */
+    c = parse("");
+    CHECK(c && madrip_config_section(c, 0) == NULL);
+    madrip_config_free(c);
+    c = parse("\xEF\xBB\xBF[a]\nk = v");
+    CHECK(c && strcmp(madrip_config_get(c, "a", "k"), "v") == 0);
+    madrip_config_free(c);
+    /* NULLs. */
+    CHECK(madrip_config_get(NULL, "a", "k") == NULL);
+    CHECK(madrip_config_count(NULL, "a") == 0);
+
+    bad("[a\n", "t.conf:1:");
+    bad("[a]\nnot a setting\n", "t.conf:2: expected");
+    bad("k = v\n", "before any [section]");
+    bad("[a b]\n", "section's name");
+    bad("[a]\nkey word = v\n", "a key is");
+    bad("[a]\nk = \"open\n", "not closed");
+    bad("[a]\nk = \"a\" b\n", "after the closing quote");
+    bad("[a]\nk = \"a\\q\"\n", "backslash");
+    madrip_error err;
+    madrip_config *none = NULL;
+    static const char nul[] = "[a]\nk = \0\n";
+    CHECK(madrip_config_parse(nul, sizeof(nul) - 1, "t.conf", &none, &err) ==
+          MADRIP_ERR_PARSE);
+    CHECK(strstr(err.message, "t.conf:2: a NUL byte") != NULL);
+}
+
+static void test_changing(void)
+{
+    madrip_error err;
+    const char *text = "# My settings\n"
+                       "[output]\n"
+                       "# the formats\n"
+                       "format = flac\n"
+                       "naming = %title%\n"
+                       "\n"
+                       "[tags]\n"
+                       "COMMENT = one\n"
+                       "COMMENT = two\n";
+    madrip_config *c = parse(text);
+    if (!c)
+        return;
+    /* Unchanged, it saves as it was read. */
+    CHECK(saves_as(c, text));
+
+    /* A value changed in place; a new key after its section's last; a new
+     * section at the end, after a blank line. */
+    CHECK_OK(madrip_config_set(c, "output", "format", "flac,mp3", &err),
+             err);
+    CHECK_OK(madrip_config_set(c, "Output", "directory", "~/Music", &err),
+             err);
+    CHECK_OK(madrip_config_set(c, "drive", "retries", "5", &err), err);
+    CHECK(madrip_config_line(c, "output", "format") == 0);
+    CHECK(saves_as(c, "# My settings\n"
+                      "[output]\n"
+                      "# the formats\n"
+                      "format = flac,mp3\n"
+                      "naming = %title%\n"
+                      "directory = ~/Music\n"
+                      "\n"
+                      "[tags]\n"
+                      "COMMENT = one\n"
+                      "COMMENT = two\n"
+                      "\n"
+                      "[drive]\n"
+                      "retries = 5\n"));
+
+    /* Set replaces every value, in the first's place; add adds one;
+     * NULL removes. */
+    CHECK_OK(madrip_config_set(c, "tags", "comment", "three", &err), err);
+    CHECK_OK(madrip_config_add(c, "tags", "GENRE", "Pop", &err), err);
+    CHECK_OK(madrip_config_add(c, "tags", "GENRE", "Dance", &err), err);
+    CHECK_OK(madrip_config_set(c, "output", "naming", NULL, &err), err);
+    CHECK_OK(madrip_config_set(c, "output", "absent", NULL, &err), err);
+    /* Values that need quotes get them. */
+    CHECK_OK(madrip_config_set(c, "drive", "device", " a \"b\" ", &err),
+             err);
+    CHECK_OK(madrip_config_set(c, "drive", "offset", "\"x\\y", &err), err);
+    CHECK_OK(madrip_config_set(c, "drive", "paranoia", "", &err), err);
+    CHECK(saves_as(c, "# My settings\n"
+                      "[output]\n"
+                      "# the formats\n"
+                      "format = flac,mp3\n"
+                      "directory = ~/Music\n"
+                      "\n"
+                      "[tags]\n"
+                      "COMMENT = three\n"
+                      "GENRE = Pop\n"
+                      "GENRE = Dance\n"
+                      "\n"
+                      "[drive]\n"
+                      "retries = 5\n"
+                      "device = \" a \\\"b\\\" \"\n"
+                      "offset = \"\\\"x\\\\y\"\n"
+                      "paranoia =\n"));
+    /* ...and read back as they were set. */
+    madrip_config *back = NULL;
+    CHECK_OK(madrip_config_load(FILE_NAME, false, &back, &err), err);
+    if (back) {
+        CHECK(strcmp(madrip_config_get(back, "drive", "device"),
+                     " a \"b\" ") == 0);
+        CHECK(strcmp(madrip_config_get(back, "drive", "offset"), "\"x\\y") ==
+              0);
+        CHECK(madrip_config_count(back, "tags") == 3);
+        madrip_config_free(back);
+    }
+
+    /* Names and values it will not write. */
+    CHECK(madrip_config_set(c, "a b", "k", "v", &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_config_set(c, "a", "k=", "v", &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_config_set(c, "a", "k", "two\nlines", &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_config_add(c, "a", "k", NULL, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    madrip_config_free(c);
+
+    /* An empty configuration, and CR LF kept. */
+    CHECK_OK(madrip_config_new(&c, &err), err);
+    CHECK_OK(madrip_config_set(c, "output", "format", "wav", &err), err);
+    CHECK(saves_as(c, "[output]\nformat = wav\n"));
+    madrip_config_free(c);
+    c = parse("[a]\r\nk = v\r\n");
+    if (c) {
+        CHECK(strcmp(madrip_config_get(c, "a", "k"), "v") == 0);
+        CHECK_OK(madrip_config_set(c, "a", "j", "w", &err), err);
+        CHECK(saves_as(c, "[a]\r\nk = v\r\nj = w\r\n"));
+        madrip_config_free(c);
+    }
+
+    /* Loading: a file that is not there. */
+    remove(FILE_NAME);
+    CHECK(madrip_config_load(FILE_NAME, false, &c, &err) == MADRIP_ERR_OPEN);
+    CHECK_OK(madrip_config_load(FILE_NAME, true, &c, &err), err);
+    CHECK(c && madrip_config_section(c, 0) == NULL);
+    madrip_config_free(c);
+    /* Saving makes the directories, and leaves no temporary file. */
+    CHECK_OK(madrip_config_new(&c, &err), err);
+    CHECK_OK(madrip_config_set(c, "a", "k", "v", &err), err);
+    CHECK_OK(madrip_config_save(c, "test-config-dir/sub/madrip.conf", &err),
+             err);
+    madrip_config_free(c);
+    FILE *f = fopen("test-config-dir/sub/madrip.conf.tmp", "rb");
+    CHECK(f == NULL);
+    if (f)
+        fclose(f);
+    CHECK(remove("test-config-dir/sub/madrip.conf") == 0);
+    remove("test-config-dir/sub");
+    remove("test-config-dir");
+    remove(FILE_NAME);
+}
+
+static void test_schema(madrip_ctx *ctx)
+{
+    madrip_error err;
+    size_t count = 0;
+    for (const madrip_config_key *k; (k = madrip_config_schema(count));
+         count++) {
+        CHECK(k->section && k->key && k->option && k->description);
+        CHECK(madrip_config_schema_find(k->section, k->key) == k);
+        /* Each default is a value of its own type. */
+        if (k->fallback &&
+            madrip_config_check_value(ctx, k->section, k->key, k->fallback,
+                                      &err) != MADRIP_OK) {
+            fprintf(stderr, "[%s] %s: the default \"%s\": %s\n", k->section,
+                    k->key, k->fallback, err.message);
+            failures++;
+        }
+    }
+    CHECK(count >= 15);
+    CHECK(madrip_config_schema_find("DRIVE", "Paranoia") != NULL);
+    CHECK(madrip_config_schema_find("drive", "tracks") == NULL);
+
+    struct {
+        const char *section, *key, *value;
+        bool ok;
+    } values[] = {
+        {"drive", "paranoia", "overlap", true},
+        {"drive", "paranoia", "Full", true},
+        {"drive", "paranoia", "most", false},
+        {"drive", "retries", "1000", true},
+        {"drive", "retries", "0", false},
+        {"drive", "retries", "ten", false},
+        {"drive", "offset", "auto", true},
+        {"drive", "offset", "-48", true},
+        {"drive", "offset", "6000", false},
+        {"accuraterip", "enabled", "no", true},
+        {"accuraterip", "enabled", "maybe", false},
+        {"replaygain", "peak", "sample", true},
+        {"replaygain", "peak", "loud", false},
+        {"cli", "verbose", "3", false},
+        {"output", "naming", "%artist%/%title%", true},
+        {"output", "naming", "$if(%artist%", false},
+        {"output", "format", "flac,wav", true},
+        {"output", "format", "flac,ogg", false},
+        {"output", "format", "wav,wav", false},
+        {"output", "format", "wav,", false},
+        {"metadata", "providers", "none", true},
+        {"metadata", "providers", "cdtext,musicbrainz", true},
+        {"metadata", "providers", "discogs", false},
+        {"tags", "COMMENT", "anything", true},
+        {"format.wav", "level", "1", false}, /* wav takes no options */
+        {"format.ogg", "quality", "5", false},
+        {"metadata.cdtext", "x", "1", false},
+        {"metadata.nothing", "x", "1", false},
+        {"output", "colour", "blue", false},
+        {"elsewhere", "k", "v", false},
+    };
+    for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); i++) {
+        madrip_status st = madrip_config_check_value(
+            ctx, values[i].section, values[i].key, values[i].value, &err);
+        if ((st == MADRIP_OK) != values[i].ok) {
+            fprintf(stderr, "[%s] %s = %s: %s, not %s\n", values[i].section,
+                    values[i].key, values[i].value,
+                    st == MADRIP_OK ? "taken" : err.message,
+                    values[i].ok ? "taken" : "refused");
+            failures++;
+        }
+    }
+    CHECK(madrip_config_check_value(ctx, "drive", "paranoia", "most",
+                                    &err) == MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(strstr(err.message, "off, overlap or full") != NULL);
+
+    /* Formats' and providers' own options, where this build has them. */
+    const madrip_encoder_info *flac = madrip_encoder_find("flac");
+    if (flac && flac->available) {
+        CHECK(madrip_config_check_value(ctx, "format.flac",
+                                        "compression-level", "5",
+                                        &err) == MADRIP_OK);
+        CHECK(madrip_config_check_value(ctx, "format.flac",
+                                        "compression-level", "99",
+                                        &err) != MADRIP_OK);
+    }
+    const madrip_provider_info *mb = madrip_provider_find("musicbrainz");
+    if (mb && mb->available) {
+        CHECK(madrip_config_check_value(ctx, "metadata.musicbrainz",
+                                        "interval", "2000",
+                                        &err) == MADRIP_OK);
+        CHECK(madrip_config_check_value(ctx, "metadata.musicbrainz",
+                                        "interval", "-1", &err) != MADRIP_OK);
+        /* Without a context, they are taken as they are. */
+        CHECK(madrip_config_check_value(NULL, "metadata.musicbrainz",
+                                        "interval", "-1", &err) == MADRIP_OK);
+    }
+}
+
+static int warnings;
+
+static void count_warning(void *opaque, const char *message)
+{
+    (void)opaque;
+    (void)message;
+    warnings++;
+}
+
+static void test_validate(madrip_ctx *ctx)
+{
+    madrip_error err;
+    madrip_config *c = parse("[output]\n"
+                             "format = wav\n"
+                             "colour = blue\n"         /* unknown key */
+                             "[elsewhere]\n"           /* unknown section */
+                             "k = v\n"
+                             "[format.ogg]\n"          /* unknown format */
+                             "quality = 5\n"
+                             "[tags]\n"
+                             "COMMENT = hi\n");
+    if (!c)
+        return;
+    warnings = 0;
+    CHECK_OK(madrip_config_validate(c, ctx, count_warning, NULL, &err), err);
+    CHECK(warnings == 3);
+    CHECK_OK(madrip_config_validate(c, ctx, NULL, NULL, &err), err);
+    madrip_config_free(c);
+
+    c = parse("[drive]\nretries = 5\n\n[drive]\nparanoia = most\n");
+    if (c) {
+        CHECK(madrip_config_validate(c, ctx, NULL, NULL, &err) ==
+              MADRIP_ERR_INVALID_ARGUMENT);
+        CHECK(strstr(err.message, "t.conf:5: [drive] paranoia:") != NULL);
+        madrip_config_free(c);
+    }
+}
+
+#ifdef _WIN32
+static void set_env(const char *name, const char *value)
+{
+    _putenv_s(name, value ? value : "");
+}
+#else
+static void set_env(const char *name, const char *value)
+{
+    if (value)
+        setenv(name, value, 1);
+    else
+        unsetenv(name);
+}
+#endif
+
+static void test_paths(void)
+{
+    madrip_error err;
+    char *path = NULL;
+#ifdef _WIN32
+    set_env("APPDATA", "C:\\Users\\me\\AppData\\Roaming");
+    CHECK_OK(madrip_config_default_path(&path, &err), err);
+    CHECK(path && strcmp(path, "C:\\Users\\me\\AppData\\Roaming/madrip/"
+                               "madrip.conf") == 0);
+    free(path);
+    set_env("USERPROFILE", "C:\\Users\\me");
+    CHECK_OK(madrip_config_expand_path("~/Music", &path, &err), err);
+    CHECK(path && strcmp(path, "C:\\Users\\me/Music") == 0);
+    free(path);
+#else
+    set_env("XDG_CONFIG_HOME", "/xdg");
+    CHECK_OK(madrip_config_default_path(&path, &err), err);
+    CHECK(path && strcmp(path, "/xdg/madrip/madrip.conf") == 0);
+    free(path);
+    /* A relative one is ignored, as the specification says. */
+    set_env("XDG_CONFIG_HOME", "relative");
+    set_env("HOME", "/home/me");
+    CHECK_OK(madrip_config_default_path(&path, &err), err);
+#ifdef __APPLE__
+    CHECK(path && strcmp(path, "/home/me/Library/Application Support/"
+                               "madrip/madrip.conf") == 0);
+#else
+    CHECK(path && strcmp(path, "/home/me/.config/madrip/madrip.conf") == 0);
+#endif
+    free(path);
+    CHECK_OK(madrip_config_expand_path("~/Music", &path, &err), err);
+    CHECK(path && strcmp(path, "/home/me/Music") == 0);
+    free(path);
+    CHECK_OK(madrip_config_expand_path("~", &path, &err), err);
+    CHECK(path && strcmp(path, "/home/me") == 0);
+    free(path);
+    set_env("XDG_CONFIG_HOME", NULL);
+    set_env("HOME", NULL);
+    CHECK(madrip_config_default_path(&path, &err) == MADRIP_ERR_UNSUPPORTED);
+    CHECK(path == NULL);
+#endif
+    /* Only a "~/" at the start is the home directory. */
+    CHECK_OK(madrip_config_expand_path("a/~/b", &path, &err), err);
+    CHECK(path && strcmp(path, "a/~/b") == 0);
+    free(path);
+    CHECK_OK(madrip_config_expand_path("~user/b", &path, &err), err);
+    CHECK(path && strcmp(path, "~user/b") == 0);
+    free(path);
+}
+
+int main(void)
+{
+    madrip_error err;
+    madrip_ctx *ctx = NULL;
+    if (madrip_ctx_new(&ctx, &err) != MADRIP_OK) {
+        fprintf(stderr, "%s\n", err.message);
+        return 1;
+    }
+    test_reading();
+    test_changing();
+    test_schema(ctx);
+    test_validate(ctx);
+    test_paths();
+    madrip_ctx_free(ctx);
+    if (failures)
+        fprintf(stderr, "%d checks failed\n", failures);
+    return failures ? 1 : 0;
+}

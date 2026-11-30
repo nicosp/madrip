@@ -57,8 +57,8 @@ def cue_layout(sheet):
             for n, (i0, i1) in sorted(tracks.items())]
 
 
-def run(madrip, *args, expect=0):
-    p = subprocess.run([madrip, *args], capture_output=True)
+def run(madrip, *args, expect=0, env=None):
+    p = subprocess.run([madrip, *args], capture_output=True, env=env)
     if p.returncode != expect:
         sys.exit(f'madrip {" ".join(args)}: exit {p.returncode}, wanted '
                  f'{expect}\n{p.stderr.decode(errors="replace")}')
@@ -104,6 +104,136 @@ def files_under(directory):
 def read_file(*parts):
     with open(os.path.join(*parts), 'rb') as f:
         return f.read()
+
+
+def write_text(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(text)
+
+
+def check_config(madrip, cue, work, track_bytes):
+    """The configuration file: its settings, the options over them, its
+    errors, where it is, and madrip config."""
+    conf = os.path.join(work, 'conf', 'madrip.conf')
+    write_text(conf, """# A test's settings.
+[output]
+format = pcm
+naming = %tracknumber% %comment%
+
+[metadata]
+providers = none
+
+[accuraterip]
+enabled = false
+
+[replaygain]
+enabled = false
+
+[cli]
+quiet = true
+
+[tags]
+COMMENT = from the config
+""")
+    rip = ('rip', '-d', cue, '-t', '1')
+
+    # Its settings, its tags among them.
+    out = os.path.join(work, 'conf-rip')
+    p = run(madrip, '--config', conf, *rip, '-o', out)
+    assert p.stderr == b'', p.stderr  # quiet
+    name = 'Unknown Artist - Unknown Album.log'
+    assert files_under(out) == ['01 from the config.pcm', name], \
+        files_under(out)
+    assert read_file(out, '01 from the config.pcm') == track_bytes(1)
+    log = read_file(out, name).decode()
+    assert 'ReplayGain:     off' in log, log
+    assert 'AccurateRip:    off' in log, log
+    assert 'Release:        none' in log, log
+
+    # The options given override it.
+    out = os.path.join(work, 'conf-over')
+    p = run(madrip, '--config', conf, *rip, '-o', out, '-f', 'wav',
+            '-T', 'COMMENT=from the command line', '--replaygain',
+            '--no-quiet')
+    assert 'Track 01' in p.stderr.decode(), p.stderr
+    assert files_under(out) == ['01 from the command line.wav', name], \
+        files_under(out)
+    assert 'ReplayGain:     2.0' in read_file(out, name).decode()
+
+    # --no-config reads none.
+    out = os.path.join(work, 'conf-none')
+    run(madrip, '--config', conf, '--no-config', '-q', *rip, '-o', out,
+        '-m', 'none', '--no-accuraterip', '-f', 'pcm', '-n', 'x')
+    assert files_under(out) == sorted(['x.pcm', name]), files_under(out)
+
+    # A bad value stops it, saying where; an unknown key is a warning.
+    bad = os.path.join(work, 'conf', 'bad.conf')
+    write_text(bad, '[output]\nformat = pcm\n\n[drive]\nparanoia = most\n')
+    p = run(madrip, '--config', bad, *rip, '-o', out, expect=2)
+    assert f'{bad}:5: [drive] paranoia: "most" is not off, overlap or ' \
+           'full' in p.stderr.decode(), p.stderr
+    write_text(bad, '[format.pcm]\nlevel = 1\n')
+    p = run(madrip, '--config', bad, *rip, '-o', out, expect=2)
+    assert f'{bad}:2: [format.pcm] level:' in p.stderr.decode(), p.stderr
+    write_text(bad, '[output]\ncolour = blue\n[cli]\nquiet = true\n'
+                    '[metadata]\nproviders = none\n')
+    p = run(madrip, '--config', bad, *rip, '-o', out, '--no-accuraterip',
+            '-f', 'pcm')
+    assert f'warning: {bad}:2: [output] colour is not a setting' in \
+        p.stderr.decode(), p.stderr
+    write_text(bad, '[output\n')
+    p = run(madrip, '--config', bad, 'toc', '-d', cue, expect=2)
+    assert f'{bad}:1:' in p.stderr.decode(), p.stderr
+    run(madrip, '--config', os.path.join(work, 'conf', 'missing.conf'),
+        'toc', '-d', cue, expect=2)
+
+    # The user's own, where XDG_CONFIG_HOME (or APPDATA) says; ~/ in paths.
+    home = os.path.join(work, 'home')
+    env = dict(os.environ, XDG_CONFIG_HOME=os.path.join(home, 'xdg'),
+               APPDATA=os.path.join(home, 'xdg'), HOME=home,
+               USERPROFILE=home)
+    mine = os.path.join(home, 'xdg', 'madrip', 'madrip.conf')
+    p = run(madrip, 'config', 'path', env=env)
+    assert p.stdout.decode().strip() == mine, p.stdout
+    write_text(mine, '[output]\nformat = pcm\ndirectory = ~/Music\n'
+                     'naming = mine%tracknumber%\n[cli]\nquiet = true\n'
+                     '[metadata]\nproviders = none\n'
+                     '[accuraterip]\nenabled = no\n')
+    run(madrip, *rip, env=env)
+    assert 'mine01.pcm' in files_under(os.path.join(home, 'Music')), \
+        files_under(os.path.join(home, 'Music'))
+
+    # madrip config: its changes keep the file as it was otherwise.
+    edited = os.path.join(work, 'conf', 'edited.conf')
+    write_text(edited, '# Mine.\n[output]\n# the formats\nformat = pcm\n')
+    def config(*args, expect=0):
+        return run(madrip, '--config', edited, 'config', *args,
+                   expect=expect)
+    config('set', 'output.format', 'flac,wav')
+    config('set', 'drive.offset', '-48')  # a value like an option
+    config('add', 'tags.GENRE', 'Pop')
+    config('add', 'tags.GENRE', 'Dance')
+    config('set', 'format.wav.x', '1', expect=2)  # wav takes no options
+    config('set', 'output.format', 'ogg', expect=2)
+    config('set', 'nodot', '1', expect=2)
+    assert read_file(edited).decode() == (
+        '# Mine.\n[output]\n# the formats\nformat = flac,wav\n\n'
+        '[drive]\noffset = -48\n\n[tags]\nGENRE = Pop\nGENRE = Dance\n'), \
+        read_file(edited)
+    assert config('get', 'drive.offset').stdout == b'-48\n'
+    config('get', 'drive.retries', expect=1)  # not set
+    config('unset', 'tags.GENRE')
+    assert b'GENRE' not in read_file(edited)
+    listing = config().stdout.decode()  # list, the default
+    for want in (f'# {edited}', 'drive.offset = -48',
+                 'drive.retries = 20  (the default)',
+                 'drive.device  (not set)', '    --retries: Retries of a',
+                 'output.format = flac,wav'):
+        assert want in listing, listing
+    config('bogus', expect=2)
+    config('get', expect=2)
+    run(madrip, '--no-config', 'config', 'path', expect=2)
 
 
 def check_silent(madrip, cue, work, track_bytes):
@@ -160,6 +290,7 @@ def main():
                     '-f', name, '-o', os.path.join(work, 'x'), expect=2)
             assert b'built without' in p.stderr, p.stderr
 
+    check_config(madrip, cue, work, track_bytes)
     check_silent(madrip, cue, work, track_bytes)
     if 'mp3' in built:
         check_mp3(madrip, cue, work, track_bytes)

@@ -127,6 +127,44 @@ peaks, and `--no-replaygain` leaves ReplayGain out.
 Raw PCM is 16-bit signed, little-endian, interleaved stereo at 44.1 kHz:
 the bytes on the disc.
 
+### Configuration file
+
+Each option but `-t`, `--release` and `-T` has a setting in a
+configuration file, which the options given override. It is an INI file,
+in UTF-8:
+
+```ini
+# ~/.config/madrip/madrip.conf
+[output]
+format = flac,mp3
+directory = ~/Music
+naming = %album artist%/%album%/%tracknumber% - %title%
+
+[drive]
+paranoia = full
+
+[format.flac]
+compression-level = 8
+
+[tags]
+COMMENT = ripped with madrip
+```
+
+`[format.NAME]` holds a format's options (`-O`), `[metadata.NAME]` a
+provider's (`-M`), and `[tags]` tags for every rip, which `-T` overrides.
+`madrip config` lists every setting with its option, default and what it
+is set to; `madrip config set output.format flac,mp3`, `get`, `add` (one
+more tag value) and `unset` change it, keeping the rest of the file,
+comments included, as it was. A bad value stops madrip, naming the file and
+line; an unknown key is a warning.
+
+The file is `$XDG_CONFIG_HOME/madrip/madrip.conf`, else
+`~/.config/madrip/madrip.conf` (`~/Library/Application Support/madrip/` on
+macOS, `%APPDATA%\madrip\` on Windows); `madrip config path` says which.
+`--config FILE` reads another, `--no-config` none. Each `--no-` option has
+its opposite (`--accuraterip`, `--replaygain`, `--no-quiet`) to undo the
+file's setting.
+
 ## Building
 
 madrip needs Meson 1.3 or newer and a C11 compiler: GCC, Clang or MSVC.
@@ -204,6 +242,10 @@ See `lib/include/madrip/madrip.h`. In short:
   ReplayGain measurement the same samples;
 - MP3 files carry an ID3v2.4 tag with the frames Picard writes, and LAME's
   Info frame, so they play gapless;
+- the configuration file is the library's (`madrip/config.h`), so the
+  programs share it: reading and saving it keeps the file as it was but
+  for what changed, and its schema lists every setting with its type,
+  default, option and description, for a settings dialog to be built from;
 - a format is one file in `lib/src/` implementing the interface in
   `lib/src/encoder.h`, and a metadata provider one implementing
   `lib/src/provider.h`.

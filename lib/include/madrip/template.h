@@ -64,6 +64,11 @@ extern "C" {
     "$if2(%album artist%,Unknown Artist)/$if2(%album%,Unknown Album)/"    \
     "$if($greater(%totaldiscs%,1),%discnumber%-)%tracknumber%[ - %title%]"
 
+/** The default name of a rip's cue sheet and log, without the extension,
+ * next to its first track. */
+#define MADRIP_TEMPLATE_ALBUM_DEFAULT                                       \
+    "$if2(%album artist%,Unknown Artist) - $if2(%album%,Unknown Album)"
+
 typedef struct madrip_template madrip_template;
 
 /** Parse @p text; a syntax error says where. */

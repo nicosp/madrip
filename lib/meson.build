@@ -16,6 +16,7 @@ sources = files(
   'src/accuraterip.c',
   'src/checksum.c',
   'src/compat.c',
+  'src/config.c',
   'src/discid.c',
   'src/drive.c',
   'src/enc_pcm.c',
