@@ -79,6 +79,14 @@ know:
   leaves such a cache's segments: on that drive about 22 sectors at each
   of its 1200-sector block joins were read from the disc once.
 
+Plain first (`[drive] plain-first`, `--no-plain-first` to turn it off): a
+track AccurateRip or the CTDB knows is read without paranoia first, which
+is fast, as dBpoweramp does; only if their rips do not vouch for it is it
+read again with paranoia, and those two reads are then reading it twice.
+Each read goes to a temporary file beside the track's, and only the one
+kept is encoded. On the real drive, three tracks the databases know took
+50 s this way, where paranoia took 48 s for one of them.
+
 A database that knows a track, none of whose rips match, may hold
 another pressing's, whose audio sits a few hundred samples away: madrip
 looks within 5 sectors either way, as CUETools does, from the samples at

@@ -576,6 +576,50 @@ def main():
         got = re.findall(r'Verified by (.*)', pp.stderr)
         assert got == want, (how, got, pp.stderr)
 
+    # Plain first (with paranoia asked for): a track AccurateRip knows is
+    # read without it and kept; one it knows otherwise is read again with
+    # paranoia, the two reads alike, and still not verified.  The files
+    # are the same as without paranoia, and no read is left behind.
+    plain_base = work + '-plain-base'
+    pb = subprocess.run([madrip, 'rip', '-q', '-d', cue, '-f', 'pcm', '-m',
+                         'none', *nocaa, '--verify', 'none', '--deemphasis',
+                         'never', '-n', '%tracknumber%', '-o', plain_base],
+                        capture_output=True, text=True, encoding='utf-8')
+    assert pb.returncode == 0, pb.stderr
+    for which, code, want in (('ar', 0, 'Read plainly: the databases vouch '
+                                           'for it'),
+                               ('badar', 3, 'not vouched for: read again '
+                                            'with paranoia, the same')):
+        out = work + '-plain-' + which
+        pp = subprocess.run([madrip, 'rip', '-d', cue, '-f', 'pcm', '-m',
+                             'none', *nocaa, '-p', 'full', '--deemphasis',
+                             'never', '-n', '%tracknumber%',
+                             '--verify', 'accuraterip,double-read',
+                             '--accuraterip-server', f'{base}/{which}',
+                             '-o', out],
+                            capture_output=True, text=True, encoding='utf-8')
+        assert pp.returncode == code, (which, pp.returncode, pp.stderr)
+        assert pp.stderr.count(want) == 3, (which, pp.stderr)
+        for name in ('01.pcm', '02.pcm', '03.pcm'):
+            with open(os.path.join(out, name), 'rb') as f, \
+                    open(os.path.join(plain_base, name), 'rb') as g:
+                assert f.read() == g.read(), (which, name)
+        assert not [f for f in os.listdir(out) if '.read' in f], \
+            os.listdir(out)
+    with open(os.path.join(work + '-plain-badar',
+                           'Unknown Artist - Unknown Album.log'),
+              encoding='utf-8') as f:
+        text = f.read()
+    assert 'First read:   plain, CRC32 ' in text, text
+    # Without it, paranoia from the start.
+    pn = subprocess.run([madrip, 'rip', '-d', cue, '-f', 'pcm', '-m', 'none',
+                         *nocaa, '-p', 'full', '--no-plain-first',
+                         '--verify', 'accuraterip',
+                         '--accuraterip-server', f'{base}/ar',
+                         '-o', work + '-plain-off'],
+                        capture_output=True, text=True, encoding='utf-8')
+    assert pn.returncode == 0 and 'Read plainly' not in pn.stderr, pn.stderr
+
     # Neither database knows it: read again, by default, as the last way.
     assert 'The CTDB does not know this disc yet' in p.stderr, p.stderr
     assert 'Read again: CRC32' in p.stderr, p.stderr

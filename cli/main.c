@@ -90,6 +90,7 @@ struct options {
     const char *cover_server;           /* --cover-art-server */
     int paranoia;                       /* -1: by the drive */
     int retries;                        /* 0: the default */
+    int plain_first;                    /* -1, 0 or 1: --[no-]plain-first */
     int verbose;
     /* -1 until the command line or the configuration says; then 0 or 1. */
     int replaygain;
@@ -210,6 +211,9 @@ static void usage(FILE *f)
         "  -p, --paranoia LEVEL  off, overlap or full (default: full for\n"
         "                        drives, off for images)\n"
         "  -r, --retries N       retries of a bad sector (default: 20)\n"
+        "      --[no-]plain-first  read a track the databases know without\n"
+        "                        paranoia first, which is fast, and with it\n"
+        "                        only if they do not vouch for it (default)\n"
         "      --[no-]cover-art  fetch the front cover from the Cover Art\n"
         "                        Archive (the default) or not\n"
         "      --cover-size N    250, 500 (the default), 1200 or original\n"
@@ -943,7 +947,14 @@ static void rip_track_done(void *opaque, const madrip_rip_track *t)
                 stats->cache_errors);
     fprintf(stderr, "          AccurateRip v1 %08X  v2 %08X  CRC32 %08X\n",
             t->sums.accuraterip_v1, t->sums.accuraterip_v2, t->sums.crc32);
-    if (t->reread)
+    if (t->plain && !t->plain_failed)
+        fprintf(stderr, "          Read plainly: the databases vouch for it\n");
+    else if (t->plain_failed)
+        fprintf(stderr, "          Read plainly (CRC32 %08X), not vouched for: "
+                        "read again with paranoia, %s\n",
+                t->reread_crc32,
+                t->reread_matches ? "the same" : "NOT the same");
+    else if (t->reread)
         fprintf(stderr, "          Read again: CRC32 %08X, %s\n",
                 t->reread_crc32,
                 t->reread_matches ? "as the copy's"
@@ -1314,6 +1325,7 @@ static int load_settings(struct options *o)
         {"drive", "device", o->device},
         {"drive", "offset", o->offset},
         {"drive", "paranoia", o->paranoia >= 0 ? levels[o->paranoia] : NULL},
+        {"drive", "plain-first", tri(o->plain_first)},
         {"drive", "retries", o->retries ? retries : NULL},
         {"output", "directory", o->output},
         {"output", "format", o->formats},
@@ -1630,6 +1642,10 @@ static int run(int argc, char **argv, struct options *o)
             o->verbose += 2;
         } else if (take(argc, argv, &i, NULL, "--verify", &v)) {
             o->verify = v;
+        } else if (strcmp(a, "--plain-first") == 0) {
+            o->plain_first = 1;
+        } else if (strcmp(a, "--no-plain-first") == 0) {
+            o->plain_first = 0;
         } else if (take(argc, argv, &i, NULL, "--log", &v)) {
             o->verify_log = v;
         } else if (take(argc, argv, &i, NULL, "--ctdb-server", &v)) {
@@ -1812,6 +1828,7 @@ int main(int argc, char **argv)
     o.true_peak = -1;
     o.quiet = -1;
     o.single_file = -1;
+    o.plain_first = -1;
     o.cover_art = -1;
     o.cover_embed = -1;
     madrip_error err;

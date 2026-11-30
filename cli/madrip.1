@@ -116,6 +116,15 @@ full for drives and off for images by default.
 .TP
 .BR \-r ", " \-\-retries " \fIN\fR"
 Retries of a sector that does not read back the same (default: 20).
+.TP
+.BR \-\-plain-first ", " \-\-no-plain-first
+Read a track AccurateRip or the CTDB knows (when
+.B \-\-verify
+asks them) without paranoia first, which is fast: their rips check it.
+Only if they do not vouch for it is it read again with paranoia, and the
+two reads are then reading it twice.
+On by default; it does nothing with
+.BR "\-\-paranoia off" .
 
 .SS What to write
 .TP

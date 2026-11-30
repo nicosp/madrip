@@ -180,6 +180,7 @@ void madrip_rip_options_init(madrip_rip_options *o)
     o->verify[1] = MADRIP_VERIFY_CTDB;
     o->verify[2] = MADRIP_VERIFY_DOUBLE_READ;
     o->verify_count = 3;
+    o->plain_first = true;
     o->cover_art = true;
     o->cover_size = 500;
     o->cover_embed = true;
@@ -1207,6 +1208,10 @@ static madrip_status verify_track(madrip_rip *r, int n,
             if (!ok && pub->ctdb.in_database)
                 ok = other_pressing(r, n, t, m, pub);
             pub->contradicted |= !ok && pub->ctdb.in_database;
+        } else if (m == MADRIP_VERIFY_DOUBLE_READ && pub->plain_failed) {
+            /* Read twice already: plainly, then with paranoia. */
+            ok = pub->reread_matches && !pub->contradicted &&
+                 (!r->cache.caches || r->cache.places);
         } else if (m == MADRIP_VERIFY_DOUBLE_READ &&
                    copy_read_twice(r) && !pub->stats.skips &&
                    !pub->stats.cache_errors) {
@@ -1311,6 +1316,136 @@ static madrip_status track_paths(madrip_rip *r, struct ripped *done,
 /* Rip track @n of the TOC, or with @n 0 the audio before track 1's
  * INDEX 01 (@t then describes it: sectors 0 on).  *@silent says whether
  * it was digital silence; for track 0 that is not kept. */
+/* One read of a track: its samples kept in a temporary file, with their
+ * checksums (and, for other pressings, the samples at its ends). */
+struct track_read {
+    FILE *f;
+    char *path;
+    madrip_checksums sums;
+    madrip_read_stats stats;
+};
+
+static void track_read_free(struct track_read *tr)
+{
+    if (tr->f)
+        fclose(tr->f);
+    if (tr->path)
+        madrip_remove(tr->path);
+    free(tr->path);
+    memset(tr, 0, sizeof(*tr));
+}
+
+static int file_sink(void *opaque, const int16_t *samples, size_t frames)
+{
+    return fwrite(samples, 4, frames, opaque) == frames ? 0 : 1;
+}
+
+/* Read track @n (paranoia @level) to a temporary file beside its first
+ * file. */
+static madrip_status read_once(madrip_rip *r, int n, const madrip_track *t,
+                               const struct ripped *done, uint64_t frames,
+                               int level, int which,
+                               struct progress *progress,
+                               struct track_read *tr, madrip_error *err)
+{
+    const char *beside = r->to_stdout || !done->paths[0] ? "madrip-track"
+                                                          : done->paths[0];
+    size_t len = strlen(beside) + 16;
+    if (!(tr->path = malloc(len)))
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    snprintf(tr->path, len, "%s.read%d", beside, which);
+    if (!(tr->f = madrip_fopen(tr->path, "w+b")))
+        return madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot create",
+                                tr->path);
+
+    madrip_checksum checksum;
+    checksum_start(r, n, frames, &checksum);
+    madrip_tee tee = {0};
+    madrip_tee_add(&tee, madrip_checksum_sink, &checksum);
+    /* For other pressings: the samples at its ends, kept. */
+    r->cap_track = -1;
+    if (n && (verifies_by(r, MADRIP_VERIFY_ACCURATERIP) ||
+              verifies_by(r, MADRIP_VERIFY_CTDB))) {
+        if (!r->cap && !(r->cap = calloc(1, sizeof(*r->cap))))
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
+                                    "out of memory");
+        shift_capture_free(r->cap);
+        uint64_t skip_start, skip_end;
+        madrip_ctdb_track_window(&r->toc, ar_number(&r->toc, n), &skip_start,
+                                 &skip_end);
+        if (shift_capture_init(r->cap, frames, n == r->first_audio,
+                               n == r->last_audio, skip_start,
+                               skip_end) != MADRIP_OK)
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
+                                    "out of memory");
+        r->cap_track = n;
+        madrip_tee_add(&tee, shift_capture_sink, r->cap);
+    }
+    madrip_tee_add(&tee, file_sink, tr->f);
+
+    madrip_read_options ro;
+    madrip_read_options_init(&ro);
+    ro.paranoia = level;
+    ro.max_retries = r->o.max_retries;
+    ro.sink = madrip_tee_sink;
+    ro.sink_opaque = &tee;
+    ro.progress = on_progress;
+    ro.progress_opaque = progress;
+    ro.stats = &tr->stats;
+    ro.offset = r->offset;
+    /* Paranoia's own seek is one of the places that evict the cache. */
+    if (r->cache_probed && r->cache.places > 1)
+        ro.cache_flush_places = r->cache.places - 1;
+    madrip_error e;
+    madrip_status st = n ? madrip_read_track(r->drive, &r->toc, n, &ro, &e)
+                         : madrip_read_audio(r->drive, 0, t->length, &ro, &e);
+    if (st == MADRIP_ERR_SINK)
+        return madrip_set_error(err, st, "%s: cannot write", tr->path);
+    if (st != MADRIP_OK)
+        return madrip_set_error(err, st, "track %d: %s", n, e.message);
+    madrip_checksum_result(&checksum, &tr->sums);
+    return MADRIP_OK;
+}
+
+/* A database asked knows the disc: a plain read of a track can be
+ * checked by it. */
+static bool databases_know(const madrip_rip *r)
+{
+    return (verifies_by(r, MADRIP_VERIFY_ACCURATERIP) && r->ar &&
+            madrip_accuraterip_pressings(r->ar)) ||
+           (verifies_by(r, MADRIP_VERIFY_CTDB) && r->ctdb &&
+            madrip_ctdb_entries(r->ctdb));
+}
+
+/* Whether a database asked vouches for @sums: AccurateRip's or the
+ * CTDB's rips, another pressing's included.  Nothing counted. */
+static bool databases_vouch(madrip_rip *r, int n, const madrip_track *t,
+                            const madrip_checksums *sums)
+{
+    madrip_rip_track tmp;
+    memset(&tmp, 0, sizeof(tmp));
+    tmp.sums = *sums;
+    int nth = ar_number(&r->toc, n);
+    for (int i = 0; i < r->o.verify_count; i++) {
+        madrip_verify_method m = r->o.verify[i];
+        if (m == MADRIP_VERIFY_ACCURATERIP && r->ar &&
+            madrip_accuraterip_pressings(r->ar)) {
+            madrip_accuraterip_verify(r->ar, nth, sums, &tmp.ar);
+            if (tmp.ar.accurate ||
+                (tmp.ar.in_database && !tmp.ar.silent &&
+                 other_pressing(r, n, t, m, &tmp)))
+                return true;
+        } else if (m == MADRIP_VERIFY_CTDB && r->ctdb &&
+                   madrip_ctdb_entries(r->ctdb)) {
+            madrip_ctdb_verify(r->ctdb, nth, sums->ctdb_crc32, &tmp.ctdb);
+            if (tmp.ctdb.accurate ||
+                (tmp.ctdb.in_database && other_pressing(r, n, t, m, &tmp)))
+                return true;
+        }
+    }
+    return false;
+}
+
 static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
                                bool *silent, madrip_error *err)
 {
@@ -1343,108 +1478,125 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
     pub->path_count = r->output_count;
 
     uint64_t frames = (uint64_t)t->length * MADRIP_FRAMES_PER_SECTOR;
-    /* Reading twice: the drive's cache found first, so that paranoia
-     * evicts it and its own two reads of each block are of the disc. */
+    /* Plain first: a read without paranoia, which a database's rips
+     * check; paranoia only if they do not vouch for it. */
+    bool plain = r->o.plain_first && n &&
+                 paranoia_level(r) != MADRIP_PARANOIA_OFF &&
+                 databases_know(r);
+    /* Reading twice, or again: the drive's cache found first, so that it
+     * can be evicted (by paranoia too) and the reads are of the disc. */
     bool twice = verifies_by(r, MADRIP_VERIFY_DOUBLE_READ);
-    if (twice && !madrip_drive_is_image(r->drive) &&
+    if ((twice || plain) && !madrip_drive_is_image(r->drive) &&
         paranoia_level(r) == MADRIP_PARANOIA_FULL)
         probe_cache(r);
-    /* The copy; then, if it is to be, another read: each its half of the
-     * progress. */
-    struct progress progress = {r, n, 0,
-                                twice && !copy_read_twice(r) ? 2 : 1};
-    madrip_writer *writer = r->image;
-    madrip_error e;
-    if (!writer &&
-        (st = madrip_writer_open(&writer, r->output_count, r->outputs, paths,
-                                 done->tags, frames, &e)) != MADRIP_OK)
-        return madrip_set_error(err, st, "track %d: %s", n, e.message);
-
-    madrip_checksum checksum;
-    checksum_start(r, n, frames, &checksum);
-    *silent = false;
-    /* The checksums take the audio as read; the files and ReplayGain, as
-     * written: de-emphasised if it is to be. */
-    pub->deemphasized = r->o.deemphasis == MADRIP_DEEMPHASIS_FORCE ||
-                        (r->o.deemphasis == MADRIP_DEEMPHASIS_AUTO &&
-                         t->preemphasis);
-    madrip_tee written = {0}, tee = {0};
-    madrip_tee_add(&written, madrip_writer_sink, writer);
-    if (r->rg) {
-        if ((st = madrip_replaygain_start_track(r->rg, err)) != MADRIP_OK) {
-            if (!r->image)
-                madrip_writer_abort(writer);
-            return st;
+    /* The reads: the plain one, then paranoia's if it is needed; or
+     * paranoia's, then another if it is to be: each its half. */
+    struct progress progress = {
+        r, n, 0, plain || (twice && !copy_read_twice(r)) ? 2 : 1};
+    struct track_read first = {0}, second = {0};
+    const struct track_read *use = &first;
+    st = read_once(r, n, t, done, frames,
+                   plain ? MADRIP_PARANOIA_OFF : r->o.paranoia, 1, &progress,
+                   &first, err);
+    if (st == MADRIP_OK && plain) {
+        pub->plain = true;
+        if (!databases_vouch(r, n, t, &first.sums)) {
+            say(r, MADRIP_LOG_INFO, "track %d: its plain read is not as the "
+                                    "databases' rips: read again with "
+                                    "paranoia", n);
+            pub->plain_failed = true;
+            if (r->cache.places)
+                st = madrip_drive_flush_cache(r->drive, &r->toc, t->start,
+                                              r->cache.places, err);
+            progress.pass = 1;
+            if (st == MADRIP_OK)
+                st = read_once(r, n, t, done, frames, r->o.paranoia, 2,
+                               &progress, &second, err);
+            use = &second;
+            /* The two reads are reading it twice. */
+            pub->reread = true;
+            pub->reread_crc32 = first.sums.crc32;
+            pub->reread_stats = first.stats;
+            pub->reread_matches = first.sums.crc32 == second.sums.crc32;
+            r->reread++;
+            r->reread_mismatches += !pub->reread_matches;
         }
-        madrip_tee_add(&written, madrip_replaygain_sink, r->rg);
     }
-    madrip_deemphasis deemph;
-    madrip_deemphasis_init(&deemph, madrip_tee_sink, &written);
-    madrip_tee_add(&tee, madrip_checksum_sink, &checksum);
-    /* For other pressings: the samples at its ends, kept. */
-    r->cap_track = -1;
-    if (n && (verifies_by(r, MADRIP_VERIFY_ACCURATERIP) ||
-              verifies_by(r, MADRIP_VERIFY_CTDB))) {
-        if (!r->cap && !(r->cap = calloc(1, sizeof(*r->cap))))
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                    "out of memory");
-        shift_capture_free(r->cap);
-        uint64_t skip_start, skip_end;
-        madrip_ctdb_track_window(&r->toc, ar_number(&r->toc, n), &skip_start,
-                                 &skip_end);
-        if (shift_capture_init(r->cap, frames, n == r->first_audio,
-                               n == r->last_audio, skip_start,
-                               skip_end) != MADRIP_OK)
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                    "out of memory");
-        r->cap_track = n;
-        madrip_tee_add(&tee, shift_capture_sink, r->cap);
-    }
-    if (pub->deemphasized)
-        madrip_tee_add(&tee, madrip_deemphasis_sink, &deemph);
-    else
-        madrip_tee_add(&tee, madrip_tee_sink, &written);
-
-    madrip_read_options ro;
-    madrip_read_options_init(&ro);
-    ro.paranoia = r->o.paranoia;
-    ro.max_retries = r->o.max_retries;
-    ro.sink = madrip_tee_sink;
-    ro.sink_opaque = &tee;
-    ro.progress = on_progress;
-    ro.progress_opaque = &progress;
-    ro.stats = &pub->stats;
-    ro.offset = r->offset;
-    /* Paranoia's own seek is one of the places that evict the cache. */
-    if (r->cache_probed && r->cache.places > 1)
-        ro.cache_flush_places = r->cache.places - 1;
-    st = n ? madrip_read_track(r->drive, &r->toc, n, &ro, &e)
-           : madrip_read_audio(r->drive, 0, t->length, &ro, &e);
-    if (st == MADRIP_ERR_SINK) {
-        /* The writer's own error says more; the analysers do not fail. */
-        madrip_writer_error(writer, &e);
-    }
-    if (st != MADRIP_OK) {
-        if (!r->image) /* the disc's file is let go by the caller */
-            madrip_writer_abort(writer);
-        return madrip_set_error(err, st, "track %d: %s", n, e.message);
-    }
-    madrip_checksum_result(&checksum, &pub->sums);
+    if (st != MADRIP_OK)
+        goto out;
+    pub->sums = use->sums;
+    pub->stats = use->stats;
     *silent = pub->sums.silent;
     if (n == 0 && *silent) {
         /* Silence before track 1: the cue sheet's PREGAP, not a file. */
-        madrip_writer_abort(writer);
-        if (r->rg)
-            madrip_replaygain_end_track(r->rg, &pub->gain, err);
         madrip_tags_free(done->tags);
         for (size_t i = 0; i < MADRIP_RIP_MAX_FORMATS; i++)
             free(done->paths[i]);
         memset(done, 0, sizeof(*done));
         r->ripped_count--;
-        return MADRIP_OK;
+        goto out;
     }
-    if (!r->image && (st = madrip_writer_finish(writer, &e)) != MADRIP_OK)
-        return madrip_set_error(err, st, "track %d: %s", n, e.message);
+
+    /* The read kept, to the files: the checksums took the audio as read;
+     * the files and ReplayGain take it as written, de-emphasised if it is
+     * to be. */
+    pub->deemphasized = r->o.deemphasis == MADRIP_DEEMPHASIS_FORCE ||
+                        (r->o.deemphasis == MADRIP_DEEMPHASIS_AUTO &&
+                         t->preemphasis);
+    madrip_writer *writer = r->image;
+    madrip_error e;
+    if (!writer &&
+        (st = madrip_writer_open(&writer, r->output_count, r->outputs, paths,
+                                 done->tags, frames, &e)) != MADRIP_OK) {
+        st = madrip_set_error(err, st, "track %d: %s", n, e.message);
+        goto out;
+    }
+    madrip_tee written = {0};
+    madrip_tee_add(&written, madrip_writer_sink, writer);
+    if (r->rg) {
+        if ((st = madrip_replaygain_start_track(r->rg, err)) != MADRIP_OK) {
+            if (!r->image)
+                madrip_writer_abort(writer);
+            goto out;
+        }
+        madrip_tee_add(&written, madrip_replaygain_sink, r->rg);
+    }
+    madrip_deemphasis deemph;
+    madrip_deemphasis_init(&deemph, madrip_tee_sink, &written);
+    int (*to)(void *, const int16_t *, size_t) =
+        pub->deemphasized ? madrip_deemphasis_sink : madrip_tee_sink;
+    void *to_opaque = pub->deemphasized ? (void *)&deemph : (void *)&written;
+    enum { CHUNK = 4096 };
+    int16_t *buf = malloc(CHUNK * 4);
+    if (!buf)
+        st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    else if (fflush(use->f) != 0 || fseek(use->f, 0, SEEK_SET) != 0)
+        st = madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot read back",
+                              use->path);
+    for (uint64_t left = frames; st == MADRIP_OK && left;) {
+        size_t want = left < CHUNK ? (size_t)left : CHUNK;
+        if (fread(buf, 4, want, use->f) != want)
+            st = madrip_set_error(err, MADRIP_ERR_SINK, "%s: cut short",
+                                  use->path);
+        else if (to(to_opaque, buf, want) != 0) {
+            madrip_writer_error(writer, &e);
+            st = madrip_set_error(err, MADRIP_ERR_SINK, "track %d: %s", n,
+                                  e.message);
+        }
+        left -= want;
+    }
+    free(buf);
+    if (st != MADRIP_OK) {
+        if (!r->image) /* the disc's file is let go by the caller */
+            madrip_writer_abort(writer);
+        goto out;
+    }
+    if (!r->image && (st = madrip_writer_finish(writer, &e)) != MADRIP_OK) {
+        st = madrip_set_error(err, st, "track %d: %s", n, e.message);
+        goto out;
+    }
+    track_read_free(&first);
+    track_read_free(&second);
 
     if (r->rg) {
         if ((st = madrip_replaygain_end_track(r->rg, &pub->gain, err)) !=
@@ -1473,6 +1625,11 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
     if (r->cb.track_done)
         r->cb.track_done(r->cb.opaque, pub);
     return MADRIP_OK;
+
+out:
+    track_read_free(&first);
+    track_read_free(&second);
+    return st;
 }
 
 static madrip_status rip_track(madrip_rip *r, int n, madrip_error *err)
@@ -1865,7 +2022,17 @@ static void build_log(const madrip_rip *r, text *t)
             else
                 textf(t, ": not in the database\n");
         }
-        if (d->reread)
+        if (d->plain && !d->plain_failed)
+            textf(t, "  Paranoia:     not needed: read plainly, and the "
+                     "databases' rips vouch for it\n");
+        else if (d->plain_failed)
+            textf(t, "  First read:   plain, CRC32 %08X, not vouched for by "
+                     "the databases' rips: read again with paranoia, %s\n",
+                  d->reread_crc32,
+                  d->reread_matches ? "the same"
+                                    : "NOT the same: the plain read was "
+                                      "wrong, or this one is");
+        else if (d->reread)
             textf(t, "  Read again:   CRC32 %08X, %s\n", d->reread_crc32,
                   d->reread_matches ? "as the copy's"
                                     : "NOT as the copy's: read differently");

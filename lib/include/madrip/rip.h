@@ -141,6 +141,10 @@ typedef struct madrip_rip_track {
      * to its checksums alone; reread_matches if that read's CRC32 is the
      * copy's (sums).  One that differs makes the track not exact. */
     bool reread, reread_matches;
+    /** Read plainly first (madrip_rip_options.plain_first); and that read
+     * not vouched for, so read again with paranoia: the reread_* fields
+     * are the plain read's, the rest paranoia's. */
+    bool plain, plain_failed;
     /** Verified by reading twice without reading again: paranoia (FULL,
      * on a drive whose cache it evicted, with no sector skipped and no
      * cache warning) read every block of the copy twice from the disc. */
@@ -174,6 +178,11 @@ typedef struct madrip_rip_options {
     int paranoia;        /**< MADRIP_PARANOIA_*, or -1: full for drives,
                               off for images */
     int max_retries;     /**< 0: 20 */
+    /** Read a track a database asked (verify) knows without paranoia
+     * first, which is fast: its rips check it.  Only if they do not vouch
+     * for it is it read again with paranoia; the two reads are then
+     * reading it twice.  True by default. */
+    bool plain_first;
 
     /* What to write. */
     /** Comma-separated: "flac,mp3"; NULL: flac if this build has it, else

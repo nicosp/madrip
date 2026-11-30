@@ -720,6 +720,11 @@ static const madrip_config_key schema[] = {
      "if not set."},
     {"drive", "retries", MADRIP_CONFIG_INT, NULL, 1, 1000, "20", "--retries",
      "Retries of a sector that does not read back the same."},
+    {"drive", "plain-first", MADRIP_CONFIG_BOOL, NULL, 0, 0, "true",
+     "--plain-first, --no-plain-first",
+     "Read a track AccurateRip or the CTDB knows without paranoia first, "
+     "which is fast: their rips check it.  Only if they do not vouch for "
+     "it is it read again with paranoia."},
 
     {"output", "directory", MADRIP_CONFIG_PATH, NULL, 0, 0, ".", "--output",
      "Where the files go, with a directory per format when there are "
