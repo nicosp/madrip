@@ -137,12 +137,12 @@ static void test_verify(madrip_drive *drive, const madrip_toc *toc)
         CHECK(r.in_database && !r.accurate && r.total == 60);
     }
     madrip_ar_result r;
-    madrip_checksums none = {0, 0, 0, true};
+    madrip_checksums none = {0, 0, 0, true, 0};
     madrip_accuraterip_verify(db, 4, &none, &r);
     CHECK(!r.in_database && !r.accurate);
     /* Checksums of 0: digital silence, which the database does not hold. */
     CHECK(r.silent);
-    madrip_checksums some = {1, 2, 3, false};
+    madrip_checksums some = {1, 2, 3, false, 3};
     madrip_accuraterip_verify(db, 1, &some, &r);
     CHECK(!r.silent);
     madrip_accuraterip_free(db);
@@ -254,6 +254,98 @@ static void test_drive_offsets(void)
                                     NULL));
 }
 
+/* The CTDB: its TOC, the frames its CRCs leave out, and its answers. */
+static void test_ctdb(void)
+{
+    /* Three audio tracks and an Enhanced CD's data track, ending as the
+     * real disc's do: its audio is 255326 sectors, so the last track
+     * leaves 10 + 6 out. */
+    madrip_toc toc;
+    memset(&toc, 0, sizeof(toc));
+    toc.first_track = 1;
+    toc.track_count = 4;
+    toc.leadout = 327374;
+    const int32_t starts[] = {0, 13530, 242671, 266726};
+    const int32_t lengths[] = {13530, 229141, 12655, 60648};
+    for (int i = 0; i < 4; i++) {
+        toc.tracks[i].number = i + 1;
+        toc.tracks[i].start = toc.tracks[i].pregap = starts[i];
+        toc.tracks[i].length = lengths[i];
+        toc.tracks[i].audio = i < 3;
+    }
+    madrip_error err;
+    char s[MADRIP_CTDB_TOC_SIZE];
+    CHECK_OK(madrip_ctdb_toc(&toc, s, sizeof(s), &err), err);
+    CHECK(strcmp(s, "0:13530:242671:-266726:327374") == 0);
+    CHECK(madrip_ctdb_toc(&toc, s, 10, &err) == MADRIP_ERR_INVALID_ARGUMENT);
+
+    uint64_t a, b;
+    madrip_ctdb_track_window(&toc, 1, &a, &b);
+    CHECK(a == 10 * 588 && b == 0);
+    madrip_ctdb_track_window(&toc, 2, &a, &b);
+    CHECK(a == 0 && b == 0);
+    madrip_ctdb_track_window(&toc, 3, &a, &b);
+    CHECK(a == 0 && b == 16 * 588);
+    madrip_ctdb_track_window(&toc, 4, &a, &b); /* no 4th audio track */
+    CHECK(a == 0 && b == 0);
+
+    /* The window's CRC is that of the frames it covers alone. */
+    int16_t samples[2 * 30];
+    for (int i = 0; i < 60; i++)
+        samples[i] = (int16_t)(i * 997 - 20000);
+    madrip_checksum c, middle;
+    madrip_checksums cs, ms;
+    madrip_checksum_init(&c, 30, false, false);
+    madrip_checksum_set_ctdb(&c, 3, 5);
+    madrip_checksum_sink(&c, samples, 10);
+    madrip_checksum_sink(&c, samples + 20, 20);
+    madrip_checksum_result(&c, &cs);
+    madrip_checksum_init(&middle, 22, false, false);
+    madrip_checksum_sink(&middle, samples + 6, 22);
+    madrip_checksum_result(&middle, &ms);
+    CHECK(cs.ctdb_crc32 == ms.crc32 && ms.ctdb_crc32 == ms.crc32);
+    CHECK(cs.ctdb_crc32 != cs.crc32);
+
+    /* An answer: two entries, and two it cannot read (a CRC that is not
+     * hex, an element that only starts like one), left out. */
+    const char *xml =
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+        "<ctdb xmlns=\"http://db.cuetools.net/ns/mmd-1.0#\">\n"
+        " <entry confidence=\"71\" crc32=\"00895376\" id=\"26838\" "
+        "stride=\"5880\" toc=\"0:13530:242671:-266726:327374\" "
+        "trackcrcs=\"8cea3d17 47d5f2c2 37346E8E\"/>\n"
+        " <entry confidence='2' trackcrcs='8cea3d17 00000001 37346e8e' />\n"
+        " <entry confidence=\"9\" trackcrcs=\"8cea3d17 xyz 1\"/>\n"
+        " <entryx confidence=\"9\" trackcrcs=\"8cea3d17\"/>\n"
+        "</ctdb>\n";
+    madrip_ctdb *db = NULL;
+    CHECK_OK(madrip_ctdb_parse(xml, strlen(xml), &db, &err), err);
+    CHECK(madrip_ctdb_entries(db) == 2);
+    madrip_ctdb_result r;
+    madrip_ctdb_verify(db, 1, 0x8cea3d17, &r);
+    CHECK(r.in_database && r.accurate && r.confidence == 73 &&
+          r.total == 73);
+    madrip_ctdb_verify(db, 2, 0x47d5f2c2, &r);
+    CHECK(r.accurate && r.confidence == 71 && r.total == 73);
+    madrip_ctdb_verify(db, 3, 0x37346e8e, &r);
+    CHECK(r.accurate && r.confidence == 73);
+    madrip_ctdb_verify(db, 2, 0x12345678, &r);
+    CHECK(r.in_database && !r.accurate && r.confidence == 0 &&
+          r.total == 73);
+    madrip_ctdb_verify(db, 4, 0x8cea3d17, &r);
+    CHECK(!r.in_database && !r.accurate);
+    madrip_ctdb_free(db);
+
+    db = NULL;
+    CHECK(madrip_ctdb_parse("<html>", 6, &db, &err) == MADRIP_ERR_PARSE &&
+          !db);
+    CHECK_OK(madrip_ctdb_parse("<ctdb/>", 7, &db, &err), err);
+    CHECK(db && madrip_ctdb_entries(db) == 0);
+    madrip_ctdb_verify(db, 1, 0, &r);
+    CHECK(!r.in_database);
+    madrip_ctdb_free(db);
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 3) {
@@ -289,6 +381,7 @@ int main(int argc, char **argv)
     test_verify(drive, &toc);
     test_detect(drive, &toc);
     test_drive_offsets();
+    test_ctdb();
 
     madrip_drive_close(drive);
     free(bin);

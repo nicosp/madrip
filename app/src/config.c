@@ -768,6 +768,13 @@ static const madrip_config_key schema[] = {
      "--accuraterip-server",
      "Another AccurateRip server than the real one, as http://host:port."},
 
+    {"ctdb", "enabled", MADRIP_CONFIG_BOOL, NULL, 0, 0, "true",
+     "--ctdb, --no-ctdb",
+     "Check the rip against the CUETools database (CTDB) too."},
+    {"ctdb", "server", MADRIP_CONFIG_STRING, NULL, 0, 0, NULL,
+     "--ctdb-server",
+     "Another CTDB server than the real one, as http://host:port."},
+
     {"cover", "enabled", MADRIP_CONFIG_BOOL, NULL, 0, 0, "true",
      "--cover-art, --no-cover-art",
      "Fetch the release's front cover from the Cover Art Archive."},

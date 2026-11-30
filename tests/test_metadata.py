@@ -5,7 +5,8 @@ test_metadata.py TEST_METADATA MADRIP DISC.cue LATIN1.cue DISC.bin DATADIR
                  WORKDIR [METAFLAC]
 
 It also plays AccurateRip under /ar (knowing the test disc) and
-/unknown-ar (knowing nothing), so that no test asks the real one.
+/unknown-ar (knowing nothing), and the CTDB under /ctdb and /unknown-ctdb
+likewise, so that no test asks the real ones.
 
 The server answers /PATH/ws/2/discid/ID by PATH: "exact" and "toc" with
 the fixtures, "unknown" 404, "busy" 503 once then the fixture, "error" 500,
@@ -15,12 +16,14 @@ the test can check the requests shared one."""
 import http.server
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
 import sys
 import threading
 import urllib.parse
+import zlib
 
 # Reference tools (flac, metaflac, ffmpeg) run without the test's library
 # path: in a sanitizer build it points at instrumented libraries, which a
@@ -89,6 +92,35 @@ def dbar(disc):
     return out
 
 
+def ctdb(disc, toc):
+    """The CTDB's answer for the TOC asked, of track CRCs as CUETools
+    makes them from @disc (a bin from LSN 0): the first audio track's first
+    10 sectors and the last one's last 10 + audio length % 10 left out.
+    Two entries: 5 rips that agree with the disc, 2 whose track 3
+    differs."""
+    fields = toc.split(':')
+    starts = [int(f) for f in fields[:-1]]
+    leadout = int(fields[-1])
+    audio = [i for i, f in enumerate(fields[:-1]) if not f.startswith('-')]
+    crcs = []
+    for k, i in enumerate(audio):
+        first = (starts[i] + (10 if k == 0 else 0)) * 2352
+        end = starts[i + 1] if i + 1 < len(starts) else leadout
+        if k == len(audio) - 1:
+            end -= 10 + (end - starts[0]) % 10
+        crcs.append(zlib.crc32(disc[first:end * 2352]))
+    other = list(crcs)
+    other[2] ^= 1
+    entry = ('<entry confidence="{}" crc32="00000000" id="{}" stride="5880" '
+             'toc="{}" trackcrcs="{}" />')
+    return ('<?xml version="1.0" encoding="utf-8"?>\n'
+            '<ctdb xmlns="http://db.cuetools.net/ns/mmd-1.0#">\n ' +
+            entry.format(5, 1, toc, ' '.join(f'{c:08x}' for c in crcs)) +
+            '\n ' +
+            entry.format(2, 2, toc, ' '.join(f'{c:08x}' for c in other)) +
+            '\n</ctdb>\n')
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'  # keep-alive
     connections = 0
@@ -128,6 +160,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.reply(200, self.data['dbar'],
                                   'application/octet-stream')
             return self.reply(404, 'not found', 'text/plain')
+        if parts == ['ctdb', 'lookup2.php']:
+            q = urllib.parse.parse_qs(url.query)
+            return self.reply(200, ctdb(self.data['bin'], q['toc'][0]),
+                              'application/xml')
+        if parts == ['unknown-ctdb', 'lookup2.php']:
+            return self.reply(404, 'Not Found', 'text/plain')
         if parts[:2] == ['unknown-ar', 'accuraterip']:
             return self.reply(404, 'not found', 'text/plain')
         # The Cover Art Archive: /caa has every release's, /nocaa none.
@@ -186,7 +224,9 @@ def main():
     json.loads(exact)
     json.loads(toc)
     with open(bin_path, 'rb') as f:
-        Handler.data = {'exact': exact, 'toc': toc, 'dbar': dbar(f.read())}
+        disc = f.read()
+        Handler.data = {'exact': exact, 'toc': toc, 'dbar': dbar(disc),
+                        'bin': disc}
 
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -231,7 +271,7 @@ def main():
     assert '1. [musicbrainz, disc ID] The Testers & Ms. Guest' in out, out
     assert '3. [cdtext, disc ID] The Testers' in out, out
 
-    ar = ['--accuraterip-server', f'{base}/ar']
+    ar = ['--accuraterip-server', f'{base}/ar', '--ctdb-server', f'{base}/ctdb']
     caa = ['--cover-art-server', f'{base}/caa']
     nocaa = ['--cover-art-server', f'{base}/nocaa']
     p = subprocess.run([madrip, 'rip', '-d', cue, '-o', work, *ar, *caa,
@@ -243,6 +283,17 @@ def main():
     assert p.stderr.count('AccurateRip: accurate, confidence 9 (v2) + 0 '
                           '(v1) of 9') == 3, p.stderr
     assert 'AccurateRip: 3 of 3 tracks accurate' in p.stderr, p.stderr
+    # The CTDB: asked with its TOC; tracks 1 and 2 agree with all 7 rips,
+    # track 3 with the 5 of one entry.
+    asked = [r for r in Handler.requests if r[0] == '/ctdb/lookup2.php']
+    assert len(asked) == 1, asked
+    query = urllib.parse.parse_qs(asked[0][1])
+    assert {k: v[0] for k, v in query.items() if k != 'toc'} == {
+        'version': '3', 'ctdb': '1', 'fuzzy': '0', 'metadata': 'none'}, query
+    assert re.fullmatch(r'0(:\d+){3}', query['toc'][0]), query
+    assert p.stderr.count('CTDB: accurate, confidence 7 of 7') == 2, p.stderr
+    assert p.stderr.count('CTDB: accurate, confidence 5 of 7') == 1, p.stderr
+    assert 'CTDB: 3 of 3 tracks accurate' in p.stderr, p.stderr
     names = audio(work)
     assert names == ['01 - First Track.flac', '02 - Second Track.flac',
                      '03 - Third_ Track_.flac'], names
@@ -346,7 +397,8 @@ def main():
     out2 = os.path.join(work, 'close')
     p = subprocess.run([madrip, 'rip', '-d', cue, '-o', out2, '-t', '1',
                         '-n', '%tracknumber%[ - %title%]',
-                        '--accuraterip-server', f'{base}/unknown-ar', *nocaa,
+                        '--accuraterip-server', f'{base}/unknown-ar',
+                        '--ctdb-server', f'{base}/unknown-ctdb', *nocaa,
                         '-m', 'musicbrainz',
                         '-M', f'musicbrainz:server={base}/toc',
                         '-M', 'musicbrainz:interval=0'],
@@ -357,7 +409,8 @@ def main():
     assert audio(out2) == ['01.flac'], audio(out2)
     p = subprocess.run([madrip, 'rip', '-q', '-d', cue, '-o', out2, '-t', '1',
                         '-n', '%tracknumber%[ - %title%]',
-                        '--accuraterip-server', f'{base}/unknown-ar', *nocaa,
+                        '--accuraterip-server', f'{base}/unknown-ar',
+                        '--ctdb-server', f'{base}/unknown-ctdb', *nocaa,
                         '-m', 'musicbrainz', '--release', '1',
                         '-M', f'musicbrainz:server={base}/toc',
                         '-M', 'musicbrainz:interval=0'],
@@ -434,7 +487,8 @@ def main():
     out3 = os.path.join(work, 'failing')
     p = subprocess.run([madrip, 'rip', '-d', cue, '-o', out3, '-t', '2',
                         '-n', '%tracknumber%[ - %title%]',
-                        '--accuraterip-server', f'{base}/unknown-ar', *nocaa,
+                        '--accuraterip-server', f'{base}/unknown-ar',
+                        '--ctdb-server', f'{base}/unknown-ctdb', *nocaa,
                         '-M', f'musicbrainz:server={base}/error',
                         '-M', 'musicbrainz:interval=0'],
                        capture_output=True, text=True, encoding='utf-8')
@@ -470,7 +524,7 @@ def main():
     out4 = os.path.join(work, 'searched')
     p = subprocess.run([madrip, 'rip', '-q', '-d', cue, '-o', out4, '-f', 'pcm',
                         '-m', 'musicbrainz', *search_server, '--no-cover-art',
-                        '--no-accuraterip', '-n', '%tracknumber% - %title%',
+                        '--no-accuraterip', '--no-ctdb', '-n', '%tracknumber% - %title%',
                         '--search-title', 'Noise Café', '--release', '2'],
                        capture_output=True, text=True, encoding='utf-8')
     assert p.returncode == 0, p.stderr
@@ -488,6 +542,7 @@ def main():
                  ['-M', 'musicbrainz:colour=red'], ['-M', 'bad']):
         p = subprocess.run([madrip, 'rip', '-d', cue, '-o', out3,
                             '--accuraterip-server', f'{base}/unknown-ar',
+                        '--ctdb-server', f'{base}/unknown-ctdb',
                             *nocaa,
                             '-M', f'musicbrainz:server={base}/exact',
                             '-M', 'musicbrainz:interval=0', *args],

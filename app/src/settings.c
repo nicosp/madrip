@@ -444,6 +444,9 @@ madrip_status madrip_settings_rip_options(madrip_settings *s,
     o->accuraterip = madrip_settings_get_bool(s, "accuraterip", "enabled");
     v = madrip_settings_get(s, "accuraterip", "server", NULL);
     o->accuraterip_server = v && *v ? v : NULL;
+    o->ctdb = madrip_settings_get_bool(s, "ctdb", "enabled");
+    v = madrip_settings_get(s, "ctdb", "server", NULL);
+    o->ctdb_server = v && *v ? v : NULL;
 
     o->cover_art = madrip_settings_get_bool(s, "cover", "enabled");
     v = madrip_settings_get(s, "cover", "size", NULL);

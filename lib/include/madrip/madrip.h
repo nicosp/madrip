@@ -480,6 +480,7 @@ MADRIP_API madrip_status madrip_read_data_track(
 #include <madrip/analysis.h>
 #include <madrip/metadata.h>
 #include <madrip/accuraterip.h>
+#include <madrip/ctdb.h>
 #include <madrip/template.h>
 #include <madrip/report.h>
 #include <madrip/rip.h>

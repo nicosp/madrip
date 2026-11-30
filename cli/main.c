@@ -75,6 +75,7 @@ struct options {
     const char *search_title;           /* --search-title */
     const char *offset;                 /* --offset N or auto */
     const char *accuraterip_server;     /* NULL: the real one */
+    const char *ctdb_server;            /* NULL: the real one */
     int single_file;                    /* -1, 0 or 1: --[no-]single-file */
     int test_and_copy;                  /* -1, 0 or 1: --[no-]test-and-copy */
     const char *deemphasis;             /* --deemphasis */
@@ -89,6 +90,7 @@ struct options {
     int verbose;
     /* -1 until the command line or the configuration says; then 0 or 1. */
     int accuraterip;
+    int ctdb;
     int replaygain;
     int true_peak;
     int quiet;
@@ -195,7 +197,9 @@ static void usage(FILE *f)
         "                        auto, from AccurateRip's list of drives or\n"
         "                        found from the disc; 0 for images)\n"
         "      --[no-]accuraterip  check the rip against AccurateRip (the\n"
-        "                        default) or not\n",
+        "                        default) or not\n"
+        "      --[no-]ctdb       check it against the CUETools database too\n"
+        "                        (the default) or not\n",
         MADRIP_TEMPLATE_DEFAULT);
     /* In two, for C's 4095 characters a string literal may have. */
     fprintf(f,
@@ -725,6 +729,20 @@ static const char *silence_note(int silent)
     return note;
 }
 
+static void print_ctdb(const madrip_rip_track *t)
+{
+    if (!t->ctdb_checked)
+        return;
+    const madrip_ctdb_result *c = &t->ctdb;
+    if (c->accurate)
+        fprintf(stderr, "          CTDB: accurate, confidence %u of %u\n",
+                c->confidence, c->total);
+    else if (c->in_database)
+        fprintf(stderr, "          CTDB: no match among %u rips\n", c->total);
+    else
+        fprintf(stderr, "          CTDB: not in the database\n");
+}
+
 static void rip_track_done(void *opaque, const madrip_rip_track *t)
 {
     struct report *p = opaque;
@@ -770,6 +788,7 @@ static void rip_track_done(void *opaque, const madrip_rip_track *t)
                 t->gain.loudness);
     else if (o->replaygain)
         fprintf(stderr, "          ReplayGain: silence, no gain\n");
+    print_ctdb(t);
     if (!t->ar_checked)
         return;
     const madrip_ar_result *ar = &t->ar;
@@ -947,6 +966,9 @@ static int cmd_rip(struct options *o)
     if (!o->quiet && (sum.checked || sum.silent))
         fprintf(stderr, "AccurateRip: %d of %d tracks accurate%s\n",
                 sum.accurate, sum.checked, silence_note(sum.silent));
+    if (!o->quiet && sum.ctdb_checked)
+        fprintf(stderr, "CTDB: %d of %d tracks accurate\n", sum.ctdb_accurate,
+                sum.ctdb_checked);
     madrip_rip_free(rip);
     return sum.exact < sum.tracks ? EXIT_INEXACT : EXIT_SUCCESS;
 }
@@ -1108,6 +1130,8 @@ static int load_settings(struct options *o)
         {"metadata", "providers", o->metadata},
         {"accuraterip", "enabled", tri(o->accuraterip)},
         {"accuraterip", "server", o->accuraterip_server},
+        {"ctdb", "enabled", tri(o->ctdb)},
+        {"ctdb", "server", o->ctdb_server},
         {"replaygain", "enabled", tri(o->replaygain)},
         {"replaygain", "peak",
          o->true_peak < 0 ? NULL : o->true_peak ? "true" : "sample"},
@@ -1417,6 +1441,12 @@ static int run(int argc, char **argv, struct options *o)
             o->accuraterip = 0;
         } else if (strcmp(a, "--accuraterip") == 0) {
             o->accuraterip = 1;
+        } else if (strcmp(a, "--no-ctdb") == 0) {
+            o->ctdb = 0;
+        } else if (strcmp(a, "--ctdb") == 0) {
+            o->ctdb = 1;
+        } else if (take(argc, argv, &i, NULL, "--ctdb-server", &v)) {
+            o->ctdb_server = v;
         } else if (take(argc, argv, &i, NULL, "--offset", &v)) {
             o->offset = v;
         } else if (take(argc, argv, &i, NULL, "--accuraterip-server", &v)) {
@@ -1592,6 +1622,7 @@ int main(int argc, char **argv)
     o.paranoia = -1;
     o.replaygain = -1;
     o.accuraterip = -1;
+    o.ctdb = -1;
     o.true_peak = -1;
     o.quiet = -1;
     o.single_file = -1;

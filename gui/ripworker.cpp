@@ -127,6 +127,14 @@ void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
         r.status = RipWorker::tr("No match among %1 rips").arg(t->ar.total);
     else
         r.status = RipWorker::tr("Not in AccurateRip");
+    if (t->ctdb_checked && r.exact)
+        r.status += t->ctdb.accurate
+                        ? RipWorker::tr(", CTDB %1 of %2")
+                              .arg(t->ctdb.confidence)
+                              .arg(t->ctdb.total)
+                    : t->ctdb.in_database
+                        ? RipWorker::tr(", no CTDB match")
+                        : RipWorker::tr(", not in CTDB");
     if (t->deemphasized)
         r.status += RipWorker::tr(", de-emphasised");
     if (t->tested)

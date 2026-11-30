@@ -14,6 +14,7 @@ endif
 
 sources = files(
   'src/accuraterip.c',
+  'src/ctdb.c',
   'src/checksum.c',
   'src/compat.c',
   'src/cover.c',

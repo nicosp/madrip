@@ -55,6 +55,12 @@ From one disc alone, the drive's offset cannot be told from another
 pressing whose audio sits elsewhere on the disc: `madrip offset` lists
 every candidate, the likeliest first, and a second disc settles it.
 
+Each rip is also checked against the CUETools database (CTDB), which
+holds plain CRC32s of each track (the first track's first 10 sectors and
+the last one's last 10 to 19 left out) and knows discs AccurateRip does
+not. Its CRCs only match a rip of the same pressing: CUETools also tries
+other pressings' offsets, which madrip does not yet. `--no-ctdb` skips it.
+
 `--test-and-copy` (`[drive] test-and-copy`) reads each track twice, as
 EAC's Test & Copy does: first to its checksums alone, then to the files.
 A track whose two CRC32s differ was not read back the same, and is not

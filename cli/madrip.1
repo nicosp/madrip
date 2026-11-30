@@ -277,6 +277,10 @@ empty saves none.
 .BR \-\-accuraterip ", " \-\-no-accuraterip
 Check the rip against AccurateRip (the default), or not.
 .TP
+.BR \-\-ctdb ", " \-\-no-ctdb
+Check it against the CUETools database (CTDB) too (the default), or not.
+Its CRCs only match a rip of the same pressing.
+.TP
 .BR \-\-replaygain ", " \-\-no-replaygain
 Measure ReplayGain 2.0 and tag it (the default), or not.
 Opus files get Opus's own R128 gains.
@@ -309,8 +313,10 @@ The version, the libraries madrip uses with theirs, and its license.
 .TP
 .BI \-\-accuraterip-server " URL"
 .TQ
+.BI \-\-ctdb-server " URL"
+.TQ
 .BI \-\-cover-art-server " URL"
-Another AccurateRip or Cover Art Archive than the real one.
+Another AccurateRip, CTDB or Cover Art Archive than the real one.
 .SH CONFIGURATION
 Each option but
 .BR \-t ,

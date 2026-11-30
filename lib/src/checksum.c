@@ -83,6 +83,18 @@ void madrip_checksum_init(madrip_checksum *c, uint64_t frames, bool first,
     c->check_to = last ? (frames > SKIP_FRAMES ? frames - SKIP_FRAMES : 0)
                        : frames;
     c->crc = 0xFFFFFFFFu;
+    c->ctdb_from = 1;
+    c->ctdb_to = frames;
+    c->ctdb_crc = 0xFFFFFFFFu;
+    c->frames_total = frames;
+}
+
+void madrip_checksum_set_ctdb(madrip_checksum *c, uint64_t skip_start,
+                              uint64_t skip_end)
+{
+    c->ctdb_from = skip_start + 1;
+    c->ctdb_to = c->frames_total > skip_end ? c->frames_total - skip_end : 0;
+    c->ctdb_trimmed = skip_start || skip_end;
 }
 
 int madrip_checksum_sink(void *opaque, const int16_t *samples, size_t frames)
@@ -108,6 +120,10 @@ int madrip_checksum_sink(void *opaque, const int16_t *samples, size_t frames)
                               (unsigned char)(right >> 8)};
         for (int k = 0; k < 4; k++)
             crc = crc_table[(crc ^ b[k]) & 0xFF] ^ (crc >> 8);
+        if (c->ctdb_trimmed && pos >= c->ctdb_from && pos <= c->ctdb_to)
+            for (int k = 0; k < 4; k++)
+                c->ctdb_crc = crc_table[(c->ctdb_crc ^ b[k]) & 0xFF] ^
+                              (c->ctdb_crc >> 8);
     }
 
     c->v1 = v1;
@@ -123,5 +139,6 @@ void madrip_checksum_result(const madrip_checksum *c, madrip_checksums *out)
     out->accuraterip_v1 = c->v1;
     out->accuraterip_v2 = c->v1 + c->v2_high;
     out->crc32 = c->crc ^ 0xFFFFFFFFu;
+    out->ctdb_crc32 = c->ctdb_trimmed ? c->ctdb_crc ^ 0xFFFFFFFFu : out->crc32;
     out->silent = c->frame > 0 && c->any == 0;
 }

@@ -1,0 +1,108 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/**
+ * @file ctdb.h
+ * The CUETools database (CTDB): checking rips against other people's.
+ *
+ * Like AccurateRip, the CTDB holds, for each disc it knows, its rips'
+ * checksums with how many agreed, but as plain CRC32s of each track's
+ * audio, and it knows discs AccurateRip does not.  A track's CRC covers
+ * all of it, but the first audio track's first 10 sectors and the last
+ * one's last 10 to 19, as EAC's copy CRC does (madrip_checksums.ctdb_crc32
+ * once madrip_checksum_set_ctdb() is given madrip_ctdb_track_window()).
+ *
+ * The CRCs only match for audio read with the drive's offset corrected,
+ * and from the same pressing: CUETools also tries other pressings'
+ * offsets, which madrip does not, so a rip from a pressing whose audio
+ * sits elsewhere on the disc is "not in the database" here.
+ */
+
+#ifndef MADRIP_CTDB_H
+#define MADRIP_CTDB_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include <madrip/madrip.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/** The CTDB server, when NULL is passed for one. */
+#define MADRIP_CTDB_SERVER "http://db.cuetools.net"
+
+/** Room for madrip_ctdb_toc()'s string, its NUL included. */
+#define MADRIP_CTDB_TOC_SIZE 1024
+
+/**
+ * The disc's TOC as the CTDB knows it: each track's start in sectors
+ * from the disc's (no 150 added), a data track's after a "-", then the
+ * lead-out, all separated by ":".
+ */
+MADRIP_API madrip_status madrip_ctdb_toc(const madrip_toc *toc,
+                                         char *buf, size_t size,
+                                         madrip_error *err);
+
+/**
+ * The frames (of 588 a sector) the CTDB leaves out of the disc's
+ * @p number th audio track (counting from 1, data tracks left out): 10
+ * sectors at the start of the first, and at the end of the last 10 plus
+ * the audio's length in sectors modulo 10.  0 for the others.
+ */
+MADRIP_API void madrip_ctdb_track_window(const madrip_toc *toc, int number,
+                                         uint64_t *skip_start,
+                                         uint64_t *skip_end);
+
+/** The database's entries for one disc. */
+typedef struct madrip_ctdb madrip_ctdb;
+
+/**
+ * Fetch the disc's entries.  A disc the database does not know is not an
+ * error: it has no entries.
+ * @param server NULL for MADRIP_CTDB_SERVER.
+ */
+MADRIP_API madrip_status madrip_ctdb_fetch(madrip_ctx *ctx,
+                                           const madrip_toc *toc,
+                                           const char *server,
+                                           madrip_cancel_cb cancel,
+                                           void *opaque, madrip_ctdb **db,
+                                           madrip_error *err);
+
+/** Entries from a lookup's XML answer, as the server sends it. */
+MADRIP_API madrip_status madrip_ctdb_parse(const char *xml, size_t size,
+                                           madrip_ctdb **db,
+                                           madrip_error *err);
+
+MADRIP_API void madrip_ctdb_free(madrip_ctdb *db);
+
+/** How many entries (pressings, or rips that differ) the database has. */
+MADRIP_API size_t madrip_ctdb_entries(const madrip_ctdb *db);
+
+typedef struct madrip_ctdb_result {
+    /** Some entry has a CRC for this track. */
+    bool in_database;
+    /** The rip matches one: it is accurate. */
+    bool accurate;
+    /** How many rips agree with this one. */
+    uint32_t confidence;
+    /** How many rips of this track the database holds, all entries. */
+    uint32_t total;
+} madrip_ctdb_result;
+
+/**
+ * Check a rip of the disc's @p number th audio track (counting from 1,
+ * data tracks left out) by its madrip_checksums.ctdb_crc32.
+ */
+MADRIP_API void madrip_ctdb_verify(const madrip_ctdb *db, int number,
+                                   uint32_t crc, madrip_ctdb_result *result);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

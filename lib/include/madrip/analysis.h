@@ -88,6 +88,10 @@ typedef struct madrip_checksum {
     uint64_t check_from, check_to;
     uint32_t v1, v2_high, crc;
     uint32_t any;        /* every sample ORed: 0 while all are */
+    uint64_t frames_total;
+    uint64_t ctdb_from, ctdb_to; /* frames CTDB's CRC covers, from 1 */
+    uint32_t ctdb_crc;
+    bool ctdb_trimmed;   /* else ctdb_crc32 is crc32 */
 } madrip_checksum;
 
 typedef struct madrip_checksums {
@@ -98,6 +102,11 @@ typedef struct madrip_checksums {
      * AccurateRip's checksums of 0, this counts the first and last
      * track's edges, which they leave out.) */
     bool silent;
+    /** The CUETools database's track CRC: crc32 of the samples it covers,
+     * those but the first audio track's first 10 sectors and the last
+     * one's last 10 to 19 (madrip_checksum_set_ctdb()); crc32 itself for
+     * the other tracks. */
+    uint32_t ctdb_crc32;
 } madrip_checksums;
 
 /**
@@ -107,6 +116,14 @@ typedef struct madrip_checksums {
  */
 MADRIP_API void madrip_checksum_init(madrip_checksum *c, uint64_t frames,
                                      bool first, bool last);
+/**
+ * Leave the first @p skip_start and last @p skip_end frames of the track
+ * out of the CTDB CRC (madrip_ctdb_track_window() gives them).  After
+ * madrip_checksum_init(), before the first sample.
+ */
+MADRIP_API void madrip_checksum_set_ctdb(madrip_checksum *c,
+                                         uint64_t skip_start,
+                                         uint64_t skip_end);
 MADRIP_API int madrip_checksum_sink(void *c, const int16_t *samples,
                                     size_t frames);
 MADRIP_API void madrip_checksum_result(const madrip_checksum *c,

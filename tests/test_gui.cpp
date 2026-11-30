@@ -82,6 +82,8 @@ void TestGui::readAndRip()
                     "[metadata]\n"
                     "providers = cdtext\n"
                     "[accuraterip]\n"
+                    "enabled = false\n"
+                    "[ctdb]\n"
                     "enabled = false\n");
     MainWindow w(conf);
     w.show();
@@ -278,7 +280,7 @@ void TestGui::hiddenTrack()
                             out.toUtf8() +
                             "\nnaming = %tracknumber%\n"
                             "[metadata]\nproviders = none\n"
-                            "[accuraterip]\nenabled = false\n");
+                            "[accuraterip]\nenabled = false\n[ctdb]\nenabled = false\n");
         MainWindow w(conf);
         auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
         auto *table = w.findChild<QTableWidget *>(QStringLiteral("tracks"));
@@ -314,7 +316,7 @@ void TestGui::editMetadata()
     writeFile(conf, "[output]\nformat = pcm\ndirectory = gui-work/edited\n"
                     "naming = %tracknumber% - %title%\n"
                     "[metadata]\nproviders = cdtext\n"
-                    "[accuraterip]\nenabled = false\n");
+                    "[accuraterip]\nenabled = false\n[ctdb]\nenabled = false\n");
     MainWindow w(conf);
     auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
     auto *release = w.findChild<QComboBox *>(QStringLiteral("release"));
@@ -383,7 +385,7 @@ void TestGui::dataTrack()
                                    "data-tracks = ") +
                             (keep ? "iso" : "none") +
                             "\n[metadata]\nproviders = none\n"
-                            "[accuraterip]\nenabled = false\n");
+                            "[accuraterip]\nenabled = false\n[ctdb]\nenabled = false\n");
         MainWindow w(conf);
         auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
         auto *table = w.findChild<QTableWidget *>(QStringLiteral("tracks"));
@@ -473,7 +475,7 @@ void TestGui::coverPreview()
                     "[metadata.musicbrainz]\nserver = " +
                         server + "/exact\ninterval = 0\n"
                     "[cover]\nserver = " + server + "/caa\n"
-                    "[accuraterip]\nenabled = false\n");
+                    "[accuraterip]\nenabled = false\n[ctdb]\nenabled = false\n");
     MainWindow w(conf);
     auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
     auto *release = w.findChild<QComboBox *>(QStringLiteral("release"));
@@ -506,7 +508,7 @@ void TestGui::searchRelease()
                     "[metadata.musicbrainz]\nserver = " +
                         server + "/search\ninterval = 0\n"
                     "[cover]\nenabled = false\n"
-                    "[accuraterip]\nenabled = false\n");
+                    "[accuraterip]\nenabled = false\n[ctdb]\nenabled = false\n");
     MainWindow w(conf);
     auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
     auto *release = w.findChild<QComboBox *>(QStringLiteral("release"));

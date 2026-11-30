@@ -420,6 +420,18 @@
             <translation type="unfinished">Δεν υπάρχει στο AccurateRip</translation>
         </message>
         <message>
+            <source>, CTDB %1 of %2</source>
+            <translation type="unfinished">, CTDB %1 από %2</translation>
+        </message>
+        <message>
+            <source>, no CTDB match</source>
+            <translation type="unfinished">, καμία αντιστοιχία στο CTDB</translation>
+        </message>
+        <message>
+            <source>, not in CTDB</source>
+            <translation type="unfinished">, δεν υπάρχει στο CTDB</translation>
+        </message>
+        <message>
             <source>, de-emphasised</source>
             <translation type="unfinished">, χωρίς pre-emphasis</translation>
         </message>
@@ -469,6 +481,10 @@
         <message>
             <source>AccurateRip</source>
             <translation type="unfinished">AccurateRip</translation>
+        </message>
+        <message>
+            <source>CTDB</source>
+            <translation type="unfinished">CTDB</translation>
         </message>
         <message>
             <source>Cover art</source>

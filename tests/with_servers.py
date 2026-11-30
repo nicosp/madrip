@@ -30,7 +30,9 @@ def main():
     json.loads(exact)
     json.loads(toc)
     with open(bin_path, 'rb') as f:
-        tm.Handler.data = {'exact': exact, 'toc': toc, 'dbar': tm.dbar(f.read())}
+        disc = f.read()
+        tm.Handler.data = {'exact': exact, 'toc': toc, 'dbar': tm.dbar(disc),
+                           'bin': disc}
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), tm.Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     env = dict(os.environ)

@@ -70,6 +70,8 @@ typedef struct madrip_rip_track {
     bool deemphasized;       /**< written de-emphasised */
     bool ar_checked;         /**< AccurateRip knows the disc */
     madrip_ar_result ar;     /**< if ar_checked */
+    bool ctdb_checked;       /**< the CUETools database was asked */
+    madrip_ctdb_result ctdb; /**< if ctdb_checked, by sums.ctdb_crc32 */
     /** A data track (madrip_rip_options.data_tracks): paths[0] is its one
      * file, @p data says how it went, and the rest is unused. */
     bool is_data;
@@ -185,6 +187,10 @@ typedef struct madrip_rip_options {
     bool accuraterip;
     const char *accuraterip_server; /**< NULL: the real one */
 
+    /* The CUETools database (madrip/ctdb.h). */
+    bool ctdb;
+    const char *ctdb_server;        /**< NULL: the real one */
+
     /* Cover art: the release's front cover, from the Cover Art Archive
      * (madrip_cover_art_fetch()), if it has one. */
     bool cover_art;
@@ -284,6 +290,8 @@ typedef struct madrip_rip_summary {
     int checked;            /**< by AccurateRip */
     int accurate;           /**< of those, accurate */
     int silent;             /**< digital silence, which it does not check */
+    int ctdb_checked;       /**< by the CUETools database */
+    int ctdb_accurate;      /**< of those, accurate */
     int32_t offset;         /**< the read offset used */
     const char *offset_source; /**< how it was found */
     bool album_gain;        /**< the album's ReplayGain was measured */

@@ -35,6 +35,7 @@ const SectionTitle sections[] = {
     {"drive", QT_TRANSLATE_NOOP("SettingsDialog", "Drive")},
     {"metadata", QT_TRANSLATE_NOOP("SettingsDialog", "Metadata")},
     {"accuraterip", QT_TRANSLATE_NOOP("SettingsDialog", "AccurateRip")},
+    {"ctdb", QT_TRANSLATE_NOOP("SettingsDialog", "CTDB")},
     {"cover", QT_TRANSLATE_NOOP("SettingsDialog", "Cover art")},
     {"replaygain", QT_TRANSLATE_NOOP("SettingsDialog", "ReplayGain")},
     {"gui", QT_TRANSLATE_NOOP("SettingsDialog", "Window")},

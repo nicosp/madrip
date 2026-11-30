@@ -50,12 +50,14 @@ struct madrip_rip {
 
     bool ran;
     madrip_accuraterip *ar; /* NULL without AccurateRip */
+    madrip_ctdb *ctdb;      /* NULL without the CTDB */
     madrip_replaygain *rg;  /* NULL without ReplayGain */
     int32_t offset;
     char offset_source[96];
     struct ripped ripped[MADRIP_MAX_TRACKS + 1]; /* a track 0 too */
     int ripped_count;
     int accurate, checked, silent;
+    int ctdb_accurate, ctdb_checked;
     int tested, test_mismatches; /* Test & Copy */
     bool album_gain, cue_sheet;
     madrip_gain album;
@@ -116,6 +118,7 @@ void madrip_rip_options_init(madrip_rip_options *o)
     o->true_peak = true;
     o->skip_unbuilt_providers = true;
     o->accuraterip = true;
+    o->ctdb = true;
     o->cover_art = true;
     o->cover_size = 500;
     o->cover_embed = true;
@@ -291,6 +294,7 @@ void madrip_rip_free(madrip_rip *r)
     madrip_releases_free(r->searched);
     madrip_template_free(r->naming);
     madrip_accuraterip_free(r->ar);
+    madrip_ctdb_free(r->ctdb);
     madrip_replaygain_free(r->rg);
     madrip_drive_close(r->drive);
     free(r->log_path);
@@ -703,6 +707,37 @@ static madrip_status fetch_accuraterip(madrip_rip *r, madrip_error *err)
     return MADRIP_OK;
 }
 
+/* The disc's CTDB entries, or NULL if it cannot be asked. */
+static madrip_status fetch_ctdb(madrip_rip *r, madrip_error *err)
+{
+    madrip_error e;
+    madrip_status st = madrip_ctdb_fetch(r->ctx, &r->toc, r->o.ctdb_server,
+                                         cancelled, r, &r->ctdb, &e);
+    if (st == MADRIP_ERR_CANCELLED)
+        return madrip_set_error(err, st, "%s", e.message);
+    if (st != MADRIP_OK) {
+        say(r, MADRIP_LOG_WARNING, "%s; the rip cannot be checked by it",
+            e.message);
+        r->ctdb = NULL;
+    } else if (!madrip_ctdb_entries(r->ctdb)) {
+        say(r, MADRIP_LOG_INFO, "The CTDB does not know this disc yet");
+    }
+    return MADRIP_OK;
+}
+
+/* A track's checksums, with the window the CTDB's CRC covers. */
+static void checksum_start(const madrip_rip *r, int n, uint64_t frames,
+                           madrip_checksum *c)
+{
+    madrip_checksum_init(c, frames, n == r->first_audio, n == r->last_audio);
+    if (n) {
+        uint64_t skip_start, skip_end;
+        madrip_ctdb_track_window(&r->toc, ar_number(&r->toc, n), &skip_start,
+                                 &skip_end);
+        madrip_checksum_set_ctdb(c, skip_start, skip_end);
+    }
+}
+
 /* The read offset: the one given; 0 for images; otherwise the drive's in
  * AccurateRip's list, or found from this disc, or 0. */
 static madrip_status resolve_offset(madrip_rip *r, madrip_error *err)
@@ -900,8 +935,7 @@ static madrip_status test_read(madrip_rip *r, int n, const madrip_track *t,
                                madrip_rip_track *pub, madrip_error *err)
 {
     madrip_checksum checksum;
-    madrip_checksum_init(&checksum, frames, n == r->first_audio,
-                         n == r->last_audio);
+    checksum_start(r, n, frames, &checksum);
     madrip_read_options ro;
     madrip_read_options_init(&ro);
     ro.paranoia = r->o.paranoia;
@@ -1024,8 +1058,7 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
         return madrip_set_error(err, st, "track %d: %s", n, e.message);
 
     madrip_checksum checksum;
-    madrip_checksum_init(&checksum, frames, n == r->first_audio,
-                         n == r->last_audio);
+    checksum_start(r, n, frames, &checksum);
     *silent = false;
     /* The checksums take the audio as read; the files and ReplayGain, as
      * written: de-emphasised if it is to be. */
@@ -1119,6 +1152,14 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
             r->checked++;
             r->accurate += pub->ar.accurate;
         }
+    }
+    /* Nor has the CTDB. */
+    if (n && r->ctdb && madrip_ctdb_entries(r->ctdb)) {
+        madrip_ctdb_verify(r->ctdb, ar_number(&r->toc, n),
+                           pub->sums.ctdb_crc32, &pub->ctdb);
+        pub->ctdb_checked = true;
+        r->ctdb_checked++;
+        r->ctdb_accurate += pub->ctdb.accurate;
     }
     if (pub->tested) {
         r->tested++;
@@ -1435,6 +1476,12 @@ static void build_log(const madrip_rip *r, text *t)
           : madrip_accuraterip_pressings(r->ar)
               ? "the disc is in the database"
               : "the disc is not in the database");
+    textf(t, "%-16s%s\n", "CTDB:",
+          !o->ctdb   ? "off"
+          : !r->ctdb ? "could not be asked"
+          : madrip_ctdb_entries(r->ctdb)
+              ? "the disc is in the database"
+              : "the disc is not in the database");
 
     textf(t, "\nTrack   Start  Length  Duration  Pregap    Type   ISRC\n");
     for (int i = 0; i < r->toc.track_count; i++) {
@@ -1482,6 +1529,20 @@ static void build_log(const madrip_rip *r, text *t)
             textf(t, ": no match among %u rips\n", d->ar.total);
         else
             textf(t, ": not in the database\n");
+        if (d->number == 0)
+            textf(t, "  CTDB:         has none of what is before track 1\n");
+        else if (o->ctdb) {
+            textf(t, "  CTDB:         CRC %08X", d->sums.ctdb_crc32);
+            if (!d->ctdb_checked)
+                textf(t, "\n");
+            else if (d->ctdb.accurate)
+                textf(t, ": accurate, confidence %u of %u\n",
+                      d->ctdb.confidence, d->ctdb.total);
+            else if (d->ctdb.in_database)
+                textf(t, ": no match among %u rips\n", d->ctdb.total);
+            else
+                textf(t, ": not in the database\n");
+        }
         const madrip_track *k = d->number ? madrip_toc_track(&r->toc,
                                                              d->number)
                                           : &r->toc.tracks[0];
@@ -1567,6 +1628,9 @@ static void build_log(const madrip_rip *r, text *t)
         textf(t, "AccurateRip:  %d of %d tracks accurate%s\n", r->accurate,
               r->checked, note);
     }
+    if (r->ctdb_checked)
+        textf(t, "CTDB:         %d of %d tracks accurate\n", r->ctdb_accurate,
+              r->ctdb_checked);
     textf(t, "Result:       %d of %d tracks read exactly%s\n", exact,
           r->ripped_count,
           exact == r->ripped_count ? ""
@@ -2012,6 +2076,8 @@ madrip_status madrip_rip_run(madrip_rip *r, const bool *selected,
 
     if (r->o.accuraterip && (st = fetch_accuraterip(r, err)) != MADRIP_OK)
         return st;
+    if (r->o.ctdb && (st = fetch_ctdb(r, err)) != MADRIP_OK)
+        return st;
     if ((st = resolve_offset(r, err)) != MADRIP_OK)
         return st;
     if ((st = fetch_cover(r, err)) != MADRIP_OK)
@@ -2111,6 +2177,8 @@ void madrip_rip_summary_get(const madrip_rip *r, madrip_rip_summary *s)
     s->checked = r->checked;
     s->accurate = r->accurate;
     s->silent = r->silent;
+    s->ctdb_checked = r->ctdb_checked;
+    s->ctdb_accurate = r->ctdb_accurate;
     s->offset = r->offset;
     s->offset_source = r->offset_source;
     s->album_gain = r->album_gain;
