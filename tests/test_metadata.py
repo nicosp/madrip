@@ -121,6 +121,81 @@ def ctdb(disc, toc):
             '\n</ctdb>\n')
 
 
+def check_verify(madrip, cue, work, name, servers, nocaa):
+    """madrip verify: the rip's files, by its cue sheet and log, against
+    the fake AccurateRip and CTDB."""
+    def verify(*args, expect=0):
+        p = subprocess.run([madrip, '--no-config', 'verify', '-q', *servers,
+                            *args], capture_output=True, text=True,
+                           encoding='utf-8')
+        assert p.returncode == expect, (args, p.returncode, p.stderr)
+        return p.stderr
+
+    # The FLAC rip: track 2 de-emphasised, so not checked; the others
+    # accurate, their CRC32s the log's.
+    out = verify(os.path.join(work, name + '.cue'))
+    assert "from the log, " in out and "(madrip's)" in out, out
+    assert out.count(', as the log\'s') == 2, out
+    assert 'De-emphasised when written' in out, out
+    assert out.count('Verified by AccurateRip') == 2, out
+    assert 'Verified: 2 of 2 tracks (1 de-emphasised, not checked)' in out, \
+        out
+
+    # A WAV rip kept as read: all three; by the CTDB if it comes first.
+    wavs = work + '-verify'
+    p = subprocess.run([madrip, '--no-config', 'rip', '-q', '-d', cue,
+                        '-o', wavs, '-f', 'wav', '-m', 'cdtext', *servers,
+                        *nocaa, '--deemphasis', 'never', '-n',
+                        '%tracknumber%'],
+                       capture_output=True, text=True, encoding='utf-8')
+    assert p.returncode == 0, p.stderr
+    sheet = next(os.path.join(wavs, f) for f in os.listdir(wavs)
+                 if f.endswith('.cue'))
+    out = verify(sheet)
+    assert out.count('Verified by AccurateRip') == 3, out
+    out = verify('--verify', 'ctdb', sheet)
+    assert out.count('Verified by the CTDB') == 3, out
+    assert 'AccurateRip: not asked' in out, out
+    # Without the log: the TOC from the cue sheet, the same disc.
+    log = sheet[:-4] + '.log'
+    os.rename(log, log + '.away')
+    out = verify(sheet)
+    assert 'from the cue sheet, without a log' in out, out
+    assert out.count('Verified by AccurateRip') == 3, out
+    out = verify('--log', log + '.away', sheet)
+    assert out.count(', as the log\'s') == 3, out
+    os.rename(log + '.away', log)
+
+    # A sample changed in track 3: neither database vouches for it, and
+    # its CRC32 is not the log's.
+    track3 = os.path.join(wavs, '03.wav')
+    with open(track3, 'r+b') as f:
+        f.seek(44 + 4 * 1000)
+        f.write(b'\x01\x02')
+    out = verify(sheet, expect=3)
+    assert "NOT the log's" in out and 'the file has changed' in out, out
+    assert 'AccurateRip: no match among 9 rips' in out, out
+    assert 'CTDB: no match among 7 rips' in out, out
+    assert 'Verified: 2 of 3 tracks' in out, out
+    # Only the log: --verify none still finds the change.
+    out = verify('--verify', 'none', sheet, expect=3)
+    assert 'Verified:' not in out, out
+
+    # What cannot be verified: a lossy file, a cue sheet with no tracks.
+    bad = os.path.join(wavs, 'bad.cue')
+    with open(os.path.join(wavs, 'x.mp3'), 'wb') as f:
+        f.write(b'ID3\x04' + bytes(100))
+    with open(bad, 'w', encoding='utf-8') as f:
+        f.write('FILE "x.mp3" MP3\n  TRACK 01 AUDIO\n    INDEX 01 00:00:00\n')
+    assert 'lossy' in verify('--log', log, bad, expect=1)
+    with open(bad, 'w', encoding='utf-8') as f:
+        f.write('REM nothing\n')
+    assert 'no tracks' in verify(bad, expect=1)
+    p = subprocess.run([madrip, '--no-config', 'verify'],
+                       capture_output=True, text=True)
+    assert p.returncode == 2, p.stderr
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'  # keep-alive
     connections = 0
@@ -329,6 +404,7 @@ def main():
     freedb = next(line.split()[-1] for line in lookup.splitlines()
                   if line.startswith('freedb'))
     name = 'The Testers & Ms. Guest - Noise Café'
+    check_verify(madrip, cue, work, name, ar, nocaa)
     with open(os.path.join(work, name + '.cue'), 'rb') as f:
         sheet = f.read()
     assert sheet.startswith(b'REM '), sheet[:8]  # UTF-8, no BOM

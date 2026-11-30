@@ -208,6 +208,15 @@ artist% - %album%`), madrip writes for each format:
   check-log` checks: it shows any change to the log, though as madrip is
   open source it cannot prove a log was not forged on purpose.
 
+`madrip verify ALBUM.cue` checks a rip later, from its files: each track's
+audio (FLAC, WAV or raw) against AccurateRip and the CTDB, by `--verify`'s
+methods, and against the CRC32s of the rip's log, which shows a file
+changed since. The disc's TOC, which the databases' IDs need, comes from
+the log beside the cue sheet (madrip's or EAC's), or `--log`'s; without
+one the disc is taken to be the cue sheet's, which an Enhanced CD is not.
+Tracks de-emphasised when written are not checked: their audio is not the
+disc's.
+
 ### Pre-emphasis
 
 Some discs, mostly of the mid-1980s, were mastered with pre-emphasis: a

@@ -78,6 +78,9 @@ struct options {
     const char *ctdb_server;            /* NULL: the real one */
     int single_file;                    /* -1, 0 or 1: --[no-]single-file */
     const char *verify;                 /* --verify LIST */
+    const char *verify_methods;         /* [verify] methods, as read */
+    const char *verify_cue;             /* madrip verify CUE */
+    const char *verify_log;             /* --log FILE */
     const char *deemphasis;             /* --deemphasis */
     const char *data_tracks;            /* --data-tracks */
     int cover_art;                      /* -1, 0 or 1, as below */
@@ -140,6 +143,10 @@ static void usage(FILE *f)
         "  rip             read audio tracks to files\n"
         "  lookup          look the disc up and show what is found\n"
         "  offset          find the drive's read offset\n"
+        "  verify CUE      verify a rip from its files, as its cue sheet\n"
+        "                  has them, against AccurateRip and the CTDB\n"
+        "                  (the disc's TOC from the rip log beside it,\n"
+        "                  or --log's)\n"
         "  check-log LOG.. check the checksum that ends madrip's logs\n"
         "  config [ACTION] show or change the configuration file: list\n"
         "                  (the default), path, get KEY, set KEY VALUE,\n"
@@ -214,6 +221,8 @@ static void usage(FILE *f)
         "                        or not\n"
         "      --peak KIND       true (default) or sample: the ReplayGain\n"
         "                        peak to tag\n"
+        "      --log FILE        verify: the rip's log, if not the one\n"
+        "                        beside the cue sheet\n"
         "  -q, --quiet           no progress (--no-quiet: progress)\n"
         "  -v, --verbose         more messages; twice for debugging\n"
         "  -h, --help            this help\n"
@@ -630,6 +639,170 @@ static int cmd_offset(const struct options *o)
     return ret;
 }
 
+static void print_ctdb_result(bool checked, const madrip_ctdb_result *c)
+{
+    if (!checked)
+        return;
+    if (c->accurate)
+        fprintf(stderr, "          CTDB: accurate, confidence %u of %u\n",
+                c->confidence, c->total);
+    else if (c->in_database)
+        fprintf(stderr, "          CTDB: no match among %u rips\n", c->total);
+    else
+        fprintf(stderr, "          CTDB: not in the database\n");
+}
+
+static const char *lowered(const char *s, char *out, size_t size);
+
+static const char *method_title(madrip_verify_method m)
+{
+    return m == MADRIP_VERIFY_ACCURATERIP ? "AccurateRip"
+           : m == MADRIP_VERIFY_CTDB      ? "the CTDB"
+                                          : "reading it again";
+}
+
+static bool verify_progress(void *opaque, uint64_t done, uint64_t total)
+{
+    const struct options *o = opaque;
+    if (!o->quiet && total)
+        fprintf(stderr, "\rReading the files: %3d%%",
+                (int)(done * 100 / total));
+    return !interrupted;
+}
+
+static bool verify_cancel(void *opaque)
+{
+    (void)opaque;
+    return interrupted != 0;
+}
+
+static void print_db(const char *name, madrip_db_state s,
+                     const char *problem)
+{
+    fprintf(stderr, "%-13s%s%s\n", name,
+            s == MADRIP_DB_NOT_ASKED    ? "not asked"
+            : s == MADRIP_DB_UNREACHABLE ? "could not be asked: "
+            : s == MADRIP_DB_UNKNOWN     ? "does not know the disc"
+                                         : "knows the disc",
+            s == MADRIP_DB_UNREACHABLE ? problem : "");
+}
+
+/* madrip verify CUE: the files' tracks against the databases, and the
+ * log's CRC32s. */
+static int cmd_verify(struct options *o)
+{
+    if (!o->verify_cue) {
+        fprintf(stderr, "madrip: verify takes the rip's cue sheet\n");
+        return EXIT_USAGE;
+    }
+    madrip_files_options fo;
+    madrip_files_options_init(&fo);
+    fo.cue = o->verify_cue;
+    fo.accuraterip_server = o->accuraterip_server;
+    fo.ctdb_server = o->ctdb_server && *o->ctdb_server ? o->ctdb_server
+                                                        : NULL;
+    if (fo.accuraterip_server && !*fo.accuraterip_server)
+        fo.accuraterip_server = NULL;
+    fo.cancel = verify_cancel;
+    fo.progress = verify_progress;
+    fo.progress_opaque = o;
+    madrip_error err;
+
+    /* The methods: --verify's, or the setting's, but reading again,
+     * which needs the disc. */
+    const char *list = o->verify ? o->verify : o->verify_methods;
+    if (list) {
+        char word[64];
+        madrip_verify_method m[MADRIP_VERIFY_METHODS];
+        int count;
+        if (madrip_verify_parse(lowered(list, word, sizeof(word)), m, &count,
+                                &err) != MADRIP_OK) {
+            fprintf(stderr, "madrip: --verify: %s\n", err.message);
+            return EXIT_USAGE;
+        }
+        fo.verify_count = 0;
+        for (int i = 0; i < count; i++)
+            if (m[i] != MADRIP_VERIFY_DOUBLE_READ)
+                fo.verify[fo.verify_count++] = m[i];
+    }
+
+    fo.log = o->verify_log;
+
+    madrip_files_report *r = NULL;
+    madrip_status st = madrip_verify_files(o->ctx, &fo, &r, &err);
+    if (!o->quiet)
+        fprintf(stderr, "\r%-30s\r", "");
+    if (st != MADRIP_OK) {
+        fprintf(stderr, "madrip: %s\n", err.message);
+        return st == MADRIP_ERR_CANCELLED ? 130 : EXIT_FAILURE;
+    }
+    if (r->toc_from_log)
+        fprintf(stderr, "TOC:         from the log, %s (%s's)\n",
+                r->log_path, r->log_kind);
+    else
+        fprintf(stderr, "TOC:         from the cue sheet%s: an audio-only "
+                        "disc is assumed\n",
+                r->log_path ? " (the log has none)" : ", without a log");
+    print_db("AccurateRip:", r->accuraterip, r->accuraterip_problem);
+    print_db("CTDB:", r->ctdb, r->ctdb_problem);
+    for (size_t i = 0; i < r->count; i++) {
+        const madrip_file_track *t = &r->tracks[i];
+        fprintf(stderr, "Track %02d: %s\n          CRC32 %08X", t->number,
+                t->path, t->sums.crc32);
+        if (t->in_log && !t->deemphasized)
+            fprintf(stderr, t->log_matches ? ", as the log's\n"
+                                           : ", NOT the log's %08X: the "
+                                             "file has changed\n",
+                    t->log_crc32);
+        else
+            fprintf(stderr, "\n");
+        if (t->deemphasized) {
+            fprintf(stderr, "          De-emphasised when written: not the "
+                            "disc's audio, so not checked\n");
+            continue;
+        }
+        if (t->ar_checked) {
+            if (t->ar.accurate)
+                fprintf(stderr, "          AccurateRip: accurate, confidence "
+                                "%u (v2) + %u (v1) of %u\n",
+                        t->ar.confidence_v2, t->ar.confidence_v1,
+                        t->ar.total);
+            else if (t->ar.silent)
+                fprintf(stderr, "          AccurateRip: digital silence, "
+                                "which it does not check\n");
+            else if (t->ar.in_database)
+                fprintf(stderr, "          AccurateRip: no match among %u "
+                                "rips\n", t->ar.total);
+            else
+                fprintf(stderr, "          AccurateRip: not in the "
+                                "database\n");
+        }
+        print_ctdb_result(t->ctdb_checked, &t->ctdb);
+        if (t->verified)
+            fprintf(stderr, "          Verified by %s\n",
+                    method_title(t->verified_by));
+        else
+            fprintf(stderr, "          Not verified\n");
+    }
+    int checkable = (int)r->count - r->deemphasized;
+    if (fo.verify_count) {
+        fprintf(stderr, "Verified: %d of %d tracks", r->verified, checkable);
+        if (r->deemphasized)
+            fprintf(stderr, " (%d de-emphasised, not checked)",
+                    r->deemphasized);
+        fprintf(stderr, "\n");
+    }
+    if (r->log_mismatches)
+        fprintf(stderr, "%d tracks' CRC32 is not the log's\n",
+                r->log_mismatches);
+    int code = (!fo.verify_count || r->verified == checkable) &&
+                       !r->log_mismatches
+                   ? EXIT_SUCCESS
+                   : EXIT_INEXACT;
+    madrip_files_report_free(r);
+    return code;
+}
+
 static int cmd_check_log(int argc, char **argv, int first)
 {
     if (first >= argc) {
@@ -724,19 +897,6 @@ static const char *silence_note(int silent)
     return note;
 }
 
-static void print_ctdb(const madrip_rip_track *t)
-{
-    if (!t->ctdb_checked)
-        return;
-    const madrip_ctdb_result *c = &t->ctdb;
-    if (c->accurate)
-        fprintf(stderr, "          CTDB: accurate, confidence %u of %u\n",
-                c->confidence, c->total);
-    else if (c->in_database)
-        fprintf(stderr, "          CTDB: no match among %u rips\n", c->total);
-    else
-        fprintf(stderr, "          CTDB: not in the database\n");
-}
 
 static void rip_track_done(void *opaque, const madrip_rip_track *t)
 {
@@ -799,7 +959,7 @@ static void rip_track_done(void *opaque, const madrip_rip_track *t)
         else
             fprintf(stderr, "          AccurateRip: not in the database\n");
     }
-    print_ctdb(t);
+    print_ctdb_result(t->ctdb_checked, &t->ctdb);
     if (t->verified)
         fprintf(stderr, "          Verified by %s\n",
                 t->verified_by == MADRIP_VERIFY_ACCURATERIP ? "AccurateRip"
@@ -1195,6 +1355,8 @@ static int load_settings(struct options *o)
     char word[16];
     o->device = setting_path(o, 0, "drive", "device");
     o->offset = madrip_settings_get(st, "drive", "offset", NULL);
+    o->verify_methods = madrip_settings_get(st, "verify", "methods", NULL);
+    o->ctdb_server = madrip_settings_get(st, "ctdb", "server", NULL);
     const char *level = madrip_settings_get(st, "drive", "paranoia", NULL);
     o->paranoia = -1; /* by the drive */
     if (level)
@@ -1442,6 +1604,8 @@ static int run(int argc, char **argv, struct options *o)
             o->verbose += 2;
         } else if (take(argc, argv, &i, NULL, "--verify", &v)) {
             o->verify = v;
+        } else if (take(argc, argv, &i, NULL, "--log", &v)) {
+            o->verify_log = v;
         } else if (take(argc, argv, &i, NULL, "--ctdb-server", &v)) {
             o->ctdb_server = v;
         } else if (take(argc, argv, &i, NULL, "--offset", &v)) {
@@ -1556,6 +1720,9 @@ static int run(int argc, char **argv, struct options *o)
             fprintf(stderr, "madrip: unknown option \"%s\"\n", a);
             usage(stderr);
             return EXIT_USAGE;
+        } else if (command && strcmp(command, "verify") == 0 &&
+                   !o->verify_cue) {
+            o->verify_cue = a;
         } else if (!command) {
             command = a;
             if (strcmp(a, "config") == 0) {
@@ -1603,6 +1770,8 @@ static int run(int argc, char **argv, struct options *o)
         return cmd_offset(o);
     if (strcmp(command, "rip") == 0)
         return cmd_rip(o);
+    if (strcmp(command, "verify") == 0)
+        return cmd_verify(o);
 
     fprintf(stderr, "madrip: unknown command \"%s\"\n", command);
     usage(stderr);

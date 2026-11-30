@@ -75,7 +75,7 @@ typedef enum madrip_status {
     MADRIP_ERR_SINK,      /**< The PCM sink reported an error. */
     MADRIP_ERR_CANCELLED, /**< The progress callback asked to stop. */
     MADRIP_ERR_NETWORK,   /**< A server could not be reached, or failed. */
-    MADRIP_ERR_PARSE,     /**< A server's answer made no sense. */
+    MADRIP_ERR_PARSE,     /**< A server's answer, or a file, made no sense. */
     MADRIP_ERR_UNSUPPORTED, /**< Built without what this needs. */
 } madrip_status;
 
@@ -484,6 +484,7 @@ MADRIP_API madrip_status madrip_read_data_track(
 #include <madrip/template.h>
 #include <madrip/report.h>
 #include <madrip/rip.h>
+#include <madrip/verify.h>
 #include <madrip/vocab.h>
 
 #endif

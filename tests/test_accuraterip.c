@@ -346,6 +346,65 @@ static void test_ctdb(void)
     madrip_ctdb_free(db);
 }
 
+/* Rip logs: EAC's, in UTF-16 as it writes them, of the real Enhanced CD's
+ * layout (its data track known by the gap before it). */
+static void test_rip_logs(void)
+{
+    const char *eac =
+        "Exact Audio Copy V1.6 from 23. October 2020\r\n\r\n"
+        "TOC of the extracted CD\r\n\r\n"
+        "     Track |   Start  |  Length  | Start sector | End sector \r\n"
+        "    ---------------------------------------------------------\r\n"
+        "        1  |  0:00.00 |  3:00.30 |         0    |    13529   \r\n"
+        "        2  |  3:00.30 | 50:55.16 |     13530    |   242670   \r\n"
+        "        3  | 53:55.46 |  2:48.55 |    242671    |   255325   \r\n"
+        "        4  | 59:16.26 | 13:28.48 |    266726    |   327373   \r\n"
+        "\r\n"
+        "Track  1\r\n\r\n     Filename C:\\Rips\\01.wav\r\n\r\n"
+        "     Peak level 100.0 %\r\n     Test CRC 29886475\r\n"
+        "     Copy CRC 29886475\r\n     Copy OK\r\n\r\n"
+        "Track  3\r\n\r\n     Copy CRC 29cf2d09\r\n";
+    size_t n = strlen(eac);
+    unsigned char *wide = malloc(2 * n + 2);
+    if (!wide)
+        return;
+    wide[0] = 0xFF;
+    wide[1] = 0xFE;
+    for (size_t i = 0; i < n; i++) {
+        wide[2 + 2 * i] = (unsigned char)eac[i];
+        wide[3 + 2 * i] = 0;
+    }
+    madrip_rip_log *log = malloc(sizeof(*log));
+    madrip_error err;
+    if (!log) {
+        free(wide);
+        return;
+    }
+    CHECK_OK(madrip_rip_log_parse(wide, 2 * n + 2, log, &err), err);
+    CHECK(strcmp(log->kind, "EAC") == 0 && log->has_toc);
+    CHECK(log->toc.track_count == 4 && log->toc.first_track == 1 &&
+          log->toc.leadout == 327374);
+    CHECK(log->toc.tracks[2].start == 242671 &&
+          log->toc.tracks[2].length == 12655 && log->toc.tracks[2].audio);
+    CHECK(!log->toc.tracks[3].audio && log->toc.tracks[3].start == 266726);
+    CHECK(log->tracks[1].has_crc && log->tracks[1].crc32 == 0x29886475);
+    CHECK(!log->tracks[2].has_crc);
+    CHECK(log->tracks[3].has_crc && log->tracks[3].crc32 == 0x29CF2D09);
+    /* Its disc IDs, as the real disc's (AccurateRip's ID is the one the
+     * rip of it found). */
+    madrip_disc_ids ids;
+    CHECK_OK(madrip_disc_ids_compute(&log->toc, &ids, &err), err);
+    CHECK(ids.audio_tracks == 3);
+    char toc[MADRIP_CTDB_TOC_SIZE];
+    CHECK_OK(madrip_ctdb_toc(&log->toc, toc, sizeof(toc), &err), err);
+    CHECK(strcmp(toc, "0:13530:242671:-266726:327374") == 0);
+
+    CHECK(madrip_rip_log_parse("just text", 9, log, &err) ==
+          MADRIP_ERR_PARSE);
+    free(log);
+    free(wide);
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 3) {
@@ -382,6 +441,7 @@ int main(int argc, char **argv)
     test_detect(drive, &toc);
     test_drive_offsets();
     test_ctdb();
+    test_rip_logs();
 
     madrip_drive_close(drive);
     free(bin);
