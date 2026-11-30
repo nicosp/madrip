@@ -178,6 +178,33 @@ def check_htoa(madrip, cue, work, disc):
         read_file(out, name + '.log').decode()
 
 
+def check_single_file(madrip, cue, work, disc):
+    """One file for the disc, what is before track 1 included, with a cue
+    sheet of every track's place in it."""
+    here = os.path.dirname(cue)
+    name = 'The Testers - Noise Café'
+    base = ('rip', '-q', '-m', 'cdtext', '--no-accuraterip', '-f', 'pcm',
+            '--single-file')
+    for image, layout in (('disc.cue', [(1, 0, 0), (2, 300, 450),
+                                        (3, 1500, 1500)]),
+                          ('htoa.cue', [(1, 0, 100), (2, 300, 450),
+                                        (3, 1500, 1500)])):
+        out = os.path.join(work, 'single-' + image[:-4])
+        run(madrip, *base, '-d', os.path.join(here, image), '-o', out)
+        assert files_under(out) == sorted([name + '.cue', name + '.log',
+                                           name + '.pcm']), files_under(out)
+        assert read_file(out, name + '.pcm') == disc
+        sheet = os.path.join(out, name + '.cue')
+        assert read_file(sheet).count(b'FILE ') == 1
+        assert cue_layout(sheet) == layout, (image, cue_layout(sheet))
+        log = read_file(out, name + '.log').decode()
+        assert 'Layout:         one file for the disc' in log, log
+        assert 'Result:       3 of 3 tracks read exactly' in log, log
+    # It is the whole disc: no tracks to choose.
+    run(madrip, *base, '-d', cue, '-o', os.path.join(work, 'single-t'),
+        '-t', '2', expect=2)
+
+
 def files_under(directory):
     return sorted(os.path.relpath(os.path.join(d, f), directory)
                   for d, _, names in os.walk(directory) for f in names)
@@ -411,6 +438,7 @@ def main():
 
     check_config(madrip, cue, work, track_bytes)
     check_htoa(madrip, cue, work, disc)
+    check_single_file(madrip, cue, work, disc)
     check_silent(madrip, cue, work, track_bytes)
     if 'mp3' in built:
         check_mp3(madrip, cue, work, track_bytes)

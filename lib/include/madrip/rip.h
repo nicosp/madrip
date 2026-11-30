@@ -106,6 +106,12 @@ typedef struct madrip_rip_options {
     const char *naming;
     /** The cue sheet's and log's; NULL: MADRIP_TEMPLATE_ALBUM_DEFAULT. */
     const char *album_naming;
+    /** One file per format for the whole disc, named by @p album_naming,
+     * beside its cue sheet and log, instead of one per track: from what
+     * is before track 1's INDEX 01, if anything, to the end of the audio
+     * session, tagged as the album, its tracks checked one by one as
+     * ever.  It takes no selection of tracks. */
+    bool single_file;
     /** Tags over the release's for every track (the command line's), or
      * NULL. */
     const madrip_tags *tags;

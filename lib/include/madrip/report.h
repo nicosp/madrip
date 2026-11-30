@@ -66,6 +66,27 @@ MADRIP_API madrip_status madrip_cue_write(const char *path,
                                           size_t count, const char *comment,
                                           madrip_error *err);
 
+/**
+ * Write a cue sheet for a disc ripped to one file, @p file (its path,
+ * relative to the cue sheet's directory, with '/'), which holds the audio
+ * session from sector @p start on: 0, with what is before track 1's
+ * INDEX 01, or the first audio track's start.  Each track's INDEX 00 and
+ * 01 are where they are in it; track 1's INDEX 00 is at its start when
+ * the file begins before track 1's INDEX 01.
+ *
+ * @param tracks each audio track's tags (TITLE, ARTIST, ISRC), in order,
+ *   as for madrip_cue_write(), their paths not used; or NULL, @p count 0.
+ */
+MADRIP_API madrip_status madrip_cue_write_image(const char *path,
+                                                const madrip_toc *toc,
+                                                const madrip_tags *album,
+                                                const char *file,
+                                                int32_t start,
+                                                const madrip_cue_file *tracks,
+                                                size_t count,
+                                                const char *comment,
+                                                madrip_error *err);
+
 /* ------------------------------------------------------------------ */
 /* Log checksums                                                       */
 /* ------------------------------------------------------------------ */

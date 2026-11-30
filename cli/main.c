@@ -71,6 +71,7 @@ struct options {
     int release;                        /* --release N, 0: pick */
     const char *offset;                 /* --offset N or auto */
     const char *accuraterip_server;     /* NULL: the real one */
+    int single_file;                    /* -1, 0 or 1: --[no-]single-file */
     int cover_art;                      /* -1, 0 or 1, as below */
     int cover_embed;
     const char *cover_size;             /* --cover-size */
@@ -159,6 +160,9 @@ static void usage(FILE *f)
         "      --album-naming T  the cue sheet's and log's names, next to\n"
         "                        the first track (default: %%album artist%%\n"
         "                        - %%album%%)\n"
+        "      --[no-]single-file  one file per format for the whole disc,\n"
+        "                        named as the cue sheet, or one per track\n"
+        "                        (the default)\n"
         "  -T, --tag KEY=VALUE   tag every track, such as ARTIST=Someone; it\n"
         "                        overrides what the metadata says\n"
         "  -m, --metadata LIST   where to look the disc up, in order (default:\n"
@@ -171,7 +175,10 @@ static void usage(FILE *f)
         "                        auto, from AccurateRip's list of drives or\n"
         "                        found from the disc; 0 for images)\n"
         "      --[no-]accuraterip  check the rip against AccurateRip (the\n"
-        "                        default) or not\n"
+        "                        default) or not\n",
+        MADRIP_TEMPLATE_DEFAULT);
+    /* In two, for C's 4095 characters a string literal may have. */
+    fprintf(f,
         "  -p, --paranoia LEVEL  off, overlap or full (default: full for\n"
         "                        drives, off for images)\n"
         "  -r, --retries N       retries of a bad sector (default: 20)\n"
@@ -198,8 +205,7 @@ static void usage(FILE *f)
         "\n"
         "Each option but -t, --release and -T has a setting in the\n"
         "configuration file, which the options given override; and its\n"
-        "[tags] tag every rip, under -T.  madrip config lists them.\n",
-        MADRIP_TEMPLATE_DEFAULT);
+        "[tags] tag every rip, under -T.  madrip config lists them.\n");
 }
 
 /* --------------------------------------------------------------------- */
@@ -970,6 +976,7 @@ static int load_settings(struct options *o)
         {"replaygain", "enabled", tri(o->replaygain)},
         {"replaygain", "peak",
          o->true_peak < 0 ? NULL : o->true_peak ? "true" : "sample"},
+        {"output", "single-file", tri(o->single_file)},
         {"cover", "enabled", tri(o->cover_art)},
         {"cover", "embed", tri(o->cover_embed)},
         {"cover", "size", o->cover_size},
@@ -1276,6 +1283,10 @@ static int run(int argc, char **argv, struct options *o)
             o->offset = v;
         } else if (take(argc, argv, &i, NULL, "--accuraterip-server", &v)) {
             o->accuraterip_server = v;
+        } else if (strcmp(a, "--single-file") == 0) {
+            o->single_file = 1;
+        } else if (strcmp(a, "--no-single-file") == 0) {
+            o->single_file = 0;
         } else if (strcmp(a, "--cover-art") == 0) {
             o->cover_art = 1;
         } else if (strcmp(a, "--no-cover-art") == 0) {
@@ -1425,6 +1436,7 @@ int main(int argc, char **argv)
     o.accuraterip = -1;
     o.true_peak = -1;
     o.quiet = -1;
+    o.single_file = -1;
     o.cover_art = -1;
     o.cover_embed = -1;
     madrip_error err;

@@ -261,6 +261,71 @@ static bool catalog(const madrip_toc *toc, const madrip_tags *album,
     return false;
 }
 
+/* A cue sheet's first lines: REM GENRE, DATE, DISCID and COMMENT, then
+ * CATALOG, PERFORMER and TITLE. */
+static madrip_status cue_header(madrip_strbuf *bp, const madrip_toc *toc,
+                                const madrip_tags *album, const char *comment,
+                                madrip_error *err)
+{
+    madrip_disc_ids ids;
+    madrip_status st = madrip_disc_ids_compute(toc, &ids, err);
+    if (st != MADRIP_OK)
+        return st;
+
+    const char *v;
+    if (album && (v = madrip_tags_get(album, "GENRE")))
+        line(bp, "", "REM GENRE", v);
+    if (album && (v = madrip_tags_get(album, "DATE")) && strlen(v) >= 4 &&
+        isdigit((unsigned char)v[0]) && isdigit((unsigned char)v[1]) &&
+        isdigit((unsigned char)v[2]) && isdigit((unsigned char)v[3]))
+        madrip_strbuf_addf(bp, "REM DATE %.4s\r\n", v);
+    madrip_strbuf_add(bp, "REM DISCID ");
+    for (const char *c = ids.freedb; *c; c++) {
+        char one[2] = {(char)toupper((unsigned char)*c), '\0'};
+        madrip_strbuf_add(bp, one);
+    }
+    madrip_strbuf_add(bp, "\r\n");
+    if (comment)
+        line(bp, "", "REM COMMENT", comment);
+    char cat[14];
+    if (catalog(toc, album, cat))
+        madrip_strbuf_addf(bp, "CATALOG %s\r\n", cat);
+    const char *performer = NULL;
+    if (album) {
+        performer = madrip_tags_get(album, "ALBUMARTIST");
+        if (!performer)
+            performer = madrip_tags_get(album, "ARTIST");
+        if (performer)
+            line(bp, "", "PERFORMER", performer);
+        if ((v = madrip_tags_get(album, "ALBUM")))
+            line(bp, "", "TITLE", v);
+    }
+
+    return MADRIP_OK;
+}
+
+/* A track's lines but its indexes: TRACK, TITLE, PERFORMER, ISRC, FLAGS. */
+static void cue_track(madrip_strbuf *bp, const madrip_track *t,
+                      const madrip_tags *tags)
+{
+    const char *v;
+    madrip_strbuf_addf(bp, "  TRACK %02d AUDIO\r\n", t->number);
+    if (tags && (v = madrip_tags_get(tags, "TITLE")))
+        line(bp, "    ", "TITLE", v);
+    if (tags && (v = madrip_tags_get(tags, "ARTIST")))
+        line(bp, "    ", "PERFORMER", v);
+    const char *isrc = t->isrc[0] ? t->isrc
+                       : tags     ? madrip_tags_get(tags, "ISRC")
+                                  : NULL;
+    if (isrc && strlen(isrc) == 12)
+        madrip_strbuf_addf(bp, "    ISRC %s\r\n", isrc);
+    if (t->copy_permitted || t->preemphasis || t->channels == 4)
+        madrip_strbuf_addf(bp, "    FLAGS%s%s%s\r\n",
+                           t->copy_permitted ? " DCP" : "",
+                           t->channels == 4 ? " 4CH" : "",
+                           t->preemphasis ? " PRE" : "");
+}
+
 madrip_status madrip_cue_write(const char *path, const madrip_toc *toc,
                                const madrip_tags *album,
                                const madrip_cue_file *files, size_t count,
@@ -301,40 +366,10 @@ madrip_status madrip_cue_write(const char *path, const madrip_toc *toc,
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "more files than audio tracks");
 
-    madrip_disc_ids ids;
-    madrip_status st = madrip_disc_ids_compute(toc, &ids, err);
+    madrip_strbuf b = {0};
+    madrip_status st = cue_header(&b, toc, album, comment, err);
     if (st != MADRIP_OK)
         return st;
-
-    madrip_strbuf b = {0};
-    const char *v;
-    if (album && (v = madrip_tags_get(album, "GENRE")))
-        line(&b, "", "REM GENRE", v);
-    if (album && (v = madrip_tags_get(album, "DATE")) && strlen(v) >= 4 &&
-        isdigit((unsigned char)v[0]) && isdigit((unsigned char)v[1]) &&
-        isdigit((unsigned char)v[2]) && isdigit((unsigned char)v[3]))
-        madrip_strbuf_addf(&b, "REM DATE %.4s\r\n", v);
-    madrip_strbuf_add(&b, "REM DISCID ");
-    for (const char *c = ids.freedb; *c; c++) {
-        char one[2] = {(char)toupper((unsigned char)*c), '\0'};
-        madrip_strbuf_add(&b, one);
-    }
-    madrip_strbuf_add(&b, "\r\n");
-    if (comment)
-        line(&b, "", "REM COMMENT", comment);
-    char cat[14];
-    if (catalog(toc, album, cat))
-        madrip_strbuf_addf(&b, "CATALOG %s\r\n", cat);
-    const char *performer = NULL;
-    if (album) {
-        performer = madrip_tags_get(album, "ALBUMARTIST");
-        if (!performer)
-            performer = madrip_tags_get(album, "ARTIST");
-        if (performer)
-            line(&b, "", "PERFORMER", performer);
-        if ((v = madrip_tags_get(album, "ALBUM")))
-            line(&b, "", "TITLE", v);
-    }
 
     f = htoa ? 1 : 0;
     if (htoa) {
@@ -363,21 +398,7 @@ madrip_status madrip_cue_write(const char *path, const madrip_toc *toc,
             quoted(&b, file->path);
             madrip_strbuf_addf(&b, " %s\r\n", file_type(file->path));
         }
-        madrip_strbuf_addf(&b, "  TRACK %02d AUDIO\r\n", t->number);
-        if (file->tags && (v = madrip_tags_get(file->tags, "TITLE")))
-            line(&b, "    ", "TITLE", v);
-        if (file->tags && (v = madrip_tags_get(file->tags, "ARTIST")))
-            line(&b, "    ", "PERFORMER", v);
-        const char *isrc = t->isrc[0] ? t->isrc
-                           : file->tags ? madrip_tags_get(file->tags, "ISRC")
-                                        : NULL;
-        if (isrc && strlen(isrc) == 12)
-            madrip_strbuf_addf(&b, "    ISRC %s\r\n", isrc);
-        if (t->copy_permitted || t->preemphasis || t->channels == 4)
-            madrip_strbuf_addf(&b, "    FLAGS%s%s%s\r\n",
-                               t->copy_permitted ? " DCP" : "",
-                               t->channels == 4 ? " 4CH" : "",
-                               t->preemphasis ? " PRE" : "");
+        cue_track(&b, t, file->tags);
 
         if (!prev && htoa) {
             madrip_strbuf_add(&b, "    INDEX 00 00:00:00\r\nFILE ");
@@ -406,6 +427,77 @@ madrip_status madrip_cue_write(const char *path, const madrip_toc *toc,
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     }
 
+    FILE *out = madrip_fopen(path, "wb");
+    st = MADRIP_OK;
+    if (!out)
+        st = madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot create",
+                              path);
+    if (st == MADRIP_OK && fwrite(b.s, 1, b.len, out) != b.len)
+        st = madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot write", path);
+    if (out && fclose(out) != 0 && st == MADRIP_OK)
+        st = madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot write", path);
+    madrip_strbuf_free(&b);
+    if (st == MADRIP_OK)
+        madrip_clear_error(err);
+    return st;
+}
+
+madrip_status madrip_cue_write_image(const char *path, const madrip_toc *toc,
+                                     const madrip_tags *album,
+                                     const char *file, int32_t start,
+                                     const madrip_cue_file *tracks,
+                                     size_t count, const char *comment,
+                                     madrip_error *err)
+{
+    if (!path || !toc || !file || (!tracks && count) || start < 0)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no path, TOC or file");
+    madrip_strbuf b = {0};
+    madrip_status st = cue_header(&b, toc, album, comment, err);
+    if (st != MADRIP_OK)
+        return st;
+    madrip_strbuf_add(&b, "FILE ");
+    quoted(&b, file);
+    madrip_strbuf_addf(&b, " %s\r\n", file_type(file));
+
+    size_t f = 0;
+    bool first = true;
+    for (int i = 0; i < toc->track_count; i++) {
+        const madrip_track *t = &toc->tracks[i];
+        if (!t->audio) {
+            if (!first)
+                break; /* the audio session ends */
+            continue;
+        }
+        if (t->start < start) {
+            madrip_strbuf_free(&b);
+            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                    "track %d starts before the file",
+                                    t->number);
+        }
+        const madrip_tags *tags = f < count ? tracks[f].tags : NULL;
+        f++;
+        cue_track(&b, t, tags);
+        /* INDEX 00: the pregap, where it is in the file; the first
+         * track's from the file's start when the file begins before it. */
+        int32_t index0 = t->pregap >= start && t->pregap < t->start
+                             ? t->pregap
+                         : first && start < t->start ? start
+                                                     : -1;
+        if (index0 >= 0) {
+            madrip_strbuf_add(&b, "    INDEX 00 ");
+            msf(&b, index0 - start);
+            madrip_strbuf_add(&b, "\r\n");
+        }
+        madrip_strbuf_add(&b, "    INDEX 01 ");
+        msf(&b, t->start - start);
+        madrip_strbuf_add(&b, "\r\n");
+        first = false;
+    }
+    if (b.failed) {
+        madrip_strbuf_free(&b);
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    }
     FILE *out = madrip_fopen(path, "wb");
     st = MADRIP_OK;
     if (!out)

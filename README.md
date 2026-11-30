@@ -127,6 +127,17 @@ artist% - %album%`), madrip writes for each format:
   check-log` checks: it shows any change to the log, though as madrip is
   open source it cannot prove a log was not forged on purpose.
 
+### One file for the disc
+
+`--single-file` (or `single-file = true` under `[output]`) writes one file
+per format for the whole disc instead of one per track, named as the cue
+sheet and log beside it (`--album-naming`): from what is before track 1's
+INDEX 01, if anything, to the end of the audio session. Its cue sheet has
+one FILE and every track's INDEX 00 and 01 where they are in it. The
+tracks are still read and checked one by one: AccurateRip, the log and
+the progress are per track; the file is tagged as the album, its gain the
+album's. It takes no `-t`.
+
 ### Before track 1
 
 Some discs have audio before track 1's INDEX 01, in its pregap: a hidden

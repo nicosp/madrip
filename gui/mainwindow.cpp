@@ -385,6 +385,21 @@ int MainWindow::rowOf(int track) const
 
 void MainWindow::rip()
 {
+    /* One file holds the whole disc: every track goes in it. */
+    if (madrip_settings_get_bool(settings_, "output", "single-file")) {
+        bool all = true;
+        for (int row = 0; row < table_->rowCount(); row++) {
+            QTableWidgetItem *tick = table_->item(row, Rip);
+            if (tick && (tick->flags() & Qt::ItemIsUserCheckable) &&
+                tick->checkState() != Qt::Checked) {
+                tick->setCheckState(Qt::Checked);
+                all = false;
+            }
+        }
+        if (!all)
+            statusBar()->showMessage(tr("One file holds the whole disc: "
+                                        "every track is ripped."));
+    }
     QVector<int> tracks;
     ripSectors_ = doneSectors_ = 0;
     for (int row = 0; row < table_->rowCount(); row++) {

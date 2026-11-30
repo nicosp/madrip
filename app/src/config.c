@@ -732,6 +732,10 @@ static const madrip_config_key schema[] = {
      MADRIP_TEMPLATE_DEFAULT, "--naming",
      "The files' names, in foobar2000's title formatting, '/' between "
      "directories."},
+    {"output", "single-file", MADRIP_CONFIG_BOOL, NULL, 0, 0, "false",
+     "--single-file, --no-single-file",
+     "One file per format for the whole disc, named as the cue sheet and "
+     "log beside it, instead of one per track."},
     {"output", "album-naming", MADRIP_CONFIG_TEMPLATE, NULL, 0, 0,
      MADRIP_TEMPLATE_ALBUM_DEFAULT, "--album-naming",
      "The cue sheet's and log's names, next to the first track."},
