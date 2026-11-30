@@ -246,6 +246,11 @@ def check_track_tags(madrip, cue, work):
                           '03.pcm'], audio(out)
     sheet = read_file(out, 'The Testers - Noise Café.cue').decode()
     assert 'TITLE "Two, Edited"' in sheet and 'TITLE "Third"' not in sheet
+    # MusicBrainz's vocabulary, for the tags that have one.
+    for bad in (('-T', 'GENRE=nonsense'), ('--track-tag', '1:DATE=1999-13'),
+                ('-T', 'RELEASECOUNTRY=UK')):
+        run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip', '-d', cue,
+            '-o', out, *bad, expect=2)
     for bad in ('x:TITLE=a', '2TITLE=a', '2:=a', '100:TITLE=a'):
         run(madrip, 'rip', '-q', '-m', 'none', '--no-accuraterip', '-d', cue,
             '-o', out, '--track-tag', bad, expect=2)

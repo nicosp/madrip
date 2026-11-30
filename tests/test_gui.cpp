@@ -18,6 +18,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QTabWidget>
+#include <QStatusBar>
 #include <QTableWidget>
 #include <QTest>
 
@@ -331,13 +332,33 @@ void TestGui::editMetadata()
 
     album->setText(QStringLiteral("Edited Album"));
     table->item(1, 2)->setText(QStringLiteral("Edited Two"));
-    table->item(0, 0)->setCheckState(Qt::Unchecked);
-    table->item(2, 0)->setCheckState(Qt::Unchecked);
+    /* A genre and a date MusicBrainz would not take: no rip. */
+    auto *genre = w.findChild<QLineEdit *>(QStringLiteral("genre"));
+    auto *date = w.findChild<QLineEdit *>(QStringLiteral("date"));
+    QVERIFY(genre && date && genre->completer());
+    genre->setText(QStringLiteral("Hip Hop; nonsense"));
+    QVERIFY(!genre->property("problem").toString().isEmpty());
     rip->trigger();
+    QVERIFY(w.statusBar()->currentMessage().contains(
+        QStringLiteral("MusicBrainz's genres")));
+    QVERIFY(rip->isEnabled());
+    genre->setText(QStringLiteral("Hip Hop; jazz"));
+    date->setText(QStringLiteral("2001-02-29"));
+    rip->trigger();
+    QVERIFY(w.statusBar()->currentMessage().contains(QStringLiteral("date")));
+    date->setText(QStringLiteral("2001-02"));
+    QVERIFY(genre->property("problem").toString().isEmpty());
+    rip->trigger(); /* the whole disc, for its cue sheet */
     QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
     QVERIFY(QFile::exists(QStringLiteral("gui-work/edited/02 - Edited Two.pcm")));
     QVERIFY(QFile::exists(
         QStringLiteral("gui-work/edited/The Testers - Edited Album.log")));
+    QFile cue(QStringLiteral("gui-work/edited/The Testers - Edited Album.cue"));
+    QVERIFY(cue.open(QIODevice::ReadOnly));
+    QByteArray sheet = cue.readAll();
+    QVERIFY2(sheet.contains("REM GENRE \"hip hop\"") &&
+                 sheet.contains("REM DATE 2001\r\n"),
+             sheet.left(200).constData());
 }
 
 int main(int argc, char **argv)

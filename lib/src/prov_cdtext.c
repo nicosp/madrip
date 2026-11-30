@@ -95,6 +95,39 @@ static bool add(madrip_tags *tags, const char *key, const char *value,
     return ok;
 }
 
+/* CD-Text's genre as one of MusicBrainz's, or NULL: none, or none of
+ * MusicBrainz's is that (adult contemporary, erotic, soundtrack, which is a
+ * release type there, and world music). */
+static const char *mb_genre(cdtext_genre_t genre)
+{
+    switch (genre) {
+    case CDTEXT_GENRE_ALT_ROCK: return "alternative rock";
+    case CDTEXT_GENRE_CHILDRENS: return "children's music";
+    case CDTEXT_GENRE_CLASSIC: return "classical";
+    case CDTEXT_GENRE_CHRIST_CONTEMP: return "contemporary christian";
+    case CDTEXT_GENRE_COUNTRY: return "country";
+    case CDTEXT_GENRE_DANCE: return "dance";
+    case CDTEXT_GENRE_EASY_LISTENING: return "easy listening";
+    case CDTEXT_GENRE_FOLK: return "folk";
+    case CDTEXT_GENRE_GOSPEL: return "gospel";
+    case CDTEXT_GENRE_HIPHOP: return "hip hop";
+    case CDTEXT_GENRE_JAZZ: return "jazz";
+    case CDTEXT_GENRE_LATIN: return "latin";
+    case CDTEXT_GENRE_MUSICAL: return "musical";
+    case CDTEXT_GENRE_NEWAGE: return "new age";
+    case CDTEXT_GENRE_OPERA: return "opera";
+    case CDTEXT_GENRE_OPERETTA: return "operetta";
+    case CDTEXT_GENRE_POP: return "pop";
+    case CDTEXT_GENRE_RAP: return "hip hop";
+    case CDTEXT_GENRE_REGGAE: return "reggae";
+    case CDTEXT_GENRE_ROCK: return "rock";
+    case CDTEXT_GENRE_RYTHMANDBLUES: return "r&b";
+    case CDTEXT_GENRE_SOUNDEFFECTS: return "sound effects";
+    case CDTEXT_GENRE_SPOKEN_WORD: return "spoken word";
+    default: return NULL;
+    }
+}
+
 static madrip_status cdtext_lookup(void *settings, const madrip_lookup *l,
                                    madrip_releases *out, madrip_error *err)
 {
@@ -117,9 +150,9 @@ static madrip_status cdtext_lookup(void *settings, const madrip_lookup *l,
         ok = add(album, fields[f].album_key,
                  cdtext_get_const(text, fields[f].field, 0), image, &found);
     if (ok) {
-        cdtext_genre_t genre = cdtext_get_genre(text);
-        if (genre != CDTEXT_GENRE_UNUSED && genre != CDTEXT_GENRE_UNDEFINED)
-            ok = add(album, "GENRE", cdtext_genre2str(genre), false, &found);
+        const char *genre = mb_genre(cdtext_get_genre(text));
+        if (genre)
+            ok = add(album, "GENRE", genre, false, &found);
     }
 
     const char *album_artist = madrip_tags_get(album, "ALBUMARTIST");

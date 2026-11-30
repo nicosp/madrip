@@ -38,6 +38,7 @@ sources = files(
   'src/tags.c',
   'src/template.c',
   'src/toc.c',
+  'src/vocab.c',
 )
 deps = [libcdio_dep, libcdio_cdda_dep, libcdio_paranoia_dep, libebur128_dep,
         cjson_dep, dependency('threads'),

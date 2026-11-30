@@ -12,6 +12,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QComboBox>
+#include <QCompleter>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHeaderView>
@@ -133,6 +134,25 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
         albumRow->addWidget(f.edit, f.stretch);
     }
     v->addLayout(albumRow);
+    /* MusicBrainz's genres, to pick from; and each field checked as it
+     * is typed against what MusicBrainz takes. */
+    {
+        const char *const *values = nullptr;
+        size_t n = madrip_tag_vocabulary("GENRE", &values);
+        QStringList genres;
+        for (size_t i = 0; i < n; i++)
+            genres << QString::fromUtf8(values[i]);
+        auto *completer = new QCompleter(genres, genre_);
+        completer->setCaseSensitivity(Qt::CaseInsensitive);
+        completer->setFilterMode(Qt::MatchContains);
+        genre_->setCompleter(completer);
+        genre_->setToolTip(tr("Genre: one of MusicBrainz's, or several with "
+                              "\"; \" between; empty takes it out"));
+        date_->setToolTip(tr("Date: YYYY, YYYY-MM or YYYY-MM-DD; empty takes "
+                             "it out"));
+    }
+    for (QLineEdit *e : {albumArtist_, albumTitle_, date_, genre_})
+        connect(e, &QLineEdit::textChanged, this, [this] { checkAlbum(); });
     table_->setHorizontalHeaderLabels(
         {QString(), tr("#"), tr("Title"), tr("Artist"), tr("Length"),
          tr("Status")});
@@ -441,6 +461,38 @@ void MainWindow::showTracks()
     }
 }
 
+QString MainWindow::checkAlbum()
+{
+    const QPair<QLineEdit *, const char *> fields[] = {
+        {date_, "DATE"},
+        {genre_, "GENRE"},
+    };
+    QString first;
+    for (const auto &f : fields) {
+        QString why;
+        const QStringList values =
+            f.first == genre_ ? f.first->text().split(QLatin1Char(';'))
+                              : QStringList{f.first->text()};
+        for (const QString &value : values) {
+            QByteArray v = value.trimmed().toUtf8();
+            madrip_error e;
+            if (madrip_tag_check(f.second, v.constData(), nullptr, 0, &e) !=
+                MADRIP_OK) {
+                why = QString::fromUtf8(e.message);
+                break;
+            }
+        }
+        f.first->setStyleSheet(why.isEmpty()
+                                   ? QString()
+                                   : QStringLiteral("QLineEdit { border: 2px "
+                                                    "solid #d32f2f; }"));
+        f.first->setProperty("problem", why);
+        if (first.isEmpty())
+            first = why;
+    }
+    return first;
+}
+
 /* What was typed over the release's tags: only what changed. */
 TagEdits MainWindow::edits() const
 {
@@ -481,6 +533,12 @@ int MainWindow::rowOf(int track) const
 
 void MainWindow::rip()
 {
+    /* Only what MusicBrainz would take. */
+    QString problem = checkAlbum();
+    if (!problem.isEmpty()) {
+        statusBar()->showMessage(problem);
+        return;
+    }
     /* One file holds the whole disc: every track goes in it. */
     if (madrip_settings_get_bool(settings_, "output", "single-file")) {
         bool all = true;

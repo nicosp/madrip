@@ -78,6 +78,16 @@ release fills them again. On the command line, `-T KEY=VALUE` tags every
 track and `--track-tag N:KEY=VALUE` one track; an empty value takes the
 tag out. The names, the cue sheet and the log take the tags as edited.
 
+Tags that MusicBrainz has a vocabulary for take only its values, as
+Picard writes them: GENRE one of its genres (the window offers them as
+you type; several with "; " between), RELEASECOUNTRY, RELEASESTATUS,
+RELEASETYPE, LANGUAGE (ISO 639-3) and SCRIPT (ISO 15924), DATE as
+YYYY[-MM[-DD]], ISRC and MusicBrainz IDs. "Hip Hop" is written "hip hop",
+"gb" "GB". The lists are in the source (lib/src/vocab/README.md says how
+to bring them up to date), so nothing is fetched for them. CD-Text's
+genres become MusicBrainz's ("Rap" is hip hop); those it has none for
+(Adult Contemporary, Erotic, Soundtrack, World Music) are left out.
+
 ### Cover art
 
 For a MusicBrainz release, madrip fetches its front cover from the Cover

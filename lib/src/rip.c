@@ -19,6 +19,8 @@
 
 #define MAX_PROVIDERS 8
 
+static madrip_tags *checked_copy(const madrip_tags *tags, madrip_error *err);
+
 /* What is kept of each track ripped. */
 struct ripped {
     madrip_tags *tags;
@@ -68,6 +70,7 @@ struct madrip_rip {
     int32_t image_start;
     /* The caller's tags over everything, for the album and each track. */
     madrip_tags *album_edits;
+    madrip_tags *option_tags; /* o.tags, checked: what o.tags points to */
     madrip_tags *track_edits[MADRIP_MAX_TRACKS + 1];
 };
 
@@ -231,6 +234,14 @@ madrip_status madrip_rip_new(madrip_ctx *ctx,
     r->o = *options;
     if (callbacks)
         r->cb = *callbacks;
+    if (options->tags) {
+        if (!(r->option_tags = checked_copy(options->tags, err))) {
+            madrip_status st = err ? err->status : MADRIP_ERR_INVALID_ARGUMENT;
+            madrip_rip_free(r);
+            return st;
+        }
+        r->o.tags = r->option_tags;
+    }
     if (!r->o.offset_auto &&
         (r->o.offset < -MADRIP_MAX_OFFSET || r->o.offset > MADRIP_MAX_OFFSET)) {
         madrip_rip_free(r);
@@ -276,6 +287,7 @@ void madrip_rip_free(madrip_rip *r)
         free(r->image_paths[k]);
     madrip_tags_free(r->image_tags);
     madrip_tags_free(r->album_edits);
+    madrip_tags_free(r->option_tags);
     for (int i = 0; i <= MADRIP_MAX_TRACKS; i++)
         madrip_tags_free(r->track_edits[i]);
     free(r);
@@ -442,6 +454,34 @@ const madrip_release *madrip_rip_chosen(const madrip_rip *r)
     return r ? r->release : NULL;
 }
 
+/* A copy of @tags, each value checked against MusicBrainz's vocabulary
+ * and spelt as it spells it. */
+static madrip_tags *checked_copy(const madrip_tags *tags, madrip_error *err)
+{
+    madrip_tags *copy = madrip_tags_new();
+    const char *key, *value;
+    for (size_t i = 0; copy && madrip_tags_at(tags, i, &key, &value); i++) {
+        char *spelt = malloc(strlen(value) + 1);
+        bool ok = spelt && madrip_tag_check(key, value, spelt,
+                                            strlen(value) + 1, err) ==
+                               MADRIP_OK;
+        if (ok && !madrip_tags_add(copy, key, spelt)) {
+            madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            ok = false;
+        } else if (!spelt) {
+            madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        }
+        free(spelt);
+        if (!ok) {
+            madrip_tags_free(copy);
+            return NULL;
+        }
+    }
+    if (!copy)
+        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    return copy;
+}
+
 static madrip_status set_edits(madrip_rip *r, madrip_tags **slot,
                                const madrip_tags *tags, madrip_error *err)
 {
@@ -449,8 +489,8 @@ static madrip_status set_edits(madrip_rip *r, madrip_tags **slot,
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "the rip has been run already");
     madrip_tags *copy = NULL;
-    if (tags && !(copy = madrip_tags_copy(tags)))
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    if (tags && !(copy = checked_copy(tags, err)))
+        return err ? err->status : MADRIP_ERR_INVALID_ARGUMENT;
     madrip_tags_free(*slot);
     *slot = copy;
     madrip_clear_error(err);

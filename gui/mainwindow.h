@@ -68,6 +68,8 @@ private:
     void showTracks();
     int rowOf(int track) const;
     TagEdits edits() const;
+    /* Why a value of the album's is not one MusicBrainz takes; marks it. */
+    QString checkAlbum();
 
     QString configPath_;
     bool noConfig_;

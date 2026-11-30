@@ -991,6 +991,14 @@ madrip_status madrip_config_check_value(madrip_ctx *ctx, const char *section,
         if (!ok)
             return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                     "\"%s\" is not a tag's name", key);
+        /* MusicBrainz's vocabulary, for the tags that have one. */
+        madrip_error e;
+        if (madrip_tag_check(key, value, NULL, 0, &e) != MADRIP_OK) {
+            /* Its "KEY: " the caller says already. */
+            const char *why = strchr(e.message, ':');
+            return app_error(err, e.status, "%s",
+                             why && why[1] == ' ' ? why + 2 : e.message);
+        }
     } else {
         return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "[%s] %s is not a setting madrip knows",

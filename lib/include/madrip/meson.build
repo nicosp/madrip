@@ -16,5 +16,5 @@ version_h = configure_file(
 
 install_headers('madrip.h', 'export.h', 'tags.h', 'encode.h', 'analysis.h',
                 'metadata.h', 'accuraterip.h',
-                'template.h', 'report.h', 'rip.h',
+                'template.h', 'report.h', 'rip.h', 'vocab.h',
                 version_h, subdir: 'madrip')

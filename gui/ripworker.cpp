@@ -50,6 +50,17 @@ static QString tag(const madrip_tags *tags, const char *key)
     return v ? QString::fromUtf8(v) : QString();
 }
 
+/* Every value of @key, joined by "; " (a release's genres, say). */
+static QString tags(const madrip_tags *t, const char *key)
+{
+    QStringList values;
+    const char *k, *v;
+    for (size_t i = 0; madrip_tags_at(t, i, &k, &v); i++)
+        if (qstrcmp(k, key) == 0)
+            values << QString::fromUtf8(v);
+    return values.join(QStringLiteral("; "));
+}
+
 void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
 {
     TrackResult r;
@@ -90,7 +101,7 @@ static ReleaseInfo describe(const madrip_release *rel)
     if (info.artist.isEmpty())
         info.artist = tag(album, "ARTIST");
     info.date = tag(album, "DATE");
-    info.genre = tag(album, "GENRE");
+    info.genre = tags(album, "GENRE");
     for (int n = 1; n <= MADRIP_MAX_TRACKS; n++) {
         const madrip_tags *t = madrip_release_track_tags(rel, n);
         if (t)
@@ -175,8 +186,20 @@ static madrip_tags *to_tags(const QMap<QString, QString> &edits)
         return nullptr;
     madrip_tags *t = madrip_tags_new();
     for (auto i = edits.constBegin(); t && i != edits.constEnd(); ++i) {
-        QByteArray k = i.key().toUtf8(), v = i.value().toUtf8();
-        madrip_tags_set(t, k.constData(), v.constData());
+        QByteArray k = i.key().toUtf8();
+        /* Several genres: "; " between them. */
+        QStringList values = i.key() == QLatin1String("GENRE")
+                                 ? i.value().split(QLatin1Char(';'))
+                                 : QStringList{i.value()};
+        bool first = true;
+        for (const QString &value : values) {
+            QByteArray v = value.trimmed().toUtf8();
+            if (first)
+                madrip_tags_set(t, k.constData(), v.constData());
+            else if (!v.isEmpty())
+                madrip_tags_add(t, k.constData(), v.constData());
+            first = false;
+        }
     }
     return t;
 }

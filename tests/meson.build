@@ -25,6 +25,11 @@ test_template = executable('test_template', 'test_template.c',
   dependencies: madrip_dep)
 test('template', test_template, workdir: meson.current_build_dir())
 
+test_vocab = executable('test_vocab', 'test_vocab.c',
+  override_options: strict_options,
+  dependencies: madrip_dep)
+test('vocab', test_vocab)
+
 test_config = executable('test_config', 'test_config.c',
   override_options: strict_options,
   dependencies: madrip_app_dep)

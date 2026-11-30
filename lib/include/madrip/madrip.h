@@ -370,5 +370,6 @@ MADRIP_API madrip_status madrip_read_track(madrip_drive *drive,
 #include <madrip/template.h>
 #include <madrip/report.h>
 #include <madrip/rip.h>
+#include <madrip/vocab.h>
 
 #endif
