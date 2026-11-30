@@ -58,7 +58,7 @@ struct madrip_rip {
     char *log_path;
     unsigned char *cover; /* the front cover, or NULL */
     madrip_picture cover_picture;
-    char cover_note[96]; /* for the log */
+    char cover_note[160]; /* for the log */
     char htoa_note[96];  /* for the log */
     /* One file for the disc: its writer while it is written, its paths
      * and tags, and the sector it starts at. */
@@ -641,10 +641,19 @@ static madrip_status fetch_cover(madrip_rip *r, madrip_error *err)
         return MADRIP_OK;
     }
     const madrip_picture *p = &r->cover_picture;
+    bool png = strcmp(p->mime, "image/png") == 0;
+    bool saved = r->o.cover_file && *r->o.cover_file && !r->to_stdout;
     snprintf(r->cover_note, sizeof(r->cover_note),
              "%dx%d %s, from the Cover Art Archive", p->width, p->height,
-             strcmp(p->mime, "image/png") == 0 ? "PNG" : "JPEG");
+             png ? "PNG" : "JPEG");
     say(r, MADRIP_LOG_INFO, "cover art: %s", r->cover_note);
+    /* And where it goes, for the log. */
+    size_t len = strlen(r->cover_note);
+    snprintf(r->cover_note + len, sizeof(r->cover_note) - len, "; %s%s%s%s",
+             r->o.cover_embed ? "embedded" : "not embedded",
+             saved ? ", saved as " : ", not saved",
+             saved ? r->o.cover_file : "", saved ? (png ? ".png" : ".jpg")
+                                                 : "");
     for (size_t i = 0; i < r->output_count && r->o.cover_embed; i++) {
         madrip_status s = madrip_output_set_picture(r->outputs[i], p, err);
         if (s != MADRIP_OK)

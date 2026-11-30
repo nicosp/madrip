@@ -279,7 +279,8 @@ def main():
     with open(log_path, encoding='utf-8') as f:
         log = f.read()
     for want_line in ('Read offset:    +0 samples (a disc image needs none)',
-                      'Cover art:      3x2 PNG, from the Cover Art Archive',
+                      'Cover art:      3x2 PNG, from the Cover Art Archive; '
+                      'embedded, saved as cover.png',
                       'Pregaps:        from the image',
                       'MusicBrainz ID: KG.NY06lnFMeS7Ks1mw0UPzgJX4-',
                       'Release:        The Testers & Ms. Guest',
@@ -362,6 +363,24 @@ def main():
     log = next(f for f in os.listdir(out4) if f.endswith('.log'))
     with open(os.path.join(out4, log), encoding='utf-8') as f:
         assert 'Cover art:      off' in f.read()
+
+    # Embedded only, or saved only.
+    for option, embedded, saved in (('--no-cover-embed', False, True),
+                                    ('--cover-file=', True, False)):
+        out6 = os.path.join(work, 'cover' + option)
+        p = subprocess.run([madrip, 'rip', '-q', '-d', cue, '-o', out6,
+                            '-t', '1', '-n', '%tracknumber%', *ar, *caa,
+                            option, '-M', server_option,
+                            '-M', 'musicbrainz:interval=0'],
+                           capture_output=True, text=True, encoding='utf-8')
+        assert p.returncode == 0, p.stderr
+        assert (6 in flac_blocks(os.path.join(out6, '01.flac'))) == embedded
+        assert os.path.exists(os.path.join(out6, 'cover.png')) == saved
+        log = next(f for f in os.listdir(out6) if f.endswith('.log'))
+        with open(os.path.join(out6, log), encoding='utf-8') as f:
+            text = f.read()
+        assert ('embedded' if embedded else 'not embedded') in text, text
+        assert ('saved as cover.png' if saved else 'not saved') in text, text
 
     # Opus and MP3 keep it when their tags are written again (the album's
     # gain, at the end).
