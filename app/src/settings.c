@@ -1,0 +1,303 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * The settings a rip takes: overrides, over the configuration file, over
+ * the schema's defaults.
+ */
+
+#include <limits.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "app_internal.h"
+
+struct madrip_settings {
+    madrip_config *file;      /* NULL: none read */
+    char *path;               /* the file's */
+    madrip_config_place place;
+    madrip_config *overrides; /* in memory only */
+    madrip_tags *added;       /* madrip_settings_add_tag()'s, or NULL */
+    madrip_tags *tags;        /* the file's [tags] under them, or NULL */
+};
+
+madrip_status madrip_settings_new(madrip_settings **out, madrip_error *err)
+{
+    if (!out)
+        return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                         "nowhere to put the settings");
+    *out = calloc(1, sizeof(**out));
+    if (!*out)
+        return app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    madrip_status st = madrip_config_new(&(*out)->overrides, err);
+    if (st != MADRIP_OK) {
+        free(*out);
+        *out = NULL;
+        return st;
+    }
+    app_clear_error(err);
+    return MADRIP_OK;
+}
+
+void madrip_settings_free(madrip_settings *s)
+{
+    if (!s)
+        return;
+    madrip_config_free(s->file);
+    madrip_config_free(s->overrides);
+    madrip_tags_free(s->added);
+    madrip_tags_free(s->tags);
+    free(s->path);
+    free(s);
+}
+
+/* The file's [tags], the added ones over them; false without memory. */
+static bool rebuild_tags(madrip_settings *s)
+{
+    madrip_tags_free(s->tags);
+    s->tags = NULL;
+    size_t count = madrip_config_count(s->file, "tags");
+    if (!count && !s->added)
+        return true;
+    madrip_tags *t = madrip_tags_new();
+    if (!t)
+        return false;
+    const char *key, *value;
+    bool ok = true;
+    for (size_t i = 0;
+         ok && madrip_config_entry(s->file, "tags", i, &key, &value, NULL);
+         i++)
+        ok = madrip_tags_add(t, key, value);
+    if (ok && s->added)
+        ok = madrip_tags_merge(t, s->added);
+    if (!ok) {
+        madrip_tags_free(t);
+        return false;
+    }
+    s->tags = t;
+    return true;
+}
+
+madrip_status madrip_settings_load(madrip_settings *s, const char *path,
+                                   madrip_ctx *ctx,
+                                   madrip_config_warning_fn warn,
+                                   void *opaque, madrip_error *err)
+{
+    if (!s)
+        return app_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no settings");
+    madrip_config_free(s->file);
+    s->file = NULL;
+    free(s->path);
+    s->path = NULL;
+
+    char *found = NULL;
+    madrip_config_place place = MADRIP_CONFIG_USER;
+    madrip_status st;
+    if (path) {
+        found = app_strdup(path);
+        if (!found)
+            return app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    } else {
+        char *dir = NULL;
+        madrip_error ignored;
+        if (madrip_program_dir(&dir, &ignored) != MADRIP_OK)
+            dir = NULL; /* then not next to the program */
+        st = madrip_config_find(dir, &found, &place, err);
+        free(dir);
+        if (st != MADRIP_OK)
+            return st;
+    }
+
+    madrip_config *c = NULL;
+    if (found) {
+        st = madrip_config_load(found, false, &c, err);
+        if (st == MADRIP_OK)
+            st = madrip_config_validate(c, ctx, warn, opaque, err);
+        if (st != MADRIP_OK) {
+            madrip_config_free(c);
+            free(found);
+            rebuild_tags(s);
+            return st;
+        }
+    }
+    s->file = c;
+    s->path = found;
+    s->place = place;
+    if (!rebuild_tags(s))
+        return app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    app_clear_error(err);
+    return MADRIP_OK;
+}
+
+const char *madrip_settings_path(const madrip_settings *s,
+                                 madrip_config_place *place)
+{
+    if (!s || !s->path)
+        return NULL;
+    if (place)
+        *place = s->place;
+    return s->path;
+}
+
+const madrip_config *madrip_settings_file(const madrip_settings *s)
+{
+    return s ? s->file : NULL;
+}
+
+madrip_status madrip_settings_override(madrip_settings *s, madrip_ctx *ctx,
+                                       const char *section, const char *key,
+                                       const char *value, madrip_error *err)
+{
+    if (!s)
+        return app_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no settings");
+    madrip_status st = madrip_config_check_value(ctx, section, key, value,
+                                                 err);
+    if (st == MADRIP_OK)
+        st = madrip_config_set(s->overrides, section, key, value, err);
+    return st;
+}
+
+bool madrip_settings_add_tag(madrip_settings *s, const char *key,
+                             const char *value)
+{
+    if (!s || !key || !value)
+        return false;
+    if (!s->added && !(s->added = madrip_tags_new()))
+        return false;
+    return madrip_tags_add(s->added, key, value) && rebuild_tags(s);
+}
+
+const char *madrip_settings_get(const madrip_settings *s,
+                                const char *section, const char *key,
+                                madrip_setting_source *source)
+{
+    if (source)
+        *source = MADRIP_SETTING_DEFAULT;
+    if (!s || !section || !key)
+        return NULL;
+    const char *v = madrip_config_get(s->overrides, section, key);
+    if (v) {
+        if (source)
+            *source = MADRIP_SETTING_OVERRIDE;
+        return v;
+    }
+    if ((v = madrip_config_get(s->file, section, key))) {
+        if (source)
+            *source = MADRIP_SETTING_FILE;
+        return v;
+    }
+    const madrip_config_key *k = madrip_config_schema_find(section, key);
+    if (k && k == madrip_config_schema_find("output", "format")) {
+        /* The one default that depends on the build. */
+        const madrip_encoder_info *flac = madrip_encoder_find("flac");
+        return flac && flac->available ? "flac" : "wav";
+    }
+    return k ? k->fallback : NULL;
+}
+
+bool madrip_settings_get_bool(const madrip_settings *s, const char *section,
+                              const char *key)
+{
+    const char *v = madrip_settings_get(s, section, key, NULL);
+    char low[8];
+    size_t n = v ? strlen(v) : sizeof(low);
+    if (n >= sizeof(low))
+        return false;
+    for (size_t i = 0; i <= n; i++)
+        low[i] = v[i] >= 'A' && v[i] <= 'Z' ? (char)(v[i] - 'A' + 'a') : v[i];
+    bool b = false;
+    return app_parse_bool(low, &b) && b;
+}
+
+long madrip_settings_get_int(const madrip_settings *s, const char *section,
+                             const char *key, long fallback)
+{
+    const char *v = madrip_settings_get(s, section, key, NULL);
+    long n;
+    return v && app_parse_int(v, LONG_MIN, LONG_MAX, &n) ? n : fallback;
+}
+
+madrip_status madrip_settings_get_path(const madrip_settings *s,
+                                       const char *section, const char *key,
+                                       char **path, madrip_error *err)
+{
+    if (!path)
+        return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                         "nowhere to put the path");
+    *path = NULL;
+    const char *v = madrip_settings_get(s, section, key, NULL);
+    if (!v) {
+        app_clear_error(err);
+        return MADRIP_OK;
+    }
+    return madrip_config_expand_path(v, path, err);
+}
+
+/* Each option of @section, the file's then the overrides', to @set. */
+static madrip_status apply(const madrip_settings *s, const char *section,
+                           madrip_status (*set)(void *, const char *,
+                                                const char *, madrip_error *),
+                           void *target, madrip_error *err)
+{
+    const madrip_config *layers[] = {s->file, s->overrides};
+    for (size_t l = 0; l < 2; l++) {
+        const char *key, *value;
+        int line;
+        for (size_t i = 0;
+             madrip_config_entry(layers[l], section, i, &key, &value, &line);
+             i++) {
+            madrip_error e;
+            if (set(target, key, value, &e) == MADRIP_OK)
+                continue;
+            if (l == 0)
+                return app_error(err, e.status, "%s:%d: [%s] %s: %s",
+                                 s->path, line, section, key, e.message);
+            return app_error(err, e.status, "%s", e.message);
+        }
+    }
+    app_clear_error(err);
+    return MADRIP_OK;
+}
+
+static madrip_status set_output(void *target, const char *key,
+                                const char *value, madrip_error *err)
+{
+    return madrip_output_set_option(target, key, value, err);
+}
+
+static madrip_status set_provider(void *target, const char *key,
+                                  const char *value, madrip_error *err)
+{
+    return madrip_provider_set_option(target, key, value, err);
+}
+
+madrip_status madrip_settings_apply_output(const madrip_settings *s,
+                                           madrip_output *output,
+                                           madrip_error *err)
+{
+    if (!s || !output)
+        return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                         "no settings or output");
+    char section[64];
+    snprintf(section, sizeof(section), "format.%s",
+             madrip_output_encoder(output)->name);
+    return apply(s, section, set_output, output, err);
+}
+
+madrip_status madrip_settings_apply_provider(const madrip_settings *s,
+                                             madrip_provider *provider,
+                                             madrip_error *err)
+{
+    if (!s || !provider)
+        return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                         "no settings or provider");
+    char section[64];
+    snprintf(section, sizeof(section), "metadata.%s",
+             madrip_provider_info_of(provider)->name);
+    return apply(s, section, set_provider, provider, err);
+}
+
+const madrip_tags *madrip_settings_tags(const madrip_settings *s)
+{
+    return s ? s->tags : NULL;
+}

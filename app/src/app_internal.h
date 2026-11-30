@@ -1,0 +1,49 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * What libmadrip-app's sources share.  libmadrip keeps its own helpers
+ * to itself, so the few needed here are this library's own.
+ */
+
+#ifndef MADRIP_APP_INTERNAL_H
+#define MADRIP_APP_INTERNAL_H
+
+#include <stdbool.h>
+#include <stdio.h>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
+#include <madrip-app/madrip-app.h>
+
+#if defined(__GNUC__)
+#define APP_PRINTF(fmt, args) __attribute__((format(printf, fmt, args)))
+#else
+#define APP_PRINTF(fmt, args)
+#endif
+
+/* Fill @err, if given, and return @status. */
+madrip_status app_error(madrip_error *err, madrip_status status,
+                        const char *fmt, ...) APP_PRINTF(3, 4);
+void app_clear_error(madrip_error *err);
+
+/* Files, with UTF-8 names on Windows too. */
+FILE *app_fopen(const char *path, const char *mode);
+int app_remove(const char *path);
+/* Rename @from to @to, replacing @to. */
+int app_rename(const char *from, const char *to);
+
+/* "1", "true", "yes", "on" and their opposites, in lower case. */
+bool app_parse_bool(const char *value, bool *out);
+/* A whole number from @min to @max, and nothing after it. */
+bool app_parse_int(const char *value, long min, long max, long *out);
+
+/* A copy (malloc'd), or NULL. */
+char *app_strdup(const char *s);
+
+#endif

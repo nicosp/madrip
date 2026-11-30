@@ -1,0 +1,197 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * libmadrip-app's settings: overrides over the file over the defaults.
+ */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <madrip-app/madrip-app.h>
+
+static int failures;
+
+#define CHECK(cond)                                                          \
+    do {                                                                     \
+        if (!(cond)) {                                                       \
+            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
+                    #cond);                                                  \
+            failures++;                                                      \
+        }                                                                    \
+    } while (0)
+
+#define CHECK_OK(call, err)                                                  \
+    do {                                                                     \
+        if ((call) != MADRIP_OK) {                                           \
+            fprintf(stderr, "%s:%d: %s: %s\n", __FILE__, __LINE__, #call,    \
+                    (err).message);                                          \
+            failures++;                                                      \
+        }                                                                    \
+    } while (0)
+
+#define FILE_NAME "test-settings.conf"
+
+static void write_file(const char *text)
+{
+    FILE *f = fopen(FILE_NAME, "wb");
+    if (!f) {
+        failures++;
+        return;
+    }
+    fputs(text, f);
+    fclose(f);
+}
+
+static bool is(const char *got, const char *want)
+{
+    return got && strcmp(got, want) == 0;
+}
+
+static int warnings;
+
+static void count_warning(void *opaque, const char *message)
+{
+    (void)opaque;
+    (void)message;
+    warnings++;
+}
+
+int main(void)
+{
+    madrip_error err;
+    madrip_ctx *ctx = NULL;
+    madrip_settings *s = NULL;
+    if (madrip_ctx_new(&ctx, &err) != MADRIP_OK ||
+        madrip_settings_new(&s, &err) != MADRIP_OK) {
+        fprintf(stderr, "%s\n", err.message);
+        return 1;
+    }
+    madrip_setting_source src;
+
+    /* The defaults alone. */
+    CHECK(madrip_settings_path(s, NULL) == NULL);
+    CHECK(madrip_settings_file(s) == NULL);
+    CHECK(is(madrip_settings_get(s, "drive", "retries", &src), "20"));
+    CHECK(src == MADRIP_SETTING_DEFAULT);
+    CHECK(madrip_settings_get(s, "drive", "device", &src) == NULL);
+    CHECK(madrip_settings_get(s, "drive", "nothing", NULL) == NULL);
+    const madrip_encoder_info *flac = madrip_encoder_find("flac");
+    CHECK(is(madrip_settings_get(s, "output", "format", NULL),
+             flac && flac->available ? "flac" : "wav"));
+    CHECK(madrip_settings_get_bool(s, "accuraterip", "enabled"));
+    CHECK(!madrip_settings_get_bool(s, "cli", "quiet"));
+    CHECK(madrip_settings_get_int(s, "drive", "offset", -1) == -1); /* auto */
+    CHECK(madrip_settings_tags(s) == NULL);
+
+    /* The file over them. */
+    write_file("[drive]\n"
+               "retries = 5\n"
+               "device = ~/disc.cue\n"
+               "[accuraterip]\n"
+               "enabled = No\n"
+               "[format.wav]\n"
+               "[metadata.musicbrainz]\n"
+               "interval = 2000\n"
+               "[tags]\n"
+               "COMMENT = file\n"
+               "GENRE = Pop\n"
+               "GENRE = Dance\n"
+               "[elsewhere]\n"
+               "k = v\n");
+    warnings = 0;
+    CHECK_OK(madrip_settings_load(s, FILE_NAME, ctx, count_warning, NULL,
+                                  &err),
+             err);
+    CHECK(warnings == 1); /* [elsewhere] */
+    CHECK(is(madrip_settings_path(s, NULL), FILE_NAME));
+    CHECK(madrip_settings_file(s) != NULL);
+    CHECK(is(madrip_settings_get(s, "drive", "retries", &src), "5"));
+    CHECK(src == MADRIP_SETTING_FILE);
+    CHECK(madrip_settings_get_int(s, "drive", "retries", 0) == 5);
+    CHECK(!madrip_settings_get_bool(s, "accuraterip", "enabled"));
+    char *path = NULL;
+    CHECK_OK(madrip_settings_get_path(s, "drive", "device", &path, &err),
+             err);
+    CHECK(path && path[0] != '~' && strstr(path, "/disc.cue"));
+    free(path);
+    CHECK_OK(madrip_settings_get_path(s, "accuraterip", "server", &path,
+                                      &err),
+             err);
+    CHECK(path == NULL);
+
+    /* Overrides over the file, checked as it is. */
+    CHECK_OK(madrip_settings_override(s, ctx, "drive", "retries", "7", &err),
+             err);
+    CHECK(is(madrip_settings_get(s, "drive", "retries", &src), "7"));
+    CHECK(src == MADRIP_SETTING_OVERRIDE);
+    CHECK(madrip_settings_override(s, ctx, "drive", "retries", "0", &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(is(madrip_settings_get(s, "drive", "retries", NULL), "7"));
+    CHECK(madrip_settings_override(s, ctx, "drive", "tracks", "1", &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_settings_override(s, ctx, "format.ogg", "q", "1", &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+
+    /* Tags: the first added for a key stands for the file's; more add. */
+    const madrip_tags *t = madrip_settings_tags(s);
+    CHECK(t && is(madrip_tags_get(t, "COMMENT"), "file"));
+    CHECK(madrip_settings_add_tag(s, "GENRE", "Rock"));
+    CHECK(madrip_settings_add_tag(s, "GENRE", "Jazz"));
+    CHECK(madrip_settings_add_tag(s, "MY TAG", "spaces are fine here"));
+    CHECK(!madrip_settings_add_tag(s, "A=B", "x"));
+    t = madrip_settings_tags(s);
+    size_t genres = 0;
+    const char *key, *value;
+    for (size_t i = 0; madrip_tags_at(t, i, &key, &value); i++) {
+        if (strcmp(key, "GENRE") == 0) {
+            CHECK(strcmp(value, genres ? "Jazz" : "Rock") == 0);
+            genres++;
+        }
+    }
+    CHECK(genres == 2);
+    CHECK(is(madrip_tags_get(t, "COMMENT"), "file"));
+    CHECK(is(madrip_tags_get(t, "MY TAG"), "spaces are fine here"));
+
+    /* Options: the file's, then the overrides; an error names the line. */
+    if (flac && flac->available) {
+        madrip_output *out = NULL;
+        CHECK_OK(madrip_output_new("flac", &out, &err), err);
+        CHECK_OK(madrip_settings_override(s, ctx, "format.flac",
+                                          "compression-level", "3", &err),
+                 err);
+        CHECK_OK(madrip_settings_apply_output(s, out, &err), err);
+        madrip_output_free(out);
+    }
+    const madrip_provider_info *mb = madrip_provider_find("musicbrainz");
+    if (mb && mb->available) {
+        madrip_provider *p = NULL;
+        CHECK_OK(madrip_provider_new(ctx, "musicbrainz", &p, &err), err);
+        CHECK_OK(madrip_settings_apply_provider(s, p, &err), err);
+        madrip_provider_free(p);
+    }
+
+    /* A bad file: nothing of it is taken, and it says where. */
+    write_file("[drive]\nretries = 9\n[replaygain]\npeak = loud\n");
+    CHECK(madrip_settings_load(s, FILE_NAME, ctx, NULL, NULL, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(strstr(err.message, FILE_NAME ":4: [replaygain] peak:") != NULL);
+    CHECK(madrip_settings_file(s) == NULL);
+    CHECK(is(madrip_settings_get(s, "drive", "retries", NULL), "7"));
+    madrip_settings_override(s, ctx, "drive", "retries", "20", &err);
+    /* Without the file, the tags added stay. */
+    t = madrip_settings_tags(s);
+    CHECK(t && madrip_tags_get(t, "COMMENT") == NULL &&
+          is(madrip_tags_get(t, "GENRE"), "Rock"));
+    /* A file named must be there. */
+    remove(FILE_NAME);
+    CHECK(madrip_settings_load(s, FILE_NAME, ctx, NULL, NULL, &err) ==
+          MADRIP_ERR_OPEN);
+
+    madrip_settings_free(s);
+    madrip_ctx_free(ctx);
+    if (failures)
+        fprintf(stderr, "%d checks failed\n", failures);
+    return failures ? 1 : 0;
+}

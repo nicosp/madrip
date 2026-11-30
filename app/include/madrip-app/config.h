@@ -5,8 +5,8 @@
 
 /**
  * @file config.h
- * The configuration file that madrip's programs share: what a user has
- * chosen once, so that it need not be given each time.
+ * libmadrip-app: the configuration file that madrip's programs share,
+ * what a user has chosen once so that it need not be given each time.
  *
  * It is an INI file, UTF-8:
  *
@@ -40,13 +40,14 @@
  * what was changed.  A madrip_config is not shared between threads.
  */
 
-#ifndef MADRIP_CONFIG_H
-#define MADRIP_CONFIG_H
+#ifndef MADRIP_APP_CONFIG_H
+#define MADRIP_APP_CONFIG_H
 
 #include <stdbool.h>
 #include <stddef.h>
 
 #include <madrip/madrip.h>
+#include <madrip-app/export.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -55,7 +56,7 @@ extern "C" {
 typedef struct madrip_config madrip_config;
 
 /** An empty configuration. */
-MADRIP_API madrip_status madrip_config_new(madrip_config **out,
+MADRIP_APP_API madrip_status madrip_config_new(madrip_config **out,
                                            madrip_error *err);
 
 /**
@@ -64,7 +65,7 @@ MADRIP_API madrip_status madrip_config_new(madrip_config **out,
  * Errors: MADRIP_ERR_PARSE, with the line, for a line that is neither a
  * comment, a [section] nor key = value.
  */
-MADRIP_API madrip_status madrip_config_parse(const char *text, size_t size,
+MADRIP_APP_API madrip_status madrip_config_parse(const char *text, size_t size,
                                              const char *name,
                                              madrip_config **out,
                                              madrip_error *err);
@@ -74,7 +75,7 @@ MADRIP_API madrip_status madrip_config_parse(const char *text, size_t size,
  * empty configuration, which madrip_config_save() then creates; else
  * MADRIP_ERR_OPEN.
  */
-MADRIP_API madrip_status madrip_config_load(const char *path,
+MADRIP_APP_API madrip_status madrip_config_load(const char *path,
                                             bool missing_ok,
                                             madrip_config **out,
                                             madrip_error *err);
@@ -84,49 +85,49 @@ MADRIP_API madrip_status madrip_config_load(const char *path,
  * temporary file beside it first, then put in its place, so that a
  * failure leaves the old file whole.
  */
-MADRIP_API madrip_status madrip_config_save(const madrip_config *config,
+MADRIP_APP_API madrip_status madrip_config_save(const madrip_config *config,
                                             const char *path,
                                             madrip_error *err);
 
-MADRIP_API void madrip_config_free(madrip_config *config);
+MADRIP_APP_API void madrip_config_free(madrip_config *config);
 
 /** The value of @p key in @p section, its last; NULL if it is not set. */
-MADRIP_API const char *madrip_config_get(const madrip_config *config,
+MADRIP_APP_API const char *madrip_config_get(const madrip_config *config,
                                          const char *section,
                                          const char *key);
 
 /** @p key's value as true or false (yes/no, on/off and 1/0 too, in any
  * case); false, leaving @p value as it was, if it is not set or not
  * one. */
-MADRIP_API bool madrip_config_get_bool(const madrip_config *config,
+MADRIP_APP_API bool madrip_config_get_bool(const madrip_config *config,
                                        const char *section, const char *key,
                                        bool *value);
 
 /** @p key's value as a whole number; false, leaving @p value as it was,
  * if it is not set or not one. */
-MADRIP_API bool madrip_config_get_int(const madrip_config *config,
+MADRIP_APP_API bool madrip_config_get_int(const madrip_config *config,
                                       const char *section, const char *key,
                                       long *value);
 
 /** The line @p key's value is on, for messages; 0 if it is not set or
  * was set since the file was read. */
-MADRIP_API int madrip_config_line(const madrip_config *config,
+MADRIP_APP_API int madrip_config_line(const madrip_config *config,
                                   const char *section, const char *key);
 
 /** How many entries @p section has, in every place it appears. */
-MADRIP_API size_t madrip_config_count(const madrip_config *config,
+MADRIP_APP_API size_t madrip_config_count(const madrip_config *config,
                                       const char *section);
 
 /** The @p index th entry of @p section, in the file's order; false past
  * the last.  @p line may be NULL. */
-MADRIP_API bool madrip_config_entry(const madrip_config *config,
+MADRIP_APP_API bool madrip_config_entry(const madrip_config *config,
                                     const char *section, size_t index,
                                     const char **key, const char **value,
                                     int *line);
 
 /** The names of the sections, each once, in the order they first
  * appear; NULL past the last.  As written in the file. */
-MADRIP_API const char *madrip_config_section(const madrip_config *config,
+MADRIP_APP_API const char *madrip_config_section(const madrip_config *config,
                                              size_t index);
 
 /**
@@ -137,7 +138,7 @@ MADRIP_API const char *madrip_config_section(const madrip_config *config,
  * than those above, or a value of more than one line.  It does not check
  * the value against the schema: madrip_config_check_value() does.
  */
-MADRIP_API madrip_status madrip_config_set(madrip_config *config,
+MADRIP_APP_API madrip_status madrip_config_set(madrip_config *config,
                                            const char *section,
                                            const char *key,
                                            const char *value,
@@ -145,7 +146,7 @@ MADRIP_API madrip_status madrip_config_set(madrip_config *config,
 
 /** Add a value to @p key, after the ones it has: for the tags, which may
  * have several. */
-MADRIP_API madrip_status madrip_config_add(madrip_config *config,
+MADRIP_APP_API madrip_status madrip_config_add(madrip_config *config,
                                            const char *section,
                                            const char *key,
                                            const char *value,
@@ -191,10 +192,10 @@ typedef struct madrip_config_key {
 } madrip_config_key;
 
 /** The @p index th key of the schema; NULL past the last. */
-MADRIP_API const madrip_config_key *madrip_config_schema(size_t index);
+MADRIP_APP_API const madrip_config_key *madrip_config_schema(size_t index);
 
 /** The key of the schema for @p section and @p key, or NULL. */
-MADRIP_API const madrip_config_key *madrip_config_schema_find(
+MADRIP_APP_API const madrip_config_key *madrip_config_schema_find(
     const char *section, const char *key);
 
 /** A message about something the configuration holds that is not used:
@@ -208,7 +209,7 @@ typedef void (*madrip_config_warning_fn)(void *opaque, const char *message);
  * MADRIP_ERR_INVALID_ARGUMENT here.  @p ctx checks the options of
  * metadata providers; without it they are taken as they are.
  */
-MADRIP_API madrip_status madrip_config_check_value(madrip_ctx *ctx,
+MADRIP_APP_API madrip_status madrip_config_check_value(madrip_ctx *ctx,
                                                    const char *section,
                                                    const char *key,
                                                    const char *value,
@@ -221,7 +222,7 @@ MADRIP_API madrip_status madrip_config_check_value(madrip_ctx *ctx,
  * with its line; what is unknown goes to @p warn, if given, and is left
  * as it is.
  */
-MADRIP_API madrip_status madrip_config_validate(const madrip_config *config,
+MADRIP_APP_API madrip_status madrip_config_validate(const madrip_config *config,
                                                 madrip_ctx *ctx,
                                                 madrip_config_warning_fn warn,
                                                 void *opaque,
@@ -257,7 +258,7 @@ typedef enum madrip_config_place {
  *    /usr/local/etc, say).
  * @p place, if not NULL, says which kind it is.
  */
-MADRIP_API madrip_status madrip_config_search_path(const char *program_dir,
+MADRIP_APP_API madrip_status madrip_config_search_path(const char *program_dir,
                                                    size_t index, char **path,
                                                    madrip_config_place *place,
                                                    madrip_error *err);
@@ -268,7 +269,7 @@ MADRIP_API madrip_status madrip_config_search_path(const char *program_dir,
  * when there is none.  The files are not merged: the first one found
  * holds the whole configuration.
  */
-MADRIP_API madrip_status madrip_config_find(const char *program_dir,
+MADRIP_APP_API madrip_status madrip_config_find(const char *program_dir,
                                             char **path,
                                             madrip_config_place *place,
                                             madrip_error *err);
@@ -283,7 +284,7 @@ MADRIP_API madrip_status madrip_config_find(const char *program_dir,
  * - others: ~/.config/madrip/madrip.conf
  * Errors: MADRIP_ERR_UNSUPPORTED when there is no home directory.
  */
-MADRIP_API madrip_status madrip_config_user_path(char **path,
+MADRIP_APP_API madrip_status madrip_config_user_path(char **path,
                                                  madrip_error *err);
 
 /**
@@ -291,11 +292,11 @@ MADRIP_API madrip_status madrip_config_user_path(char **path,
  * (malloc'd; free it).  Errors: MADRIP_ERR_UNSUPPORTED where the system
  * does not say (OpenBSD, say).
  */
-MADRIP_API madrip_status madrip_program_dir(char **dir, madrip_error *err);
+MADRIP_APP_API madrip_status madrip_program_dir(char **dir, madrip_error *err);
 
 /** @p value with a "~/" at its start made the home directory
  * (malloc'd; free it). */
-MADRIP_API madrip_status madrip_config_expand_path(const char *value,
+MADRIP_APP_API madrip_status madrip_config_expand_path(const char *value,
                                                    char **out,
                                                    madrip_error *err);
 

@@ -27,8 +27,13 @@ test('template', test_template, workdir: meson.current_build_dir())
 
 test_config = executable('test_config', 'test_config.c',
   override_options: strict_options,
-  dependencies: madrip_dep)
+  dependencies: madrip_app_dep)
 test('config', test_config, workdir: meson.current_build_dir())
+
+test_settings = executable('test_settings', 'test_settings.c',
+  override_options: strict_options,
+  dependencies: madrip_app_dep)
+test('settings', test_settings, workdir: meson.current_build_dir())
 
 test_accuraterip = executable('test_accuraterip', 'test_accuraterip.c',
   override_options: strict_options,

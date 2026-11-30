@@ -16,7 +16,6 @@ sources = files(
   'src/accuraterip.c',
   'src/checksum.c',
   'src/compat.c',
-  'src/config.c',
   'src/discid.c',
   'src/drive.c',
   'src/enc_pcm.c',
@@ -25,7 +24,6 @@ sources = files(
   'src/ctx.c',
   'src/metadata.c',
   'src/pregap.c',
-  'src/progdir.c',
   'src/prov_cdtext.c',
   'src/prov_musicbrainz.c',
   'src/read.c',
@@ -39,13 +37,6 @@ sources = files(
 deps = [libcdio_dep, libcdio_cdda_dep, libcdio_paranoia_dep, libebur128_dep,
         cjson_dep, dependency('threads')]
 lib_args = ['-DMADRIP_BUILDING'] + static_args
-
-# Where this build installs configuration, for the system's madrip.conf
-# (madrip_config_search_path()).  Windows has %PROGRAMDATA% instead.
-if host_machine.system() != 'windows'
-  lib_args += '-DMADRIP_SYSCONFDIR="@0@"'.format(
-    get_option('prefix') / get_option('sysconfdir'))
-endif
 
 if curl_dep.found()
   deps += curl_dep

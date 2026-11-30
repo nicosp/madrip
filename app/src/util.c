@@ -1,0 +1,127 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+#include <errno.h>
+#include <stdarg.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "app_internal.h"
+
+madrip_status app_error(madrip_error *err, madrip_status status,
+                        const char *fmt, ...)
+{
+    if (err) {
+        va_list ap;
+        err->status = status;
+        va_start(ap, fmt);
+        vsnprintf(err->message, sizeof(err->message), fmt, ap);
+        va_end(ap);
+    }
+    return status;
+}
+
+void app_clear_error(madrip_error *err)
+{
+    if (err) {
+        err->status = MADRIP_OK;
+        err->message[0] = '\0';
+    }
+}
+
+char *app_strdup(const char *s)
+{
+    size_t n = strlen(s) + 1;
+    char *c = malloc(n);
+    if (c)
+        memcpy(c, s, n);
+    return c;
+}
+
+bool app_parse_bool(const char *value, bool *out)
+{
+    static const char *const yes[] = {"1", "true", "yes", "on"};
+    static const char *const no[] = {"0", "false", "no", "off"};
+    for (size_t i = 0; i < 4; i++) {
+        if (strcmp(value, yes[i]) == 0) {
+            *out = true;
+            return true;
+        }
+        if (strcmp(value, no[i]) == 0) {
+            *out = false;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool app_parse_int(const char *value, long min, long max, long *out)
+{
+    char *end;
+    errno = 0;
+    long n = strtol(value, &end, 10);
+    if (!*value || *end || errno || n < min || n > max)
+        return false;
+    *out = n;
+    return true;
+}
+
+#ifdef _WIN32
+static wchar_t *widen(const char *s)
+{
+    int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s, -1, NULL, 0);
+    if (n <= 0)
+        return NULL;
+    wchar_t *w = malloc((size_t)n * sizeof(*w));
+    if (w && MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s, -1, w,
+                                 n) <= 0) {
+        free(w);
+        w = NULL;
+    }
+    return w;
+}
+
+FILE *app_fopen(const char *path, const char *mode)
+{
+    wchar_t *wpath = widen(path), *wmode = widen(mode);
+    FILE *f = wpath && wmode ? _wfopen(wpath, wmode) : NULL;
+    free(wpath);
+    free(wmode);
+    return f;
+}
+
+int app_remove(const char *path)
+{
+    wchar_t *w = widen(path);
+    int ret = w ? _wremove(w) : -1;
+    free(w);
+    return ret;
+}
+
+int app_rename(const char *from, const char *to)
+{
+    wchar_t *wf = widen(from), *wt = widen(to);
+    int ret = wf && wt && MoveFileExW(wf, wt, MOVEFILE_REPLACE_EXISTING) ? 0
+                                                                       : -1;
+    free(wf);
+    free(wt);
+    return ret;
+}
+#else
+FILE *app_fopen(const char *path, const char *mode)
+{
+    return fopen(path, mode);
+}
+
+int app_remove(const char *path)
+{
+    return remove(path);
+}
+
+int app_rename(const char *from, const char *to)
+{
+    return rename(from, to);
+}
+#endif

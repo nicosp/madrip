@@ -253,13 +253,25 @@ See `lib/include/madrip/madrip.h`. In short:
   ReplayGain measurement the same samples;
 - MP3 files carry an ID3v2.4 tag with the frames Picard writes, and LAME's
   Info frame, so they play gapless;
-- the configuration file is the library's (`madrip/config.h`), so the
-  programs share it: reading and saving it keeps the file as it was but
-  for what changed, and its schema lists every setting with its type,
-  default, option and description, for a settings dialog to be built from;
 - a format is one file in `lib/src/` implementing the interface in
   `lib/src/encoder.h`, and a metadata provider one implementing
   `lib/src/provider.h`.
+
+### libmadrip-app
+
+What madrip's own programs share, the command line and (to come) the
+window, is a second library over libmadrip, `libmadrip-app`
+(`app/include/madrip-app/`), so that libmadrip stays free of it for
+programs that keep their settings their own way:
+
+- the configuration file (`config.h`): where it is looked for, reading
+  and saving it as it was but for what changed, and a schema of every
+  setting with its type, default, option and description, for a settings
+  dialog to be built from;
+- the settings a rip takes (`settings.h`): overrides (the options given,
+  or a window's unsaved changes) over the file over the defaults, each
+  value checked, and each format's and provider's options and the tags
+  applied from them.
 
 The bundled libraries' licenses: LAME is LGPL-2.0-or-later, libFLAC and
 libogg are BSD-3-Clause,

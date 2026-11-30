@@ -15,10 +15,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "internal.h"
+#include "app_internal.h"
 
 #if defined(_WIN32)
-/* windows.h, from compat.h */
+/* windows.h, from app_internal.h */
 #elif defined(__APPLE__)
 #include <limits.h>
 #include <mach-o/dyld.h>
@@ -109,12 +109,12 @@ static char *program_path(void)
 madrip_status madrip_program_dir(char **dir, madrip_error *err)
 {
     if (!dir)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+        return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "nowhere to put the directory");
     *dir = NULL;
     char *path = program_path();
     if (!path)
-        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
+        return app_error(err, MADRIP_ERR_UNSUPPORTED,
                                 "this system does not say where the "
                                 "program is");
     char *slash = strrchr(path, '/');
@@ -125,12 +125,12 @@ madrip_status madrip_program_dir(char **dir, madrip_error *err)
 #endif
     if (!slash) {
         free(path);
-        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
+        return app_error(err, MADRIP_ERR_UNSUPPORTED,
                                 "the program's path has no directory");
     }
     /* "/madrip" is in "/". */
     slash[slash == path ? 1 : 0] = '\0';
     *dir = path;
-    madrip_clear_error(err);
+    app_clear_error(err);
     return MADRIP_OK;
 }

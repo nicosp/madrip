@@ -40,7 +40,7 @@
 #include <unistd.h>
 #endif
 
-#include <madrip/madrip.h>
+#include <madrip-app/madrip-app.h>
 
 enum { EXIT_USAGE = 2, EXIT_INEXACT = 3 };
 
@@ -80,12 +80,13 @@ struct options {
     int true_peak;
     int quiet;
 
-    /* The configuration file: --config, or the user's. */
+    bool metadata_by_default;           /* not chosen: skip unbuilt ones */
+
+    /* The settings: the configuration file under the options. */
     const char *config_path;            /* --config FILE */
     bool no_config;                     /* --no-config */
-    madrip_config *config;              /* NULL without one */
-    madrip_tags *config_tags;           /* its [tags] */
-    char *owned[3];                     /* its device, output, own path */
+    madrip_settings *rip_settings;
+    char *owned[2];                     /* its device and output, expanded */
 };
 
 static volatile sig_atomic_t interrupted;
@@ -394,7 +395,7 @@ static int lookup_all(const struct options *o, madrip_drive *drive,
                       const madrip_toc *toc, struct found *found)
 {
     const char *list = o->metadata ? o->metadata : "musicbrainz,cdtext";
-    bool by_default = !o->metadata;
+    bool by_default = o->metadata_by_default;
     memset(found, 0, sizeof(*found));
     if (strcmp(list, "none") == 0)
         return EXIT_SUCCESS;
@@ -431,41 +432,13 @@ static int lookup_all(const struct options *o, madrip_drive *drive,
             found_free(found);
             return EXIT_USAGE;
         }
-        char section[48];
-        const char *ckey, *cvalue;
-        int cline;
-        snprintf(section, sizeof(section), "metadata.%s", name);
-        for (size_t k = 0; madrip_config_entry(o->config, section, k, &ckey,
-                                               &cvalue, &cline);
-             k++) {
-            if (madrip_provider_set_option(provider, ckey, cvalue, &err) !=
-                MADRIP_OK) {
-                fprintf(stderr, "madrip: %s:%d: %s\n", o->config_path, cline,
-                        err.message);
-                madrip_provider_free(provider);
-                found_free(found);
-                return EXIT_USAGE;
-            }
-        }
-        for (int i = 0; i < o->provider_setting_count; i++) {
-            char prefix[32], option[64];
-            const char *value;
-            if (!split_setting(o->provider_settings[i], prefix, sizeof(prefix),
-                               option, sizeof(option), &value)) {
-                fprintf(stderr, "madrip: -M takes PROVIDER:NAME=VALUE, not "
-                                "\"%s\"\n", o->provider_settings[i]);
-                madrip_provider_free(provider);
-                found_free(found);
-                return EXIT_USAGE;
-            }
-            if (strcmp(prefix, name) == 0 &&
-                madrip_provider_set_option(provider, option, value, &err) !=
-                    MADRIP_OK) {
-                fprintf(stderr, "madrip: %s\n", err.message);
-                madrip_provider_free(provider);
-                found_free(found);
-                return EXIT_USAGE;
-            }
+        /* Its options: the configuration's, then -M's. */
+        if (madrip_settings_apply_provider(o->rip_settings, provider, &err) !=
+            MADRIP_OK) {
+            fprintf(stderr, "madrip: %s\n", err.message);
+            madrip_provider_free(provider);
+            found_free(found);
+            return EXIT_USAGE;
         }
         madrip_provider_set_cancel(provider, cancel_lookup, NULL);
 
@@ -727,54 +700,25 @@ static int setup_outputs(struct rip *r)
         p = end ? end + 1 : p + n;
     }
 
-    /* The configuration's options of each format, then -O's. */
-    for (size_t k = 0; k < r->output_count; k++) {
-        char section[48];
-        const char *key, *value;
-        int line;
-        snprintf(section, sizeof(section), "format.%s",
-                 madrip_output_encoder(r->outputs[k])->name);
-        for (size_t i = 0; madrip_config_entry(o->config, section, i, &key,
-                                               &value, &line);
-             i++) {
-            if (madrip_output_set_option(r->outputs[k], key, value, &err) !=
-                MADRIP_OK) {
-                fprintf(stderr, "madrip: %s:%d: %s\n", o->config_path,
-                        line, err.message);
-                return EXIT_USAGE;
-            }
-        }
-    }
-
-    /* -O FORMAT:NAME=VALUE */
+    /* -O names a format written (the settings have its option already). */
     for (int i = 0; i < o->setting_count; i++) {
         const char *s = o->settings[i];
-        const char *colon = strchr(s, ':'), *eq = strchr(s, '=');
-        if (!colon || !eq || eq < colon || colon == s || eq == colon + 1) {
-            fprintf(stderr, "madrip: -O takes FORMAT:NAME=VALUE, not \"%s\"\n",
-                    s);
+        size_t fn = strcspn(s, ":");
+        bool written = false;
+        for (size_t k = 0; k < r->output_count && !written; k++) {
+            const char *name = madrip_output_encoder(r->outputs[k])->name;
+            written = strlen(name) == fn && strncmp(name, s, fn) == 0;
+        }
+        if (!written) {
+            fprintf(stderr, "madrip: -O %s: %.*s is not among the formats "
+                            "written\n", s, (int)fn, s);
             return EXIT_USAGE;
         }
-        char format[32], name[64];
-        size_t fn = (size_t)(colon - s), nn = (size_t)(eq - colon - 1);
-        if (fn >= sizeof(format) || nn >= sizeof(name)) {
-            fprintf(stderr, "madrip: bad option \"%s\"\n", s);
-            return EXIT_USAGE;
-        }
-        memcpy(format, s, fn);
-        format[fn] = '\0';
-        memcpy(name, colon + 1, nn);
-        name[nn] = '\0';
-        madrip_output *out = NULL;
-        for (size_t k = 0; k < r->output_count; k++)
-            if (strcmp(madrip_output_encoder(r->outputs[k])->name, format) == 0)
-                out = r->outputs[k];
-        if (!out) {
-            fprintf(stderr, "madrip: -O %s: %s is not among the formats "
-                            "written\n", s, format);
-            return EXIT_USAGE;
-        }
-        if (madrip_output_set_option(out, name, eq + 1, &err) != MADRIP_OK) {
+    }
+    /* Each format's options: the configuration's, then -O's. */
+    for (size_t k = 0; k < r->output_count; k++) {
+        if (madrip_settings_apply_output(o->rip_settings, r->outputs[k], &err) !=
+            MADRIP_OK) {
             fprintf(stderr, "madrip: %s\n", err.message);
             return EXIT_USAGE;
         }
@@ -836,10 +780,9 @@ static madrip_tags *track_tags(const struct rip *r, const madrip_track *t)
     if (ok && t->isrc[0])
         ok = madrip_tags_set(tags, "ISRC", t->isrc);
     /* ...then the configuration's tags, and -T over everything. */
-    if (ok && r->o->config_tags)
-        ok = madrip_tags_merge(tags, r->o->config_tags);
-    if (ok && r->o->tags)
-        ok = madrip_tags_merge(tags, r->o->tags);
+    const madrip_tags *every = madrip_settings_tags(r->o->rip_settings);
+    if (ok && every)
+        ok = madrip_tags_merge(tags, every);
     if (!ok) {
         madrip_tags_free(tags);
         return NULL;
@@ -1837,29 +1780,6 @@ static void config_warning(void *opaque, const char *message)
     fprintf(stderr, "madrip: warning: %s\n", message);
 }
 
-/* A path from the configuration, "~/" expanded, kept in o->owned. */
-static const char *config_path_value(struct options *o, size_t slot,
-                                     const char *value)
-{
-    madrip_error err;
-    char *path = NULL;
-    if (madrip_config_expand_path(value, &path, &err) != MADRIP_OK) {
-        fprintf(stderr, "madrip: %s\n", err.message);
-        return value;
-    }
-    free(o->owned[slot]);
-    o->owned[slot] = path;
-    return path;
-}
-
-/* @c's boolean, or @fallback. */
-static int config_bool(const madrip_config *c, const char *section,
-                       const char *key, int fallback)
-{
-    bool b;
-    return madrip_config_get_bool(c, section, key, &b) ? b : fallback;
-}
-
 /* Which configuration file to read: --config's, else the first there of
  * the one next to the program, the user's and the system's
  * (malloc'd; NULL if there is none). */
@@ -1883,87 +1803,155 @@ static char *config_to_read(const struct options *o,
     return path;
 }
 
-/* Read the configuration file, check it, and take from it what the
- * command line did not give; then the defaults. */
-static int load_config(struct options *o)
+/* A path setting, "~/" expanded, kept in o->owned[@slot]. */
+static const char *setting_path(struct options *o, size_t slot,
+                                const char *section, const char *key)
 {
     madrip_error err;
-    if (!o->no_config) {
-        bool given;
-        madrip_config_place place;
-        char *path = config_to_read(o, &place, &given);
-        if (path && madrip_config_load(path, false, &o->config, &err) !=
-                        MADRIP_OK) {
-            fprintf(stderr, "madrip: %s\n", err.message);
-            free(path);
-            return EXIT_USAGE;
-        }
-        if (path) {
-            o->owned[2] = path;
-            o->config_path = path;
-        }
-        if (o->config &&
-            madrip_config_validate(o->config, o->ctx, config_warning, NULL,
-                                   &err) != MADRIP_OK) {
-            fprintf(stderr, "madrip: %s\n", err.message);
-            return EXIT_USAGE;
-        }
+    char *path = NULL;
+    if (madrip_settings_get_path(o->rip_settings, section, key, &path, &err) !=
+        MADRIP_OK) {
+        fprintf(stderr, "madrip: %s\n", err.message);
+        return madrip_settings_get(o->rip_settings, section, key, NULL);
+    }
+    free(o->owned[slot]);
+    o->owned[slot] = path;
+    return path;
+}
+
+/* Put one option given on the command line over the file. */
+static bool override(struct options *o, const char *section, const char *key,
+                     const char *value)
+{
+    madrip_error err;
+    if (madrip_settings_override(o->rip_settings, o->ctx, section, key, value,
+                                 &err) == MADRIP_OK)
+        return true;
+    /* Named as it was given: the option, not the setting. */
+    const madrip_config_key *k = madrip_config_schema_find(section, key);
+    if (k)
+        fprintf(stderr, "madrip: %.*s: %s\n",
+                (int)strcspn(k->option, ","), k->option, err.message);
+    else
+        fprintf(stderr, "madrip: %s\n", err.message);
+    return false;
+}
+
+static const char *tri(int value)
+{
+    return value < 0 ? NULL : value ? "true" : "false";
+}
+
+/* The settings: the configuration file, the command line over it, the
+ * defaults under both; then what the rest of madrip reads, from them. */
+static int load_settings(struct options *o)
+{
+    madrip_error err;
+    if (madrip_settings_new(&o->rip_settings, &err) != MADRIP_OK) {
+        fprintf(stderr, "madrip: %s\n", err.message);
+        return EXIT_FAILURE;
+    }
+    if (!o->no_config &&
+        madrip_settings_load(o->rip_settings, o->config_path, o->ctx,
+                             config_warning, NULL, &err) != MADRIP_OK) {
+        fprintf(stderr, "madrip: %s\n", err.message);
+        return EXIT_USAGE;
     }
 
-    const madrip_config *c = o->config; /* NULL: every get gives NULL */
-    const char *v;
-    char word[16];
-    long n;
-    if (!o->device && (v = madrip_config_get(c, "drive", "device")))
-        o->device = config_path_value(o, 0, v);
-    if (!o->offset)
-        o->offset = madrip_config_get(c, "drive", "offset");
-    if (o->paranoia < 0 && (v = madrip_config_get(c, "drive", "paranoia")))
-        parse_level(lowered(v, word, sizeof(word)), &o->paranoia);
-    if (!o->retries && madrip_config_get_int(c, "drive", "retries", &n))
-        o->retries = (int)n;
-    if (!o->output && (v = madrip_config_get(c, "output", "directory")))
-        o->output = config_path_value(o, 1, v);
-    if (!o->formats)
-        o->formats = madrip_config_get(c, "output", "format");
-    if (!o->naming)
-        o->naming = madrip_config_get(c, "output", "naming");
-    if (!o->album_naming)
-        o->album_naming = madrip_config_get(c, "output", "album-naming");
-    if (!o->metadata)
-        o->metadata = madrip_config_get(c, "metadata", "providers");
-    if (o->accuraterip < 0)
-        o->accuraterip = config_bool(c, "accuraterip", "enabled", 1);
-    if (!o->accuraterip_server)
-        o->accuraterip_server = madrip_config_get(c, "accuraterip",
-                                                  "server");
-    if (o->replaygain < 0)
-        o->replaygain = config_bool(c, "replaygain", "enabled", 1);
-    if (o->true_peak < 0) {
-        v = madrip_config_get(c, "replaygain", "peak");
-        o->true_peak =
-            !v || strcmp(lowered(v, word, sizeof(word)), "sample") != 0;
-    }
-    if (o->quiet < 0)
-        o->quiet = config_bool(c, "cli", "quiet", 0);
-    if (madrip_config_get_int(c, "cli", "verbose", &n))
-        o->verbose += (int)n; /* each -v adds one */
+    /* The options given. */
+    static const char *const levels[] = {
+        [MADRIP_PARANOIA_OFF] = "off",
+        [MADRIP_PARANOIA_OVERLAP] = "overlap",
+        [MADRIP_PARANOIA_FULL] = "full",
+    };
+    char retries[16], verbose[16];
+    snprintf(retries, sizeof(retries), "%d", o->retries);
+    long v = madrip_settings_get_int(o->rip_settings, "cli", "verbose", 0) +
+             o->verbose; /* each -v adds one */
+    snprintf(verbose, sizeof(verbose), "%d", v < 0 ? 0 : v > 2 ? 2 : (int)v);
+    const struct {
+        const char *section, *key, *value;
+    } given[] = {
+        {"drive", "device", o->device},
+        {"drive", "offset", o->offset},
+        {"drive", "paranoia", o->paranoia >= 0 ? levels[o->paranoia] : NULL},
+        {"drive", "retries", o->retries ? retries : NULL},
+        {"output", "directory", o->output},
+        {"output", "format", o->formats},
+        {"output", "naming", o->naming},
+        {"output", "album-naming", o->album_naming},
+        {"metadata", "providers", o->metadata},
+        {"accuraterip", "enabled", tri(o->accuraterip)},
+        {"accuraterip", "server", o->accuraterip_server},
+        {"replaygain", "enabled", tri(o->replaygain)},
+        {"replaygain", "peak",
+         o->true_peak < 0 ? NULL : o->true_peak ? "true" : "sample"},
+        {"cli", "quiet", tri(o->quiet)},
+        {"cli", "verbose", o->verbose ? verbose : NULL},
+    };
+    for (size_t i = 0; i < sizeof(given) / sizeof(given[0]); i++)
+        if (given[i].value &&
+            !override(o, given[i].section, given[i].key, given[i].value))
+            return EXIT_USAGE;
 
-    size_t count = madrip_config_count(c, "tags");
-    if (count) {
-        if (!(o->config_tags = madrip_tags_new())) {
-            fprintf(stderr, "madrip: out of memory\n");
-            return EXIT_FAILURE;
-        }
-        const char *key;
-        for (size_t i = 0; madrip_config_entry(c, "tags", i, &key, &v, NULL);
-             i++) {
-            if (!madrip_tags_add(o->config_tags, key, v)) {
-                fprintf(stderr, "madrip: out of memory\n");
-                return EXIT_FAILURE;
+    /* -O FORMAT:NAME=VALUE and -M PROVIDER:NAME=VALUE. */
+    for (int pass = 0; pass < 2; pass++) {
+        int count = pass ? o->provider_setting_count : o->setting_count;
+        for (int i = 0; i < count; i++) {
+            const char *s = pass ? o->provider_settings[i] : o->settings[i];
+            char name[32], option[64], section[48];
+            const char *value;
+            if (!split_setting(s, name, sizeof(name), option, sizeof(option),
+                               &value)) {
+                fprintf(stderr, "madrip: %s takes %s:NAME=VALUE, not "
+                                "\"%s\"\n", pass ? "-M" : "-O",
+                        pass ? "PROVIDER" : "FORMAT", s);
+                return EXIT_USAGE;
+            }
+            snprintf(section, sizeof(section), "%s.%s",
+                     pass ? "metadata" : "format", name);
+            if (madrip_settings_override(o->rip_settings, o->ctx, section, option,
+                                         value, &err) != MADRIP_OK) {
+                fprintf(stderr, "madrip: %s %s: %s\n", pass ? "-M" : "-O", s,
+                        err.message);
+                return EXIT_USAGE;
             }
         }
     }
+    /* -T KEY=VALUE, over the file's tags. */
+    const char *key, *value;
+    for (size_t i = 0; madrip_tags_at(o->tags, i, &key, &value); i++) {
+        if (!madrip_settings_add_tag(o->rip_settings, key, value)) {
+            fprintf(stderr, "madrip: out of memory\n");
+            return EXIT_FAILURE;
+        }
+    }
+
+    /* What the rest of madrip reads. */
+    const madrip_settings *st = o->rip_settings;
+    madrip_setting_source source;
+    char word[16];
+    o->device = setting_path(o, 0, "drive", "device");
+    o->offset = madrip_settings_get(st, "drive", "offset", NULL);
+    const char *level = madrip_settings_get(st, "drive", "paranoia", NULL);
+    o->paranoia = -1; /* by the drive */
+    if (level)
+        parse_level(lowered(level, word, sizeof(word)), &o->paranoia);
+    o->retries = (int)madrip_settings_get_int(st, "drive", "retries", 20);
+    o->output = setting_path(o, 1, "output", "directory");
+    o->formats = madrip_settings_get(st, "output", "format", NULL);
+    o->naming = madrip_settings_get(st, "output", "naming", NULL);
+    o->album_naming = madrip_settings_get(st, "output", "album-naming", NULL);
+    o->metadata = madrip_settings_get(st, "metadata", "providers", &source);
+    o->metadata_by_default = source == MADRIP_SETTING_DEFAULT;
+    o->accuraterip = madrip_settings_get_bool(st, "accuraterip", "enabled");
+    o->accuraterip_server = madrip_settings_get(st, "accuraterip", "server",
+                                                NULL);
+    o->replaygain = madrip_settings_get_bool(st, "replaygain", "enabled");
+    const char *peak = madrip_settings_get(st, "replaygain", "peak", NULL);
+    o->true_peak = strcmp(lowered(peak, word, sizeof(word)), "sample") != 0;
+    o->quiet = madrip_settings_get_bool(st, "cli", "quiet");
+    o->verbose = (int)madrip_settings_get_int(st, "cli", "verbose", 0);
     return EXIT_SUCCESS;
 }
 
@@ -2283,7 +2271,7 @@ static int run(int argc, char **argv, struct options *o)
     }
     if (strcmp(command, "config") == 0)
         return cmd_config(o, argc - rest, argv + rest);
-    int st = load_config(o);
+    int st = load_settings(o);
     if (st != EXIT_SUCCESS)
         return st;
 
@@ -2333,8 +2321,7 @@ int main(int argc, char **argv)
     }
     int ret = run(argc, argv, &o);
     madrip_tags_free(o.tags);
-    madrip_tags_free(o.config_tags);
-    madrip_config_free(o.config);
+    madrip_settings_free(o.rip_settings);
     for (size_t i = 0; i < sizeof(o.owned) / sizeof(o.owned[0]); i++)
         free(o.owned[i]);
     madrip_ctx_free(o.ctx);

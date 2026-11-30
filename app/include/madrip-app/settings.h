@@ -1,0 +1,137 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/**
+ * @file settings.h
+ * libmadrip-app: the settings a madrip program rips with, from three
+ * layers, the first that has one winning:
+ *
+ * 1. overrides, for this run only: the command line's options, say, or
+ *    what a window changes without saving;
+ * 2. the configuration file (config.h);
+ * 3. the defaults of the schema (madrip_config_schema()).
+ *
+ * The keys are the schema's, and each format's and provider's options
+ * ([format.NAME], [metadata.NAME]); every value is checked as the file's
+ * are.  A madrip_settings is not shared between threads.
+ */
+
+#ifndef MADRIP_APP_SETTINGS_H
+#define MADRIP_APP_SETTINGS_H
+
+#include <stdbool.h>
+
+#include <madrip/madrip.h>
+#include <madrip-app/config.h>
+#include <madrip-app/export.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct madrip_settings madrip_settings;
+
+/** Where a setting's value came from. */
+typedef enum madrip_setting_source {
+    MADRIP_SETTING_DEFAULT,  /**< the schema's (or there is none) */
+    MADRIP_SETTING_FILE,     /**< the configuration file */
+    MADRIP_SETTING_OVERRIDE, /**< madrip_settings_override() */
+} madrip_setting_source;
+
+/** Settings with the defaults alone. */
+MADRIP_APP_API madrip_status madrip_settings_new(madrip_settings **out,
+                                                 madrip_error *err);
+MADRIP_APP_API void madrip_settings_free(madrip_settings *settings);
+
+/**
+ * Read the configuration file: @p path, which must be there, or if NULL
+ * the first there of madrip_config_find() (next to the program, the
+ * user's, the system's), if any.  It is checked
+ * (madrip_config_validate(), with @p ctx, @p warn and @p opaque): a bad
+ * value fails with its file and line, and nothing is taken from it.
+ * A file read before is let go.
+ */
+MADRIP_APP_API madrip_status madrip_settings_load(madrip_settings *settings,
+                                                  const char *path,
+                                                  madrip_ctx *ctx,
+                                                  madrip_config_warning_fn warn,
+                                                  void *opaque,
+                                                  madrip_error *err);
+
+/** The file read, or NULL; @p place, if not NULL and there is one, says
+ * where it was found (MADRIP_CONFIG_USER for one given by path). */
+MADRIP_APP_API const char *madrip_settings_path(
+    const madrip_settings *settings, madrip_config_place *place);
+
+/** The configuration read, or NULL. */
+MADRIP_APP_API const madrip_config *madrip_settings_file(
+    const madrip_settings *settings);
+
+/**
+ * Set @p key for this run, over the file; checked as the file's values
+ * are (madrip_config_check_value(), with @p ctx).  A format's or
+ * provider's option goes to "format.NAME" or "metadata.NAME".
+ */
+MADRIP_APP_API madrip_status madrip_settings_override(
+    madrip_settings *settings, madrip_ctx *ctx, const char *section,
+    const char *key, const char *value, madrip_error *err);
+
+/**
+ * A tag for this run, over the file's [tags]: the first given for a key
+ * stands for the file's values of it, more add to it.  @p key is any tag
+ * name madrip_tags takes.  False if it does not, or without memory.
+ */
+MADRIP_APP_API bool madrip_settings_add_tag(madrip_settings *settings,
+                                            const char *key,
+                                            const char *value);
+
+/**
+ * The value in effect, and where it came from if @p source is not NULL;
+ * NULL if none has one (the default drive, say).  output.format's
+ * default is flac where this build has it, else wav.
+ */
+MADRIP_APP_API const char *madrip_settings_get(
+    const madrip_settings *settings, const char *section, const char *key,
+    madrip_setting_source *source);
+
+/** The value as true or false; false where there is none. */
+MADRIP_APP_API bool madrip_settings_get_bool(const madrip_settings *settings,
+                                             const char *section,
+                                             const char *key);
+
+/** The value as a whole number, or @p fallback where there is none or it
+ * is a word ("auto"). */
+MADRIP_APP_API long madrip_settings_get_int(const madrip_settings *settings,
+                                            const char *section,
+                                            const char *key, long fallback);
+
+/** A path's value, "~/" made the home directory (malloc'd; free it);
+ * *path is NULL where there is none. */
+MADRIP_APP_API madrip_status madrip_settings_get_path(
+    const madrip_settings *settings, const char *section, const char *key,
+    char **path, madrip_error *err);
+
+/** Give @p output its format's options: the file's [format.NAME], then
+ * the overrides. */
+MADRIP_APP_API madrip_status madrip_settings_apply_output(
+    const madrip_settings *settings, madrip_output *output,
+    madrip_error *err);
+
+/** Give @p provider its options: the file's [metadata.NAME], then the
+ * overrides. */
+MADRIP_APP_API madrip_status madrip_settings_apply_provider(
+    const madrip_settings *settings, madrip_provider *provider,
+    madrip_error *err);
+
+/** The tags to give every track: the file's [tags], and the added ones
+ * over them; NULL if there are none. */
+MADRIP_APP_API const madrip_tags *madrip_settings_tags(
+    const madrip_settings *settings);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

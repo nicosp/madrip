@@ -115,6 +115,7 @@ cjson_dep = cjson_dep.as_system()
 curl_dep = curl_dep.as_system()
 
 subdir('lib')
+subdir('app')
 
 if get_option('cli').allowed()
   subdir('cli')
