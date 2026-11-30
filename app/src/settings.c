@@ -226,8 +226,8 @@ madrip_status madrip_settings_get_path(const madrip_settings *s,
                          "nowhere to put the path");
     *path = NULL;
     const char *v = madrip_settings_get(s, section, key, NULL);
-    if (!v) {
-        app_clear_error(err);
+    if (!v || !*v) {
+        app_clear_error(err); /* empty is not set: the default drive, say */
         return MADRIP_OK;
     }
     return madrip_config_expand_path(v, path, err);

@@ -108,7 +108,8 @@ MADRIP_APP_API long madrip_settings_get_int(const madrip_settings *settings,
                                             const char *key, long fallback);
 
 /** A path's value, "~/" made the home directory (malloc'd; free it);
- * *path is NULL where there is none. */
+ * *path is NULL where there is none, an empty value ("device =")
+ * included. */
 MADRIP_APP_API madrip_status madrip_settings_get_path(
     const madrip_settings *settings, const char *section, const char *key,
     char **path, madrip_error *err);

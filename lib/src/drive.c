@@ -96,6 +96,8 @@ madrip_status madrip_drive_open(madrip_ctx *ctx, const char *device,
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no context");
     madrip_use_ctx(ctx);
+    if (device && !*device)
+        device = NULL; /* the default drive, named as libcdio names it */
 
     CdIo_t *cdio = open_cdio(device);
     if (!cdio) {

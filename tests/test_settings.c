@@ -120,6 +120,13 @@ int main(void)
                                       &err),
              err);
     CHECK(path == NULL);
+    /* Empty is not set: the default drive. */
+    CHECK_OK(madrip_settings_override(s, ctx, "drive", "device", "", &err),
+             err);
+    CHECK_OK(madrip_settings_get_path(s, "drive", "device", &path, &err),
+             err);
+    CHECK(path == NULL);
+    free(path);
 
     /* Overrides over the file, checked as it is. */
     CHECK_OK(madrip_settings_override(s, ctx, "drive", "retries", "7", &err),

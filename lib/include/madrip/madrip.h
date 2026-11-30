@@ -145,7 +145,8 @@ MADRIP_API void madrip_device_list_free(char **devices);
  * Open a drive, or a disc image (.cue, .bin, .toc or .nrg), for @p ctx,
  * which must outlive it.
  * @param device a device name as madrip_list_devices() gives them, an
- *   image's path, or NULL for the default drive.
+ *   image's path, or NULL (or "") for the default drive, as libcdio
+ *   finds it.
  */
 MADRIP_API madrip_status madrip_drive_open(madrip_ctx *ctx,
                                            const char *device,

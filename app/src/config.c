@@ -709,7 +709,7 @@ madrip_status madrip_config_save(const madrip_config *c, const char *path,
 static const madrip_config_key schema[] = {
     {"drive", "device", MADRIP_CONFIG_PATH, NULL, 0, 0, NULL, "--device",
      "The drive or disc image (.cue, .bin, .toc, .nrg) to read; the "
-     "system's default drive if not set."},
+     "system's default drive, as libcdio finds it, if empty or not set."},
     {"drive", "offset", MADRIP_CONFIG_INT, "auto", -MADRIP_MAX_OFFSET,
      MADRIP_MAX_OFFSET, "auto", "--offset",
      "The drive's read offset in samples; auto takes it from AccurateRip's "
