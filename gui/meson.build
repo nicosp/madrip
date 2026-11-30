@@ -66,9 +66,19 @@ if host_machine.system() not in ['windows', 'darwin']
                  install_dir: get_option('datadir') / 'icons' / 'hicolor' /
                               '@0@x@0@'.format(size) / 'apps')
   endforeach
+  # For software centres: what madrip is, for GNOME Software, Discover
+  # and Flathub.
+  install_data('../data/io.github.nicosp.madrip.metainfo.xml',
+               install_dir: get_option('datadir') / 'metainfo')
   desktop_validate = find_program('desktop-file-validate', required: false)
   if desktop_validate.found() and get_option('tests')
     test('desktop-file', desktop_validate,
          args: files('../data/io.github.nicosp.madrip.desktop'))
+  endif
+  appstreamcli = find_program('appstreamcli', required: false)
+  if appstreamcli.found() and get_option('tests')
+    test('metainfo', appstreamcli,
+         args: ['validate', '--no-net', '--pedantic',
+                files('../data/io.github.nicosp.madrip.metainfo.xml')])
   endif
 endif

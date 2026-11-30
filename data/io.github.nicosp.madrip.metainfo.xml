@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- This file is part of madrip.  Its metadata, as AppStream asks, is
+     CC0-1.0; madrip is GPL-3.0-or-later. -->
+<component type="desktop-application">
+  <id>io.github.nicosp.madrip</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+
+  <name>madrip</name>
+  <summary>Rip audio CDs exactly</summary>
+  <developer id="io.github.nicosp">
+    <name>The madrip authors</name>
+  </developer>
+
+  <description>
+    <p>
+      madrip reads audio CDs exactly, and proves it: every track is
+      checked against AccurateRip, the database of what other people's
+      rips of the same disc read.
+    </p>
+    <ul>
+      <li>FLAC, Opus, MP3, WAV or raw PCM, several at once, one file per track or one for the whole disc</li>
+      <li>Tags from MusicBrainz or the disc's CD-Text, and cover art from the Cover Art Archive</li>
+      <li>The drive's read offset found and corrected, pregaps read from the disc</li>
+      <li>ReplayGain 2.0, measured to EBU R 128</li>
+      <li>A cue sheet, and a log whose last line is a checksum of the rest</li>
+      <li>A hidden track before track 1 ripped as track 0</li>
+    </ul>
+    <p>
+      The same rips are a command, madrip, for scripts and terminals.
+    </p>
+  </description>
+
+  <launchable type="desktop-id">io.github.nicosp.madrip.desktop</launchable>
+  <provides>
+    <binary>madrip-gui</binary>
+    <binary>madrip</binary>
+  </provides>
+
+  <url type="homepage">https://github.com/nicosp/madrip</url>
+  <url type="bugtracker">https://github.com/nicosp/madrip/issues</url>
+  <url type="vcs-browser">https://github.com/nicosp/madrip</url>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>Two tracks of a disc ripped and read exactly</caption>
+      <image>https://raw.githubusercontent.com/nicosp/madrip/main/data/screenshots/madrip-gui.png</image>
+    </screenshot>
+  </screenshots>
+
+  <categories>
+    <category>AudioVideo</category>
+    <category>Audio</category>
+  </categories>
+  <keywords>
+    <keyword>CD</keyword>
+    <keyword>rip</keyword>
+    <keyword>ripper</keyword>
+    <keyword>FLAC</keyword>
+    <keyword>Opus</keyword>
+    <keyword>AccurateRip</keyword>
+    <keyword>MusicBrainz</keyword>
+  </keywords>
+
+  <branding>
+    <color type="primary" scheme_preference="light">#d9d0ff</color>
+    <color type="primary" scheme_preference="dark">#3b2f73</color>
+  </branding>
+
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">768</display_length>
+  </requires>
+
+  <content_rating type="oars-1.1" />
+
+  <releases>
+    <release version="0.1.0" date="2026-11-30">
+      <description>
+        <p>The first release.</p>
+      </description>
+    </release>
+  </releases>
+</component>
