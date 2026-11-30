@@ -81,16 +81,17 @@ typedef struct mp3_stream {
     unsigned char mp3[MP3_BUF];
 } mp3_stream;
 
-/* A tag of @tags with @padding bytes to spare. */
-static unsigned char *build_tag(const madrip_tags *tags, size_t padding,
+/* A tag of @tags and @picture with @padding bytes to spare. */
+static unsigned char *build_tag(const madrip_tags *tags,
+                                const madrip_picture *picture, size_t padding,
                                 size_t *size)
 {
     size_t bare;
-    unsigned char *t = madrip_id3_build(tags, 0, &bare);
+    unsigned char *t = madrip_id3_build(tags, picture, 0, &bare);
     if (!t)
         return NULL;
     free(t);
-    return madrip_id3_build(tags, bare + padding, size);
+    return madrip_id3_build(tags, picture, bare + padding, size);
 }
 
 static madrip_status write_all(FILE *f, const void *p, size_t n,
@@ -102,7 +103,8 @@ static madrip_status write_all(FILE *f, const void *p, size_t n,
 }
 
 static madrip_status mp3_open(void *stream, const void *settings, FILE *file,
-                              const madrip_tags *tags, uint64_t frames,
+                              const madrip_tags *tags,
+                              const madrip_picture *picture, uint64_t frames,
                               madrip_error *err)
 {
     mp3_stream *s = stream;
@@ -132,7 +134,7 @@ static madrip_status mp3_open(void *stream, const void *settings, FILE *file,
                                 "mp3: LAME refused the settings");
 
     size_t size;
-    unsigned char *tag = build_tag(tags, (size_t)cfg->padding, &size);
+    unsigned char *tag = build_tag(tags, picture, (size_t)cfg->padding, &size);
     if (!tag)
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     madrip_status st = write_all(file, tag, size, err);
@@ -212,6 +214,7 @@ static madrip_status copy_rest(FILE *from, FILE *to, madrip_error *err)
 
 static madrip_status mp3_update_tags(const void *settings, const char *path,
                                      const madrip_tags *tags,
+                                     const madrip_picture *picture,
                                      madrip_error *err)
 {
     const mp3_settings *cfg = settings;
@@ -223,7 +226,7 @@ static madrip_status mp3_update_tags(const void *settings, const char *path,
     size_t old = fread(header, 1, 10, f) == 10 ? madrip_id3_size(header) : 0;
 
     size_t size;
-    unsigned char *tag = madrip_id3_build(tags, old, &size);
+    unsigned char *tag = madrip_id3_build(tags, picture, old, &size);
     madrip_status st = tag ? MADRIP_OK
                            : madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
                                               "out of memory");
@@ -246,7 +249,7 @@ static madrip_status mp3_update_tags(const void *settings, const char *path,
     }
 
     /* It does not: a new file, the tag with fresh room, then the audio. */
-    tag = build_tag(tags, (size_t)cfg->padding, &size);
+    tag = build_tag(tags, picture, (size_t)cfg->padding, &size);
     size_t n = strlen(path);
     char *tmp = tag ? malloc(n + 5) : NULL;
     if (!tmp) {

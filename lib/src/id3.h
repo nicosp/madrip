@@ -13,11 +13,13 @@
 
 #include "internal.h"
 
-/* A tag holding @tags, at least @min_size bytes long, its header
- * included: the rest is padding, so that it can be rewritten in place
- * later.  NULL when out of memory; *@size is its length. */
-unsigned char *madrip_id3_build(const madrip_tags *tags, size_t min_size,
-                                size_t *size);
+/* A tag holding @tags, and @picture as the front cover if not NULL, at
+ * least @min_size bytes long, its header included: the rest is padding,
+ * so that it can be rewritten in place later.  NULL when out of memory;
+ * *@size is its length. */
+unsigned char *madrip_id3_build(const madrip_tags *tags,
+                                const madrip_picture *picture,
+                                size_t min_size, size_t *size);
 
 /* The length of the ID3v2 tag whose first 10 bytes are @header, header
  * and footer included, or 0 if they are not an ID3v2 header. */

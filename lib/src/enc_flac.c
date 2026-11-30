@@ -64,7 +64,7 @@ static madrip_status flac_set_option(void *settings, const char *name,
 
 typedef struct flac_stream {
     FLAC__StreamEncoder *encoder;
-    FLAC__StreamMetadata *metadata[2];
+    FLAC__StreamMetadata *metadata[3];
     unsigned metadata_count;
     FILE *file;
     FLAC__int32 buf[BUF_FRAMES * MADRIP_CHANNELS];
@@ -137,7 +137,8 @@ static const char *encoder_state(const flac_stream *s)
 
 static madrip_status flac_open(void *stream, const void *settings,
                                FILE *file, const madrip_tags *tags,
-                               uint64_t frames, madrip_error *err)
+                               const madrip_picture *picture, uint64_t frames,
+                               madrip_error *err)
 {
     flac_stream *s = stream;
     const flac_settings *cfg = settings;
@@ -164,6 +165,29 @@ static madrip_status flac_open(void *stream, const void *settings,
                                 "flac: cannot store the tags");
     }
     s->metadata[s->metadata_count++] = comments;
+    if (picture && picture->size) {
+        /* The front cover, before the padding. */
+        FLAC__StreamMetadata *pic =
+            FLAC__metadata_object_new(FLAC__METADATA_TYPE_PICTURE);
+        if (!pic)
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
+                                    "out of memory");
+        s->metadata[s->metadata_count++] = pic;
+        pic->data.picture.type = FLAC__STREAM_METADATA_PICTURE_TYPE_FRONT_COVER;
+        pic->data.picture.width = (uint32_t)picture->width;
+        pic->data.picture.height = (uint32_t)picture->height;
+        pic->data.picture.depth = (uint32_t)picture->depth;
+        if (picture->size > 0xFFFFFFu - 64 ||
+            !FLAC__metadata_object_picture_set_mime_type(
+                pic, (char *)(uintptr_t)picture->mime, true) ||
+            !FLAC__metadata_object_picture_set_description(
+                pic, (FLAC__byte *)(uintptr_t)"", true) ||
+            !FLAC__metadata_object_picture_set_data(
+                pic, (FLAC__byte *)(uintptr_t)picture->data,
+                (FLAC__uint32)picture->size, true))
+            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                    "flac: the picture cannot be stored");
+    }
     if (cfg->padding > 0) {
         FLAC__StreamMetadata *padding =
             FLAC__metadata_object_new(FLAC__METADATA_TYPE_PADDING);
@@ -259,8 +283,10 @@ static const FLAC__IOCallbacks io = {
 
 static madrip_status flac_update_tags(const void *settings, const char *path,
                                       const madrip_tags *tags,
+                                      const madrip_picture *picture,
                                       madrip_error *err)
 {
+    (void)picture; /* the PICTURE block stays as it was written */
     (void)settings;
     madrip_status st = MADRIP_OK;
     FLAC__Metadata_Chain *chain = FLAC__metadata_chain_new();

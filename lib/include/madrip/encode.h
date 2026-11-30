@@ -80,6 +80,29 @@ MADRIP_API madrip_status madrip_output_update_tags(const madrip_output *output,
                                                    const madrip_tags *tags,
                                                    madrip_error *err);
 
+/** A picture to embed: the front cover. */
+typedef struct madrip_picture {
+    const unsigned char *data;
+    size_t size;
+    const char *mime;  /**< "image/jpeg" or "image/png" */
+    int width, height; /**< in pixels, 0 if not known */
+    int depth;         /**< bits per pixel, 0 if not known */
+} madrip_picture;
+
+/** Whether @p size bytes of @p data are a JPEG or PNG image: if so,
+ * @p picture says so, its dimensions included, and points to @p data. */
+MADRIP_API bool madrip_picture_probe(const unsigned char *data, size_t size,
+                                     madrip_picture *picture);
+
+/**
+ * Embed @p picture, as the front cover, in each file this output writes
+ * from now on, and keep it when their tags are rewritten: FLAC (a
+ * PICTURE block), Opus (METADATA_BLOCK_PICTURE), MP3 (APIC); WAV and PCM
+ * have none.  It is copied.  NULL embeds none.
+ */
+MADRIP_API madrip_status madrip_output_set_picture(
+    madrip_output *output, const madrip_picture *picture, madrip_error *err);
+
 typedef struct madrip_writer madrip_writer;
 
 /**

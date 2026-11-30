@@ -56,6 +56,9 @@ struct madrip_rip {
     bool album_gain, cue_sheet;
     madrip_gain album;
     char *log_path;
+    unsigned char *cover; /* the front cover, or NULL */
+    madrip_picture cover_picture;
+    char cover_note[96]; /* for the log */
 };
 
 /* --------------------------------------------------------------------- */
@@ -95,6 +98,10 @@ void madrip_rip_options_init(madrip_rip_options *o)
     o->true_peak = true;
     o->skip_unbuilt_providers = true;
     o->accuraterip = true;
+    o->cover_art = true;
+    o->cover_size = 500;
+    o->cover_embed = true;
+    o->cover_file = "cover";
 }
 
 /* Does the naming template use %codec% or %format%? */
@@ -252,6 +259,7 @@ void madrip_rip_free(madrip_rip *r)
     madrip_replaygain_free(r->rg);
     madrip_drive_close(r->drive);
     free(r->log_path);
+    free(r->cover);
     free(r);
 }
 
@@ -584,6 +592,81 @@ static madrip_status resolve_offset(madrip_rip *r, madrip_error *err)
 }
 
 /* --------------------------------------------------------------------- */
+/* Cover art                                                              */
+
+/* The release's front cover, embedded in every format that can have one;
+ * the rip goes on without it if it cannot be had. */
+static madrip_status fetch_cover(madrip_rip *r, madrip_error *err)
+{
+    snprintf(r->cover_note, sizeof(r->cover_note), "%s",
+             !r->o.cover_art ? "off"
+             : !r->release   ? "none: no release"
+                             : "none for this release");
+    if (!r->o.cover_art || !r->release)
+        return MADRIP_OK;
+    madrip_error e;
+    size_t size = 0;
+    madrip_status st = madrip_cover_art_fetch(
+        r->ctx, r->release, r->o.cover_size, r->o.cover_art_server, cancelled,
+        r, &r->cover, &size, &e);
+    if (st == MADRIP_ERR_CANCELLED)
+        return madrip_set_error(err, st, "%s", e.message);
+    if (st != MADRIP_OK) {
+        say(r, MADRIP_LOG_WARNING, "cover art: %s; going on without it",
+            e.message);
+        snprintf(r->cover_note, sizeof(r->cover_note), "could not be had");
+        return MADRIP_OK;
+    }
+    if (!r->cover)
+        return MADRIP_OK;
+    if (!madrip_picture_probe(r->cover, size, &r->cover_picture)) {
+        say(r, MADRIP_LOG_WARNING, "cover art: not a JPEG or PNG image; "
+                                   "going on without it");
+        free(r->cover);
+        r->cover = NULL;
+        snprintf(r->cover_note, sizeof(r->cover_note),
+                 "not a JPEG or PNG image");
+        return MADRIP_OK;
+    }
+    const madrip_picture *p = &r->cover_picture;
+    snprintf(r->cover_note, sizeof(r->cover_note),
+             "%dx%d %s, from the Cover Art Archive", p->width, p->height,
+             strcmp(p->mime, "image/png") == 0 ? "PNG" : "JPEG");
+    say(r, MADRIP_LOG_INFO, "cover art: %s", r->cover_note);
+    for (size_t i = 0; i < r->output_count && r->o.cover_embed; i++) {
+        madrip_status s = madrip_output_set_picture(r->outputs[i], p, err);
+        if (s != MADRIP_OK)
+            return s;
+    }
+    return MADRIP_OK;
+}
+
+/* The cover beside the log, in @dir. */
+static madrip_status save_cover(madrip_rip *r, const char *dir,
+                                madrip_error *err)
+{
+    if (!r->cover || !r->o.cover_file || !*r->o.cover_file)
+        return MADRIP_OK;
+    const char *ext = strcmp(r->cover_picture.mime, "image/png") == 0 ? "png"
+                                                                       : "jpg";
+    size_t n = strlen(dir) + strlen(r->o.cover_file) + 8;
+    char *path = malloc(n);
+    if (!path)
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    snprintf(path, n, "%s/%s.%s", dir, r->o.cover_file, ext);
+    FILE *f = madrip_fopen(path, "wb");
+    bool ok = f && fwrite(r->cover, 1, r->cover_picture.size, f) ==
+                       r->cover_picture.size;
+    if (f && fclose(f) != 0)
+        ok = false;
+    madrip_status st = ok ? MADRIP_OK
+                          : madrip_set_error(err, MADRIP_ERR_SINK,
+                                             "%s: cannot write", path);
+    free(path);
+    return st;
+}
+
+/* --------------------------------------------------------------------- */
 /* A track                                                                */
 
 struct progress {
@@ -864,6 +947,7 @@ static void build_log(const madrip_rip *r, text *t)
           !o->replaygain ? "off"
           : o->true_peak ? "2.0 (EBU R 128, -18 LUFS), true peak"
                          : "2.0 (EBU R 128, -18 LUFS), sample peak");
+    textf(t, "%-16s%s\n", "Cover art:", r->cover_note);
     textf(t, "%-16s%s\n", "AccurateRip:",
           !o->accuraterip ? "off"
           : !r->ar        ? "could not be asked"
@@ -1028,6 +1112,8 @@ static madrip_status write_reports(madrip_rip *r, bool whole,
                                   path);
         else if (k == 0 && !(r->log_path = madrip_strdup(path)))
             st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        if (st == MADRIP_OK)
+            st = save_cover(r, dir, err);
 
         if (st == MADRIP_OK && whole) {
             madrip_cue_file files[MADRIP_MAX_TRACKS];
@@ -1123,6 +1209,8 @@ madrip_status madrip_rip_run(madrip_rip *r, const bool *selected,
         return st;
     if ((st = resolve_offset(r, err)) != MADRIP_OK)
         return st;
+    if ((st = fetch_cover(r, err)) != MADRIP_OK)
+        return st;
     if (r->o.replaygain &&
         (st = madrip_replaygain_new(&r->rg, err)) != MADRIP_OK)
         return st;
@@ -1181,6 +1269,7 @@ void madrip_rip_summary_get(const madrip_rip *r, madrip_rip_summary *s)
     s->album_gain = r->album_gain;
     s->album = r->album;
     s->cue_sheet = r->cue_sheet;
+    s->cover_art = r->cover != NULL;
     s->log_path = r->log_path;
 }
 

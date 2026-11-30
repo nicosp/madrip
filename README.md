@@ -69,6 +69,17 @@ Each track gets TRACKNUMBER, TRACKTOTAL, its ISRC and the disc's MCN (as
 BARCODE); the release's tags replace those, except the ISRC the disc gives,
 which is that pressing's own; `-T` tags replace everything.
 
+### Cover art
+
+For a MusicBrainz release, madrip fetches its front cover from the Cover
+Art Archive, 500 pixels wide by default (`--cover-size` 250, 1200 or
+`original`), embeds it in each FLAC (a PICTURE block), Opus
+(METADATA_BLOCK_PICTURE) and MP3 (APIC) file, and saves it beside the cue
+sheet and log as `cover.jpg` or `cover.png` (`--cover-file NAME`; empty
+saves none). `--no-cover-embed` only saves it, `--no-cover-art` leaves it
+out; the log says which. A release with no cover there, or one from
+CD-Text, has none; a cover that cannot be fetched does not stop the rip.
+
 ### File names
 
 Files are named by a template, `-n`, in foobar2000's title formatting

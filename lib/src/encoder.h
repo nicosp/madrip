@@ -29,8 +29,10 @@ typedef struct madrip_encoder {
      * (and may seek, which fails on standard output).  Samples are in
      * host byte order. */
     size_t stream_size;
+    /* @picture is the front cover to embed, or NULL. */
     madrip_status (*open)(void *stream, const void *settings, FILE *file,
-                          const madrip_tags *tags, uint64_t frames,
+                          const madrip_tags *tags,
+                          const madrip_picture *picture, uint64_t frames,
                           madrip_error *err);
     madrip_status (*write)(void *stream, const int16_t *samples,
                            size_t frames, madrip_error *err);
@@ -41,7 +43,9 @@ typedef struct madrip_encoder {
 
     /* Replace a finished file's tags; NULL for formats without tags. */
     madrip_status (*update_tags)(const void *settings, const char *path,
-                                 const madrip_tags *tags, madrip_error *err);
+                                 const madrip_tags *tags,
+                                 const madrip_picture *picture,
+                                 madrip_error *err);
 } madrip_encoder;
 
 /* Each format's info is defined once, here, whether it is built or not:

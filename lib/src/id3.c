@@ -162,8 +162,9 @@ static bool seen_before(const madrip_tags *tags, size_t index,
     return false;
 }
 
-unsigned char *madrip_id3_build(const madrip_tags *tags, size_t min_size,
-                                size_t *size)
+unsigned char *madrip_id3_build(const madrip_tags *tags,
+                                const madrip_picture *picture,
+                                size_t min_size, size_t *size)
 {
     bytes b = {0};
     put(&b, "ID3\x04\x00\x00\0\0\0\0", 10); /* v2.4.0, no flags */
@@ -220,6 +221,19 @@ unsigned char *madrip_id3_build(const madrip_tags *tags, size_t min_size,
             put_values(&b, tags, key);
             end_frame(&b, at);
         }
+    }
+
+    if (picture && picture->size) {
+        /* The front cover: APIC, its type, a picture type of 3 and no
+         * description. */
+        size_t at = begin_frame(&b, "APIC");
+        put_byte(&b, 3); /* UTF-8, for the description */
+        put_str(&b, picture->mime);
+        put_byte(&b, 0);
+        put_byte(&b, 3); /* front cover */
+        put_byte(&b, 0); /* no description */
+        put(&b, picture->data, picture->size);
+        end_frame(&b, at);
     }
 
     /* Padding: zeros, which no frame ID starts with. */

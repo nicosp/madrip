@@ -57,6 +57,9 @@ const madrip_encoder_info *madrip_encoder_find(const char *name)
 struct madrip_output {
     const madrip_encoder *encoder;
     void *settings;
+    madrip_picture picture; /* data and mime are ours; size 0: none */
+    unsigned char *picture_data;
+    char *picture_mime;
 };
 
 madrip_status madrip_output_new(const char *encoder, madrip_output **output,
@@ -97,7 +100,51 @@ void madrip_output_free(madrip_output *output)
     if (!output)
         return;
     free(output->settings);
+    free(output->picture_data);
+    free(output->picture_mime);
     free(output);
+}
+
+static const madrip_picture *picture_of(const madrip_output *output)
+{
+    return output->picture.size ? &output->picture : NULL;
+}
+
+madrip_status madrip_output_set_picture(madrip_output *output,
+                                        const madrip_picture *picture,
+                                        madrip_error *err)
+{
+    if (!output)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no output");
+    unsigned char *data = NULL;
+    char *mime = NULL;
+    if (picture && picture->size) {
+        if (!picture->data || !picture->mime)
+            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                    "a picture without data or type");
+        data = malloc(picture->size);
+        mime = madrip_strdup(picture->mime);
+        if (!data || !mime) {
+            free(data);
+            free(mime);
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
+                                    "out of memory");
+        }
+        memcpy(data, picture->data, picture->size);
+    }
+    free(output->picture_data);
+    free(output->picture_mime);
+    output->picture_data = data;
+    output->picture_mime = mime;
+    memset(&output->picture, 0, sizeof(output->picture));
+    if (data) {
+        output->picture = *picture;
+        output->picture.data = data;
+        output->picture.mime = mime;
+    }
+    madrip_clear_error(err);
+    return MADRIP_OK;
 }
 
 const madrip_encoder_info *madrip_output_encoder(const madrip_output *output)
@@ -133,7 +180,8 @@ madrip_status madrip_output_update_tags(const madrip_output *output,
                                 "no output, path or tags");
     madrip_status st = MADRIP_OK;
     if (output->encoder->update_tags && strcmp(path, "-") != 0)
-        st = output->encoder->update_tags(output->settings, path, tags, err);
+        st = output->encoder->update_tags(output->settings, path, tags,
+                                          picture_of(output), err);
     if (st == MADRIP_OK)
         madrip_clear_error(err);
     return st;
@@ -222,8 +270,8 @@ madrip_status madrip_writer_open(madrip_writer **writer, size_t count,
                                   paths[i]);
             break;
         }
-        st = e->open(s->state, outputs[i]->settings, s->file, tags, frames,
-                     err);
+        st = e->open(s->state, outputs[i]->settings, s->file, tags,
+                     picture_of(outputs[i]), frames, err);
         s->opened = st == MADRIP_OK;
     }
 

@@ -30,9 +30,39 @@ TOOL_ENV = {k: v for k, v in os.environ.items()
 
 
 def audio(directory):
-    """The files of a directory, its cue sheet and log aside."""
+    """The files of a directory, its cue sheet, log and cover aside."""
     return sorted(f for f in os.listdir(directory)
-                  if not f.endswith(('.cue', '.log')))
+                  if not f.endswith(('.cue', '.log', '.png', '.jpg')))
+
+
+def png(width, height):
+    """A small PNG, red, for the fake Cover Art Archive."""
+    import zlib
+
+    def chunk(kind, data):
+        return (struct.pack('>I', len(data)) + kind + data +
+                struct.pack('>I', zlib.crc32(kind + data)))
+    rows = b''.join(b'\0' + b'\xff\0\0' * width for _ in range(height))
+    return (b'\x89PNG\r\n\x1a\n' +
+            chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 2, 0,
+                                       0, 0)) +
+            chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
+
+
+COVER = png(3, 2)
+
+
+def flac_blocks(path):
+    """The types of a FLAC file's metadata blocks."""
+    with open(path, 'rb') as f:
+        assert f.read(4) == b'fLaC'
+        types = []
+        while True:
+            header = f.read(4)
+            types.append(header[0] & 0x7F)
+            f.seek(int.from_bytes(header[1:], 'big'), 1)
+            if header[0] & 0x80:
+                return types
 
 
 
@@ -99,6 +129,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                                   'application/octet-stream')
             return self.reply(404, 'not found', 'text/plain')
         if parts[:2] == ['unknown-ar', 'accuraterip']:
+            return self.reply(404, 'not found', 'text/plain')
+        # The Cover Art Archive: /caa has every release's, /nocaa none.
+        if parts[:1] == ['caa'] and parts[1:2] == ['release']:
+            return self.reply(200, COVER, 'image/png')
+        if parts[:1] == ['nocaa']:
             return self.reply(404, 'not found', 'text/plain')
         if len(parts) != 5 or parts[1:4] != ['ws', '2', 'discid']:
             return self.reply(400, '{}')
@@ -176,7 +211,9 @@ def main():
     assert '3. [cdtext, disc ID] The Testers' in out, out
 
     ar = ['--accuraterip-server', f'{base}/ar']
-    p = subprocess.run([madrip, 'rip', '-d', cue, '-o', work, *ar,
+    caa = ['--cover-art-server', f'{base}/caa']
+    nocaa = ['--cover-art-server', f'{base}/nocaa']
+    p = subprocess.run([madrip, 'rip', '-d', cue, '-o', work, *ar, *caa,
                         '-n', '%tracknumber%[ - %title%]',
                         '-M', server_option, '-M', 'musicbrainz:interval=0',
                         '-T', 'COMMENT=from -T'],
@@ -188,6 +225,17 @@ def main():
     names = audio(work)
     assert names == ['01 - First Track.flac', '02 - Second Track.flac',
                      '03 - Third_ Track_.flac'], names
+    # The cover: the release's, 500 pixels, beside the log and in each
+    # file.
+    asked = [r[0] for r in Handler.requests if r[0].startswith('/caa/')]
+    assert asked == ['/caa/release/11111111-1111-4111-8111-111111111111/'
+                     'front-500'], asked
+    with open(os.path.join(work, 'cover.png'), 'rb') as f:
+        assert f.read() == COVER
+    assert 'cover art: 3x2 PNG, from the Cover Art Archive' in p.stderr, \
+        p.stderr
+    for n in names:
+        assert 6 in flac_blocks(os.path.join(work, n)), n  # PICTURE
     # The cue sheet: EAC's "gaps appended" layout, track 2's two-second
     # pregap at the end of track 1's file.
     lookup = subprocess.run([madrip, 'lookup', '-d', cue, '-m', 'none'],
@@ -231,6 +279,7 @@ def main():
     with open(log_path, encoding='utf-8') as f:
         log = f.read()
     for want_line in ('Read offset:    +0 samples (a disc image needs none)',
+                      'Cover art:      3x2 PNG, from the Cover Art Archive',
                       'Pregaps:        from the image',
                       'MusicBrainz ID: KG.NY06lnFMeS7Ks1mw0UPzgJX4-',
                       'Release:        The Testers & Ms. Guest',
@@ -274,7 +323,7 @@ def main():
     out2 = os.path.join(work, 'close')
     p = subprocess.run([madrip, 'rip', '-d', cue, '-o', out2, '-t', '1',
                         '-n', '%tracknumber%[ - %title%]',
-                        '--accuraterip-server', f'{base}/unknown-ar',
+                        '--accuraterip-server', f'{base}/unknown-ar', *nocaa,
                         '-m', 'musicbrainz',
                         '-M', f'musicbrainz:server={base}/toc',
                         '-M', 'musicbrainz:interval=0'],
@@ -285,19 +334,66 @@ def main():
     assert audio(out2) == ['01.flac'], audio(out2)
     p = subprocess.run([madrip, 'rip', '-q', '-d', cue, '-o', out2, '-t', '1',
                         '-n', '%tracknumber%[ - %title%]',
-                        '--accuraterip-server', f'{base}/unknown-ar',
+                        '--accuraterip-server', f'{base}/unknown-ar', *nocaa,
                         '-m', 'musicbrainz', '--release', '1',
                         '-M', f'musicbrainz:server={base}/toc',
                         '-M', 'musicbrainz:interval=0'],
                        capture_output=True, text=True, encoding='utf-8')
     assert p.returncode == 0, p.stderr
     assert '01 - One.flac' in audio(out2), audio(out2)
+    # That release has no cover: none, and the log says so.
+    assert not os.path.exists(os.path.join(out2, 'cover.png'))
+    log = next(f for f in os.listdir(out2) if f.endswith('.log'))
+    with open(os.path.join(out2, log), encoding='utf-8') as f:
+        assert 'Cover art:      none for this release' in f.read()
+    assert 6 not in flac_blocks(os.path.join(out2, '01 - One.flac'))
+
+    # No cover art asked for: none fetched.
+    out4 = os.path.join(work, 'nocover')
+    before = len(Handler.requests)
+    p = subprocess.run([madrip, 'rip', '-q', '-d', cue, '-o', out4, '-t', '1',
+                        '-n', '%tracknumber%', *ar, *caa, '--no-cover-art',
+                        '-M', server_option, '-M', 'musicbrainz:interval=0'],
+                       capture_output=True, text=True, encoding='utf-8')
+    assert p.returncode == 0, p.stderr
+    assert not any(r[0].startswith('/caa/')
+                   for r in Handler.requests[before:]), Handler.requests
+    assert not os.path.exists(os.path.join(out4, 'cover.png'))
+    log = next(f for f in os.listdir(out4) if f.endswith('.log'))
+    with open(os.path.join(out4, log), encoding='utf-8') as f:
+        assert 'Cover art:      off' in f.read()
+
+    # Opus and MP3 keep it when their tags are written again (the album's
+    # gain, at the end).
+    formats = subprocess.run([madrip, 'formats'], capture_output=True,
+                             text=True).stdout
+    built = [n for n in ('opus', 'mp3')
+             if any(line.split()[:1] == [n] and '(not built)' not in line
+                    for line in formats.splitlines())]
+    if built:
+        out5 = os.path.join(work, 'lossy')
+        p = subprocess.run([madrip, 'rip', '-q', '-d', cue, '-o', out5,
+                            '-t', '1', '-f', ','.join(built),
+                            '-n', '%tracknumber%', *ar, *caa,
+                            '-M', server_option, '-M', 'musicbrainz:interval=0'],
+                           capture_output=True, text=True, encoding='utf-8')
+        assert p.returncode == 0, p.stderr
+        for n in built:
+            sub = os.path.join(out5, n) if len(built) > 1 else out5
+            with open(os.path.join(sub, f'01.{n}'), 'rb') as f:
+                data = f.read()
+            if n == 'opus':
+                assert b'METADATA_BLOCK_PICTURE=' in data
+                assert b'R128_ALBUM_GAIN=' in data
+            else:
+                assert b'APIC' in data and COVER in data
+                assert b'REPLAYGAIN_ALBUM_GAIN' in data
 
     # A provider that fails does not stop the rip.
     out3 = os.path.join(work, 'failing')
     p = subprocess.run([madrip, 'rip', '-d', cue, '-o', out3, '-t', '2',
                         '-n', '%tracknumber%[ - %title%]',
-                        '--accuraterip-server', f'{base}/unknown-ar',
+                        '--accuraterip-server', f'{base}/unknown-ar', *nocaa,
                         '-M', f'musicbrainz:server={base}/error',
                         '-M', 'musicbrainz:interval=0'],
                        capture_output=True, text=True, encoding='utf-8')
@@ -311,6 +407,7 @@ def main():
                  ['-M', 'musicbrainz:colour=red'], ['-M', 'bad']):
         p = subprocess.run([madrip, 'rip', '-d', cue, '-o', out3,
                             '--accuraterip-server', f'{base}/unknown-ar',
+                            *nocaa,
                             '-M', f'musicbrainz:server={base}/exact',
                             '-M', 'musicbrainz:interval=0', *args],
                            capture_output=True, text=True)

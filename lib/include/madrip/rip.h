@@ -14,7 +14,8 @@
  *    find.  The first that matches the disc ID is chosen;
  *    madrip_rip_choose() chooses another, or none (a window asks which).
  * 4. madrip_rip_run(): the pregaps; AccurateRip's entries for the disc;
- *    the read offset; the output directories made; each track read to every format at once, with its
+ *    the read offset; the cover art; the output directories made; each
+ *    track read to every format at once, with its
  *    checksums and ReplayGain, checked against AccurateRip and reported;
  *    the album's ReplayGain tagged; the cue sheet and the log written
  *    next to the first track of each format.
@@ -127,10 +128,21 @@ typedef struct madrip_rip_options {
     /* AccurateRip. */
     bool accuraterip;
     const char *accuraterip_server; /**< NULL: the real one */
+
+    /* Cover art: the release's front cover, from the Cover Art Archive
+     * (madrip_cover_art_fetch()), if it has one. */
+    bool cover_art;
+    int cover_size;           /**< 250, 500, 1200, or 0 as it is */
+    bool cover_embed;         /**< in each file that can have one */
+    /** Saved beside the cue sheet and log as NAME.jpg or NAME.png; NULL
+     * or "": not saved. */
+    const char *cover_file;
+    const char *cover_art_server; /**< NULL: the real one */
 } madrip_rip_options;
 
 /** The defaults: the default drive, auto offset, flac, ReplayGain with
- * true peaks, MusicBrainz and CD-Text, AccurateRip. */
+ * true peaks, MusicBrainz and CD-Text, AccurateRip, cover art of 500
+ * pixels embedded and saved as "cover". */
 MADRIP_API void madrip_rip_options_init(madrip_rip_options *options);
 
 /** A session.  @p options and what it points to must stay as they are
@@ -191,6 +203,7 @@ typedef struct madrip_rip_summary {
     bool album_gain;        /**< the album's ReplayGain was measured */
     madrip_gain album;      /**< if album_gain */
     bool cue_sheet;         /**< cue sheets were written */
+    bool cover_art;         /**< cover art was embedded or saved */
     /** The first format's log, or NULL if none was written. */
     const char *log_path;
 } madrip_rip_summary;

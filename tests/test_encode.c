@@ -223,6 +223,34 @@ static int count_sink(void *opaque, const int16_t *s, size_t frames)
     return 0;
 }
 
+/* What a picture is: PNG and JPEG, with their dimensions. */
+static void test_picture_probe(void)
+{
+    /* PNG: the signature and IHDR, 640x480, 8-bit RGB. */
+    static const unsigned char png[33] = {
+        0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0, 0, 13,
+        'I', 'H', 'D', 'R', 0, 0, 2, 128, 0, 0, 1, 224, 8, 2, 0, 0, 0};
+    madrip_picture p;
+    CHECK(madrip_picture_probe(png, sizeof(png), &p));
+    CHECK(strcmp(p.mime, "image/png") == 0 && p.width == 640 &&
+          p.height == 480 && p.depth == 24 && p.data == png &&
+          p.size == sizeof(png));
+    /* JPEG: SOI, an APP0 to skip, then SOF0: 8 bits, 300 high, 500 wide,
+     * 3 components. */
+    static const unsigned char jpeg[] = {
+        0xFF, 0xD8, 0xFF, 0xE0, 0, 4, 'J', 'F', 0xFF, 0xC0, 0, 11, 8,
+        1, 44, 1, 244, 3, 1, 0x22, 0};
+    CHECK(madrip_picture_probe(jpeg, sizeof(jpeg), &p));
+    CHECK(strcmp(p.mime, "image/jpeg") == 0 && p.width == 500 &&
+          p.height == 300 && p.depth == 24);
+    /* Neither, or cut short. */
+    static const unsigned char gif[] = "GIF89a";
+    CHECK(!madrip_picture_probe(gif, sizeof(gif), &p));
+    CHECK(!madrip_picture_probe(png, 20, &p));
+    CHECK(!madrip_picture_probe(jpeg, 10, &p));
+    CHECK(!madrip_picture_probe(NULL, 0, &p));
+}
+
 static void test_encoders(madrip_drive *drive, const madrip_toc *toc)
 {
     madrip_error err;
@@ -681,6 +709,7 @@ int main(int argc, char **argv)
     CHECK_OK(madrip_read_toc(drive, &toc, &err), err);
 
     test_tags();
+    test_picture_probe();
     test_encoders(drive, &toc);
     test_mp3(drive, &toc);
     test_checksums(drive, &toc);

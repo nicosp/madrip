@@ -70,18 +70,22 @@ static madrip_status open_common(pcm_stream *s, FILE *file, uint64_t frames,
 }
 
 static madrip_status pcm_open(void *stream, const void *settings, FILE *file,
-                              const madrip_tags *tags, uint64_t frames,
+                              const madrip_tags *tags,
+                              const madrip_picture *picture, uint64_t frames,
                               madrip_error *err)
 {
     (void)settings;
     (void)tags;
+    (void)picture;
     return open_common(stream, file, frames, false, err);
 }
 
 static madrip_status wav_open(void *stream, const void *settings, FILE *file,
-                              const madrip_tags *tags, uint64_t frames,
+                              const madrip_tags *tags,
+                              const madrip_picture *picture, uint64_t frames,
                               madrip_error *err)
 {
+    (void)picture;
     (void)settings;
     (void)tags;
     return open_common(stream, file, frames, true, err);

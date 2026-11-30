@@ -152,7 +152,8 @@ static madrip_status ope_failed(const char *what, int code, madrip_error *err)
 }
 
 static madrip_status opus_open(void *stream, const void *settings, FILE *file,
-                               const madrip_tags *tags, uint64_t frames,
+                               const madrip_tags *tags,
+                               const madrip_picture *picture, uint64_t frames,
                                madrip_error *err)
 {
     opus_stream *s = stream;
@@ -164,6 +165,13 @@ static madrip_status opus_open(void *stream, const void *settings, FILE *file,
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     if (tags && !each_comment(tags, add_to_comments, s->comments))
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    /* The front cover: libopusenc makes the METADATA_BLOCK_PICTURE. */
+    if (picture && picture->size) {
+        int r = ope_comments_add_picture_from_memory(
+            s->comments, (const char *)picture->data, picture->size, 3, NULL);
+        if (r != OPE_OK)
+            return ope_failed("the picture", r, err);
+    }
 
     static const OpusEncCallbacks callbacks = {write_cb, close_cb};
     int error = OPE_OK;
@@ -460,8 +468,10 @@ static madrip_status read_file(const char *path, unsigned char **data,
 
 static madrip_status opus_update_tags(const void *settings, const char *path,
                                       const madrip_tags *tags,
+                                      const madrip_picture *picture,
                                       madrip_error *err)
 {
+    (void)picture; /* the file's own are kept, as written */
     const opus_settings *cfg = settings;
     unsigned char *d = NULL;
     size_t n = 0;

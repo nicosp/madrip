@@ -747,6 +747,23 @@ static const madrip_config_key schema[] = {
      "--accuraterip-server",
      "Another AccurateRip server than the real one, as http://host:port."},
 
+    {"cover", "enabled", MADRIP_CONFIG_BOOL, NULL, 0, 0, "true",
+     "--cover-art, --no-cover-art",
+     "Fetch the release's front cover from the Cover Art Archive."},
+    {"cover", "size", MADRIP_CONFIG_CHOICE, "250|500|1200|original", 0, 0,
+     "500", "--cover-size",
+     "How wide at most, in pixels, or as it was put there (original)."},
+    {"cover", "embed", MADRIP_CONFIG_BOOL, NULL, 0, 0, "true",
+     "--cover-embed, --no-cover-embed",
+     "Embed it in each file that can have one (FLAC, Opus, MP3)."},
+    {"cover", "file", MADRIP_CONFIG_STRING, NULL, 0, 0, "cover",
+     "--cover-file",
+     "Save it beside the cue sheet and log as NAME.jpg or NAME.png; empty "
+     "saves none."},
+    {"cover", "server", MADRIP_CONFIG_STRING, NULL, 0, 0, NULL,
+     "--cover-art-server",
+     "Another Cover Art Archive than the real one, as http://host:port."},
+
     {"replaygain", "enabled", MADRIP_CONFIG_BOOL, NULL, 0, 0, "true",
      "--replaygain, --no-replaygain", "Measure and tag ReplayGain."},
     {"replaygain", "peak", MADRIP_CONFIG_CHOICE, "true|sample", 0, 0, "true",

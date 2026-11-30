@@ -433,6 +433,16 @@ madrip_status madrip_settings_rip_options(madrip_settings *s,
     o->accuraterip = madrip_settings_get_bool(s, "accuraterip", "enabled");
     v = madrip_settings_get(s, "accuraterip", "server", NULL);
     o->accuraterip_server = v && *v ? v : NULL;
+
+    o->cover_art = madrip_settings_get_bool(s, "cover", "enabled");
+    v = madrip_settings_get(s, "cover", "size", NULL);
+    o->cover_size = !v || same_word(v, "original") ? 0
+                    : app_parse_int(v, 250, 1200, &n) ? (int)n
+                                                       : 500;
+    o->cover_embed = madrip_settings_get_bool(s, "cover", "embed");
+    o->cover_file = madrip_settings_get(s, "cover", "file", NULL);
+    v = madrip_settings_get(s, "cover", "server", NULL);
+    o->cover_art_server = v && *v ? v : NULL;
     app_clear_error(err);
     return MADRIP_OK;
 }

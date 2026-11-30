@@ -71,6 +71,11 @@ struct options {
     int release;                        /* --release N, 0: pick */
     const char *offset;                 /* --offset N or auto */
     const char *accuraterip_server;     /* NULL: the real one */
+    int cover_art;                      /* -1, 0 or 1, as below */
+    int cover_embed;
+    const char *cover_size;             /* --cover-size */
+    const char *cover_file;             /* --cover-file */
+    const char *cover_server;           /* --cover-art-server */
     int paranoia;                       /* -1: by the drive */
     int retries;                        /* 0: the default */
     int verbose;
@@ -170,6 +175,13 @@ static void usage(FILE *f)
         "  -p, --paranoia LEVEL  off, overlap or full (default: full for\n"
         "                        drives, off for images)\n"
         "  -r, --retries N       retries of a bad sector (default: 20)\n"
+        "      --[no-]cover-art  fetch the front cover from the Cover Art\n"
+        "                        Archive (the default) or not\n"
+        "      --cover-size N    250, 500 (the default), 1200 or original\n"
+        "      --[no-]cover-embed  embed it in FLAC, Opus and MP3 (the\n"
+        "                        default) or not\n"
+        "      --cover-file NAME save it beside the log as NAME.jpg or .png\n"
+        "                        (default: cover; empty: not saved)\n"
         "      --[no-]replaygain  measure and tag ReplayGain (the default)\n"
         "                        or not\n"
         "      --peak KIND       true (default) or sample: the ReplayGain\n"
@@ -958,6 +970,11 @@ static int load_settings(struct options *o)
         {"replaygain", "enabled", tri(o->replaygain)},
         {"replaygain", "peak",
          o->true_peak < 0 ? NULL : o->true_peak ? "true" : "sample"},
+        {"cover", "enabled", tri(o->cover_art)},
+        {"cover", "embed", tri(o->cover_embed)},
+        {"cover", "size", o->cover_size},
+        {"cover", "file", o->cover_file},
+        {"cover", "server", o->cover_server},
         {"cli", "quiet", tri(o->quiet)},
         {"cli", "verbose", o->verbose ? verbose : NULL},
     };
@@ -1259,6 +1276,20 @@ static int run(int argc, char **argv, struct options *o)
             o->offset = v;
         } else if (take(argc, argv, &i, NULL, "--accuraterip-server", &v)) {
             o->accuraterip_server = v;
+        } else if (strcmp(a, "--cover-art") == 0) {
+            o->cover_art = 1;
+        } else if (strcmp(a, "--no-cover-art") == 0) {
+            o->cover_art = 0;
+        } else if (strcmp(a, "--cover-embed") == 0) {
+            o->cover_embed = 1;
+        } else if (strcmp(a, "--no-cover-embed") == 0) {
+            o->cover_embed = 0;
+        } else if (take(argc, argv, &i, NULL, "--cover-size", &v)) {
+            o->cover_size = v;
+        } else if (take(argc, argv, &i, NULL, "--cover-file", &v)) {
+            o->cover_file = v;
+        } else if (take(argc, argv, &i, NULL, "--cover-art-server", &v)) {
+            o->cover_server = v;
         } else if (strcmp(a, "--no-replaygain") == 0) {
             o->replaygain = 0;
         } else if (strcmp(a, "--replaygain") == 0) {
@@ -1394,6 +1425,8 @@ int main(int argc, char **argv)
     o.accuraterip = -1;
     o.true_peak = -1;
     o.quiet = -1;
+    o.cover_art = -1;
+    o.cover_embed = -1;
     madrip_error err;
     if (madrip_ctx_new(&o.ctx, &err) != MADRIP_OK) {
         fprintf(stderr, "madrip: %s\n", err.message);
