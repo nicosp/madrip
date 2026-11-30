@@ -237,7 +237,8 @@ MADRIP_API madrip_status madrip_read_toc(madrip_drive *drive, madrip_toc *toc,
 /** How a drive gives the Q sub-channel, which holds the pregaps. */
 typedef enum madrip_subchannel {
     MADRIP_SUBCHANNEL_UNKNOWN = 0, /**< Not asked yet. */
-    MADRIP_SUBCHANNEL_NONE,        /**< It does not (or a disc image). */
+    MADRIP_SUBCHANNEL_NONE,        /**< It does not (or a disc image
+                                        without the disc's sub-channel). */
     MADRIP_SUBCHANNEL_RAW,         /**< Raw P-W, Q taken out of it. */
     MADRIP_SUBCHANNEL_Q,           /**< Q, formatted by the drive. */
 } madrip_subchannel;
@@ -248,7 +249,9 @@ typedef enum madrip_subchannel {
  * frame is checked (its CRC, or where the drive zeroes that, its time).
  * Tracks after a data track, and every track if the drive gives no
  * sub-channel, keep pregap -1.  Disc images need not be asked: their
- * pregaps come with the TOC.
+ * pregaps come with the TOC; but an image that has the disc's raw P-W
+ * (a cdrdao image read with --read-subchan rw_raw) is read as the disc
+ * was, pre-emphasis flagged only in Q included.
  *
  * @param options its retries (for a damaged Q frame) and progress (over
  *   the tracks) are used; the rest is not.

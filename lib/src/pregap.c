@@ -189,11 +189,6 @@ madrip_status madrip_read_pregaps(madrip_drive *drive, madrip_toc *toc,
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no drive or TOC");
     madrip_use_ctx(drive->ctx);
-    if (drive->is_image) {
-        drive->subchannel = MADRIP_SUBCHANNEL_NONE;
-        madrip_clear_error(err);
-        return MADRIP_OK; /* the TOC has them */
-    }
     int retries = options && options->max_retries > 0 ? options->max_retries
                                                        : 5;
 
@@ -203,8 +198,13 @@ madrip_status madrip_read_pregaps(madrip_drive *drive, madrip_toc *toc,
             first = &toc->tracks[i];
     if (!first)
         return madrip_set_error(err, MADRIP_ERR_NO_DISC, "no audio tracks");
-    if (drive->subchannel == MADRIP_SUBCHANNEL_UNKNOWN)
+    /* An image's TOC has them; but one with the disc's raw sub-channel
+     * (a cdrdao image read with it) is read as the disc was. */
+    if (drive->subchannel == MADRIP_SUBCHANNEL_UNKNOWN) {
         drive->subchannel = probe(drive, first->start + 16);
+        if (drive->is_image && drive->subchannel != MADRIP_SUBCHANNEL_RAW)
+            drive->subchannel = MADRIP_SUBCHANNEL_NONE;
+    }
     madrip_log(drive->ctx, MADRIP_LOG_INFO, "%s: Q sub-channel: %s",
                drive->device,
                drive->subchannel == MADRIP_SUBCHANNEL_RAW ? "raw P-W"

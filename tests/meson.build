@@ -7,13 +7,13 @@ image = custom_target('test-image',
            'silent.bin', 'htoa.cue', 'htoa-silent.cue', 'htoa-silent.bin',
            'enhanced.cue', 'enhanced.bin', 'mixed.cue', 'mixed.bin',
            'plain.iso', 'absolute.iso', 'evil.iso', 'broken.iso',
-           'hybrid.cue', 'hybrid.bin'],
+           'hybrid.cue', 'hybrid.bin', 'subchannel.toc', 'subchannel.bin'],
   command: [python, files('make_image.py'), '@OUTDIR@'],
 )
 
 test_lib = executable('test_lib', 'test_lib.c', dependencies: madrip_dep,
   override_options: strict_options)
-test('lib', test_lib, args: [image[0], image[1]])
+test('lib', test_lib, args: [image[0], image[1], image[18]])
 
 if flac_dep.found()
   test_encode = executable('test_encode', 'test_encode.c',

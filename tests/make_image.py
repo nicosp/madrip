@@ -24,6 +24,13 @@ counting from the disc's start as a later session's do.  data_track()
 gives both tracks' raw sectors and user data, which the tests compare
 against: an ISO's addresses counted from the track are those of the
 same file system at LSN 0.
+
+subchannel.toc and subchannel.bin are a cdrdao image with raw P-W
+sub-channel data after each sector (cdrdao read-cd --read-subchan
+rw_raw), as a drive gives it: SUB_TRACKS, its Q frames giving each
+sector's track, index and position, track 3 pre-emphasised in Q only
+(the TOC says it is not), an MCN frame every SUB_MCN sectors, and the
+frames at SUB_DAMAGED with a bad CRC.
 """
 
 import os
@@ -38,6 +45,11 @@ DATA = 300  # sectors of each data track
 RUN_OUT = 2  # Form 2 sectors at the end of enhanced.cue's
 MIXED_PREGAP = 150  # audio track 2's, in mixed.cue
 SYNC = b'\x00' + b'\xff' * 10 + b'\x00'
+# (INDEX 00, INDEX 01, end) of each track of subchannel.toc: track 2 with
+# a two-second pregap, track 3 with an odd one of 33 frames.
+SUB_TRACKS = [(0, 0, 300), (300, 450, 1467), (1467, 1500, 2200)]
+SUB_MCN = 97  # every 97th sector's Q frame is the MCN's
+SUB_DAMAGED = (449, 1499)  # the last of each pregap
 
 
 def msf(sector):
@@ -198,6 +210,51 @@ def data_track(mode, start, base=None, hfs=False):
     return bytes(raw), bytes(user)
 
 
+def crc16(data):
+    crc = 0
+    for b in data:
+        crc ^= b << 8
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x1021 if crc & 0x8000 else crc << 1) & 0xFFFF
+    return crc
+
+
+def bcd_msf(frames):
+    return bytes([bcd(frames // 4500), bcd(frames // 75 % 60),
+                  bcd(frames % 75)])
+
+
+def q_frame(lsn):
+    """The Q sub-channel frame of @lsn on subchannel.toc's disc."""
+    for number, (index0, index1, end) in enumerate(SUB_TRACKS, 1):
+        if index0 <= lsn < end:
+            break
+    if lsn % SUB_MCN == SUB_MCN - 1:
+        # ADR 2: the MCN, in BCD, and the frame within the second.
+        q = bytes([0x02]) + bytes.fromhex('07243849606500') + \
+            bytes([0, bcd(lsn % 75)])
+    else:
+        control = 1 if number == 3 else 0  # pre-emphasis, in Q only
+        index = 0 if lsn < index1 else 1
+        rel = index1 - lsn if index == 0 else lsn - index1
+        q = bytes([control << 4 | 1, bcd(number), index]) + bcd_msf(rel) + \
+            b'\0' + bcd_msf(lsn + 150)
+    crc = (~crc16(q)) & 0xFFFF
+    if lsn in SUB_DAMAGED:
+        crc ^= 0x0101
+    return q + crc.to_bytes(2, 'big')
+
+
+def raw_pw(lsn, pause):
+    """Raw P-W: Q in bit 6 of each of the 96 bytes, P (a pause) in bit 7."""
+    q = q_frame(lsn)
+    out = bytearray(96)
+    for i in range(96):
+        bit = (q[i // 8] >> (7 - i % 8)) & 1
+        out[i] = (0x80 if pause else 0) | bit << 6
+    return bytes(out)
+
+
 def main():
     outdir = sys.argv[1]
     os.makedirs(outdir, exist_ok=True)
@@ -253,6 +310,25 @@ FILE "disc.bin" BINARY
         with open(os.path.join(outdir, name + '.cue'), 'w', newline='\n',
                   encoding='utf-8') as f:
             f.write(hidden.replace('FILE "disc.bin"', f'FILE "{data}"'))
+
+    # A cdrdao image with raw P-W sub-channel data.
+    sub_audio = noise(SUB_TRACKS[-1][2] * SECTOR, seed=0x5EED)
+    with open(os.path.join(outdir, 'subchannel.bin'), 'wb') as f:
+        for lsn in range(SUB_TRACKS[-1][2]):
+            pause = any(i0 <= lsn < i1 for i0, i1, _ in SUB_TRACKS)
+            f.write(sub_audio[lsn * SECTOR:(lsn + 1) * SECTOR] +
+                    raw_pw(lsn, pause))
+    toc = ['CD_DA', 'CATALOG "0724384960650"']
+    for index0, index1, end in SUB_TRACKS:
+        toc += ['', 'TRACK AUDIO RW_RAW', 'NO COPY', 'NO PRE_EMPHASIS',
+                'TWO_CHANNEL_AUDIO',
+                f'DATAFILE "subchannel.bin" #{index0 * (SECTOR + 96)} '
+                f'{msf(end - index0)}']
+        if index1 > index0:
+            toc.append(f'START {msf(index1 - index0)}')
+    with open(os.path.join(outdir, 'subchannel.toc'), 'w', newline='\n',
+              encoding='utf-8') as f:
+        f.write('\n'.join(toc) + '\n')
 
     # File systems alone, for test_iso: as at LSN 0; counting from LSN
     # 1000; the same with its root directory broken; and with a Rock Ridge

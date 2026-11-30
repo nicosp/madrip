@@ -350,10 +350,40 @@ static void test_components(void)
     CHECK(curl == madrip_provider_find("musicbrainz")->available);
 }
 
+/* Pregaps and pre-emphasis from raw P-W sub-channel, as from a drive: a
+ * cdrdao image with it (make_image.py's subchannel.toc).  Its TOC's
+ * pregaps are cleared first, so that what is found came from Q: track 2's
+ * of two seconds, track 3's of 33 frames, the last frame of each damaged,
+ * MCN frames among the rest; track 3 pre-emphasised in Q only. */
+static void check_subchannel(const char *path)
+{
+    madrip_error err;
+    madrip_drive *drive = NULL;
+    madrip_toc toc;
+    CHECK_OK(madrip_drive_open(ctx, path, &drive, &err), err);
+    if (!drive)
+        return;
+    CHECK_OK(madrip_read_toc(drive, &toc, &err), err);
+    CHECK(toc.track_count == 3 && toc.leadout == 2200);
+    CHECK(toc.tracks[1].start == 450 && toc.tracks[2].start == 1500);
+    for (int i = 0; i < toc.track_count; i++) {
+        CHECK(!toc.tracks[i].preemphasis);
+        toc.tracks[i].pregap = -1;
+    }
+    CHECK_OK(madrip_read_pregaps(drive, &toc, NULL, &err), err);
+    CHECK(madrip_drive_subchannel(drive) == MADRIP_SUBCHANNEL_RAW);
+    CHECK(toc.tracks[0].pregap == 0);
+    CHECK(toc.tracks[1].pregap == 300);
+    CHECK(toc.tracks[2].pregap == 1467);
+    CHECK(!toc.tracks[1].preemphasis);
+    CHECK(toc.tracks[2].preemphasis && toc.tracks[2].preemphasis_in_q);
+    madrip_drive_close(drive);
+}
+
 int main(int argc, char **argv)
 {
-    if (argc != 3) {
-        fprintf(stderr, "usage: test_lib DISC.cue DISC.bin\n");
+    if (argc != 4) {
+        fprintf(stderr, "usage: test_lib DISC.cue DISC.bin SUBCHANNEL.toc\n");
         return 2;
     }
     load_bin(argv[2]);
@@ -391,6 +421,7 @@ int main(int argc, char **argv)
 
     madrip_drive_close(drive);
     free(bin);
+    check_subchannel(argv[3]);
 
     madrip_ctx_free(ctx);
     if (failures)
