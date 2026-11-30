@@ -965,7 +965,10 @@ static void rip_track_done(void *opaque, const madrip_rip_track *t)
                 : t->verified_by == MADRIP_VERIFY_CTDB      ? "the CTDB"
                                                             : "reading it again");
     else
-        fprintf(stderr, "          Not verified\n");
+        fprintf(stderr, "          Not verified%s\n",
+                t->contradicted ? ": a database knows it, and none of its "
+                                  "rips matches"
+                                : "");
 }
 
 /* -O must name a format that is written: it would do nothing else. */
@@ -1131,11 +1134,13 @@ static int cmd_rip(struct options *o)
     if (!o->quiet && sum.ctdb_checked)
         fprintf(stderr, "CTDB: %d of %d tracks accurate\n", sum.ctdb_accurate,
                 sum.ctdb_checked);
-    if (!o->quiet)
-        fprintf(stderr, "Verified: %d of %d tracks\n", sum.verified,
-                sum.tracks);
+    if (!o->quiet && sum.verified + sum.unverified)
+        fprintf(stderr, "Verified: %d of %d tracks%s\n", sum.verified,
+                sum.verified + sum.unverified,
+                sum.contradicted ? "; a database contradicts some" : "");
     madrip_rip_free(rip);
-    return sum.exact < sum.tracks ? EXIT_INEXACT : EXIT_SUCCESS;
+    return sum.exact < sum.tracks || sum.unverified ? EXIT_INEXACT
+                                                    : EXIT_SUCCESS;
 }
 
 static bool parse_level(const char *s, int *level)

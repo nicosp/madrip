@@ -416,6 +416,10 @@
             <translation type="unfinished">Επαληθεύτηκε: διαβάστηκε ίδιο δύο φορές</translation>
         </message>
         <message>
+            <source>Not verified: no rip in the databases matches</source>
+            <translation type="unfinished">Δεν επαληθεύτηκε: καμία αντιγραφή στις βάσεις δεν ταιριάζει</translation>
+        </message>
+        <message>
             <source>Not verified</source>
             <translation type="unfinished">Δεν επαληθεύτηκε</translation>
         </message>

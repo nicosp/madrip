@@ -125,6 +125,11 @@ typedef struct madrip_rip_track {
      * says which, the first in the list that did. */
     bool verified;
     madrip_verify_method verified_by;
+    /** A database asked knows the track, and none of its rips matches:
+     * a sign of a misread that reading it again, which a drive can get
+     * wrong the same way twice, does not outweigh (a match in another
+     * database does). */
+    bool contradicted;
     /** MADRIP_VERIFY_DOUBLE_READ: the track was read again after the copy,
      * to its checksums alone; reread_matches if that read's CRC32 is the
      * copy's (sums).  One that differs makes the track not exact. */
@@ -331,6 +336,8 @@ typedef struct madrip_rip_summary {
     bool cue_sheet;         /**< cue sheets were written */
     bool cover_art;         /**< cover art was embedded or saved */
     int verified;           /**< vouched for by some method */
+    int unverified;         /**< with methods asked, by none of them */
+    int contradicted;       /**< of those, which a database knows otherwise */
     int verified_by[MADRIP_VERIFY_METHODS]; /**< by each */
     int reread;             /**< read again, by MADRIP_VERIFY_DOUBLE_READ */
     int reread_mismatches;  /**< of those, whose two reads differ */

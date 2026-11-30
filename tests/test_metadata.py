@@ -241,6 +241,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
                               'application/xml')
         if parts == ['unknown-ctdb', 'lookup2.php']:
             return self.reply(404, 'Not Found', 'text/plain')
+        if parts[:2] == ['badar', 'accuraterip']:
+            # Knows the disc, with every sample of it otherwise.
+            if parts[-1].startswith('dBAR-003-'):
+                other = bytes(b ^ 1 for b in self.data['bin'])
+                return self.reply(200, dbar(other),
+                                  'application/octet-stream')
+            return self.reply(404, 'not found', 'text/plain')
         if parts[:2] == ['unknown-ar', 'accuraterip']:
             return self.reply(404, 'not found', 'text/plain')
         # The Cover Art Archive: /caa has every release's, /nocaa none.
@@ -496,6 +503,28 @@ def main():
     assert p.returncode == 0, p.stderr
     assert 'only close ones' in p.stderr, p.stderr
     assert 'AccurateRip does not know this disc yet' in p.stderr, p.stderr
+    # AccurateRip knowing it otherwise: reading it again, the same, does
+    # not outweigh that; the rip is not verified.
+    contra = work + '-contradicted'
+    pc = subprocess.run([madrip, 'rip', '-d', cue, '-o', contra, '-t', '1',
+                        '-f', 'pcm', '-m', 'none', *nocaa,
+                        '--accuraterip-server', f'{base}/badar',
+                        '--ctdb-server', f'{base}/unknown-ctdb',
+                        '--verify', 'accuraterip,ctdb,double-read'],
+                       capture_output=True, text=True, encoding='utf-8')
+    assert pc.returncode == 3, (pc.returncode, pc.stderr)
+    assert 'AccurateRip: no match among 9 rips' in pc.stderr, pc.stderr
+    assert 'Read again: CRC32' in pc.stderr and "as the copy's" in pc.stderr
+    assert 'Not verified: a database knows it' in pc.stderr, pc.stderr
+    assert 'a database contradicts some' in pc.stderr, pc.stderr
+    log = next(os.path.join(d, f) for d, _, names in os.walk(contra)
+               for f in names if f.endswith('.log'))
+    with open(log, encoding='utf-8') as f:
+        text = f.read()
+    assert ('Verified:     NO: a database knows it, and none of its rips '
+            'matches (though read the same twice)') in text, text
+    assert 'Contradicted: 1 tracks' in text, text
+
     # Neither database knows it: read again, by default, as the last way.
     assert 'The CTDB does not know this disc yet' in p.stderr, p.stderr
     assert 'Read again: CRC32' in p.stderr, p.stderr

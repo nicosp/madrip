@@ -59,6 +59,7 @@ struct madrip_rip {
     int accurate, checked, silent;
     int ctdb_accurate, ctdb_checked;
     int verified, verified_by[MADRIP_VERIFY_METHODS];
+    int unverified, contradicted;
     int reread, reread_mismatches; /* MADRIP_VERIFY_DOUBLE_READ */
     bool album_gain, cue_sheet;
     madrip_gain album;
@@ -1059,6 +1060,8 @@ static madrip_status verify_track(madrip_rip *r, int n,
                 r->accurate += pub->ar.accurate;
             }
             ok = pub->ar.accurate;
+            pub->contradicted |= pub->ar.in_database && !pub->ar.accurate &&
+                                 !pub->ar.silent;
         } else if (m == MADRIP_VERIFY_CTDB && n && r->ctdb &&
                    madrip_ctdb_entries(r->ctdb)) {
             madrip_ctdb_verify(r->ctdb, ar_number(&r->toc, n),
@@ -1067,19 +1070,31 @@ static madrip_status verify_track(madrip_rip *r, int n,
             r->ctdb_checked++;
             r->ctdb_accurate += pub->ctdb.accurate;
             ok = pub->ctdb.accurate;
+            pub->contradicted |= pub->ctdb.in_database && !pub->ctdb.accurate;
         } else if (m == MADRIP_VERIFY_DOUBLE_READ) {
             progress->pass = 1;
             madrip_status st = reread(r, n, t, frames, progress, pub, err);
             if (st != MADRIP_OK)
                 return st;
-            ok = pub->reread_matches;
+            /* Read the same twice, but not as the database's rips: the
+             * same misread twice, or another pressing. */
+            ok = pub->reread_matches && !pub->contradicted;
         }
         if (ok) {
+            pub->contradicted = false;
             pub->verified = true;
             pub->verified_by = m;
             r->verified++;
             r->verified_by[m]++;
         }
+    }
+    if (r->o.verify_count && !pub->verified) {
+        r->unverified++;
+        r->contradicted += pub->contradicted;
+        say(r, MADRIP_LOG_WARNING, "track %d is not verified%s", n,
+            pub->contradicted ? ": a database knows it, and none of its "
+                                "rips matches"
+                              : "");
     }
     /* Not read again: the progress, of two reads, is done. */
     if (progress->passes > 1 && !pub->reread && r->cb.progress) {
@@ -1644,14 +1659,19 @@ static void build_log(const madrip_rip *r, text *t)
             textf(t, "  Read again:   CRC32 %08X, %s\n", d->reread_crc32,
                   d->reread_matches ? "as the copy's"
                                     : "NOT as the copy's: read differently");
-        textf(t, "  Verified:     %s\n",
+        textf(t, "  Verified:     %s%s\n",
               d->verified ? (d->verified_by == MADRIP_VERIFY_ACCURATERIP
                                  ? "by AccurateRip"
                              : d->verified_by == MADRIP_VERIFY_CTDB
                                  ? "by the CTDB"
                                  : "by reading it again")
-              : o->verify_count ? "no"
-                                : "no: no method asked");
+              : d->contradicted ? "NO: a database knows it, and none of its "
+                                  "rips matches"
+              : o->verify_count ? "no: no method could"
+                                : "no: no method asked",
+              !d->verified && d->contradicted && d->reread_matches
+                  ? " (though read the same twice)"
+                  : "");
         const madrip_track *k = d->number ? madrip_toc_track(&r->toc,
                                                              d->number)
                                           : &r->toc.tracks[0];
@@ -1740,13 +1760,18 @@ static void build_log(const madrip_rip *r, text *t)
     if (r->ctdb_checked)
         textf(t, "CTDB:         %d of %d tracks accurate\n", r->ctdb_accurate,
               r->ctdb_checked);
-    if (o->verify_count)
+    if (o->verify_count) {
         textf(t, "Verified:     %d of %d tracks: %d by AccurateRip, %d by the "
                  "CTDB, %d by reading them again\n",
               r->verified, r->ripped_count,
               r->verified_by[MADRIP_VERIFY_ACCURATERIP],
               r->verified_by[MADRIP_VERIFY_CTDB],
               r->verified_by[MADRIP_VERIFY_DOUBLE_READ]);
+        if (r->contradicted)
+            textf(t, "Contradicted: %d tracks a database knows, none of "
+                     "whose rips match\n",
+                  r->contradicted);
+    }
     textf(t, "Result:       %d of %d tracks read exactly%s\n", exact,
           r->ripped_count,
           exact == r->ripped_count ? ""
@@ -2306,6 +2331,8 @@ void madrip_rip_summary_get(const madrip_rip *r, madrip_rip_summary *s)
     s->verified = r->verified;
     for (int i = 0; i < MADRIP_VERIFY_METHODS; i++)
         s->verified_by[i] = r->verified_by[i];
+    s->unverified = r->unverified;
+    s->contradicted = r->contradicted;
     s->reread = r->reread;
     s->reread_mismatches = r->reread_mismatches;
 }

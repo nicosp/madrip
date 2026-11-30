@@ -128,6 +128,9 @@ void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
                        .arg(t->ctdb.total);
     else if (t->verified)
         r.status = RipWorker::tr("Verified: read the same twice");
+    else if (t->contradicted)
+        r.status = RipWorker::tr("Not verified: no rip in the databases "
+                                 "matches");
     else
         r.status = RipWorker::tr("Not verified");
     if (t->deemphasized)
