@@ -353,6 +353,14 @@ typedef struct madrip_read_options {
      * audio tracks) is silence.  0 for disc images.
      */
     int32_t offset;
+    /**
+     * Paranoia's: how many more places to read at, after its seek, to
+     * evict the drive's cache before it reads again to verify (a drive
+     * keeping n segments needs n - 1: madrip_cache_info.places less 1);
+     * 0, its default, for none.  Only where libcdio-paranoia can:
+     * madrip_paranoia_evicts_cache().
+     */
+    int cache_flush_places;
 } madrip_read_options;
 
 /** The largest read offset taken, in samples: ten sectors. */
@@ -400,6 +408,14 @@ MADRIP_API madrip_status madrip_drive_probe_cache(madrip_drive *drive,
                                                   const madrip_toc *toc,
                                                   madrip_cache_info *info,
                                                   madrip_error *err);
+
+/**
+ * Whether paranoia can evict a drive's cache of several segments
+ * (madrip_read_options.cache_flush_places): libcdio-paranoia's
+ * cdio_paranoia_cache_flush_places().  Without it, paranoia's second read
+ * of a block may be the cache's.
+ */
+MADRIP_API bool madrip_paranoia_evicts_cache(void);
 
 /**
  * Evict what the drive keeps: one sector read at @p places places of the

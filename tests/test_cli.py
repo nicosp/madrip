@@ -377,7 +377,7 @@ def check_double_read(madrip, cue, work):
                        r'  Verified:     by reading it again', log)
     assert len(again) == 3 and again == copies, (again, copies)
     assert 'Verified:     3 of 3 tracks: 0 by AccurateRip, 0 by the CTDB, ' \
-           '3 by reading them again' in log, log
+           '3 by reading them twice' in log, log
     assert 'Result:       3 of 3 tracks read exactly\n' in log, log
     plain_log = read_file(plain, 'Unknown Artist - Unknown Album.log').decode()
     assert 'Verification:   none' in plain_log, plain_log

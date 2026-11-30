@@ -141,6 +141,10 @@ typedef struct madrip_rip_track {
      * to its checksums alone; reread_matches if that read's CRC32 is the
      * copy's (sums).  One that differs makes the track not exact. */
     bool reread, reread_matches;
+    /** Verified by reading twice without reading again: paranoia (FULL,
+     * on a drive whose cache it evicted, with no sector skipped and no
+     * cache warning) read every block of the copy twice from the disc. */
+    bool read_twice;
     uint32_t reread_crc32;
     madrip_read_stats reread_stats;
 } madrip_rip_track;

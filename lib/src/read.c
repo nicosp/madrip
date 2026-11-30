@@ -200,6 +200,15 @@ static madrip_status open_cdda(madrip_drive *drive, madrip_error *err)
     return MADRIP_OK;
 }
 
+bool madrip_paranoia_evicts_cache(void)
+{
+#ifdef paranoia_cache_flush_places
+    return true;
+#else
+    return false;
+#endif
+}
+
 static madrip_status read_paranoia(madrip_drive *drive, int32_t start,
                                    int32_t length, int mode, int retries,
                                    shaper *sh, madrip_error *err)
@@ -213,6 +222,10 @@ static madrip_status read_paranoia(madrip_drive *drive, int32_t start,
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
                                 "cannot set up paranoia");
     cdio_paranoia_modeset(p, mode);
+#ifdef paranoia_cache_flush_places
+    if (sh->o->cache_flush_places > 0)
+        cdio_paranoia_cache_flush_places(p, sh->o->cache_flush_places);
+#endif
     cdio_paranoia_seek(p, start, SEEK_SET);
 
     madrip_read_stats *saved = current_stats;

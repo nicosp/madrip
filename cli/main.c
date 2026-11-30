@@ -983,7 +983,8 @@ static void rip_track_done(void *opaque, const madrip_rip_track *t)
         fprintf(stderr, "          Verified by %s\n",
                 t->verified_by == MADRIP_VERIFY_ACCURATERIP ? "AccurateRip"
                 : t->verified_by == MADRIP_VERIFY_CTDB      ? "the CTDB"
-                                                            : "reading it again");
+                : t->read_twice ? "reading it twice (paranoia's two reads)"
+                                : "reading it again");
     else
         fprintf(stderr, "          Not verified%s\n",
                 t->contradicted ? ": a database knows it, and none of its "

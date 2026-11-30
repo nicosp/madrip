@@ -70,7 +70,14 @@ know:
   same read back without reading the disc: madrip finds it once, timing
   reads, and evicts it before each read again (an Optiarc AD-7740H keeps
   three segments, which reading at three other places evicts); a drive
-  whose cache cannot be evicted does not verify by reading again.
+  whose cache cannot be evicted does not verify by reading again. With paranoia
+  FULL, which reads every block twice itself, the copy can be that double
+  read: given the count (with a libcdio-paranoia that has
+  `cdio_paranoia_cache_flush_places()`), paranoia evicts the cache before
+  its own second reads, and a track with nothing skipped and no cache
+  warning is verified without a second pass. Paranoia's one seek alone
+  leaves such a cache's segments: on that drive about 22 sectors at each
+  of its 1200-sector block joins were read from the disc once.
 
 A database that knows a track, none of whose rips match, may hold
 another pressing's, whose audio sits a few hundred samples away: madrip
