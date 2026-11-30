@@ -1417,6 +1417,11 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
     if ((st = verify_track(r, n, t, frames, &progress, pub, err)) !=
         MADRIP_OK)
         return st;
+    if (pub->stats.cache_errors)
+        say(r, MADRIP_LOG_WARNING, "track %d: paranoia found the drive "
+                                   "answering from its cache (%u times): "
+                                   "some of its checks were not of the disc",
+            n, pub->stats.cache_errors);
     if (pub->stats.skips)
         say(r, MADRIP_LOG_WARNING, "track %d: %u sectors could not be read "
                                    "back the same and were skipped: the rip "
@@ -1772,6 +1777,11 @@ static void build_log(const madrip_rip *r, text *t)
                  "%u drift, %u skipped\n",
               d->stats.sectors, d->stats.read_errors, d->stats.fixups,
               d->stats.drift, d->stats.skips);
+        if (d->stats.cache_errors)
+            textf(t, "  Cache:        paranoia found the drive answering "
+                     "from its cache (%u times): some of its checks were "
+                     "not of the disc\n",
+                  d->stats.cache_errors);
         exact += track_exact(d);
         textf(t, "  CRC32:        %08X\n", d->sums.crc32);
         if (d->number == 0)

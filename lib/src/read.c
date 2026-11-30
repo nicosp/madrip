@@ -151,6 +151,9 @@ static void paranoia_callback(long position, paranoia_cb_mode_t mode)
     case PARANOIA_CB_DRIFT:
         s->drift++;
         break;
+    case PARANOIA_CB_CACHEERR:
+        s->cache_errors++;
+        break;
     case PARANOIA_CB_FIXUP_EDGE:
     case PARANOIA_CB_FIXUP_ATOM:
     case PARANOIA_CB_FIXUP_DROPPED:

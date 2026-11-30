@@ -324,6 +324,14 @@ typedef struct madrip_read_stats {
     uint32_t skips;      /**< Sectors given up on after the retries. */
     uint32_t fixups;     /**< Jitter, dropped and duplicated bytes fixed. */
     uint32_t drift;      /**< Times the drive's position drifted. */
+    /** Times paranoia found the drive answering a read again from its
+     * cache (its PARANOIA_CB_CACHEERR: a seek back that took no time), so
+     * that it checked what it read against a copy, not the disc.  It
+     * notices some of them: on an Optiarc AD-7740H, in one measurement,
+     * one of five of its block joins, whose 22 or so sectors were each
+     * read from the disc once.  MADRIP_VERIFY_DOUBLE_READ, which evicts the cache
+     * first, does not rely on it. */
+    uint32_t cache_errors;
 } madrip_read_stats;
 
 typedef struct madrip_read_options {

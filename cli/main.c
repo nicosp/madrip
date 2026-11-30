@@ -937,6 +937,10 @@ static void rip_track_done(void *opaque, const madrip_rip_track *t)
         fprintf(stderr, ", %u read errors, %u fixups, %u drift",
                 stats->read_errors, stats->fixups, stats->drift);
     fprintf(stderr, "%s\n", stats->skips ? "" : ", ok");
+    if (stats->cache_errors)
+        fprintf(stderr, "          Paranoia: the drive answered from its "
+                        "cache (%u times)\n",
+                stats->cache_errors);
     fprintf(stderr, "          AccurateRip v1 %08X  v2 %08X  CRC32 %08X\n",
             t->sums.accuraterip_v1, t->sums.accuraterip_v2, t->sums.crc32);
     if (t->reread)
