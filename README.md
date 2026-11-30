@@ -247,6 +247,12 @@ See `lib/include/madrip/madrip.h`. In short:
   message, and log messages go to the context's handler;
 - blocking calls, with a progress callback that can cancel; a GUI runs them
   on a worker thread;
+- a rip from start to end is one session (`madrip/rip.h`): the formats
+  and names, the disc, the metadata lookup (the caller may choose another
+  release), AccurateRip and the read offset, every track to every format,
+  ReplayGain, the cue sheet and the log, with callbacks for progress,
+  messages, cancelling and each track done. It takes plain options;
+  libmadrip-app fills them from the settings;
 - the audio goes to a sink callback exactly as read, so encoders and the
   analyses are sinks too: a `madrip_writer` encodes one track to several
   outputs at once, and a `madrip_tee` feeds it, the checksums and the
@@ -271,7 +277,8 @@ programs that keep their settings their own way:
 - the settings a rip takes (`settings.h`): overrides (the options given,
   or a window's unsaved changes) over the file over the defaults, each
   value checked, and each format's and provider's options and the tags
-  applied from them.
+  applied from them; and a rip session's options from them
+  (`madrip_settings_rip_options()`).
 
 The bundled libraries' licenses: LAME is LGPL-2.0-or-later, libFLAC and
 libogg are BSD-3-Clause,

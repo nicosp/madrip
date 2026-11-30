@@ -19,6 +19,8 @@ struct madrip_settings {
     madrip_config *overrides; /* in memory only */
     madrip_tags *added;       /* madrip_settings_add_tag()'s, or NULL */
     madrip_tags *tags;        /* the file's [tags] under them, or NULL */
+    /* What madrip_settings_rip_options() points to. */
+    char *device, *directory, *format_settings;
 };
 
 madrip_status madrip_settings_new(madrip_settings **out, madrip_error *err)
@@ -47,6 +49,9 @@ void madrip_settings_free(madrip_settings *s)
     madrip_config_free(s->overrides);
     madrip_tags_free(s->added);
     madrip_tags_free(s->tags);
+    free(s->device);
+    free(s->directory);
+    free(s->format_settings);
     free(s->path);
     free(s);
 }
@@ -300,4 +305,134 @@ madrip_status madrip_settings_apply_provider(const madrip_settings *s,
 const madrip_tags *madrip_settings_tags(const madrip_settings *s)
 {
     return s ? s->tags : NULL;
+}
+
+/* --------------------------------------------------------------------- */
+/* A rip's options                                                        */
+
+static madrip_status configure_output(void *opaque, madrip_output *output,
+                                      madrip_error *err)
+{
+    return madrip_settings_apply_output(opaque, output, err);
+}
+
+static madrip_status configure_provider(void *opaque,
+                                        madrip_provider *provider,
+                                        madrip_error *err)
+{
+    return madrip_settings_apply_provider(opaque, provider, err);
+}
+
+static bool same_word(const char *a, const char *b)
+{
+    for (; *a && *b; a++, b++) {
+        char x = *a >= 'A' && *a <= 'Z' ? (char)(*a - 'A' + 'a') : *a;
+        if (x != *b)
+            return false;
+    }
+    return *a == *b;
+}
+
+/* "flac:compression-level=5, mp3:quality=2": each written format's
+ * options, the file's then the overrides', for the log (malloc'd). */
+static char *describe_formats(const madrip_settings *s, const char *formats)
+{
+    size_t cap = 256, len = 0;
+    char *out = malloc(cap);
+    if (!out)
+        return NULL;
+    out[0] = '\0';
+    for (const char *p = formats; *p;) {
+        size_t n = strcspn(p, ",");
+        char section[64];
+        snprintf(section, sizeof(section), "format.%.*s", (int)n, p);
+        const madrip_config *layers[] = {s->file, s->overrides};
+        for (size_t l = 0; l < 2; l++) {
+            const char *key, *value;
+            for (size_t i = 0;
+                 madrip_config_entry(layers[l], section, i, &key, &value,
+                                     NULL);
+                 i++) {
+                size_t need = len + n + strlen(key) + strlen(value) + 5;
+                if (need > cap) {
+                    while (cap < need)
+                        cap *= 2;
+                    char *t = realloc(out, cap);
+                    if (!t) {
+                        free(out);
+                        return NULL;
+                    }
+                    out = t;
+                }
+                len += (size_t)snprintf(out + len, cap - len, "%s%.*s:%s=%s",
+                                        len ? ", " : "", (int)n, p, key,
+                                        value);
+            }
+        }
+        p += n + (p[n] == ',');
+    }
+    return out;
+}
+
+madrip_status madrip_settings_rip_options(madrip_settings *s,
+                                          madrip_rip_options *o,
+                                          madrip_error *err)
+{
+    if (!s || !o)
+        return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                         "no settings or options");
+    madrip_rip_options_init(o);
+    madrip_status st;
+
+    free(s->device);
+    free(s->directory);
+    free(s->format_settings);
+    s->device = s->directory = s->format_settings = NULL;
+    if ((st = madrip_settings_get_path(s, "drive", "device", &s->device,
+                                       err)) != MADRIP_OK ||
+        (st = madrip_settings_get_path(s, "output", "directory",
+                                       &s->directory, err)) != MADRIP_OK)
+        return st;
+    o->device = s->device;
+    o->directory = s->directory;
+
+    const char *v = madrip_settings_get(s, "drive", "offset", NULL);
+    long n;
+    o->offset_auto = !v || same_word(v, "auto");
+    if (!o->offset_auto) {
+        if (!app_parse_int(v, -MADRIP_MAX_OFFSET, MADRIP_MAX_OFFSET, &n))
+            return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                             "[drive] offset: \"%s\" is not auto or a "
+                             "number", v);
+        o->offset = (int32_t)n;
+    }
+    v = madrip_settings_get(s, "drive", "paranoia", NULL);
+    o->paranoia = !v                       ? -1
+                  : same_word(v, "off")    ? MADRIP_PARANOIA_OFF
+                  : same_word(v, "overlap") ? MADRIP_PARANOIA_OVERLAP
+                                           : MADRIP_PARANOIA_FULL;
+    o->max_retries = (int)madrip_settings_get_int(s, "drive", "retries", 20);
+
+    o->formats = madrip_settings_get(s, "output", "format", NULL);
+    o->configure_output = configure_output;
+    o->configure_provider = configure_provider;
+    o->configure_opaque = s;
+    if (!(s->format_settings = describe_formats(s, o->formats)))
+        return app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    o->format_settings = s->format_settings;
+    o->naming = madrip_settings_get(s, "output", "naming", NULL);
+    o->album_naming = madrip_settings_get(s, "output", "album-naming", NULL);
+    o->tags = s->tags;
+    o->replaygain = madrip_settings_get_bool(s, "replaygain", "enabled");
+    v = madrip_settings_get(s, "replaygain", "peak", NULL);
+    o->true_peak = !v || !same_word(v, "sample");
+
+    madrip_setting_source source;
+    o->providers = madrip_settings_get(s, "metadata", "providers", &source);
+    o->skip_unbuilt_providers = source == MADRIP_SETTING_DEFAULT;
+    o->accuraterip = madrip_settings_get_bool(s, "accuraterip", "enabled");
+    v = madrip_settings_get(s, "accuraterip", "server", NULL);
+    o->accuraterip_server = v && *v ? v : NULL;
+    app_clear_error(err);
+    return MADRIP_OK;
 }

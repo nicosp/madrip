@@ -28,6 +28,7 @@ sources = files(
   'src/prov_musicbrainz.c',
   'src/read.c',
   'src/replaygain.c',
+  'src/rip.c',
   'src/report.c',
   'src/status.c',
   'src/tags.c',

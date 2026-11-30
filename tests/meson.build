@@ -30,6 +30,12 @@ test_config = executable('test_config', 'test_config.c',
   dependencies: madrip_app_dep)
 test('config', test_config, workdir: meson.current_build_dir())
 
+test_rip = executable('test_rip', 'test_rip.c',
+  override_options: strict_options,
+  dependencies: madrip_dep)
+test('rip', test_rip, args: [image[0], image[1]],
+  workdir: meson.current_build_dir())
+
 test_settings = executable('test_settings', 'test_settings.c',
   override_options: strict_options,
   dependencies: madrip_app_dep)

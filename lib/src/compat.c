@@ -96,7 +96,7 @@ int64_t madrip_ftell64(FILE *f)
 }
 #endif
 
-static int make_dir(const char *path)
+int madrip_mkdir(const char *path)
 {
 #ifdef _WIN32
     wchar_t *w = widen(path);
@@ -123,7 +123,7 @@ madrip_status madrip_make_parent_dirs(const char *file, madrip_error *err)
             continue;
         char sep = *c;
         *c = '\0';
-        int r = make_dir(p);
+        int r = madrip_mkdir(p);
         *c = sep;
         if (r != 0) {
             madrip_status st = madrip_set_error(

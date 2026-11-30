@@ -1,0 +1,350 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * A rip session against the test image: test_rip DISC.cue DISC.bin.
+ * No network: no AccurateRip, and CD-Text for metadata.
+ */
+
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <madrip/madrip.h>
+
+static int failures;
+
+#define CHECK(cond)                                                          \
+    do {                                                                     \
+        if (!(cond)) {                                                       \
+            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
+                    #cond);                                                  \
+            failures++;                                                      \
+        }                                                                    \
+    } while (0)
+
+#define CHECK_OK(call, err)                                                  \
+    do {                                                                     \
+        if ((call) != MADRIP_OK) {                                           \
+            fprintf(stderr, "%s:%d: %s: %s\n", __FILE__, __LINE__, #call,    \
+                    (err).message);                                          \
+            failures++;                                                      \
+        }                                                                    \
+    } while (0)
+
+#define SECTOR 2352
+/* make_image.py's layout: (start, length) of each track's INDEX 01. */
+static const int32_t starts[] = {0, 0, 450, 1500};
+static const int32_t lengths[] = {0, 450, 1050, 700};
+
+static const char *cue;
+static unsigned char *disc; /* the image's audio */
+
+struct seen {
+    int configured, progress, done_tracks[8], done_count;
+    int progress_track;
+    int32_t last_done, last_total;
+    int stop_after; /* progress calls before stopping; 0: never */
+    char infos[1024];
+};
+
+static madrip_status configure(void *opaque, madrip_output *output,
+                               madrip_error *err)
+{
+    struct seen *s = opaque;
+    (void)err;
+    CHECK(madrip_output_encoder(output) != NULL);
+    s->configured++;
+    return MADRIP_OK;
+}
+
+static madrip_status refuse(void *opaque, madrip_output *output,
+                            madrip_error *err)
+{
+    (void)opaque;
+    (void)output;
+    snprintf(err->message, sizeof(err->message), "no, thanks");
+    err->status = MADRIP_ERR_INVALID_ARGUMENT;
+    return MADRIP_ERR_INVALID_ARGUMENT;
+}
+
+static bool on_progress(void *opaque, int track, int32_t done, int32_t total)
+{
+    struct seen *s = opaque;
+    s->progress++;
+    s->progress_track = track;
+    s->last_done = done;
+    s->last_total = total;
+    return !s->stop_after || s->progress < s->stop_after;
+}
+
+static void on_message(void *opaque, madrip_log_level level, const char *text)
+{
+    struct seen *s = opaque;
+    if (level == MADRIP_LOG_INFO) {
+        size_t n = strlen(s->infos);
+        snprintf(s->infos + n, sizeof(s->infos) - n, "%s\n", text);
+    }
+}
+
+static void on_done(void *opaque, const madrip_rip_track *t)
+{
+    struct seen *s = opaque;
+    if (s->done_count < 8)
+        s->done_tracks[s->done_count++] = t->number;
+    CHECK(t->path_count == 2);
+    CHECK(t->stats.skips == 0);
+}
+
+static void options(madrip_rip_options *o, struct seen *s, const char *dir)
+{
+    madrip_rip_options_init(o);
+    o->device = cue;
+    o->formats = "pcm,wav";
+    o->configure_output = configure;
+    o->configure_opaque = s;
+    o->directory = dir;
+    o->naming = "%tracknumber%";
+    o->providers = "cdtext";
+    o->accuraterip = false;
+}
+
+static unsigned char *read_all(const char *path, size_t *size)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return NULL;
+    unsigned char *buf = NULL;
+    size_t cap = 0, n = 0;
+    for (;;) {
+        if (n == cap) {
+            cap = cap ? 2 * cap : 1 << 20;
+            unsigned char *b = realloc(buf, cap);
+            if (!b)
+                break;
+            buf = b;
+        }
+        size_t got = fread(buf + n, 1, cap - n, f);
+        n += got;
+        if (!got)
+            break;
+    }
+    fclose(f);
+    *size = n;
+    return buf;
+}
+
+static bool exists(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    if (f)
+        fclose(f);
+    return f != NULL;
+}
+
+static void test_options(madrip_ctx *ctx)
+{
+    madrip_error err;
+    madrip_rip_options o;
+    struct seen s = {0};
+    madrip_rip *rip = NULL;
+
+    madrip_rip_options_init(&o);
+    CHECK(o.offset_auto && o.paranoia == -1 && o.replaygain && o.true_peak);
+    CHECK(o.accuraterip && o.skip_unbuilt_providers && !o.formats);
+
+    struct {
+        const char *formats, *naming, *directory;
+        bool offset_far;
+    } bad[] = {
+        {"ogg", NULL, NULL, false},
+        {"wav,wav", NULL, NULL, false},
+        {"wav,", NULL, NULL, false},
+        {"wav", "$if(%title%", NULL, false},
+        {"wav,pcm", NULL, "-", false},
+        {"wav", NULL, NULL, true},
+    };
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        options(&o, &s, "rip-work/bad");
+        o.formats = bad[i].formats;
+        if (bad[i].naming)
+            o.naming = bad[i].naming;
+        o.directory = bad[i].directory;
+        if (bad[i].offset_far) {
+            o.offset_auto = false;
+            o.offset = MADRIP_MAX_OFFSET + 1;
+        }
+        CHECK(madrip_rip_new(ctx, &o, NULL, &rip, &err) ==
+              MADRIP_ERR_INVALID_ARGUMENT);
+        CHECK(rip == NULL);
+    }
+    /* The configure callback's error stops it. */
+    options(&o, &s, "rip-work/bad");
+    o.configure_output = refuse;
+    CHECK(madrip_rip_new(ctx, &o, NULL, &rip, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(strcmp(err.message, "no, thanks") == 0);
+    /* Nothing is made before the rip runs. */
+    CHECK(!exists("rip-work/bad"));
+}
+
+static void test_some(madrip_ctx *ctx)
+{
+    madrip_error err;
+    madrip_rip_options o;
+    struct seen s = {0};
+    options(&o, &s, "rip-work/some");
+    madrip_rip_callbacks cb = {&s, on_progress, NULL, on_message, on_done};
+    madrip_rip *rip = NULL;
+    CHECK_OK(madrip_rip_new(ctx, &o, &cb, &rip, &err), err);
+    if (!rip)
+        return;
+    CHECK(s.configured == 2);
+    CHECK(madrip_rip_toc(rip) == NULL);
+    CHECK(madrip_rip_run(rip, NULL, &err) == MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK_OK(madrip_rip_open(rip, &err), err);
+    const madrip_toc *toc = madrip_rip_toc(rip);
+    CHECK(toc && toc->track_count == 3);
+    CHECK(madrip_rip_drive(rip) != NULL);
+
+    /* CD-Text: one release, by disc ID, chosen. */
+    CHECK_OK(madrip_rip_lookup(rip, &err), err);
+    CHECK(madrip_rip_release_count(rip) == 1);
+    CHECK(madrip_rip_chosen(rip) == madrip_rip_release_at(rip, 0));
+    CHECK(madrip_rip_choose(rip, 1, &err) == MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK_OK(madrip_rip_choose(rip, SIZE_MAX, &err), err);
+    CHECK(madrip_rip_chosen(rip) == NULL);
+    CHECK_OK(madrip_rip_choose(rip, 0, &err), err);
+
+    bool selected[MADRIP_MAX_TRACKS + 1] = {false};
+    selected[2] = true;
+    CHECK_OK(madrip_rip_run(rip, selected, &err), err);
+    CHECK(s.done_count == 1 && s.done_tracks[0] == 2);
+    CHECK(s.progress > 0 && s.progress_track == 2);
+    CHECK(s.last_total > 0 && s.last_done == s.last_total);
+    CHECK(strstr(s.infos, "no cue sheet") != NULL);
+
+    const madrip_rip_track *t = madrip_rip_track_at(rip, 0);
+    CHECK(t && t->number == 2 && madrip_rip_track_at(rip, 1) == NULL);
+    if (t) {
+        CHECK(strcmp(t->paths[0], "rip-work/some/pcm/02.pcm") == 0);
+        CHECK(strcmp(t->paths[1], "rip-work/some/wav/02.wav") == 0);
+        CHECK(t->gain.valid);
+        CHECK(!t->ar_checked);
+        size_t size = 0;
+        unsigned char *pcm = read_all(t->paths[0], &size);
+        CHECK(pcm && size == (size_t)lengths[2] * SECTOR &&
+              memcmp(pcm, disc + (size_t)starts[2] * SECTOR, size) == 0);
+        free(pcm);
+    }
+    madrip_rip_summary sum;
+    madrip_rip_summary_get(rip, &sum);
+    CHECK(sum.tracks == 1 && sum.exact == 1 && sum.checked == 0);
+    CHECK(sum.offset == 0 && strcmp(sum.offset_source,
+                                    "a disc image needs none") == 0);
+    CHECK(sum.album_gain && !sum.cue_sheet);
+    CHECK(sum.log_path && exists(sum.log_path));
+    /* Once. */
+    CHECK(madrip_rip_run(rip, selected, &err) == MADRIP_ERR_INVALID_ARGUMENT);
+    madrip_rip_free(rip);
+}
+
+static void test_whole(madrip_ctx *ctx)
+{
+    madrip_error err;
+    madrip_rip_options o;
+    struct seen s = {0};
+    options(&o, &s, "rip-work/whole");
+    o.formats = "pcm";
+    o.replaygain = false;
+    o.providers = "none";
+    o.offset_auto = false;
+    o.offset = 0;
+    madrip_tags *tags = madrip_tags_new();
+    madrip_tags_set(tags, "ALBUM", "Given");
+    o.tags = tags;
+    madrip_rip_callbacks cb = {&s, NULL, NULL, on_message, NULL};
+    madrip_rip *rip = NULL;
+    CHECK_OK(madrip_rip_new(ctx, &o, &cb, &rip, &err), err);
+    if (rip) {
+        CHECK_OK(madrip_rip_open(rip, &err), err);
+        CHECK_OK(madrip_rip_lookup(rip, &err), err);
+        CHECK(madrip_rip_release_count(rip) == 0);
+        /* A track not on the disc. */
+        bool selected[MADRIP_MAX_TRACKS + 1] = {false};
+        selected[4] = true;
+        CHECK(madrip_rip_run(rip, selected, &err) ==
+              MADRIP_ERR_INVALID_ARGUMENT);
+        madrip_rip_free(rip);
+    }
+    CHECK_OK(madrip_rip_new(ctx, &o, &cb, &rip, &err), err);
+    if (rip) {
+        CHECK_OK(madrip_rip_open(rip, &err), err);
+        CHECK_OK(madrip_rip_run(rip, NULL, &err), err);
+        madrip_rip_summary sum;
+        madrip_rip_summary_get(rip, &sum);
+        CHECK(sum.tracks == 3 && sum.exact == 3);
+        CHECK(sum.cue_sheet && !sum.album_gain);
+        CHECK(strcmp(sum.offset_source, "given") == 0);
+        /* Named from the tags given. */
+        CHECK(sum.log_path &&
+              strcmp(sum.log_path,
+                     "rip-work/whole/Unknown Artist - Given.log") == 0);
+        CHECK(exists("rip-work/whole/Unknown Artist - Given.cue"));
+        madrip_rip_free(rip);
+    }
+    madrip_tags_free(tags);
+}
+
+static void test_cancel(madrip_ctx *ctx)
+{
+    madrip_error err;
+    madrip_rip_options o;
+    struct seen s = {0};
+    options(&o, &s, "rip-work/cancel");
+    o.providers = "none";
+    s.stop_after = 3;
+    madrip_rip_callbacks cb = {&s, on_progress, NULL, on_message, on_done};
+    madrip_rip *rip = NULL;
+    CHECK_OK(madrip_rip_new(ctx, &o, &cb, &rip, &err), err);
+    if (!rip)
+        return;
+    CHECK_OK(madrip_rip_open(rip, &err), err);
+    CHECK(madrip_rip_run(rip, NULL, &err) == MADRIP_ERR_CANCELLED);
+    CHECK(s.done_count == 0);
+    /* The track stopped has no files left. */
+    CHECK(!exists("rip-work/cancel/pcm/01.pcm"));
+    CHECK(!exists("rip-work/cancel/wav/01.wav"));
+    madrip_rip_free(rip);
+}
+
+int main(int argc, char **argv)
+{
+    if (argc < 3) {
+        fprintf(stderr, "usage: test_rip DISC.cue DISC.bin\n");
+        return 2;
+    }
+    cue = argv[1];
+    size_t size = 0;
+    disc = read_all(argv[2], &size);
+    if (!disc || size != (size_t)(starts[3] + lengths[3]) * SECTOR) {
+        fprintf(stderr, "%s: not the test image\n", argv[2]);
+        return 1;
+    }
+    madrip_error err;
+    madrip_ctx *ctx = NULL;
+    if (madrip_ctx_new(&ctx, &err) != MADRIP_OK) {
+        fprintf(stderr, "%s\n", err.message);
+        return 1;
+    }
+    test_options(ctx);
+    test_some(ctx);
+    test_whole(ctx);
+    test_cancel(ctx);
+    madrip_ctx_free(ctx);
+    free(disc);
+    if (failures)
+        fprintf(stderr, "%d checks failed\n", failures);
+    return failures ? 1 : 0;
+}

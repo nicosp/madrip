@@ -1,0 +1,1192 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * A rip, from start to end: outputs, the disc, metadata, AccurateRip and
+ * the read offset, the tracks, ReplayGain, the cue sheet and the log.
+ */
+
+#include <ctype.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include "internal.h"
+
+#include <madrip/rip.h>
+
+#define MAX_PROVIDERS 8
+
+/* What is kept of each track ripped. */
+struct ripped {
+    madrip_tags *tags;
+    char *paths[MADRIP_RIP_MAX_FORMATS];
+    madrip_rip_track pub;
+};
+
+struct madrip_rip {
+    madrip_ctx *ctx;
+    madrip_rip_options o;
+    madrip_rip_callbacks cb;
+
+    madrip_output *outputs[MADRIP_RIP_MAX_FORMATS];
+    char *dirs[MADRIP_RIP_MAX_FORMATS];
+    size_t output_count;
+    bool to_stdout;
+    madrip_template *naming;
+
+    madrip_drive *drive;
+    madrip_toc toc;
+    int first_audio, last_audio, audio_count;
+
+    madrip_releases *lists[MAX_PROVIDERS];
+    size_t list_count;
+    const madrip_release *release;
+
+    bool ran;
+    madrip_accuraterip *ar; /* NULL without AccurateRip */
+    madrip_replaygain *rg;  /* NULL without ReplayGain */
+    int32_t offset;
+    char offset_source[96];
+    struct ripped ripped[MADRIP_MAX_TRACKS];
+    int ripped_count;
+    int accurate, checked, silent;
+    bool album_gain, cue_sheet;
+    madrip_gain album;
+    char *log_path;
+};
+
+/* --------------------------------------------------------------------- */
+/* Telling                                                                */
+
+static void say(const madrip_rip *r, madrip_log_level level, const char *fmt,
+                ...) MADRIP_PRINTF(3, 4);
+
+static void say(const madrip_rip *r, madrip_log_level level, const char *fmt,
+                ...)
+{
+    if (!r->cb.message)
+        return;
+    char text[1024];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(text, sizeof(text), fmt, ap);
+    va_end(ap);
+    r->cb.message(r->cb.opaque, level, text);
+}
+
+static bool cancelled(void *opaque)
+{
+    const madrip_rip *r = opaque;
+    return r->cb.cancelled && r->cb.cancelled(r->cb.opaque);
+}
+
+/* --------------------------------------------------------------------- */
+/* Setting up                                                             */
+
+void madrip_rip_options_init(madrip_rip_options *o)
+{
+    memset(o, 0, sizeof(*o));
+    o->offset_auto = true;
+    o->paranoia = -1;
+    o->replaygain = true;
+    o->true_peak = true;
+    o->skip_unbuilt_providers = true;
+    o->accuraterip = true;
+}
+
+/* Does the naming template use %codec% or %format%? */
+static bool names_format(const char *naming)
+{
+    for (const char *p = naming; p && *p; p++) {
+        char word[8] = "";
+        size_t n = 0;
+        if (*p != '%')
+            continue;
+        while (p[1 + n] && p[1 + n] != '%' && n < sizeof(word) - 1) {
+            word[n] = (char)tolower((unsigned char)p[1 + n]);
+            n++;
+        }
+        word[n] = '\0';
+        if (p[1 + n] == '%' &&
+            (strcmp(word, "codec") == 0 || strcmp(word, "format") == 0))
+            return true;
+    }
+    return false;
+}
+
+static char *join_dir(const char *a, const char *b)
+{
+    size_t n = strlen(a) + strlen(b) + 2;
+    char *s = malloc(n);
+    if (s)
+        snprintf(s, n, "%s/%s", a, b);
+    return s;
+}
+
+/* The formats, their options, the names and the directories. */
+static madrip_status setup_outputs(madrip_rip *r, madrip_error *err)
+{
+    const madrip_rip_options *o = &r->o;
+    const madrip_encoder_info *flac = madrip_encoder_find("flac");
+    const char *list = o->formats ? o->formats
+                       : flac && flac->available ? "flac" : "wav";
+    madrip_status st;
+
+    for (const char *p = list; p;) {
+        const char *end = strchr(p, ',');
+        size_t n = end ? (size_t)(end - p) : strlen(p);
+        char name[32];
+        if (n == 0 || n >= sizeof(name) ||
+            r->output_count == MADRIP_RIP_MAX_FORMATS)
+            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                    "bad format list \"%s\"", list);
+        memcpy(name, p, n);
+        name[n] = '\0';
+        for (size_t i = 0; i < r->output_count; i++)
+            if (strcmp(madrip_output_encoder(r->outputs[i])->name, name) == 0)
+                return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                        "%s is listed twice", name);
+        st = madrip_output_new(name, &r->outputs[r->output_count], err);
+        if (st != MADRIP_OK)
+            return st;
+        r->output_count++;
+        if (o->configure_output &&
+            (st = o->configure_output(o->configure_opaque,
+                                      r->outputs[r->output_count - 1],
+                                      err)) != MADRIP_OK)
+            return st;
+        p = end ? end + 1 : NULL; /* "wav," ends in an empty one */
+    }
+
+    st = madrip_template_parse(o->naming ? o->naming
+                                         : MADRIP_TEMPLATE_DEFAULT,
+                               &r->naming, err);
+    if (st != MADRIP_OK)
+        return st;
+    madrip_template *album = NULL;
+    st = madrip_template_parse(o->album_naming ? o->album_naming
+                                               : MADRIP_TEMPLATE_ALBUM_DEFAULT,
+                               &album, err);
+    madrip_template_free(album);
+    if (st != MADRIP_OK)
+        return st;
+
+    r->to_stdout = o->directory && strcmp(o->directory, "-") == 0;
+    if (r->to_stdout && r->output_count > 1)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "standard output takes one format");
+
+    /* One directory, or one per format, unless the names already tell
+     * the formats apart.  Made when the rip starts. */
+    const char *base = o->directory && !r->to_stdout ? o->directory : ".";
+    bool named_by_format = names_format(o->naming);
+    for (size_t i = 0; i < r->output_count && !r->to_stdout; i++) {
+        const char *name = madrip_output_encoder(r->outputs[i])->name;
+        r->dirs[i] = r->output_count == 1 || named_by_format
+                         ? madrip_strdup(base)
+                         : join_dir(base, name);
+        if (!r->dirs[i])
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
+                                    "out of memory");
+    }
+    return MADRIP_OK;
+}
+
+madrip_status madrip_rip_new(madrip_ctx *ctx,
+                             const madrip_rip_options *options,
+                             const madrip_rip_callbacks *callbacks,
+                             madrip_rip **out, madrip_error *err)
+{
+    if (!out)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "nowhere to put the rip");
+    *out = NULL;
+    if (!ctx || !options)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no context or options");
+    madrip_rip *r = calloc(1, sizeof(*r));
+    if (!r)
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    r->ctx = ctx;
+    r->o = *options;
+    if (callbacks)
+        r->cb = *callbacks;
+    if (!r->o.offset_auto &&
+        (r->o.offset < -MADRIP_MAX_OFFSET || r->o.offset > MADRIP_MAX_OFFSET)) {
+        madrip_rip_free(r);
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "the read offset is -%d to %d samples, not "
+                                "%d", MADRIP_MAX_OFFSET, MADRIP_MAX_OFFSET,
+                                (int)options->offset);
+    }
+    madrip_status st = setup_outputs(r, err);
+    if (st != MADRIP_OK) {
+        madrip_rip_free(r);
+        return st;
+    }
+    *out = r;
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
+
+void madrip_rip_free(madrip_rip *r)
+{
+    if (!r)
+        return;
+    for (int i = 0; i < r->ripped_count; i++) {
+        madrip_tags_free(r->ripped[i].tags);
+        for (size_t k = 0; k < MADRIP_RIP_MAX_FORMATS; k++)
+            free(r->ripped[i].paths[k]);
+    }
+    for (size_t i = 0; i < r->output_count; i++) {
+        madrip_output_free(r->outputs[i]);
+        free(r->dirs[i]);
+    }
+    for (size_t i = 0; i < r->list_count; i++)
+        madrip_releases_free(r->lists[i]);
+    madrip_template_free(r->naming);
+    madrip_accuraterip_free(r->ar);
+    madrip_replaygain_free(r->rg);
+    madrip_drive_close(r->drive);
+    free(r->log_path);
+    free(r);
+}
+
+/* --------------------------------------------------------------------- */
+/* The disc                                                               */
+
+madrip_status madrip_rip_open(madrip_rip *r, madrip_error *err)
+{
+    if (!r)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no rip");
+    if (r->drive)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "the disc is open already");
+    madrip_status st = madrip_drive_open(r->ctx, r->o.device, &r->drive, err);
+    if (st != MADRIP_OK)
+        return st;
+    st = madrip_read_toc(r->drive, &r->toc, err);
+    if (st != MADRIP_OK) {
+        madrip_drive_close(r->drive);
+        r->drive = NULL;
+        return st;
+    }
+    for (int i = 0; i < r->toc.track_count; i++) {
+        const madrip_track *t = &r->toc.tracks[i];
+        if (!t->audio)
+            continue;
+        if (!r->first_audio)
+            r->first_audio = t->number;
+        r->last_audio = t->number;
+        r->audio_count++;
+    }
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
+
+madrip_drive *madrip_rip_drive(const madrip_rip *r)
+{
+    return r ? r->drive : NULL;
+}
+
+const madrip_toc *madrip_rip_toc(const madrip_rip *r)
+{
+    return r && r->drive ? &r->toc : NULL;
+}
+
+/* --------------------------------------------------------------------- */
+/* Metadata                                                               */
+
+size_t madrip_rip_release_count(const madrip_rip *r)
+{
+    size_t n = 0;
+    for (size_t i = 0; r && i < r->list_count; i++)
+        n += madrip_releases_count(r->lists[i]);
+    return n;
+}
+
+const madrip_release *madrip_rip_release_at(const madrip_rip *r,
+                                            size_t index)
+{
+    for (size_t i = 0; r && i < r->list_count; i++) {
+        size_t n = madrip_releases_count(r->lists[i]);
+        if (index < n)
+            return madrip_releases_at(r->lists[i], index);
+        index -= n;
+    }
+    return NULL;
+}
+
+madrip_status madrip_rip_lookup(madrip_rip *r, madrip_error *err)
+{
+    if (!r || !r->drive)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no disc to look up");
+    for (size_t i = 0; i < r->list_count; i++)
+        madrip_releases_free(r->lists[i]);
+    r->list_count = 0;
+    r->release = NULL;
+
+    const char *list = r->o.providers ? r->o.providers : "musicbrainz,cdtext";
+    if (strcmp(list, "none") == 0) {
+        madrip_clear_error(err);
+        return MADRIP_OK;
+    }
+    for (const char *p = list; p;) {
+        const char *end = strchr(p, ',');
+        size_t n = end ? (size_t)(end - p) : strlen(p);
+        char name[32];
+        if (n == 0 || n >= sizeof(name) || r->list_count == MAX_PROVIDERS)
+            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                    "bad metadata list \"%s\"", list);
+        memcpy(name, p, n);
+        name[n] = '\0';
+        p = end ? end + 1 : NULL;
+
+        /* Left out of a list nobody chose, the ones this build lacks. */
+        const madrip_provider_info *info = madrip_provider_find(name);
+        if (r->o.skip_unbuilt_providers && info && !info->available)
+            continue;
+
+        madrip_provider *provider;
+        madrip_status st = madrip_provider_new(r->ctx, name, &provider, err);
+        if (st != MADRIP_OK)
+            return st;
+        if (r->o.configure_provider &&
+            (st = r->o.configure_provider(r->o.configure_opaque, provider,
+                                          err)) != MADRIP_OK) {
+            madrip_provider_free(provider);
+            return st;
+        }
+        madrip_provider_set_cancel(provider, cancelled, r);
+
+        madrip_releases *releases = NULL;
+        madrip_error e;
+        st = madrip_provider_lookup(provider, r->drive, &r->toc, &releases,
+                                    &e);
+        madrip_provider_free(provider);
+        if (st == MADRIP_ERR_CANCELLED)
+            return madrip_set_error(err, st, "%s", e.message);
+        if (st != MADRIP_OK) {
+            say(r, MADRIP_LOG_WARNING, "%s: %s; going on without it", name,
+                e.message);
+            continue;
+        }
+        r->lists[r->list_count++] = releases;
+    }
+
+    /* The first that matched the disc ID; a close TOC alone is not
+     * trusted without asking. */
+    size_t total = madrip_rip_release_count(r);
+    for (size_t i = 0; i < total && !r->release; i++)
+        if (madrip_release_exact(madrip_rip_release_at(r, i)))
+            r->release = madrip_rip_release_at(r, i);
+    if (total && !r->release)
+        say(r, MADRIP_LOG_INFO, "no release matches the disc ID, only close "
+                                "ones: none is used unless one is chosen");
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
+
+madrip_status madrip_rip_choose(madrip_rip *r, size_t index,
+                                madrip_error *err)
+{
+    if (!r)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no rip");
+    if (index == SIZE_MAX) {
+        r->release = NULL;
+    } else {
+        const madrip_release *rel = madrip_rip_release_at(r, index);
+        if (!rel)
+            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                    "release %lu, but %lu were found",
+                                    (unsigned long)index + 1,
+                                    (unsigned long)madrip_rip_release_count(r));
+        r->release = rel;
+    }
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
+
+const madrip_release *madrip_rip_chosen(const madrip_rip *r)
+{
+    return r ? r->release : NULL;
+}
+
+/* --------------------------------------------------------------------- */
+/* Tags                                                                   */
+
+/* The tags every track gets from the disc and the options. */
+static madrip_tags *track_tags(const madrip_rip *r, const madrip_track *t)
+{
+    madrip_tags *tags = madrip_tags_new();
+    if (!tags)
+        return NULL;
+    char number[16], total[16];
+    snprintf(number, sizeof(number), "%d", t->number);
+    snprintf(total, sizeof(total), "%d", r->audio_count);
+    bool ok = madrip_tags_set(tags, "TRACKNUMBER", number) &&
+              madrip_tags_set(tags, "TRACKTOTAL", total);
+    /* The MCN is the release's UPC/EAN barcode. */
+    if (ok && r->toc.mcn[0])
+        ok = madrip_tags_set(tags, "BARCODE", r->toc.mcn);
+    /* The release's metadata over what the disc says... */
+    if (ok && r->release) {
+        ok = madrip_tags_merge(tags, madrip_release_album_tags(r->release));
+        const madrip_tags *track = madrip_release_track_tags(r->release,
+                                                             t->number);
+        if (ok && track)
+            ok = madrip_tags_merge(tags, track);
+    }
+    /* ...except the ISRC, which the disc gives for this very pressing... */
+    if (ok && t->isrc[0])
+        ok = madrip_tags_set(tags, "ISRC", t->isrc);
+    /* ...and the options' over everything. */
+    if (ok && r->o.tags)
+        ok = madrip_tags_merge(tags, r->o.tags);
+    if (!ok) {
+        madrip_tags_free(tags);
+        return NULL;
+    }
+    return tags;
+}
+
+static void update_tags(madrip_rip *r, struct ripped *t)
+{
+    for (size_t i = 0; i < r->output_count && !r->to_stdout; i++) {
+        madrip_error err;
+        if (madrip_output_update_tags(r->outputs[i], t->paths[i], t->tags,
+                                      &err) != MADRIP_OK)
+            say(r, MADRIP_LOG_WARNING, "%s", err.message);
+    }
+}
+
+/* --------------------------------------------------------------------- */
+/* AccurateRip and the read offset                                        */
+
+/* Track @n's number as AccurateRip counts: audio tracks only, from 1. */
+static int ar_number(const madrip_toc *toc, int n)
+{
+    int count = 0;
+    for (int i = 0; i < toc->track_count && toc->tracks[i].number <= n; i++)
+        count += toc->tracks[i].audio;
+    return count;
+}
+
+/* The disc's AccurateRip entries, or NULL if it cannot be asked (then the
+ * rip goes on unchecked). */
+static madrip_status fetch_accuraterip(madrip_rip *r, madrip_error *err)
+{
+    madrip_error e;
+    madrip_status st = madrip_accuraterip_fetch(r->ctx, &r->toc,
+                                                r->o.accuraterip_server,
+                                                cancelled, r, &r->ar, &e);
+    if (st == MADRIP_ERR_CANCELLED)
+        return madrip_set_error(err, st, "%s", e.message);
+    if (st != MADRIP_OK) {
+        say(r, MADRIP_LOG_WARNING, "%s; the rip cannot be checked",
+            e.message);
+        r->ar = NULL;
+    } else if (!madrip_accuraterip_pressings(r->ar)) {
+        say(r, MADRIP_LOG_INFO, "AccurateRip does not know this disc yet");
+    }
+    return MADRIP_OK;
+}
+
+/* The read offset: the one given; 0 for images; otherwise the drive's in
+ * AccurateRip's list, or found from this disc, or 0. */
+static madrip_status resolve_offset(madrip_rip *r, madrip_error *err)
+{
+    r->offset = 0;
+    snprintf(r->offset_source, sizeof(r->offset_source),
+             "unknown, so 0: AccurateRip cannot match");
+    if (!r->o.offset_auto) {
+        r->offset = r->o.offset;
+        snprintf(r->offset_source, sizeof(r->offset_source), "given");
+        return MADRIP_OK;
+    }
+    if (madrip_drive_is_image(r->drive)) {
+        snprintf(r->offset_source, sizeof(r->offset_source),
+                 "a disc image needs none");
+        return MADRIP_OK;
+    }
+
+    madrip_error e;
+    madrip_drive_info info;
+    bool found = false;
+    uint32_t submissions = 0;
+    if (madrip_drive_get_info(r->drive, &info, &e) == MADRIP_OK) {
+        madrip_status st = madrip_drive_offset_lookup(
+            r->ctx, &info, r->o.accuraterip_server, cancelled, r, &found,
+            &r->offset, &submissions, &e);
+        if (st == MADRIP_ERR_CANCELLED)
+            return madrip_set_error(err, st, "%s", e.message);
+        if (st != MADRIP_OK)
+            say(r, MADRIP_LOG_WARNING, "%s", e.message);
+    }
+    if (found) {
+        snprintf(r->offset_source, sizeof(r->offset_source),
+                 "AccurateRip's list of drives, %u submissions", submissions);
+        say(r, MADRIP_LOG_INFO, "read offset %+d samples (AccurateRip's "
+                                "list, %u submissions)",
+            (int)r->offset, submissions);
+        return MADRIP_OK;
+    }
+    r->offset = 0;
+
+    if (r->ar && madrip_accuraterip_pressings(r->ar)) {
+        madrip_offset_candidate c[4];
+        size_t n = 0;
+        madrip_read_options ro;
+        madrip_read_options_init(&ro);
+        ro.paranoia = r->o.paranoia;
+        ro.max_retries = r->o.max_retries;
+        madrip_status st = madrip_offset_detect(r->drive, &r->toc, r->ar, &ro,
+                                                c, 4, &n, &e);
+        if (st == MADRIP_ERR_CANCELLED)
+            return madrip_set_error(err, st, "%s", e.message);
+        if (st != MADRIP_OK) {
+            say(r, MADRIP_LOG_WARNING, "%s", e.message);
+        } else if (n && c[0].tracks >= 2) {
+            r->offset = c[0].offset;
+            snprintf(r->offset_source, sizeof(r->offset_source),
+                     "found from this disc: %d tracks agree", c[0].tracks);
+            say(r, MADRIP_LOG_INFO, "read offset %+d samples (found from "
+                                    "this disc: %d tracks agree)",
+                (int)r->offset, c[0].tracks);
+            if (n > 1 && c[1].tracks == c[0].tracks) {
+                char others[256] = "";
+                size_t len = 0;
+                for (size_t i = 1; i < n && len < sizeof(others); i++) {
+                    int w = snprintf(others + len, sizeof(others) - len,
+                                     "%s%+d (%d tracks, confidence %u)",
+                                     i > 1 ? ", " : "", (int)c[i].offset,
+                                     c[i].tracks, c[i].confidence);
+                    if (w < 0)
+                        break;
+                    len += (size_t)w;
+                }
+                say(r, MADRIP_LOG_WARNING,
+                    "other pressings give other offsets too: %s; another "
+                    "disc tells them apart", others);
+            }
+            return MADRIP_OK;
+        }
+    }
+    say(r, MADRIP_LOG_WARNING,
+        "the drive's read offset is unknown, so the rip uses 0 and "
+        "AccurateRip will not match: give it, or rip a disc AccurateRip "
+        "knows to find it");
+    return MADRIP_OK;
+}
+
+/* --------------------------------------------------------------------- */
+/* A track                                                                */
+
+struct progress {
+    madrip_rip *r;
+    int track;
+};
+
+static bool on_progress(void *opaque, int32_t done, int32_t total)
+{
+    const struct progress *p = opaque;
+    const madrip_rip *r = p->r;
+    return !r->cb.progress ||
+           r->cb.progress(r->cb.opaque, p->track, done, total);
+}
+
+/* Each format's file for track @n, made from the naming template. */
+static madrip_status track_paths(madrip_rip *r, struct ripped *done,
+                                 madrip_error *err)
+{
+    for (size_t i = 0; i < r->output_count; i++) {
+        if (r->to_stdout) {
+            done->paths[i] = madrip_strdup("-");
+            if (!done->paths[i])
+                return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
+                                        "out of memory");
+            continue;
+        }
+        /* For the name only: %codec% (foobar2000's) and %format%
+         * (cyanrip's), "FLAC" or "MP3". */
+        const madrip_encoder_info *enc = madrip_output_encoder(r->outputs[i]);
+        char codec[16];
+        size_t k = 0;
+        for (; enc->name[k] && k < sizeof(codec) - 1; k++)
+            codec[k] = (char)toupper((unsigned char)enc->name[k]);
+        codec[k] = '\0';
+        madrip_tags *naming_tags = madrip_tags_copy(done->tags);
+        if (!naming_tags || !madrip_tags_set(naming_tags, "CODEC", codec) ||
+            !madrip_tags_set(naming_tags, "FORMAT", codec)) {
+            madrip_tags_free(naming_tags);
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
+                                    "out of memory");
+        }
+        char *name = NULL;
+        madrip_status st = madrip_template_path(r->naming, naming_tags, &name,
+                                                err);
+        madrip_tags_free(naming_tags);
+        if (st != MADRIP_OK)
+            return st;
+        size_t n = strlen(r->dirs[i]) + strlen(name) + strlen(enc->extension) +
+                   3;
+        done->paths[i] = malloc(n);
+        if (done->paths[i])
+            snprintf(done->paths[i], n, "%s/%s.%s", r->dirs[i], name,
+                     enc->extension);
+        free(name);
+        if (!done->paths[i])
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
+                                    "out of memory");
+        if ((st = madrip_make_parent_dirs(done->paths[i], err)) != MADRIP_OK)
+            return st;
+    }
+    return MADRIP_OK;
+}
+
+static madrip_status rip_track(madrip_rip *r, int n, madrip_error *err)
+{
+    const madrip_track *t = madrip_toc_track(&r->toc, n);
+    struct ripped *done = &r->ripped[r->ripped_count];
+    madrip_rip_track *pub = &done->pub;
+    memset(done, 0, sizeof(*done));
+    pub->number = n;
+    if (!(done->tags = track_tags(r, t)))
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    r->ripped_count++; /* from here on, madrip_rip_free() frees it */
+
+    madrip_status st = track_paths(r, done, err);
+    if (st != MADRIP_OK)
+        return st;
+    const char *paths[MADRIP_RIP_MAX_FORMATS];
+    for (size_t i = 0; i < r->output_count; i++)
+        paths[i] = pub->paths[i] = done->paths[i];
+    pub->path_count = r->output_count;
+
+    uint64_t frames = (uint64_t)t->length * MADRIP_FRAMES_PER_SECTOR;
+    madrip_writer *writer;
+    madrip_error e;
+    st = madrip_writer_open(&writer, r->output_count, r->outputs, paths,
+                            done->tags, frames, &e);
+    if (st != MADRIP_OK)
+        return madrip_set_error(err, st, "track %d: %s", n, e.message);
+
+    madrip_checksum checksum;
+    madrip_checksum_init(&checksum, frames, n == r->first_audio,
+                         n == r->last_audio);
+    madrip_tee tee = {0};
+    madrip_tee_add(&tee, madrip_writer_sink, writer);
+    madrip_tee_add(&tee, madrip_checksum_sink, &checksum);
+    if (r->rg) {
+        if ((st = madrip_replaygain_start_track(r->rg, err)) != MADRIP_OK) {
+            madrip_writer_abort(writer);
+            return st;
+        }
+        madrip_tee_add(&tee, madrip_replaygain_sink, r->rg);
+    }
+
+    struct progress progress = {r, n};
+    madrip_read_options ro;
+    madrip_read_options_init(&ro);
+    ro.paranoia = r->o.paranoia;
+    ro.max_retries = r->o.max_retries;
+    ro.sink = madrip_tee_sink;
+    ro.sink_opaque = &tee;
+    ro.progress = on_progress;
+    ro.progress_opaque = &progress;
+    ro.stats = &pub->stats;
+    ro.offset = r->offset;
+    st = madrip_read_track(r->drive, &r->toc, n, &ro, &e);
+    if (st == MADRIP_ERR_SINK) {
+        /* The writer's own error says more; the analysers do not fail. */
+        madrip_writer_error(writer, &e);
+    }
+    if (st != MADRIP_OK) {
+        madrip_writer_abort(writer);
+        return madrip_set_error(err, st, "track %d: %s", n, e.message);
+    }
+    if ((st = madrip_writer_finish(writer, &e)) != MADRIP_OK)
+        return madrip_set_error(err, st, "track %d: %s", n, e.message);
+
+    madrip_checksum_result(&checksum, &pub->sums);
+    if (r->rg) {
+        if ((st = madrip_replaygain_end_track(r->rg, &pub->gain, err)) !=
+            MADRIP_OK)
+            return st;
+        madrip_gain_to_tags(&pub->gain, false, r->o.true_peak, done->tags);
+        update_tags(r, done);
+    }
+    if (r->ar && madrip_accuraterip_pressings(r->ar)) {
+        madrip_accuraterip_verify(r->ar, ar_number(&r->toc, n), &pub->sums,
+                                  &pub->ar);
+        pub->ar_checked = true;
+        if (pub->ar.silent && !pub->ar.accurate) {
+            r->silent++;
+        } else {
+            r->checked++;
+            r->accurate += pub->ar.accurate;
+        }
+    }
+    if (pub->stats.skips)
+        say(r, MADRIP_LOG_WARNING, "track %d: %u sectors could not be read "
+                                   "back the same and were skipped: the rip "
+                                   "is not exact",
+            n, pub->stats.skips);
+    if (r->cb.track_done)
+        r->cb.track_done(r->cb.opaque, pub);
+    return MADRIP_OK;
+}
+
+/* --------------------------------------------------------------------- */
+/* The cue sheet and the log                                              */
+
+typedef struct text {
+    char *s;
+    size_t len, cap;
+    bool failed;
+} text;
+
+static void textf(text *t, const char *fmt, ...) MADRIP_PRINTF(2, 3);
+
+static void textf(text *t, const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(NULL, 0, fmt, ap);
+    va_end(ap);
+    if (n < 0 || t->failed) {
+        t->failed = true;
+        return;
+    }
+    if (t->len + (size_t)n + 1 > t->cap) {
+        size_t cap = t->cap ? t->cap : 4096;
+        while (cap < t->len + (size_t)n + 1)
+            cap *= 2;
+        char *s = realloc(t->s, cap);
+        if (!s) {
+            t->failed = true;
+            return;
+        }
+        t->s = s;
+        t->cap = cap;
+    }
+    va_start(ap, fmt);
+    vsnprintf(t->s + t->len, (size_t)n + 1, fmt, ap);
+    va_end(ap);
+    t->len += (size_t)n;
+}
+
+static void text_duration(text *t, int32_t sectors)
+{
+    int32_t s = sectors / MADRIP_SECTORS_PER_SECOND;
+    textf(t, "%02d:%02d.%02d", s / 60, s % 60,
+          sectors % MADRIP_SECTORS_PER_SECOND);
+}
+
+static const char *paranoia_name(int level, bool image)
+{
+    if (level < 0)
+        level = image ? MADRIP_PARANOIA_OFF : MADRIP_PARANOIA_FULL;
+    return level == MADRIP_PARANOIA_OFF       ? "off"
+           : level == MADRIP_PARANOIA_OVERLAP ? "overlap"
+                                              : "full";
+}
+
+/* "; 40 of digital silence, ...", for the AccurateRip summary. */
+static void silence_note(int silent, char *note, size_t size)
+{
+    note[0] = '\0';
+    if (silent)
+        snprintf(note, size, "; %d of digital silence, which AccurateRip "
+                             "does not check", silent);
+}
+
+/* The log: what was done, in order, and what came of it. */
+static void build_log(const madrip_rip *r, text *t)
+{
+    const madrip_rip_options *o = &r->o;
+    char when[64] = "";
+    time_t now = time(NULL);
+    const struct tm *utc = gmtime(&now);
+    if (utc)
+        strftime(when, sizeof(when), "%Y-%m-%d %H:%M:%S UTC", utc);
+    textf(t, "madrip %s, rip log, %s\n\n", madrip_version(), when);
+
+    madrip_drive_info info;
+    madrip_error err;
+    bool image = madrip_drive_is_image(r->drive);
+    textf(t, "%-16s%s", image ? "Image:" : "Drive:",
+          madrip_drive_device(r->drive));
+    if (madrip_drive_get_info(r->drive, &info, &err) == MADRIP_OK &&
+        info.vendor[0])
+        textf(t, " (%s %s %s)", info.vendor, info.model, info.revision);
+    textf(t, "\n%-16s%+d samples (%s)\n", "Read offset:", (int)r->offset,
+          r->offset_source);
+    textf(t, "%-16s%s", "Paranoia:", paranoia_name(o->paranoia, image));
+    if (strcmp(paranoia_name(o->paranoia, image), "off") != 0)
+        textf(t, ", %d retries", o->max_retries > 0 ? o->max_retries : 20);
+    madrip_subchannel sub = madrip_drive_subchannel(r->drive);
+    textf(t, "\n%-16s%s\n", "Pregaps:",
+          image                         ? "from the image"
+          : sub == MADRIP_SUBCHANNEL_RAW ? "Q sub-channel, raw P-W"
+          : sub == MADRIP_SUBCHANNEL_Q   ? "Q sub-channel, formatted"
+                                         : "unknown (no Q sub-channel)");
+
+    madrip_disc_ids ids;
+    if (madrip_disc_ids_compute(&r->toc, &ids, &err) == MADRIP_OK) {
+        textf(t, "%-16s%s\n", "MusicBrainz ID:", ids.musicbrainz);
+        textf(t, "%-16s%s\n", "freedb ID:", ids.freedb);
+        textf(t, "%-16s%03d-%08x-%08x-%08x\n", "AccurateRip ID:",
+              ids.audio_tracks, ids.accuraterip_id1, ids.accuraterip_id2,
+              ids.accuraterip_cddb);
+    }
+    if (r->toc.mcn[0])
+        textf(t, "%-16s%s\n", "MCN:", r->toc.mcn);
+    if (r->release)
+        textf(t, "%-16s%s [%s, %s]\n", "Release:",
+              madrip_release_description(r->release),
+              madrip_release_provider(r->release),
+              madrip_release_exact(r->release) ? "by disc ID" : "picked");
+    else
+        textf(t, "%-16s%s\n", "Release:", "none");
+    textf(t, "%-16s", "Formats:");
+    for (size_t i = 0; i < r->output_count; i++)
+        textf(t, "%s%s", i ? ", " : "",
+              madrip_output_encoder(r->outputs[i])->name);
+    if (o->format_settings && *o->format_settings)
+        textf(t, " (%s)", o->format_settings);
+    textf(t, "\n");
+    textf(t, "%-16s%s\n", "ReplayGain:",
+          !o->replaygain ? "off"
+          : o->true_peak ? "2.0 (EBU R 128, -18 LUFS), true peak"
+                         : "2.0 (EBU R 128, -18 LUFS), sample peak");
+    textf(t, "%-16s%s\n", "AccurateRip:",
+          !o->accuraterip ? "off"
+          : !r->ar        ? "could not be asked"
+          : madrip_accuraterip_pressings(r->ar)
+              ? "the disc is in the database"
+              : "the disc is not in the database");
+
+    textf(t, "\nTrack   Start  Length  Duration  Pregap    Type   ISRC\n");
+    for (int i = 0; i < r->toc.track_count; i++) {
+        const madrip_track *k = &r->toc.tracks[i];
+        textf(t, "%5d  %6d  %6d  ", k->number, k->start, k->length);
+        text_duration(t, k->length);
+        textf(t, "  ");
+        if (k->pregap < 0)
+            textf(t, "%-8s", "?");
+        else
+            text_duration(t, k->start - k->pregap);
+        textf(t, "  %-5s  %s\n", k->audio ? "audio" : "data", k->isrc);
+    }
+    textf(t, "Lead-out %6d\n", r->toc.leadout);
+
+    int exact = 0;
+    for (int i = 0; i < r->ripped_count; i++) {
+        const madrip_rip_track *d = &r->ripped[i].pub;
+        textf(t, "\nTrack %02d\n", d->number);
+        for (size_t k = 0; k < d->path_count; k++)
+            textf(t, "  File:         %s\n", d->paths[k]);
+        textf(t, "  Read:         %d sectors, %u read errors, %u fixups, "
+                 "%u drift, %u skipped\n",
+              d->stats.sectors, d->stats.read_errors, d->stats.fixups,
+              d->stats.drift, d->stats.skips);
+        exact += d->stats.skips == 0;
+        textf(t, "  CRC32:        %08X\n", d->sums.crc32);
+        textf(t, "  AccurateRip:  v1 %08X, v2 %08X", d->sums.accuraterip_v1,
+              d->sums.accuraterip_v2);
+        if (!d->ar_checked)
+            textf(t, "\n");
+        else if (d->ar.accurate)
+            textf(t, ": accurate, confidence %u (v2) + %u (v1) of %u\n",
+                  d->ar.confidence_v2, d->ar.confidence_v1, d->ar.total);
+        else if (d->ar.silent)
+            textf(t, ": digital silence, which it does not check\n");
+        else if (d->ar.in_database)
+            textf(t, ": no match among %u rips\n", d->ar.total);
+        else
+            textf(t, ": not in the database\n");
+        if (o->replaygain && d->gain.valid)
+            textf(t, "  ReplayGain:   %+.2f dB, peak %.6f, true peak %.6f, "
+                     "%.2f LUFS\n",
+                  d->gain.gain, d->gain.peak, d->gain.true_peak,
+                  d->gain.loudness);
+        else if (o->replaygain)
+            textf(t, "  ReplayGain:   silence\n");
+    }
+
+    textf(t, "\n");
+    if (r->album_gain && r->album.valid)
+        textf(t, "Album ReplayGain: %+.2f dB, peak %.6f, true peak %.6f, "
+                 "%.2f LUFS\n",
+              r->album.gain, r->album.peak, r->album.true_peak,
+              r->album.loudness);
+    if (r->checked || r->silent) {
+        char note[96];
+        silence_note(r->silent, note, sizeof(note));
+        textf(t, "AccurateRip:  %d of %d tracks accurate%s\n", r->accurate,
+              r->checked, note);
+    }
+    textf(t, "Result:       %d of %d tracks read exactly%s\n", exact,
+          r->ripped_count,
+          exact == r->ripped_count ? "" : "; the others had sectors skipped");
+}
+
+/* @file's path relative to @dir, both with '/'. */
+static char *relative_to(const char *dir, const char *file)
+{
+    size_t dl = strlen(dir);
+    if (strncmp(file, dir, dl) == 0 && file[dl] == '/')
+        return madrip_strdup(file + dl + 1);
+    /* Elsewhere: up from @dir to the directories they share, then down. */
+    size_t common = 0;
+    for (size_t i = 0; dir[i] && dir[i] == file[i]; i++)
+        if (dir[i] == '/')
+            common = i + 1;
+    const char *rest = dir + common;
+    size_t ups = *rest ? 1 : 0;
+    for (const char *c = rest; *c; c++)
+        ups += *c == '/';
+    char *rel = malloc(ups * 3 + strlen(file + common) + 1);
+    if (!rel)
+        return NULL;
+    rel[0] = '\0';
+    for (size_t k = 0; k < ups; k++)
+        strcat(rel, "../");
+    strcat(rel, file + common);
+    return rel;
+}
+
+static char *dir_of(const char *path)
+{
+    const char *slash = strrchr(path, '/');
+    size_t n = slash ? (size_t)(slash - path) : 1;
+    char *d = malloc(n + 1);
+    if (d) {
+        memcpy(d, slash ? path : ".", n);
+        d[n] = '\0';
+    }
+    return d;
+}
+
+/* The log, and (for a whole disc) the cue sheet, next to each format's
+ * first track. */
+static madrip_status write_reports(madrip_rip *r, bool whole,
+                                   madrip_error *err)
+{
+    const madrip_rip_options *o = &r->o;
+    if (r->to_stdout || !r->ripped_count)
+        return MADRIP_OK;
+    madrip_template *naming = NULL;
+    madrip_status st = madrip_template_parse(
+        o->album_naming ? o->album_naming : MADRIP_TEMPLATE_ALBUM_DEFAULT,
+        &naming, err);
+    if (st != MADRIP_OK)
+        return st;
+    char *name = NULL;
+    st = madrip_template_path(naming, r->ripped[0].tags, &name, err);
+    madrip_template_free(naming);
+    if (st != MADRIP_OK)
+        return st;
+
+    text log = {0};
+    build_log(r, &log);
+    char sum[MADRIP_LOG_CHECKSUM_SIZE];
+    if (log.failed ||
+        madrip_log_checksum(log.s, log.len, sum, err) != MADRIP_OK) {
+        free(name);
+        free(log.s);
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    }
+
+    char comment[64];
+    snprintf(comment, sizeof(comment), "madrip %s", madrip_version());
+    for (size_t k = 0; k < r->output_count && st == MADRIP_OK; k++) {
+        char *dir = dir_of(r->ripped[0].paths[k]);
+        size_t n = dir ? strlen(dir) + strlen(name) + 8 : 0;
+        char *path = dir ? malloc(n) : NULL;
+        if (!path) {
+            free(dir);
+            st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            break;
+        }
+
+        snprintf(path, n, "%s/%s.log", dir, name);
+        FILE *f = madrip_make_parent_dirs(path, err) == MADRIP_OK
+                      ? madrip_fopen(path, "wb")
+                      : NULL;
+        bool ok = f && fwrite(log.s, 1, log.len, f) == log.len &&
+                  fprintf(f, "%s\n", sum) >= 0;
+        if (f && fclose(f) != 0)
+            ok = false;
+        if (!ok)
+            st = madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot write",
+                                  path);
+        else if (k == 0 && !(r->log_path = madrip_strdup(path)))
+            st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+
+        if (st == MADRIP_OK && whole) {
+            madrip_cue_file files[MADRIP_MAX_TRACKS];
+            char *rel[MADRIP_MAX_TRACKS] = {NULL};
+            int count = 0;
+            for (int i = 0; i < r->ripped_count; i++) {
+                rel[i] = relative_to(dir, r->ripped[i].paths[k]);
+                files[i].number = r->ripped[i].pub.number;
+                files[i].path = rel[i];
+                files[i].tags = r->ripped[i].tags;
+                count += rel[i] != NULL;
+            }
+            snprintf(path, n, "%s/%s.cue", dir, name);
+            if (count != r->ripped_count)
+                st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
+                                      "out of memory");
+            else
+                st = madrip_cue_write(path, &r->toc, r->ripped[0].tags, files,
+                                      (size_t)count, comment, err);
+            for (int i = 0; i < r->ripped_count; i++)
+                free(rel[i]);
+            r->cue_sheet = st == MADRIP_OK;
+        }
+        free(path);
+        free(dir);
+    }
+    if (!whole)
+        say(r, MADRIP_LOG_INFO, "only some tracks were ripped, so there is "
+                                "no cue sheet");
+    free(name);
+    free(log.s);
+    return st;
+}
+
+/* --------------------------------------------------------------------- */
+/* The rip                                                                */
+
+madrip_status madrip_rip_run(madrip_rip *r, const bool *selected,
+                             madrip_error *err)
+{
+    if (!r || !r->drive)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no disc to rip");
+    if (r->ran)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "this rip has been run already");
+    r->ran = true;
+
+    bool chosen[MADRIP_MAX_TRACKS + 1] = {false};
+    int count = 0;
+    for (int n = 1; n <= MADRIP_MAX_TRACKS; n++) {
+        const madrip_track *t = madrip_toc_track(&r->toc, n);
+        chosen[n] = selected ? selected[n] : t && t->audio;
+        if (chosen[n] && (!t || !t->audio))
+            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                    "track %d is %s", n,
+                                    t ? "a data track" : "not on the disc");
+        count += chosen[n];
+    }
+    if (r->audio_count == 0)
+        return madrip_set_error(err, MADRIP_ERR_NOT_AUDIO,
+                                "no audio tracks to rip");
+    if (r->to_stdout && count > 1 &&
+        strcmp(madrip_output_encoder(r->outputs[0])->name, "pcm") != 0)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "standard output takes one %s track, or "
+                                "several of pcm",
+                                madrip_output_encoder(r->outputs[0])->name);
+
+    madrip_status st;
+    for (size_t i = 0; i < r->output_count && !r->to_stdout; i++) {
+        char *dot = join_dir(r->dirs[i], ".");
+        st = dot ? madrip_make_parent_dirs(dot, err) : MADRIP_ERR_NO_MEMORY;
+        free(dot);
+        if (st != MADRIP_OK)
+            return st == MADRIP_ERR_NO_MEMORY
+                       ? madrip_set_error(err, st, "out of memory")
+                       : st;
+    }
+
+    /* The pregaps, for the cue sheet (a drive's from its Q sub-channel). */
+    if (!r->to_stdout) {
+        madrip_read_options ro;
+        madrip_read_options_init(&ro);
+        ro.max_retries = r->o.max_retries;
+        madrip_error e;
+        if (madrip_read_pregaps(r->drive, &r->toc, &ro, &e) != MADRIP_OK)
+            say(r, MADRIP_LOG_WARNING, "%s; the cue sheet will lack them",
+                e.message);
+    }
+
+    if (r->o.accuraterip && (st = fetch_accuraterip(r, err)) != MADRIP_OK)
+        return st;
+    if ((st = resolve_offset(r, err)) != MADRIP_OK)
+        return st;
+    if (r->o.replaygain &&
+        (st = madrip_replaygain_new(&r->rg, err)) != MADRIP_OK)
+        return st;
+    if (r->to_stdout && r->rg)
+        say(r, MADRIP_LOG_INFO, "standard output cannot be tagged "
+                                "afterwards: the ReplayGain is only shown");
+
+    for (int n = 1; n <= MADRIP_MAX_TRACKS; n++)
+        if (chosen[n] && (st = rip_track(r, n, err)) != MADRIP_OK)
+            return st;
+
+    /* Album gain: over every track ripped, so for some it covers those. */
+    if (r->rg && r->ripped_count) {
+        if ((st = madrip_replaygain_album(r->rg, &r->album, err)) !=
+            MADRIP_OK)
+            return st;
+        r->album_gain = true;
+        for (int i = 0; i < r->ripped_count; i++) {
+            madrip_gain_to_tags(&r->album, true, r->o.true_peak,
+                                r->ripped[i].tags);
+            update_tags(r, &r->ripped[i]);
+        }
+    }
+
+    /* A cue sheet needs every track of the audio session. */
+    bool whole = r->ripped_count > 0;
+    int audio_end = -1;
+    for (int i = 0; i < r->toc.track_count; i++) {
+        if (r->toc.tracks[i].audio)
+            audio_end = i;
+        else if (audio_end >= 0)
+            break;
+    }
+    for (int i = 0; i <= audio_end; i++)
+        if (r->toc.tracks[i].audio && !chosen[r->toc.tracks[i].number])
+            whole = false;
+    if ((st = write_reports(r, whole, err)) != MADRIP_OK)
+        return st;
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
+
+void madrip_rip_summary_get(const madrip_rip *r, madrip_rip_summary *s)
+{
+    memset(s, 0, sizeof(*s));
+    if (!r)
+        return;
+    s->tracks = r->ripped_count;
+    for (int i = 0; i < r->ripped_count; i++)
+        s->exact += r->ripped[i].pub.stats.skips == 0;
+    s->checked = r->checked;
+    s->accurate = r->accurate;
+    s->silent = r->silent;
+    s->offset = r->offset;
+    s->offset_source = r->offset_source;
+    s->album_gain = r->album_gain;
+    s->album = r->album;
+    s->cue_sheet = r->cue_sheet;
+    s->log_path = r->log_path;
+}
+
+const madrip_rip_track *madrip_rip_track_at(const madrip_rip *r,
+                                            size_t index)
+{
+    return r && index < (size_t)r->ripped_count ? &r->ripped[index].pub
+                                                : NULL;
+}

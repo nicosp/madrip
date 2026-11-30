@@ -21,6 +21,8 @@ FILE *madrip_fopen(const char *path, const char *mode);
 int madrip_remove(const char *path);
 /* Rename @from to @to, replacing @to. */
 int madrip_rename(const char *from, const char *to);
+/* Make the directory @path; 0 if it is there already. */
+int madrip_mkdir(const char *path);
 int madrip_fseek64(FILE *f, int64_t offset, int whence);
 int64_t madrip_ftell64(FILE *f);
 

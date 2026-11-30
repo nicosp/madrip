@@ -131,6 +131,18 @@ MADRIP_APP_API madrip_status madrip_settings_apply_provider(
 MADRIP_APP_API const madrip_tags *madrip_settings_tags(
     const madrip_settings *settings);
 
+/**
+ * The options of a rip (rip.h) from the settings: the drive, offset,
+ * paranoia and retries; the formats, their options
+ * (madrip_settings_apply_output()) and how they were set, for the log;
+ * the directory, names and tags; ReplayGain; the providers and their
+ * options; AccurateRip.  What @p options points to is @p settings',
+ * which must outlast the rip and not change while it lasts.
+ */
+MADRIP_APP_API madrip_status madrip_settings_rip_options(
+    madrip_settings *settings, madrip_rip_options *options,
+    madrip_error *err);
+
 #ifdef __cplusplus
 }
 #endif
