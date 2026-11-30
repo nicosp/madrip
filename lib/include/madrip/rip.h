@@ -343,6 +343,8 @@ typedef struct madrip_rip_summary {
     int reread_mismatches;  /**< of those, whose two reads differ */
     int data_tracks;        /**< kept (madrip_rip_track_at() has them
                                  after the audio tracks) */
+    int data_misread;       /**< of those, with sectors not as their EDC
+                                 says: not exact */
     /** The first format's log, or NULL if none was written. */
     const char *log_path;
 } madrip_rip_summary;

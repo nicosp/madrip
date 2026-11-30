@@ -7,7 +7,8 @@ image = custom_target('test-image',
            'silent.bin', 'htoa.cue', 'htoa-silent.cue', 'htoa-silent.bin',
            'enhanced.cue', 'enhanced.bin', 'mixed.cue', 'mixed.bin',
            'plain.iso', 'absolute.iso', 'evil.iso', 'broken.iso',
-           'hybrid.cue', 'hybrid.bin', 'subchannel.toc', 'subchannel.bin'],
+           'hybrid.cue', 'hybrid.bin', 'subchannel.toc', 'subchannel.bin',
+           'misread.cue', 'misread.bin'],
   command: [python, files('make_image.py'), '@OUTDIR@'],
 )
 

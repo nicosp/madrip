@@ -920,6 +920,10 @@ static void rip_track_done(void *opaque, const madrip_rip_track *t)
             fprintf(stderr, ", %u files copied out", t->files.files);
         fprintf(stderr, "\n          %s  CRC32 %08X\n", t->paths[0],
                 t->data.crc32);
+        if (t->data.edc_checked)
+            fprintf(stderr, "          EDC: %s\n",
+                    t->data.edc_errors ? "sectors NOT as it says: misread"
+                                       : "every sector as it says");
         return;
     }
     fprintf(stderr, "Track %02d: %d sectors", t->number, stats->sectors);
@@ -1139,8 +1143,9 @@ static int cmd_rip(struct options *o)
                 sum.verified + sum.unverified,
                 sum.contradicted ? "; a database contradicts some" : "");
     madrip_rip_free(rip);
-    return sum.exact < sum.tracks || sum.unverified ? EXIT_INEXACT
-                                                    : EXIT_SUCCESS;
+    return sum.exact < sum.tracks || sum.unverified || sum.data_misread
+               ? EXIT_INEXACT
+               : EXIT_SUCCESS;
 }
 
 static bool parse_level(const char *s, int *level)

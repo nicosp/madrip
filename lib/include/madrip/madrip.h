@@ -398,6 +398,12 @@ typedef struct madrip_data_result {
     /** The raw sectors could not be read (an image keeping only the user
      * data, or a drive refusing): the ISO is of the drive's own reads. */
     bool cooked;
+    /** Raw sectors whose EDC, the error-detecting code each data sector
+     * carries (Mode 1 and Mode 2 Form 1; Form 2 when it has one), was
+     * checked; and those of them whose bytes it never matched, read again
+     * as many times as a read error is.  Such a sector was misread: the
+     * track is not exact. */
+    int32_t edc_checked, edc_errors;
 } madrip_data_result;
 
 /** Takes @p size bytes of a data track; MADRIP_OK, or an error to stop. */

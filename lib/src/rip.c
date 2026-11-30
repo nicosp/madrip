@@ -60,6 +60,7 @@ struct madrip_rip {
     int ctdb_accurate, ctdb_checked;
     int verified, verified_by[MADRIP_VERIFY_METHODS];
     int unverified, contradicted;
+    int data_misread;
     int reread, reread_mismatches; /* MADRIP_VERIFY_DOUBLE_READ */
     bool album_gain, cue_sheet;
     madrip_gain album;
@@ -1717,6 +1718,17 @@ static void build_log(const madrip_rip *r, text *t)
             textf(t, "  Left out:     the last %d: run-out, not user "
                      "data\n",
                   x->left_out);
+        if (x->edc_checked && !x->edc_errors)
+            textf(t, "  EDC:          %d sectors, each as its EDC says\n",
+                  (int)x->edc_checked);
+        else if (x->edc_checked)
+            textf(t, "  EDC:          %d of %d sectors NOT as their EDC "
+                     "says: misread\n",
+                  (int)x->edc_errors, (int)x->edc_checked);
+        else
+            textf(t, "  EDC:          none to check (%s)\n",
+                  x->cooked ? "the drive's own reads, which it checks"
+                            : "sectors without one");
         if (d->extracted)
             textf(t, "  Files:        %u in %u directories, %llu bytes, "
                      "with %s's names%s\n",
@@ -2013,6 +2025,13 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
     d->pub.stats.read_errors = d->pub.data.read_errors;
     d->pub.sums.crc32 = d->pub.data.crc32;
     r->data_count++;
+    if (d->pub.data.edc_errors) {
+        r->data_misread++;
+        say(r, MADRIP_LOG_WARNING, "track %d: %d sectors are not as their "
+                                   "EDC says, read again as often as a "
+                                   "read error is: misread, not exact",
+            n, (int)d->pub.data.edc_errors);
+    }
     if (d->pub.data.left_out)
         say(r, MADRIP_LOG_INFO, "track %d: its last %d sectors are run-out, "
                                 "not user data: left out of the ISO",
@@ -2328,6 +2347,7 @@ void madrip_rip_summary_get(const madrip_rip *r, madrip_rip_summary *s)
     s->cover_art = r->cover != NULL;
     s->log_path = r->log_path;
     s->data_tracks = r->data_count;
+    s->data_misread = r->data_misread;
     s->verified = r->verified;
     for (int i = 0; i < MADRIP_VERIFY_METHODS; i++)
         s->verified_by[i] = r->verified_by[i];

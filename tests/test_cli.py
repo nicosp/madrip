@@ -281,6 +281,15 @@ def check_data_tracks(madrip, cue, work):
         assert not [f for f in os.listdir(out)
                     if f.endswith(('.iso', '.part')) or 'Track 04' in f and
                     not f.endswith('.bin')], os.listdir(out)
+    # A data sector misread (its EDC does not match, read after read):
+    # kept as read, but not exact.
+    out = os.path.join(work, 'data-misread')
+    p = run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none',
+            '--data-tracks', 'raw', '-t', '4',
+            '-d', os.path.join(here, 'misread.cue'), '-o', out, expect=3)
+    assert b'1 sectors are not as their EDC says' in p.stderr, p.stderr
+    log = read_file(out, 'Unknown Artist - Unknown Album.log').decode()
+    assert 'EDC:          1 of ' in log and 'NOT as their EDC says' in log, log
     for name, mode, start, number in (('enhanced', 2, 2200, 4),
                                       ('mixed', 1, 0, 1)):
         raw, _ = image.data_track(mode, start)
@@ -298,6 +307,10 @@ def check_data_tracks(madrip, cue, work):
             assert f'Track {number:02d} (data, Mode {mode}' in log, log
             assert ('Left out:     the last 2' in log) == \
                 (name == 'enhanced' and kind == 'iso'), log
+            # Every data sector's EDC checked (Form 2 run-out has none).
+            checked = image.DATA - (image.RUN_OUT if mode == 2 else 0)
+            assert f'EDC:          {checked} sectors, each as its EDC ' \
+                   f'says' in log, log
             # Raw, it is in the cue sheet: a BINARY file of MODE1/2352 or
             # MODE2/2352, the audio after it with its pregap a PREGAP.
             sheet = read_file(out, 'Unknown Artist - Unknown Album.cue')

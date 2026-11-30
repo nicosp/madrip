@@ -180,6 +180,28 @@ def iso9660(base, rr_name=b'a.text'):
     return s
 
 
+def edc(data):
+    """CD-ROM's EDC (ECMA-130): CRC-32 of polynomial 0x8001801B,
+    reflected, from 0, not inverted."""
+    e = 0
+    for b in data:
+        e ^= b
+        for _ in range(8):
+            e = (e >> 1) ^ (0xD8018001 if e & 1 else 0)
+    return e
+
+
+def with_edc(sector):
+    """@sector with its EDC: Mode 1's over 0-2063, Form 1's over 16-2071;
+    Form 2 run-out keeps 0, none."""
+    s = bytearray(sector)
+    if s[15] == 1:
+        s[2064:2068] = edc(s[0:2064]).to_bytes(4, 'little')
+    elif not s[18] & 0x20:
+        s[2072:2076] = edc(s[16:2072]).to_bytes(4, 'little')
+    return bytes(s)
+
+
 def data_track(mode, start, base=None, hfs=False):
     """The data track's raw sectors and its user data (Form 1 only), as
     at LSN @start, its file system's addresses counting from @base (by
@@ -204,7 +226,7 @@ def data_track(mode, start, base=None, hfs=False):
         else:  # Form 1
             sector = header + bytes([0, 0, 0x08, 0] * 2) + data + bytes(280)
         assert len(sector) == SECTOR
-        raw += sector
+        raw += with_edc(sector)
         if data is not None:
             user += data
     return bytes(raw), bytes(user)
@@ -352,6 +374,16 @@ FILE "disc.bin" BINARY
     with open(os.path.join(outdir, 'enhanced.cue'), 'w', newline='\n',
               encoding='utf-8') as f:
         f.write(cue.replace('FILE "disc.bin"', 'FILE "enhanced.bin"') +
+                f'  TRACK 04 MODE2/2352\n    INDEX 01 {msf(total)}\n')
+    # The same, misread: a byte of one data sector's user data wrong, so
+    # that its EDC does not match.
+    bad = bytearray(audio + raw)
+    bad[len(audio) + 5 * SECTOR + 100] ^= 0x40
+    with open(os.path.join(outdir, 'misread.bin'), 'wb') as f:
+        f.write(bytes(bad))
+    with open(os.path.join(outdir, 'misread.cue'), 'w', newline='\n',
+              encoding='utf-8') as f:
+        f.write(cue.replace('FILE "disc.bin"', 'FILE "misread.bin"') +
                 f'  TRACK 04 MODE2/2352\n    INDEX 01 {msf(total)}\n')
     # The same, a Mac hybrid: HFS beside the ISO 9660.
     raw, _ = data_track(2, total, hfs=True)

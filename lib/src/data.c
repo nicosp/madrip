@@ -60,6 +60,47 @@ static bool read_retried(madrip_drive *d, reader rd, size_t size,
     return true;
 }
 
+/* The EDC of CD-ROM sectors: a CRC-32 of polynomial
+ * (x^16 + x^15 + x^2 + 1)(x^16 + x^2 + x + 1), least significant bit
+ * first, from 0, not inverted (ECMA-130, 14.3). */
+static void edc_table(uint32_t table[256])
+{
+    for (uint32_t i = 0; i < 256; i++) {
+        uint32_t e = i;
+        for (int k = 0; k < 8; k++)
+            e = e >> 1 ^ (e & 1 ? 0xD8018001u : 0);
+        table[i] = e;
+    }
+}
+
+static uint32_t edc(const uint32_t table[256], const unsigned char *p,
+                    size_t n)
+{
+    uint32_t e = 0;
+    for (size_t i = 0; i < n; i++)
+        e = e >> 8 ^ table[(e ^ p[i]) & 0xFF];
+    return e;
+}
+
+static int sector_kind(const unsigned char *s);
+
+/* Whether raw sector @s has an EDC (in *has) and matches it. */
+static bool edc_ok(const uint32_t table[256], const unsigned char *s,
+                   bool *has)
+{
+    size_t from, to;
+    switch (sector_kind(s)) {
+    case 1: from = 0, to = 2064; break;   /* Mode 1 */
+    case 2: from = 16, to = 2072; break;  /* Mode 2 Form 1 */
+    case 3: from = 16, to = 2348; break;  /* Form 2: 0 when it has none */
+    default: *has = false; return true;
+    }
+    uint32_t stored = (uint32_t)s[to] | (uint32_t)s[to + 1] << 8 |
+                      (uint32_t)s[to + 2] << 16 | (uint32_t)s[to + 3] << 24;
+    *has = stored != 0 || to != 2348;
+    return !*has || edc(table, s + from, to - from) == stored;
+}
+
 /* What a raw sector is: 0 not data (no sync: audio), 1 Mode 1, 2 Mode 2
  * Form 1, 3 Mode 2 Form 2, -1 Mode 0 or unknown. */
 static int sector_kind(const unsigned char *s)
@@ -160,6 +201,9 @@ madrip_status madrip_read_data_track(madrip_drive *d, const madrip_toc *toc,
                                ? 2
                                : 0;
 
+    uint32_t table[256];
+    edc_table(table);
+
     /* With plain reads, the last sectors may not read: run-out, which
      * is no user data. */
     const int32_t run_out = 2;
@@ -179,6 +223,20 @@ madrip_status madrip_read_data_track(madrip_drive *d, const madrip_toc *toc,
                                       number, (long)bad);
                 break;
             }
+        }
+        /* Each raw sector's EDC: one that does not match is read again,
+         * as a read error is. */
+        for (uint32_t i = 0; raw && i < n; i++) {
+            unsigned char *s = buf + (size_t)i * RAW;
+            bool has;
+            bool ok = edc_ok(table, s, &has);
+            for (int tries = 0; !ok && tries < retries; tries++) {
+                res.read_errors++;
+                if (read_raw(d, s, lsn + (int32_t)i, 1))
+                    ok = edc_ok(table, s, &has);
+            }
+            res.edc_checked += has;
+            res.edc_errors += !ok;
         }
         size_t size = 0;
         if (raw && mode == MADRIP_DATA_ISO) {
