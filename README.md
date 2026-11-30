@@ -158,9 +158,20 @@ more tag value) and `unset` change it, keeping the rest of the file,
 comments included, as it was. A bad value stops madrip, naming the file and
 line; an unknown key is a warning.
 
-The file is `$XDG_CONFIG_HOME/madrip/madrip.conf`, else
-`~/.config/madrip/madrip.conf` (`~/Library/Application Support/madrip/` on
-macOS, `%APPDATA%\madrip\` on Windows); `madrip config path` says which.
+madrip reads the first of these that is there, and only that one:
+
+1. `madrip.conf` next to the madrip executable, for an install that keeps
+   everything in one directory;
+2. yours: `$XDG_CONFIG_HOME/madrip/madrip.conf`, else
+   `~/.config/madrip/madrip.conf` (`~/Library/Application Support/madrip/`
+   on macOS, `%APPDATA%\madrip\` on Windows);
+3. the system's: `madrip/madrip.conf` in each of `$XDG_CONFIG_DIRS`
+   (`/etc/xdg`), then in the build's configuration directory (`/etc`,
+   `/usr/local/etc`); `/Library/Application Support/madrip/` on macOS,
+   `%PROGRAMDATA%\madrip\` on Windows.
+
+`madrip config path` says which. `madrip config set` changes that file,
+but for the system's: then it writes yours, starting as a copy of it.
 `--config FILE` reads another, `--no-config` none. Each `--no-` option has
 its opposite (`--accuraterip`, `--replaygain`, `--no-quiet`) to undo the
 file's setting.

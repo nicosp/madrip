@@ -138,6 +138,15 @@ COMMENT = from the config
 """)
     rip = ('rip', '-d', cue, '-t', '1')
 
+    # The tests read no configuration but their own: none of the user's
+    # or the system's.
+    p = run(madrip, 'config', 'path')
+    own = (os.environ.get('APPDATA' if os.name == 'nt' else
+                          'XDG_CONFIG_HOME', '') + '/madrip/madrip.conf')
+    if p.stdout.decode().strip() != own:
+        sys.exit(f'madrip would read {p.stdout.decode().strip()}, which '
+                 'changes what these tests test: move it away to run them')
+
     # Its settings, its tags among them.
     out = os.path.join(work, 'conf-rip')
     p = run(madrip, '--config', conf, *rip, '-o', out)
@@ -188,21 +197,41 @@ COMMENT = from the config
     run(madrip, '--config', os.path.join(work, 'conf', 'missing.conf'),
         'toc', '-d', cue, expect=2)
 
-    # The user's own, where XDG_CONFIG_HOME (or APPDATA) says; ~/ in paths.
+    # Where it is looked for: next to madrip, the user's, the system's;
+    # the first there is read.  (Next to madrip is the library test's.)
     home = os.path.join(work, 'home')
-    env = dict(os.environ, XDG_CONFIG_HOME=os.path.join(home, 'xdg'),
-               APPDATA=os.path.join(home, 'xdg'), HOME=home,
-               USERPROFILE=home)
-    mine = os.path.join(home, 'xdg', 'madrip', 'madrip.conf')
+    xdg = os.path.join(home, 'xdg')
+    env = dict(os.environ, XDG_CONFIG_HOME=xdg, APPDATA=xdg, HOME=home,
+               USERPROFILE=home, XDG_CONFIG_DIRS=os.path.join(home, 'sys'),
+               PROGRAMDATA=os.path.join(home, 'sys'))
+    mine = xdg + '/madrip/madrip.conf'
+    system = os.path.join(home, 'sys') + '/madrip/madrip.conf'
+    music = os.path.join(home, 'Music')
+    p = run(madrip, 'config', 'path', env=env)
+    assert p.stdout.decode().strip() == mine, p.stdout  # none yet: yours
+    # Only the system's: it is read; ~/ in a path is the home directory.
+    write_text(system, '# For everyone.\n[output]\nformat = pcm\n'
+                       'directory = ~/Music\nnaming = sys%tracknumber%\n'
+                       '[cli]\nquiet = true\n[metadata]\nproviders = none\n'
+                       '[accuraterip]\nenabled = no\n')
+    p = run(madrip, 'config', 'path', env=env)
+    assert p.stdout.decode().strip() == system, p.stdout
+    assert "(the system's)" in run(madrip, 'config', env=env).stdout.decode()
+    run(madrip, *rip, env=env)
+    assert files_under(music) == sorted(['sys01.pcm', name]), \
+        files_under(music)
+    # Changing it writes yours, from the system's, which stays as it was.
+    p = run(madrip, 'config', 'set', 'output.naming', 'mine%tracknumber%',
+            env=env)
+    assert f"wrote {mine}, from the system's {system}" in \
+        p.stderr.decode(), p.stderr
+    assert read_file(system).decode().count('sys%tracknumber%') == 1
+    assert read_file(mine).decode().startswith('# For everyone.\n[output]\n'
+                                               'format = pcm\n')
     p = run(madrip, 'config', 'path', env=env)
     assert p.stdout.decode().strip() == mine, p.stdout
-    write_text(mine, '[output]\nformat = pcm\ndirectory = ~/Music\n'
-                     'naming = mine%tracknumber%\n[cli]\nquiet = true\n'
-                     '[metadata]\nproviders = none\n'
-                     '[accuraterip]\nenabled = no\n')
     run(madrip, *rip, env=env)
-    assert 'mine01.pcm' in files_under(os.path.join(home, 'Music')), \
-        files_under(os.path.join(home, 'Music'))
+    assert 'mine01.pcm' in files_under(music), files_under(music)
 
     # madrip config: its changes keep the file as it was otherwise.
     edited = os.path.join(work, 'conf', 'edited.conf')

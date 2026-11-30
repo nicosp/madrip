@@ -231,18 +231,67 @@ MADRIP_API madrip_status madrip_config_validate(const madrip_config *config,
 /* Where it is                                                         */
 /* ------------------------------------------------------------------ */
 
+/** Where a configuration file is. */
+typedef enum madrip_config_place {
+    /** madrip.conf in the program's own directory: an install that keeps
+     * everything together (portable). */
+    MADRIP_CONFIG_PROGRAM,
+    MADRIP_CONFIG_USER,   /**< the user's own */
+    MADRIP_CONFIG_SYSTEM, /**< for every user of the system */
+} madrip_config_place;
+
 /**
- * The file a user's configuration is in, which need not exist yet
+ * The @p index th place a configuration file is looked for, in order
+ * (malloc'd; free it): *path is NULL past the last.  The file need not
+ * exist.
+ * 1. @p program_dir/madrip.conf, if @p program_dir is not NULL
+ *    (madrip_program_dir());
+ * 2. the user's, madrip_config_user_path(), if there is a home directory;
+ * 3. the system's:
+ *    - Windows: %PROGRAMDATA%\madrip\madrip.conf
+ *    - macOS: /Library/Application Support/madrip/madrip.conf
+ *    - others: madrip/madrip.conf in each directory of $XDG_CONFIG_DIRS
+ *      (/etc/xdg if it is not set; relative ones are ignored);
+ *    and then, but on Windows, SYSCONFDIR/madrip/madrip.conf, SYSCONFDIR
+ *    being where this build installs configuration (/etc or
+ *    /usr/local/etc, say).
+ * @p place, if not NULL, says which kind it is.
+ */
+MADRIP_API madrip_status madrip_config_search_path(const char *program_dir,
+                                                   size_t index, char **path,
+                                                   madrip_config_place *place,
+                                                   madrip_error *err);
+
+/**
+ * The first file of madrip_config_search_path() that is there: the one
+ * to read (malloc'd; free it).  *path is NULL, and the status MADRIP_OK,
+ * when there is none.  The files are not merged: the first one found
+ * holds the whole configuration.
+ */
+MADRIP_API madrip_status madrip_config_find(const char *program_dir,
+                                            char **path,
+                                            madrip_config_place *place,
+                                            madrip_error *err);
+
+/**
+ * Where a user's own configuration file goes, which need not exist yet
  * (malloc'd; free it).
- * - Windows: %APPDATA%\\madrip\\madrip.conf
+ * - Windows: %APPDATA%\madrip\madrip.conf
  * - elsewhere, $XDG_CONFIG_HOME/madrip/madrip.conf if that is set (and an
  *   absolute path), else
  * - macOS: ~/Library/Application Support/madrip/madrip.conf
  * - others: ~/.config/madrip/madrip.conf
  * Errors: MADRIP_ERR_UNSUPPORTED when there is no home directory.
  */
-MADRIP_API madrip_status madrip_config_default_path(char **path,
-                                                    madrip_error *err);
+MADRIP_API madrip_status madrip_config_user_path(char **path,
+                                                 madrip_error *err);
+
+/**
+ * The directory of the running program's executable, links resolved
+ * (malloc'd; free it).  Errors: MADRIP_ERR_UNSUPPORTED where the system
+ * does not say (OpenBSD, say).
+ */
+MADRIP_API madrip_status madrip_program_dir(char **dir, madrip_error *err);
 
 /** @p value with a "~/" at its start made the home directory
  * (malloc'd; free it). */

@@ -16,6 +16,13 @@
 
 #include <madrip/madrip.h>
 
+#ifdef _WIN32
+#include <direct.h>
+#define getcwd _getcwd
+#else
+#include <unistd.h>
+#endif
+
 static int failures;
 
 #define CHECK(cond)                                                          \
@@ -456,7 +463,7 @@ static void test_paths(void)
     char *path = NULL;
 #ifdef _WIN32
     set_env("APPDATA", "C:\\Users\\me\\AppData\\Roaming");
-    CHECK_OK(madrip_config_default_path(&path, &err), err);
+    CHECK_OK(madrip_config_user_path(&path, &err), err);
     CHECK(path && strcmp(path, "C:\\Users\\me\\AppData\\Roaming/madrip/"
                                "madrip.conf") == 0);
     free(path);
@@ -466,13 +473,13 @@ static void test_paths(void)
     free(path);
 #else
     set_env("XDG_CONFIG_HOME", "/xdg");
-    CHECK_OK(madrip_config_default_path(&path, &err), err);
+    CHECK_OK(madrip_config_user_path(&path, &err), err);
     CHECK(path && strcmp(path, "/xdg/madrip/madrip.conf") == 0);
     free(path);
     /* A relative one is ignored, as the specification says. */
     set_env("XDG_CONFIG_HOME", "relative");
     set_env("HOME", "/home/me");
-    CHECK_OK(madrip_config_default_path(&path, &err), err);
+    CHECK_OK(madrip_config_user_path(&path, &err), err);
 #ifdef __APPLE__
     CHECK(path && strcmp(path, "/home/me/Library/Application Support/"
                                "madrip/madrip.conf") == 0);
@@ -488,7 +495,7 @@ static void test_paths(void)
     free(path);
     set_env("XDG_CONFIG_HOME", NULL);
     set_env("HOME", NULL);
-    CHECK(madrip_config_default_path(&path, &err) == MADRIP_ERR_UNSUPPORTED);
+    CHECK(madrip_config_user_path(&path, &err) == MADRIP_ERR_UNSUPPORTED);
     CHECK(path == NULL);
 #endif
     /* Only a "~/" at the start is the home directory. */
@@ -500,8 +507,153 @@ static void test_paths(void)
     free(path);
 }
 
-int main(void)
+/* Make a configuration file at @path. */
+static void make_file(const char *path)
 {
+    madrip_error err;
+    madrip_config *c = NULL;
+    CHECK_OK(madrip_config_new(&c, &err), err);
+    CHECK_OK(madrip_config_set(c, "output", "format", "wav", &err), err);
+    CHECK_OK(madrip_config_save(c, path, &err), err);
+    madrip_config_free(c);
+}
+
+/* The file found is @want, of kind @kind. */
+static void finds(const char *program_dir, const char *want,
+                  madrip_config_place kind, int line)
+{
+    madrip_error err;
+    char *path = NULL;
+    madrip_config_place place = MADRIP_CONFIG_SYSTEM;
+    CHECK_OK(madrip_config_find(program_dir, &path, &place, &err), err);
+    if (!path || strcmp(path, want) != 0 || place != kind) {
+        fprintf(stderr, "%s:%d: found %s (%d), not %s (%d)\n", __FILE__,
+                line, path ? path : "nothing", (int)place, want, (int)kind);
+        failures++;
+    }
+    free(path);
+}
+
+/* Next to the program, the user's, the system's: the first there. */
+static void test_search(const char *program)
+{
+    madrip_error err;
+    char cwd[1024], prog[1100], user[1100], sys1[1100];
+    if (!getcwd(cwd, sizeof(cwd))) {
+        failures++;
+        return;
+    }
+    snprintf(prog, sizeof(prog), "%s/search/prog", cwd);
+#ifdef _WIN32
+    snprintf(user, sizeof(user), "%s/search/user", cwd);
+    snprintf(sys1, sizeof(sys1), "%s/search/sys", cwd);
+    set_env("APPDATA", user);
+    set_env("PROGRAMDATA", sys1);
+    const char *system_dirs[] = {sys1};
+#else
+    char sys2[1100], dirs[2300];
+    snprintf(user, sizeof(user), "%s/search/user", cwd);
+    snprintf(sys1, sizeof(sys1), "%s/search/sys1", cwd);
+    snprintf(sys2, sizeof(sys2), "%s/search/sys2", cwd);
+    /* A relative directory in between, which does not count. */
+    snprintf(dirs, sizeof(dirs), "%s:relative:%s", sys1, sys2);
+    set_env("XDG_CONFIG_HOME", user);
+    set_env("XDG_CONFIG_DIRS", dirs);
+    const char *system_dirs[] = {sys1, sys2};
+#endif
+    const size_t system_count = sizeof(system_dirs) / sizeof(system_dirs[0]);
+
+    char want[6][1200];
+    madrip_config_place kinds[6];
+    size_t n = 0;
+    snprintf(want[n], sizeof(want[n]), "%s/madrip.conf", prog);
+    kinds[n++] = MADRIP_CONFIG_PROGRAM;
+    snprintf(want[n], sizeof(want[n]), "%s/madrip/madrip.conf", user);
+    kinds[n++] = MADRIP_CONFIG_USER;
+    for (size_t i = 0; i < system_count; i++) {
+        snprintf(want[n], sizeof(want[n]), "%s/madrip/madrip.conf",
+                 system_dirs[i]);
+        kinds[n++] = MADRIP_CONFIG_SYSTEM;
+    }
+    for (size_t i = 0;; i++) {
+        char *path = NULL;
+        madrip_config_place place;
+        CHECK_OK(madrip_config_search_path(prog, i, &path, &place, &err),
+                 err);
+        if (!path) {
+            /* The build's SYSCONFDIR may follow; nothing is left out. */
+            CHECK(i >= n && i <= n + 1);
+            break;
+        }
+        if (i < n) {
+            if (strcmp(path, want[i]) != 0 || place != kinds[i]) {
+                fprintf(stderr, "place %zu: %s (%d), not %s (%d)\n", i,
+                        path, (int)place, want[i], (int)kinds[i]);
+                failures++;
+            }
+        } else {
+            CHECK(place == MADRIP_CONFIG_SYSTEM);
+            CHECK(strstr(path, "/madrip/madrip.conf") != NULL);
+        }
+        free(path);
+    }
+    /* Without the program's directory, the user's comes first. */
+    char *first = NULL;
+    CHECK_OK(madrip_config_search_path(NULL, 0, &first, NULL, &err), err);
+    CHECK(first && strcmp(first, want[1]) == 0);
+    free(first);
+
+    /* The first that is there, the system's last. */
+    char *none = NULL;
+    madrip_config_place place;
+    CHECK_OK(madrip_config_find(prog, &none, &place, &err), err);
+    /* Only the build's own SYSCONFDIR may already hold one. */
+    CHECK(!none || place == MADRIP_CONFIG_SYSTEM);
+    free(none);
+    for (size_t i = n; i-- > 0;) {
+        make_file(want[i]);
+        finds(prog, want[i], kinds[i], __LINE__);
+    }
+    /* The program's directory is skipped when not given. */
+    finds(NULL, want[1], MADRIP_CONFIG_USER, __LINE__);
+    for (size_t i = 0; i < n; i++)
+        CHECK(remove(want[i]) == 0);
+#ifndef _WIN32
+    set_env("XDG_CONFIG_DIRS", NULL);
+#endif
+
+    /* This program's own directory. */
+    char *dir = NULL;
+    CHECK_OK(madrip_program_dir(&dir, &err), err);
+    if (dir) {
+        const char *base = strrchr(program, '/');
+#ifdef _WIN32
+        const char *back = strrchr(program, '\\');
+        if (!base || (back && back > base))
+            base = back;
+#endif
+        char exe[2048];
+        snprintf(exe, sizeof(exe), "%s/%s", dir, base ? base + 1 : program);
+        FILE *f = fopen(exe, "rb");
+#ifdef _WIN32
+        if (!f) {
+            strcat(exe, ".exe");
+            f = fopen(exe, "rb");
+        }
+#endif
+        if (!f) {
+            fprintf(stderr, "%s is not this program\n", exe);
+            failures++;
+        } else {
+            fclose(f);
+        }
+        free(dir);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    (void)argc;
     madrip_error err;
     madrip_ctx *ctx = NULL;
     if (madrip_ctx_new(&ctx, &err) != MADRIP_OK) {
@@ -512,6 +664,7 @@ int main(void)
     test_changing();
     test_schema(ctx);
     test_validate(ctx);
+    test_search(argv[0]);
     test_paths();
     madrip_ctx_free(ctx);
     if (failures)

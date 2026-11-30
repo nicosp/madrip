@@ -1093,7 +1093,7 @@ static char *home(void)
 #endif
 }
 
-madrip_status madrip_config_default_path(char **path, madrip_error *err)
+madrip_status madrip_config_user_path(char **path, madrip_error *err)
 {
     if (!path)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
@@ -1129,6 +1129,144 @@ madrip_status madrip_config_default_path(char **path, madrip_error *err)
     free(base);
     if (!*path)
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
+
+#define MAX_PLACES 16
+#define FILE_IN_DIR "/madrip/madrip.conf"
+
+struct places {
+    char *path[MAX_PLACES];
+    madrip_config_place place[MAX_PLACES];
+    size_t count;
+    bool failed; /* out of memory */
+};
+
+/* Take @path (malloc'd) as the next place; NULL is out of memory. */
+static void add_place(struct places *p, char *path, madrip_config_place kind)
+{
+    if (!path) {
+        p->failed = true;
+        return;
+    }
+    if (p->count == MAX_PLACES) {
+        free(path);
+        return;
+    }
+    p->path[p->count] = path;
+    p->place[p->count++] = kind;
+}
+
+static void free_places(struct places *p)
+{
+    for (size_t i = 0; i < p->count; i++)
+        free(p->path[i]);
+}
+
+/* Every place, in the order they are looked in. */
+static void list_places(const char *program_dir, struct places *p)
+{
+    memset(p, 0, sizeof(*p));
+    if (program_dir)
+        add_place(p, join(program_dir, "/madrip.conf"),
+                  MADRIP_CONFIG_PROGRAM);
+
+    char *user = NULL;
+    if (madrip_config_user_path(&user, NULL) == MADRIP_OK)
+        add_place(p, user, MADRIP_CONFIG_USER);
+
+#if defined(_WIN32)
+    char *data = env("PROGRAMDATA");
+    if (data)
+        add_place(p, join(data, FILE_IN_DIR), MADRIP_CONFIG_SYSTEM);
+    free(data);
+#elif defined(__APPLE__)
+    add_place(p, copy("/Library/Application Support" FILE_IN_DIR),
+              MADRIP_CONFIG_SYSTEM);
+#else
+    /* $XDG_CONFIG_DIRS, ':' between them; only absolute ones count. */
+    char *dirs = env("XDG_CONFIG_DIRS");
+    const char *list = dirs ? dirs : "/etc/xdg";
+    for (const char *d = list; *d;) {
+        size_t n = strcspn(d, ":");
+        if (n && d[0] == '/') {
+            char *dir = copy_n(d, n);
+            add_place(p, dir ? join(dir, FILE_IN_DIR) : NULL,
+                      MADRIP_CONFIG_SYSTEM);
+            free(dir);
+        }
+        d += n + (d[n] == ':');
+    }
+    free(dirs);
+#endif
+#if defined(MADRIP_SYSCONFDIR) && !defined(_WIN32)
+    add_place(p, copy(MADRIP_SYSCONFDIR FILE_IN_DIR), MADRIP_CONFIG_SYSTEM);
+#endif
+}
+
+madrip_status madrip_config_search_path(const char *program_dir,
+                                        size_t index, char **path,
+                                        madrip_config_place *place,
+                                        madrip_error *err)
+{
+    if (!path)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "nowhere to put the path");
+    *path = NULL;
+    struct places p;
+    list_places(program_dir, &p);
+    if (p.failed) {
+        free_places(&p);
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    }
+    if (index < p.count) {
+        *path = p.path[index];
+        p.path[index] = NULL;
+        if (place)
+            *place = p.place[index];
+    }
+    free_places(&p);
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
+
+/* Is there a file at @path?  One that is there but cannot be read
+ * counts, so that reading it says why. */
+static bool is_there(const char *path)
+{
+    errno = 0;
+    FILE *f = madrip_fopen(path, "rb");
+    if (f) {
+        fclose(f);
+        return true;
+    }
+    return errno != ENOENT && errno != ENOTDIR && errno != 0;
+}
+
+madrip_status madrip_config_find(const char *program_dir, char **path,
+                                 madrip_config_place *place,
+                                 madrip_error *err)
+{
+    if (!path)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "nowhere to put the path");
+    *path = NULL;
+    struct places p;
+    list_places(program_dir, &p);
+    if (p.failed) {
+        free_places(&p);
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    }
+    for (size_t i = 0; i < p.count && !*path; i++) {
+        if (is_there(p.path[i])) {
+            *path = p.path[i];
+            p.path[i] = NULL;
+            if (place)
+                *place = p.place[i];
+        }
+    }
+    free_places(&p);
     madrip_clear_error(err);
     return MADRIP_OK;
 }

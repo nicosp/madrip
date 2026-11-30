@@ -177,7 +177,9 @@ static void usage(FILE *f)
         "  -h, --help            this help\n"
         "  -V, --version         the version\n"
         "      --config FILE     the configuration file to read, in place\n"
-        "                        of yours (madrip config path shows where)\n"
+        "                        of the first there of madrip.conf next to\n"
+        "                        madrip, yours and the system's (madrip\n"
+        "                        config path shows which)\n"
         "      --no-config       read no configuration file\n"
         "\n"
         "Each option but -t, --release and -T has a setting in the\n"
@@ -1858,20 +1860,40 @@ static int config_bool(const madrip_config *c, const char *section,
     return madrip_config_get_bool(c, section, key, &b) ? b : fallback;
 }
 
-/* Read the configuration (--config's, or the user's if there is one),
- * check it, and take from it what the command line did not give; then
- * the defaults. */
+/* Which configuration file to read: --config's, else the first there of
+ * the one next to the program, the user's and the system's
+ * (malloc'd; NULL if there is none). */
+static char *config_to_read(const struct options *o,
+                            madrip_config_place *place, bool *given)
+{
+    *given = o->config_path != NULL;
+    if (*given) {
+        char *p = malloc(strlen(o->config_path) + 1);
+        if (p)
+            strcpy(p, o->config_path);
+        return p;
+    }
+    madrip_error err;
+    char *dir = NULL, *path = NULL;
+    if (madrip_program_dir(&dir, &err) != MADRIP_OK)
+        dir = NULL; /* then not next to the program */
+    if (madrip_config_find(dir, &path, place, &err) != MADRIP_OK)
+        fprintf(stderr, "madrip: %s\n", err.message);
+    free(dir);
+    return path;
+}
+
+/* Read the configuration file, check it, and take from it what the
+ * command line did not give; then the defaults. */
 static int load_config(struct options *o)
 {
     madrip_error err;
     if (!o->no_config) {
-        bool given = o->config_path != NULL;
-        char *path = NULL;
-        if (!given && madrip_config_default_path(&path, &err) != MADRIP_OK)
-            path = NULL; /* no home directory: no configuration */
-        const char *p = given ? o->config_path : path;
-        if (p && madrip_config_load(p, !given, &o->config, &err) !=
-                     MADRIP_OK) {
+        bool given;
+        madrip_config_place place;
+        char *path = config_to_read(o, &place, &given);
+        if (path && madrip_config_load(path, false, &o->config, &err) !=
+                        MADRIP_OK) {
             fprintf(stderr, "madrip: %s\n", err.message);
             free(path);
             return EXIT_USAGE;
@@ -1989,9 +2011,10 @@ static void print_wrapped(const char *words, int indent)
 
 /* Every setting the configuration can hold, what it is set to, and what
  * else the file holds. */
-static void print_config(const madrip_config *c, const char *path)
+static void print_config(const madrip_config *c, const char *path,
+                         const char *where)
 {
-    printf("# %s\n", path);
+    printf("# %s (%s)\n", path, where);
     for (size_t i = 0; madrip_config_schema(i); i++) {
         const madrip_config_key *k = madrip_config_schema(i);
         const char *v = madrip_config_get(c, k->section, k->key);
@@ -2037,15 +2060,27 @@ static int cmd_config(struct options *o, int argc, char **argv)
                         "configuration file to work on\n");
         return EXIT_USAGE;
     }
+    /* Read the file in use; write it too, unless it is the system's,
+     * which is not the user's to change: then the user's, starting from
+     * it.  With none, the user's, which saving makes. */
+    bool given;
+    madrip_config_place place = MADRIP_CONFIG_USER;
+    char *found = config_to_read(o, &place, &given);
     char *default_path = NULL;
-    const char *path = o->config_path;
-    if (!path) {
-        if (madrip_config_default_path(&default_path, &err) != MADRIP_OK) {
+    if (!found || (!given && place == MADRIP_CONFIG_SYSTEM)) {
+        if (madrip_config_user_path(&default_path, &err) != MADRIP_OK) {
             fprintf(stderr, "madrip: %s\n", err.message);
+            free(found);
             return EXIT_FAILURE;
         }
-        path = default_path;
     }
+    const char *read_path = found ? found : default_path;
+    const char *path = default_path ? default_path : found;
+    const char *where = given                          ? "given"
+                        : !found                       ? "not there yet"
+                        : place == MADRIP_CONFIG_PROGRAM ? "next to madrip"
+                        : place == MADRIP_CONFIG_USER  ? "yours"
+                                                       : "the system's";
 
     const char *verb = argc ? argv[0] : "list";
     int args = strcmp(verb, "get") == 0 || strcmp(verb, "unset") == 0   ? 1
@@ -2057,18 +2092,22 @@ static int cmd_config(struct options *o, int argc, char **argv)
         fprintf(stderr, known ? "madrip: config %s takes %d argument%s\n"
                               : "madrip: config: unknown action \"%s\"\n",
                 verb, args, args == 1 ? "" : "s");
+        free(found);
         free(default_path);
         return EXIT_USAGE;
     }
     if (strcmp(verb, "path") == 0) {
-        printf("%s\n", path);
+        /* The file madrip reads, or where one would go. */
+        printf("%s\n", read_path);
+        free(found);
         free(default_path);
         return EXIT_SUCCESS;
     }
 
     madrip_config *c = NULL;
-    if (madrip_config_load(path, true, &c, &err) != MADRIP_OK) {
+    if (madrip_config_load(read_path, true, &c, &err) != MADRIP_OK) {
         fprintf(stderr, "madrip: %s\n", err.message);
+        free(found);
         free(default_path);
         return EXIT_USAGE;
     }
@@ -2078,7 +2117,7 @@ static int cmd_config(struct options *o, int argc, char **argv)
     if (args && !split_key(argv[1], section, sizeof(section), &key)) {
         ret = EXIT_USAGE;
     } else if (strcmp(verb, "list") == 0) {
-        print_config(c, path);
+        print_config(c, read_path, where);
     } else if (strcmp(verb, "get") == 0) {
         const char *v = madrip_config_get(c, section, key);
         if (v)
@@ -2096,6 +2135,9 @@ static int cmd_config(struct options *o, int argc, char **argv)
                      : madrip_config_set(c, section, key, value, &err);
         if (st == MADRIP_OK)
             st = madrip_config_save(c, path, &err);
+        if (st == MADRIP_OK && found && path != found)
+            fprintf(stderr, "madrip: config: wrote %s, from the system's "
+                            "%s, which it now stands for\n", path, found);
         if (st != MADRIP_OK) {
             fprintf(stderr, "madrip: %s\n", err.message);
             ret = st == MADRIP_ERR_INVALID_ARGUMENT ? EXIT_USAGE
@@ -2103,6 +2145,7 @@ static int cmd_config(struct options *o, int argc, char **argv)
         }
     }
     madrip_config_free(c);
+    free(found);
     free(default_path);
     return ret;
 }

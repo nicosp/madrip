@@ -38,11 +38,15 @@ test('accuraterip', test_accuraterip, args: [image[0], image[1]])
 test_metadata = executable('test_metadata', 'test_metadata.c',
   override_options: strict_options,
   dependencies: madrip_dep)
-# The programs' configuration file is never the user's: these name a
-# directory that does not exist, so there is none unless a test gives one.
+# The programs' configuration file is never the user's or the system's:
+# these name a directory that does not exist, so there is none unless a
+# test gives one.  (The build's SYSCONFDIR cannot be moved: test_cli.py
+# stops if a file there would be read.)
 config_home = meson.current_build_dir() / 'no-config-home'
 config_env = environment({'XDG_CONFIG_HOME': config_home,
-                          'APPDATA': config_home})
+                          'APPDATA': config_home,
+                          'XDG_CONFIG_DIRS': config_home,
+                          'PROGRAMDATA': config_home})
 
 if get_option('cli').allowed() and curl_dep.found()
   # Against a fake MusicBrainz that test_metadata.py runs on localhost.
