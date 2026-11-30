@@ -416,10 +416,12 @@ static int cmd_lookup(struct options *o)
         return exit_status(st);
     }
     size_t total = madrip_rip_release_count(rip);
-    printf("\n%zu release%s found\n", total, total == 1 ? "" : "s");
+    printf("\n%lu release%s found\n", (unsigned long)total,
+           total == 1 ? "" : "s");
     for (size_t i = 0; i < total; i++) {
         const madrip_release *r = madrip_rip_release_at(rip, i);
-        printf("\n%zu. [%s, %s] %s\n", i + 1, madrip_release_provider(r),
+        printf("\n%lu. [%s, %s] %s\n", (unsigned long)i + 1,
+               madrip_release_provider(r),
                madrip_release_exact(r) ? "disc ID" : "close TOC",
                madrip_release_description(r));
         if (o->verbose) {
@@ -539,8 +541,8 @@ static int cmd_offset(const struct options *o)
             printf("From this disc: no offset within %d samples matches\n",
                    MADRIP_MAX_OFFSET);
         } else {
-            printf("From this disc (%zu pressings in AccurateRip):\n",
-                   madrip_accuraterip_pressings(db));
+            printf("From this disc (%lu pressings in AccurateRip):\n",
+                   (unsigned long)madrip_accuraterip_pressings(db));
             print_candidates(c, n, stdout);
             if (n > 1)
                 printf("Other pressings put the audio elsewhere on their "

@@ -84,8 +84,8 @@ static bool fail(parser *ps, const char *what)
 {
     if (ps->st == MADRIP_OK)
         ps->st = madrip_set_error(ps->err, MADRIP_ERR_INVALID_ARGUMENT,
-                                  "template, at character %zu: %s",
-                                  (size_t)(ps->p - ps->src) + 1, what);
+                                  "template, at character %lu: %s",
+                                  (unsigned long)(ps->p - ps->src) + 1, what);
     return false;
 }
 
@@ -631,7 +631,7 @@ static bool call(eval *e, const node *n, value *out)
                       utf8_offset(S(0), to));
         out->truth = ARG(0)->truth;
     } else if (strcmp(f, "len") == 0 && k == 1) {
-        snprintf(buf, sizeof(buf), "%zu", utf8_len(S(0)));
+        snprintf(buf, sizeof(buf), "%lu", (unsigned long)utf8_len(S(0)));
         put_str(out, buf);
         out->truth = ARG(0)->truth;
     } else if ((strcmp(f, "pad") == 0 || strcmp(f, "pad_right") == 0) &&
@@ -731,7 +731,7 @@ static bool call(eval *e, const node *n, value *out)
             for (const char *q = s; q < hit; q++)
                 at += ((unsigned char)*q & 0xC0) != 0x80;
         }
-        snprintf(buf, sizeof(buf), "%zu", at);
+        snprintf(buf, sizeof(buf), "%lu", (unsigned long)at);
         put_str(out, buf);
         out->truth = ARG(0)->truth;
     } else if (strcmp(f, "meta") == 0 && (k == 1 || k == 2)) {

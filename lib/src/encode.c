@@ -183,7 +183,8 @@ madrip_status madrip_writer_open(madrip_writer **writer, size_t count,
     for (size_t i = 0; i < count; i++) {
         if (!outputs[i] || !paths[i])
             return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                    "output %zu has no format or path", i);
+                                    "output %lu has no format or path",
+                                    (unsigned long)i);
         on_stdout += strcmp(paths[i], "-") == 0;
     }
     if (on_stdout > 1)

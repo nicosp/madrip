@@ -587,7 +587,8 @@ static void test_search(const char *program)
         }
         if (i < n) {
             if (strcmp(path, want[i]) != 0 || place != kinds[i]) {
-                fprintf(stderr, "place %zu: %s (%d), not %s (%d)\n", i,
+                fprintf(stderr, "place %lu: %s (%d), not %s (%d)\n",
+                        (unsigned long)i,
                         path, (int)place, want[i], (int)kinds[i]);
                 failures++;
             }

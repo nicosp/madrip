@@ -262,8 +262,8 @@ madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
     if (st == MADRIP_OK) {
         response->body = body.data;
         response->size = body.size;
-        madrip_log(ctx, MADRIP_LOG_DEBUG, "%ld, %zu bytes", response->status,
-                   body.size);
+        madrip_log(ctx, MADRIP_LOG_DEBUG, "%ld, %lu bytes", response->status,
+                   (unsigned long)body.size);
         madrip_clear_error(err);
     } else {
         free(body.data);

@@ -13,7 +13,9 @@
 
 #include "compat.h"
 
-#ifndef _WIN32
+#ifdef _WIN32
+#include <direct.h> /* _wmkdir */
+#else
 #include <sys/stat.h>
 #include <time.h>
 #endif
