@@ -46,7 +46,12 @@
 
 enum { EXIT_USAGE = 2, EXIT_INEXACT = 3 };
 
-#if defined(__GNUC__)
+/* printf's formats are C99's: GCC checks MinGW's printf against
+ * Microsoft's instead (no %zu) unless told gnu_printf, which is what
+ * __USE_MINGW_ANSI_STDIO (meson.build) gives at run time. */
+#if defined(__MINGW32__) && !defined(__clang__)
+#define MADRIP_CLI_PRINTF(f, a) __attribute__((format(gnu_printf, f, a)))
+#elif defined(__GNUC__)
 #define MADRIP_CLI_PRINTF(f, a) __attribute__((format(printf, f, a)))
 #else
 #define MADRIP_CLI_PRINTF(f, a)
