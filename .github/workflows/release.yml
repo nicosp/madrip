@@ -111,6 +111,42 @@ jobs:
           & "$d/madrip.exe" --version
           New-Item -ItemType Directory dist | Out-Null
           Compress-Archive -Path $d -DestinationPath "dist/$d.zip"
+      # The zip as it will be opened: extracted afresh; the command line
+      # run from it; and every DLL the window, Qt's DLLs and plugins need
+      # either in it or Windows' own (the runner has Qt and Visual Studio
+      # installed, which would hide one missing; a GUI program cannot be
+      # started here, as --version shows a message box).
+      - name: Check the zip
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $check = Join-Path $env:RUNNER_TEMP check
+          Expand-Archive (Get-ChildItem dist/*.zip) $check
+          $d = (Get-ChildItem $check -Directory)[0].FullName
+          & "$d/madrip.exe" --version
+          & "$d/madrip.exe" formats | Out-Null
+          $here = Get-ChildItem $d -Recurse -Include *.dll, *.exe |
+                  ForEach-Object { $_.Name.ToLower() }
+          $ours = '^(qt6|msvcp|vcruntime|concrt|vccorlib)'
+          $missing = @()
+          foreach ($f in Get-ChildItem $d -Recurse -Include *.dll, *.exe) {
+            $deps = dumpbin /nologo /dependents $f.FullName |
+                    Where-Object { $_ -match '^\s+(\S+\.dll)\s*$' } |
+                    ForEach-Object { $Matches[1].ToLower() }
+            foreach ($dep in $deps) {
+              if ($here -contains $dep) { continue }
+              $system = Test-Path (Join-Path $env:WINDIR "System32/$dep")
+              if ($dep -like 'api-ms-win-*' -or $dep -like 'ext-ms-*' -or
+                  ($system -and $dep -notmatch $ours)) { continue }
+              $missing += "$($f.Name): $dep"
+            }
+          }
+          if ($missing) {
+            $missing | ForEach-Object { Write-Output "::error::not in the zip: $_" }
+            exit 1
+          }
+          Write-Output "every DLL needed is in the zip or Windows' own"
       - uses: actions/upload-artifact@v4
         with:
           name: release-windows
@@ -152,6 +188,12 @@ jobs:
           manifest-path: flatpak/io.github.nicosp.madrip.yml
           cache-key: flatpak-release-${{ github.sha }}
           upload-artifact: false
+      # The bundle as it will be installed: the command line run from it.
+      - name: Check the bundle
+        run: |
+          flatpak install --user -y --noninteractive madrip-*.flatpak
+          flatpak run --command=madrip io.github.nicosp.madrip --version
+          flatpak run --command=madrip io.github.nicosp.madrip formats > /dev/null
       - uses: actions/upload-artifact@v4
         with:
           name: release-flatpak

@@ -79,6 +79,18 @@ fi
 "$app/Contents/MacOS/madrip-gui" --version
 "$app/Contents/MacOS/madrip" --version
 
+dmg=$out/madrip-$version.dmg
 hdiutil create -volname "madrip $version" -srcfolder "$app" -ov \
-    -format UDZO "$out/madrip-$version.dmg"
-echo "$out/madrip-$version.dmg"
+    -format UDZO "$dmg"
+
+# The disk image as it will be opened: mounted, both programs started
+# from it.
+mnt=$(mktemp -d)
+hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mnt" >/dev/null
+status=0
+"$mnt/madrip.app/Contents/MacOS/madrip-gui" --version || status=1
+"$mnt/madrip.app/Contents/MacOS/madrip" --version || status=1
+hdiutil detach "$mnt" >/dev/null
+rmdir "$mnt"
+[ $status = 0 ] || { echo "make-app.sh: the disk image's app does not start" >&2; exit 1; }
+echo "$dmg"
