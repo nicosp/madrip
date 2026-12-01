@@ -375,7 +375,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "usage: test_metadata DISC.cue LATIN1.cue SERVER\n");
         return 2;
     }
-    
+
 
     madrip_error err;
     if (madrip_ctx_new(&ctx, &err) != MADRIP_OK) {
