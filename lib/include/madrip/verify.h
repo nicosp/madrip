@@ -47,6 +47,17 @@ typedef struct madrip_rip_log {
         uint32_t crc32;
         bool deemphasized;
     } tracks[MADRIP_MAX_TRACKS + 1];
+    /** By track number: a data track the rip kept ("Track NN (data,
+     * ...)"), its file as the log names it, and its CRC32 as written. */
+    struct {
+        bool kept;
+        int mode;            /**< 1 or 2; 0 not known */
+        bool raw;            /**< 2352-byte sectors, each with its EDC */
+        bool extracted;      /**< its files copied out: no file to check */
+        char file[512];
+        bool has_crc;
+        uint32_t crc32;
+    } data[MADRIP_MAX_TRACKS + 1];
 } madrip_rip_log;
 
 /**
@@ -116,6 +127,24 @@ typedef struct madrip_file_track {
     uint32_t shift_confidence, shift_total;
 } madrip_file_track;
 
+/** A data track's file, checked: a raw one's every sector against its
+ * EDC, and any against the log's CRC32. */
+typedef struct madrip_file_data_track {
+    int number;
+    char *path;          /**< where it was looked for */
+    int mode;            /**< 1 or 2; 0 not known */
+    bool raw;
+    /** Kept as a directory of its files: nothing to check. */
+    bool extracted;
+    bool found;
+    uint32_t sectors;    /**< raw: whole sectors; else 2048-byte ones */
+    bool whole;          /**< raw: a whole number of sectors */
+    uint32_t edc_checked, edc_errors;
+    uint32_t crc32;
+    bool in_log, log_matches;
+    uint32_t log_crc32;
+} madrip_file_data_track;
+
 typedef struct madrip_files_report {
     madrip_toc toc;
     bool toc_from_log;   /**< else from the cue sheet */
@@ -128,11 +157,19 @@ typedef struct madrip_files_report {
     int verified;
     int deemphasized;    /**< not checked */
     int log_mismatches;  /**< tracks whose CRC32 is not the log's */
+    /** The data tracks: the log's kept ones, and the cue sheet's raw ones
+     * (a mixed-mode disc's). */
+    size_t data_count;
+    madrip_file_data_track data[MADRIP_MAX_TRACKS];
+    /** Data tracks not found, not whole sectors, with sectors not as
+     * their EDC says, or not the log's. */
+    int data_problems;
 } madrip_files_report;
 
 /**
- * Read the cue sheet's files, and verify each audio track in them.  A
- * database that cannot be asked is not an error: its state says so.
+ * Read the cue sheet's files, and verify each audio track in them; check
+ * each data track's file (madrip_file_data_track).  A database that
+ * cannot be asked is not an error: its state says so.
  */
 MADRIP_API madrip_status madrip_verify_files(madrip_ctx *ctx,
                                              const madrip_files_options *o,

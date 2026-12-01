@@ -579,6 +579,42 @@
             <source>Cannot repair: %1</source>
             <translation type="unfinished">Δεν είναι δυνατή η επισκευή: %1</translation>
         </message>
+        <message>
+            <source>Track %1: data, </source>
+            <translation type="unfinished">Κομμάτι %1: δεδομένα, </translation>
+        </message>
+        <message>
+            <source>kept as its files, which are not checked</source>
+            <translation type="unfinished">κρατήθηκε ως αρχεία του, που δεν ελέγχονται</translation>
+        </message>
+        <message>
+            <source>%1 is not there</source>
+            <translation type="unfinished">το %1 δεν υπάρχει</translation>
+        </message>
+        <message>
+            <source>%1 of %2 sectors not as their EDC says</source>
+            <translation type="unfinished">%1 από %2 τομείς όχι όπως λέει το EDC τους</translation>
+        </message>
+        <message>
+            <source>%1 sectors, each as its EDC says</source>
+            <translation type="unfinished">%1 τομείς, ο καθένας όπως λέει το EDC του</translation>
+        </message>
+        <message>
+            <source>its user data (an ISO)</source>
+            <translation type="unfinished">τα δεδομένα χρήστη του (ένα ISO)</translation>
+        </message>
+        <message>
+            <source>; its CRC32 is the log&apos;s</source>
+            <translation type="unfinished">· το CRC32 του είναι αυτό του αρχείου καταγραφής</translation>
+        </message>
+        <message>
+            <source>; its CRC32 is not the log&apos;s: the file has changed</source>
+            <translation type="unfinished">· το CRC32 του δεν είναι αυτό του αρχείου καταγραφής: το αρχείο έχει αλλάξει</translation>
+        </message>
+        <message>
+            <source>, %1 data tracks not as they were ripped</source>
+            <translation type="unfinished">, %1 κομμάτια δεδομένων όχι όπως αντιγράφηκαν</translation>
+        </message>
     </context>
     <context>
         <name>SettingsDialog</name>

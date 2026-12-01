@@ -337,6 +337,40 @@ def check_data_tracks(madrip, cue, work):
                 moved = ('Addresses:    52 moved 2200 sectors' if start
                          else 'Addresses:    count from the track already')
                 assert moved in log, log
+            # madrip verify checks it: every raw sector against its EDC,
+            # the file against the log's CRC32; then a byte of its user
+            # data changed since.
+            sheet_path = os.path.join(out, 'Unknown Artist - Unknown Album.cue')
+            path = os.path.join(out, f'Unknown Artist - Unknown Album - '
+                                     f'Track {number:02d}.{ext}')
+            heading = (f'Track {number:02d}: data, Mode {mode}, ' +
+                       ('raw' if kind == 'raw' else 'its user data (an ISO)'))
+            err = run(madrip, 'verify', '--verify', 'none',
+                      sheet_path).stderr.decode()
+            assert heading in err, err
+            # (The audio tracks' CRCs are theirs: a data track's no longer
+            # takes the place of the one before it.)
+            assert "NOT the log's" not in err, err
+            after = err.split(heading)[1]
+            assert "as the log's" in after, err
+            assert ('EDC: ' + str(checked) + ' sectors, each as its EDC '
+                    'says') in after or kind != 'raw', err
+            with open(path, 'r+b') as f:
+                f.seek(20 * (2352 if kind == 'raw' else 2048) + 100)
+                b = f.read(1)
+                f.seek(-1, 1)
+                f.write(bytes([b[0] ^ 1]))
+            err = run(madrip, 'verify', '--verify', 'none', sheet_path,
+                      expect=3).stderr.decode()
+            after = err.split(heading)[1]
+            assert "NOT the log's" in after, err
+            assert ('EDC: 1 of ' in after) == (kind == 'raw'), err
+            assert '1 data tracks not as they were ripped' in err, err
+            if name == 'mixed' and kind == 'iso':
+                os.remove(path)
+                err = run(madrip, 'verify', '--verify', 'none', sheet_path,
+                          expect=3).stderr.decode()
+                assert 'NOT there' in err.split(heading)[1], err
         # Its files, copied out: with Rock Ridge's names (make_image.py's
         # A.TXT is a.text), the ISO they came from gone.
         out = os.path.join(work, f'data-{name}-directory')

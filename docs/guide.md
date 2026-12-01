@@ -245,7 +245,10 @@ changed since. The disc's TOC, which the databases' IDs need, comes from
 madrip's log beside the cue sheet, or `--log`'s; without one the disc is
 taken to be the cue sheet's, which an Enhanced CD is not.
 Tracks de-emphasised when written are not checked: their audio is not the
-disc's.
+disc's. Data tracks kept are checked too: a raw one's every sector
+against its EDC, and each file (raw or ISO) against the log's CRC32; a
+data track kept as its files is not. A data track not as it was ripped
+makes the exit status 3, as an audio track does.
 
 ## Repairing a rip
 

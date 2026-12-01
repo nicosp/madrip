@@ -434,15 +434,47 @@ void RipWorker::verifyRip(const QString &cue)
                    (t->in_log && !t->log_matches);
         emit message(bad ? MADRIP_LOG_WARNING : MADRIP_LOG_INFO, line);
     }
+    for (size_t i = 0; i < r->data_count; i++) {
+        const madrip_file_data_track *d = &r->data[i];
+        QString line = tr("Track %1: data, ").arg(d->number, 2, 10,
+                                                  QLatin1Char('0'));
+        bool bad = false;
+        if (d->extracted) {
+            line += tr("kept as its files, which are not checked");
+        } else if (!d->found) {
+            line += tr("%1 is not there").arg(QString::fromUtf8(d->path));
+            bad = true;
+        } else {
+            if (d->raw)
+                line += d->edc_errors
+                            ? tr("%1 of %2 sectors not as their EDC says")
+                                  .arg(d->edc_errors)
+                                  .arg(d->edc_checked)
+                            : tr("%1 sectors, each as its EDC says")
+                                  .arg(d->edc_checked);
+            else
+                line += tr("its user data (an ISO)");
+            if (d->in_log)
+                line += d->log_matches
+                            ? tr("; its CRC32 is the log's")
+                            : tr("; its CRC32 is not the log's: the file "
+                                 "has changed");
+            bad = !d->whole || d->edc_errors || (d->in_log && !d->log_matches);
+        }
+        emit message(bad ? MADRIP_LOG_WARNING : MADRIP_LOG_INFO, line);
+    }
     int checkable = static_cast<int>(r->count) - r->deemphasized;
     bool ok = (!fo.verify_count || r->verified == checkable) &&
-              !r->log_mismatches;
+              !r->log_mismatches && !r->data_problems;
     QString summary =
         fo.verify_count
             ? tr("%1 of %2 tracks verified").arg(r->verified).arg(checkable)
             : tr("%1 tracks read").arg(static_cast<qulonglong>(r->count));
     if (r->log_mismatches)
         summary += tr(", %1 not as the log has them").arg(r->log_mismatches);
+    if (r->data_problems)
+        summary += tr(", %1 data tracks not as they were ripped")
+                       .arg(r->data_problems);
     madrip_files_report_free(r);
     emit checked(summary, ok);
 }

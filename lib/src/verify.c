@@ -36,8 +36,108 @@ void madrip_files_report_free(madrip_files_report *r)
         return;
     for (size_t i = 0; i < r->count; i++)
         free(r->tracks[i].path);
+    for (size_t i = 0; i < r->data_count; i++)
+        free(r->data[i].path);
     free(r->log_path);
     free(r);
+}
+
+/* ------------------------------------------------------------------ */
+/* Data tracks                                                         */
+/* ------------------------------------------------------------------ */
+
+/* @file's last part, in the directory @beside_path is in. */
+static char *beside_file(const char *beside_path, const char *file)
+{
+    const char *base = file;
+    for (const char *p = file; *p; p++)
+        if (*p == '/' || *p == '\\')
+            base = p + 1;
+    size_t dir = strlen(beside_path);
+    while (dir && beside_path[dir - 1] != '/' && beside_path[dir - 1] != '\\')
+        dir--;
+    size_t n = strlen(base);
+    char *path = malloc(dir + n + 1);
+    if (path) {
+        memcpy(path, beside_path, dir);
+        memcpy(path + dir, base, n + 1);
+    }
+    return path;
+}
+
+/* Read @d's file: its CRC32, and a raw one's sectors against their EDC. */
+static void check_data_file(madrip_file_data_track *d)
+{
+    FILE *f = madrip_fopen(d->path, "rb");
+    if (!f)
+        return;
+    d->found = true;
+    uint32_t table[256];
+    if (d->raw)
+        madrip_edc_init(table);
+    enum { SECTOR = 2352, CHUNK = 64 * SECTOR };
+    unsigned char *buf = malloc(CHUNK);
+    uint64_t bytes = 0;
+    uint32_t crc = 0;
+    size_t n;
+    while (buf && (n = fread(buf, 1, CHUNK, f)) > 0) {
+        crc = madrip_crc32(crc, buf, n);
+        for (size_t i = 0; d->raw && i + SECTOR <= n; i += SECTOR) {
+            bool has = false;
+            if (!madrip_edc_check(table, buf + i, &has))
+                d->edc_errors++;
+            d->edc_checked += has;
+        }
+        bytes += n;
+    }
+    free(buf);
+    fclose(f);
+    d->crc32 = crc;
+    d->whole = !d->raw || bytes % SECTOR == 0;
+    d->sectors = (uint32_t)(bytes / (d->raw ? SECTOR : 2048));
+    d->log_matches = d->in_log && d->crc32 == d->log_crc32;
+}
+
+/* The data tracks: the log's kept ones, beside it, and the cue sheet's
+ * raw ones (a mixed-mode disc's, which it has as BINARY MODEn/2352). */
+static madrip_status check_data(const struct ripfiles *rf,
+                                madrip_files_report *r, madrip_error *err)
+{
+    const madrip_rip_log *log = rf->log;
+    const struct cue *c = rf->cue;
+    for (int n = 1; n <= MADRIP_MAX_TRACKS; n++) {
+        bool logged = log && rf->log_path && log->data[n].kept;
+        const struct cue_track *t = NULL;
+        for (int i = 0; i < c->track_count && !t; i++)
+            if (c->tracks[i].number == n && !c->tracks[i].audio &&
+                c->tracks[i].sector_bytes == 2352)
+                t = &c->tracks[i];
+        if (!logged && !t)
+            continue;
+        madrip_file_data_track *d = &r->data[r->data_count++];
+        d->number = n;
+        if (logged) {
+            d->mode = log->data[n].mode;
+            d->raw = log->data[n].raw;
+            d->extracted = log->data[n].extracted;
+            d->in_log = log->data[n].has_crc;
+            d->log_crc32 = log->data[n].crc32;
+            d->path = beside_file(rf->log_path, log->data[n].file);
+        } else {
+            d->raw = true;
+            d->path = madrip_strdup(c->files[t->file1].path);
+        }
+        if (!d->path)
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
+                                    "out of memory");
+        if (d->extracted)
+            continue;
+        check_data_file(d);
+        if (!d->found || !d->whole || d->edc_errors ||
+            (d->in_log && !d->log_matches))
+            r->data_problems++;
+    }
+    return MADRIP_OK;
 }
 
 /* A track's span on the timeline, in frames, and its checksums. */
@@ -341,6 +441,8 @@ madrip_status madrip_verify_files(madrip_ctx *ctx,
         neighbours(spans, count, i);
         judge(o, &r->toc, ar, ctdb, r, &spans[i]);
     }
+    if ((st = check_data(&rf, r, err)) != MADRIP_OK)
+        goto done;
     *report = r;
     r = NULL;
     madrip_clear_error(err);

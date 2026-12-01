@@ -189,10 +189,25 @@ static int32_t duration(const char *s)
     return time_sectors(s, '.', 74);
 }
 
+/* A data track's heading, "Track NN (data, Mode 1)": NN, or 0. */
+static int data_heading(const char *line, int *mode)
+{
+    int n = 0;
+    const char *p = line;
+    if (strncmp(p, "Track ", 6) != 0)
+        return 0;
+    for (p += 6; isdigit((unsigned char)*p) && n < 1000; p++)
+        n = n * 10 + (*p - '0');
+    if (strncmp(p, " (data", 6) != 0 || n < 1 || n > MADRIP_MAX_TRACKS)
+        return 0;
+    *mode = strstr(p, "Mode 1") ? 1 : strstr(p, "Mode 2") ? 2 : 0;
+    return n;
+}
+
 static void parse_madrip_log(char *text, madrip_rip_log *log)
 {
     bool in_toc = false;
-    int track = 0;
+    int track = 0, data = 0;
     for (char *line; (line = next_line(&text));) {
         if (strncmp(line, "Track   Start  Length", 21) == 0) {
             in_toc = true;
@@ -218,10 +233,35 @@ static void parse_madrip_log(char *text, madrip_rip_log *log)
             }
             continue;
         }
-        int heading = track_heading(line);
+        int heading = track_heading(line), mode = 0;
         if (heading && strncmp(skip_space(line), "Track ", 6) == 0 &&
             strlen(line) <= 9) {
             track = heading;
+            data = 0;
+            continue;
+        }
+        if ((heading = data_heading(line, &mode))) {
+            /* Its lines are its own, not the audio track's before it. */
+            track = 0;
+            data = heading;
+            log->data[data].kept = true;
+            log->data[data].mode = mode;
+            continue;
+        }
+        if (data) {
+            if (strncmp(line, "  File:", 7) == 0)
+                snprintf(log->data[data].file, sizeof(log->data[data].file),
+                         "%s", skip_space(line + 7));
+            else if (strncmp(line, "  Read:", 7) == 0)
+                log->data[data].raw = strstr(line, "(raw)") != NULL;
+            else if (strncmp(line, "  Files:", 8) == 0)
+                log->data[data].extracted = true;
+            else if (strncmp(line, "  CRC32:", 8) == 0 &&
+                     parse_hex32(skip_space(line + 8),
+                                 &log->data[data].crc32))
+                log->data[data].has_crc = true;
+            else if (line[0] && line[0] != ' ')
+                data = 0;
             continue;
         }
         if (!track)

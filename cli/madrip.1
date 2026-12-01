@@ -60,6 +60,9 @@ without one, the disc is taken to be the cue sheet's alone, which is
 wrong for an Enhanced CD.
 A track the log says was de-emphasised when written is not checked: its
 audio is not the disc's.
+Data tracks kept are checked too, without a database: a raw one's every
+sector against its EDC, and each file against the CRC32 the log gives
+it (found beside the log, by its name); one kept as its files is not.
 .TP
 .BI repair " CUE \fB\-o\fP DIR"
 Repair a rip from the CUETools database's parity data, which it keeps

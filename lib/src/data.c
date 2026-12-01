@@ -101,6 +101,17 @@ static bool edc_ok(const uint32_t table[256], const unsigned char *s,
     return !*has || edc(table, s + from, to - from) == stored;
 }
 
+void madrip_edc_init(uint32_t table[256])
+{
+    edc_table(table);
+}
+
+bool madrip_edc_check(const uint32_t table[256], const unsigned char *sector,
+                      bool *has)
+{
+    return edc_ok(table, sector, has);
+}
+
 /* What a raw sector is: 0 not data (no sync: audio), 1 Mode 1, 2 Mode 2
  * Form 1, 3 Mode 2 Form 2, -1 Mode 0 or unknown. */
 static int sector_kind(const unsigned char *s)

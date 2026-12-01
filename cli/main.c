@@ -809,6 +809,43 @@ static int cmd_verify(struct options *o)
         else
             fprintf(stderr, "          Not verified\n");
     }
+    for (size_t i = 0; i < r->data_count; i++) {
+        const madrip_file_data_track *d = &r->data[i];
+        fprintf(stderr, "Track %02d: data%s, %s: %s\n", d->number,
+                d->mode == 1   ? ", Mode 1"
+                : d->mode == 2 ? ", Mode 2"
+                               : "",
+                d->extracted ? "kept as its files"
+                : d->raw     ? "raw"
+                             : "its user data (an ISO)",
+                d->path);
+        if (d->extracted) {
+            fprintf(stderr, "          Its files are not checked\n");
+            continue;
+        }
+        if (!d->found) {
+            fprintf(stderr, "          NOT there\n");
+            continue;
+        }
+        if (d->raw && !d->whole)
+            fprintf(stderr, "          NOT whole sectors: cut short\n");
+        if (d->raw && d->edc_errors)
+            fprintf(stderr, "          EDC: %u of %u sectors NOT as their "
+                            "EDC says\n",
+                    d->edc_errors, d->edc_checked);
+        else if (d->raw)
+            fprintf(stderr, "          EDC: %u sectors, each as its EDC "
+                            "says\n",
+                    d->edc_checked);
+        fprintf(stderr, "          CRC32 %08X", d->crc32);
+        if (d->in_log)
+            fprintf(stderr, d->log_matches ? ", as the log's\n"
+                                           : ", NOT the log's %08X: the "
+                                             "file has changed\n",
+                    d->log_crc32);
+        else
+            fprintf(stderr, "\n");
+    }
     int checkable = (int)r->count - r->deemphasized;
     if (fo.verify_count) {
         fprintf(stderr, "Verified: %d of %d tracks", r->verified, checkable);
@@ -820,8 +857,11 @@ static int cmd_verify(struct options *o)
     if (r->log_mismatches)
         fprintf(stderr, "%d tracks' CRC32 is not the log's\n",
                 r->log_mismatches);
+    if (r->data_problems)
+        fprintf(stderr, "%d data tracks not as they were ripped\n",
+                r->data_problems);
     int code = (!fo.verify_count || r->verified == checkable) &&
-                       !r->log_mismatches
+                       !r->log_mismatches && !r->data_problems
                    ? EXIT_SUCCESS
                    : EXIT_INEXACT;
     madrip_files_report_free(r);

@@ -93,6 +93,13 @@ char *madrip_path_component(const char *name, size_t n);
 /* CRC-32 (IEEE, zlib's): start with 0, pass the result back in. */
 uint32_t madrip_crc32(uint32_t crc, const void *data, size_t size);
 
+/* Raw CD-ROM sectors' EDC (data.c): madrip_edc_init() fills the table;
+ * madrip_edc_check() says whether the 2352-byte @sector has one (*has)
+ * and matches it.  Audio, Mode 0 and Form 2 sectors without one pass. */
+void madrip_edc_init(uint32_t table[256]);
+bool madrip_edc_check(const uint32_t table[256], const unsigned char *sector,
+                      bool *has);
+
 char *madrip_strdup(const char *s);
 
 /* Other pressings (shift.c): a track's samples kept while it is read, for
