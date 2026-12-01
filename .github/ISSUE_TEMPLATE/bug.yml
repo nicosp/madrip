@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: A bug
+description: madrip does something wrong, or fails.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What madrip did, and what it should have done.
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How to make it happen
+      description: >-
+        The command you ran (or the steps in the window), and madrip's
+        output.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions
+      description: >-
+        What `madrip --version` prints, or the window's About, then Copy
+        versions: madrip's and its libraries'.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: >-
+        The operating system, and how madrip was installed (built from
+        source, the Flatpak...).
+    validations:
+      required: true
+  - type: input
+    id: drive
+    attributes:
+      label: Drive
+      description: For a problem reading a disc, the drive, as `madrip drives` names it.
+  - type: textarea
+    id: log
+    attributes:
+      label: The rip's log
+      description: >-
+        If there is one, attach it whole, as it is: it ends with a
+        checksum. For a problem with one disc, `madrip toc` too.

@@ -6,7 +6,8 @@ goes in.
 
 ## Reporting a bug
 
-Please include:
+A security problem is reported privately: see [SECURITY.md](SECURITY.md).
+Otherwise, the issue form asks for what helps. Please include:
 
 - **The versions:** `madrip --version`, or **About**, then **Copy
   versions**, in the window. Both list the libraries madrip runs with.

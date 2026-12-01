@@ -172,6 +172,7 @@ subdir('data')
 
 # Who wrote it, under what, and how to use it.
 install_data('AUTHORS', 'COPYING', 'README.md', 'CONTRIBUTING.md',
+             'SECURITY.md',
              install_dir: get_option('datadir') / 'doc' / 'madrip')
 install_data('docs/guide.md', 'docs/building.md', 'docs/library.md',
              install_dir: get_option('datadir') / 'doc' / 'madrip' / 'docs')
