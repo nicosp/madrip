@@ -220,7 +220,7 @@ static bool tree(struct walk *w, uint32_t root, uint32_t length, bool primary)
                     if (su + 14 <= len && r[su + 6] == 'X' && r[su + 7] == 'A')
                         su += 14;
                     if (su < len)
-                        ok = susp(w, base + (long)pos + su, r + su, len - su,
+                        ok = susp(w, base + (long)pos + (long)su, r + su, len - su,
                                   0);
                 }
                 ok = ok && !w->why[0];
