@@ -20,7 +20,9 @@ $ErrorActionPreference = 'Stop'
 
 # A program, stopping if it fails (PowerShell 5.1 does not for itself).
 function Invoke-Checked {
-    $exe, $rest = $args
+    # An array always: splatting a single string passes its characters.
+    $exe = $args[0]
+    $rest = @($args | Select-Object -Skip 1)
     & $exe @rest
     if ($LASTEXITCODE) { throw "$exe failed (exit status $LASTEXITCODE)" }
 }
