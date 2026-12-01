@@ -52,6 +52,7 @@ jobs:
         run: |
           # The window too: its test runs on Qt's offscreen platform.
           meson setup build ${{ matrix.setup }} ${{ matrix.werror }} -Dgui=enabled
+          meson compile -C build
           meson test -C build --print-errorlogs
 
   macos:
@@ -64,6 +65,7 @@ jobs:
       - name: Build and test
         run: |
           meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled
+          meson compile -C build
           meson test -C build --print-errorlogs
       # The app and its disk image, checked to start.
       - name: Make the app
@@ -92,6 +94,7 @@ jobs:
       - name: Build and test
         run: |
           meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled
+          meson compile -C build
           meson test -C build --print-errorlogs
 
   mingw:
@@ -117,6 +120,7 @@ jobs:
           # Qt from MSYS2: --wrap-mode=forcefallback is for madrip's own
           # libraries, which have wraps; Qt has none.
           meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled
+          meson compile -C build
           meson test -C build --print-errorlogs
 
   # Pull requests: the lines they change are formatted as .clang-format
