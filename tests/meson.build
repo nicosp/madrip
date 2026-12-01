@@ -61,6 +61,17 @@ test_accuraterip = executable('test_accuraterip', 'test_accuraterip.c',
   dependencies: madrip_dep)
 test('accuraterip', test_accuraterip, args: [image[0], image[1]])
 
+# Repairing from the CTDB's data: its internals, against CUETools' own
+# test vectors.
+test_ctdbfix = executable('test_ctdbfix', 'test_ctdbfix.c',
+  objects: libmadrip.extract_objects('src/ctdbfix.c', 'src/checksum.c',
+                                     'src/compat.c', 'src/status.c'),
+  include_directories: [madrip_inc, include_directories('../lib/src')],
+  c_args: ['-DMADRIP_BUILDING'] + static_args,
+  dependencies: dependency('threads'),
+  override_options: strict_options)
+test('ctdbfix', test_ctdbfix, timeout: 120)
+
 test_metadata = executable('test_metadata', 'test_metadata.c',
   override_options: strict_options,
   dependencies: madrip_dep)
