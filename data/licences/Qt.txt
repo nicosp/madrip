@@ -1,0 +1,12 @@
+madrip's window, madrip-gui, uses Qt 6 (https://www.qt.io), copyright The
+Qt Company Ltd. and other contributors, under the GNU Lesser General
+Public License, version 3: LGPL-3.0.txt here, with the GNU General Public
+License it builds on in COPYING.
+
+The Qt libraries in this package are as their makers built them, not
+changed: the Qt Company's on Windows, Homebrew's on macOS.  Their source
+is at https://download.qt.io/official_releases/qt/, and you may replace
+them with versions of your own.
+
+Qt includes code by others, under their own licences, which Qt lists at
+https://doc.qt.io/qt-6/licenses-used-in-qt.html.

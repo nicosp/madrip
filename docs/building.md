@@ -86,7 +86,9 @@ meson test -C build-asan
 window (`-Dgui=enabled`), with the command line beside it in
 `Contents/MacOS`, and a disk image of it. Qt's frameworks, and the other
 libraries they need, are copied into it by Qt's `macdeployqt` (Homebrew's
-`qt` has it), and it is signed ad hoc: Gatekeeper asks before opening it
+`qt` has it), with their licences and those of madrip's libraries in
+`Contents/Resources/licences` (`data/licences.sh`), and it is signed ad
+hoc: Gatekeeper asks before opening it
 the first time, as it is not notarised. It runs on the macOS and the
 processor it was built on and later (CI's: Apple silicon).
 

@@ -26,7 +26,22 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$build/gui/madrip-gui" "$build/cli/madrip" "$app/Contents/MacOS/"
 cp "$build/data/Info.plist" "$app/Contents/"
 cp "$here/../../COPYING" "$here/../../AUTHORS" "$here/../../README.md" \
-    "$app/Contents/Resources/"
+    "$here/../../NEWS.md" "$app/Contents/Resources/"
+# The licences of what the app carries: madrip's libraries', Qt's, and
+# those of the Homebrew libraries Qt needs, which macdeployqt copies in.
+licences=$app/Contents/Resources/licences
+sh "$here/../licences.sh" "$licences"
+if command -v brew >/dev/null; then
+    for f in qt $(brew deps --installed qt); do
+        prefix=$(brew --prefix "$f")
+        for l in "$prefix"/LICENSE* "$prefix"/LICENCE* "$prefix"/COPYING* \
+                 "$prefix"/NOTICE*; do
+            [ -f "$l" ] || continue
+            mkdir -p "$licences/homebrew/$f"
+            cp "$l" "$licences/homebrew/$f/"
+        done
+    done
+fi
 
 # The icon: macOS's sizes, from the PNGs make-icons.sh made (no 1024).
 iconset=$out/madrip.iconset

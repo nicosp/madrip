@@ -100,9 +100,14 @@ jobs:
           $d = "madrip-$v-windows-x64"
           New-Item -ItemType Directory $d | Out-Null
           Copy-Item build/cli/madrip.exe, build/gui/madrip-gui.exe $d
-          windeployqt --release --no-system-d3d-compiler --no-opengl-sw "$d/madrip-gui.exe"
+          # No vc_redist installer (the runtime's DLLs are copied below) and
+          # no Direct3D shader compilers (a Widgets window draws without).
+          windeployqt --release --no-compiler-runtime --no-system-d3d-compiler `
+            --no-system-dxc-compiler --no-opengl-sw "$d/madrip-gui.exe"
           Copy-Item "$env:VCToolsRedistDir/x64/Microsoft.VC*.CRT/*.dll" $d
           Copy-Item COPYING, AUTHORS, README.md, NEWS.md $d
+          # The licences of what the zip carries: its libraries', Qt's.
+          bash data/licences.sh "$d/licences"
           & "$d/madrip.exe" --version
           New-Item -ItemType Directory dist | Out-Null
           Compress-Archive -Path $d -DestinationPath "dist/$d.zip"
