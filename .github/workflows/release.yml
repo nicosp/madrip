@@ -1,0 +1,169 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# A release: on a tag vX.Y.Z, the source (with its subprojects), Windows
+# (a zip), macOS (a disk image) and the Flatpak, built, tested and
+# attached to a draft GitHub release, its notes NEWS.md's section, to be
+# looked over and published by hand.  Run by hand (workflow_dispatch), it
+# builds them all as artifacts, and publishes nothing.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # The tag, meson.build, the AppStream file and NEWS.md agree.
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          version=$(sed -n "s/^  version: '\(.*\)',$/\1/p" meson.build)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "meson.build: $version"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::the tag is $GITHUB_REF_NAME, meson.build's version $version"
+            exit 1
+          fi
+          latest=$(grep -o '<release version="[^"]*"' data/io.github.nicosp.madrip.metainfo.xml |
+                   head -1 | cut -d'"' -f2)
+          if [ "$latest" != "$version" ]; then
+            echo "::error::the AppStream file's latest release is $latest, not $version"
+            exit 1
+          fi
+          if ! grep -q "^## $version\b" NEWS.md; then
+            echo "::error::NEWS.md has no section for $version"
+            exit 1
+          fi
+
+  source:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Meson
+        run: sudo apt-get update && sudo apt-get install -y meson ninja-build
+      # With the subprojects: libcdio's and libcdio-paranoia's Meson builds
+      # are not released, so the source carries them.
+      - name: Make the source archive
+        run: |
+          meson subprojects download
+          meson setup build -Dgui=disabled -Dtests=false
+          meson dist -C build --no-tests --include-subprojects --formats xztar
+          mkdir dist
+          mv build/meson-dist/madrip-*.tar.xz dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-source
+          path: dist/
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Install Meson
+        run: pip install meson ninja
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.*'
+          arch: win64_msvc2022_64
+          cache: true
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Build and test
+        run: |
+          meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dbuildtype=release -Dgui=enabled
+          meson test -C build --print-errorlogs
+      # Both programs, Qt's DLLs and plugins (windeployqt), the MSVC
+      # runtime beside them, and the licences.
+      - name: Make the zip
+        shell: pwsh
+        run: |
+          $v = "${{ needs.version.outputs.version }}"
+          $d = "madrip-$v-windows-x64"
+          New-Item -ItemType Directory $d | Out-Null
+          Copy-Item build/cli/madrip.exe, build/gui/madrip-gui.exe $d
+          windeployqt --release --no-system-d3d-compiler --no-opengl-sw "$d/madrip-gui.exe"
+          Copy-Item "$env:VCToolsRedistDir/x64/Microsoft.VC*.CRT/*.dll" $d
+          Copy-Item COPYING, AUTHORS, README.md, NEWS.md $d
+          & "$d/madrip.exe" --version
+          New-Item -ItemType Directory dist | Out-Null
+          Compress-Archive -Path $d -DestinationPath "dist/$d.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: dist/
+
+  macos:
+    needs: version
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Meson and Qt
+        run: brew install meson ninja qt
+      - name: Build and test
+        run: |
+          meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dbuildtype=release -Dgui=enabled
+          meson test -C build --print-errorlogs
+      - name: Make the app
+        run: |
+          data/macos/make-app.sh build out
+          mkdir dist
+          mv out/madrip-*.dmg "dist/madrip-${{ needs.version.outputs.version }}-macos-arm64.dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: dist/
+
+  flatpak:
+    needs: version
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:kde-6.10
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          bundle: madrip-${{ needs.version.outputs.version }}-x86_64.flatpak
+          manifest-path: flatpak/io.github.nicosp.madrip.yml
+          cache-key: flatpak-release-${{ github.sha }}
+          upload-artifact: false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-flatpak
+          path: madrip-*.flatpak
+
+  # On a tag: a draft release with them all, for a person to publish.
+  release:
+    if: github.ref_type == 'tag'
+    needs: [version, source, windows, macos, flatpak]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: The draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=${{ needs.version.outputs.version }}
+          # NEWS.md's section for this version, without its heading.
+          awk -v v="$v" '/^## / { on = ($2 == v) ; next } on' NEWS.md > notes.md
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+            --title "madrip $v" --notes-file notes.md dist/*

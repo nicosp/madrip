@@ -20,7 +20,9 @@ built on, `libmadrip`.
 - **A checksummed log**, `madrip verify` to check a rip again later, and
   `madrip repair` to fix a damaged rip from the CTDB's parity data.
 
-madrip is young and has had no release yet.
+madrip is young: its first release is on its way ([NEWS.md](NEWS.md)).
+`libmadrip`'s API may change before 1.0, and on Windows and macOS madrip
+has been built and tested, but not yet used with a real drive.
 
 ![madrip-gui with a disc read and its CD-Text release chosen](docs/images/window.png)
 
@@ -28,7 +30,10 @@ madrip is young and has had no release yet.
 
 ## Getting it
 
-There are no packages yet: build it from source, or as a Flatpak, as
+Releases, when there are, have a source archive, a Windows zip, a macOS
+disk image and a Flatpak bundle, on the
+[releases page](https://github.com/nicosp/madrip/releases). Otherwise,
+build it from source, or as a Flatpak, as
 [docs/building.md](docs/building.md) describes. In short, with
 [Meson](https://mesonbuild.com):
 
