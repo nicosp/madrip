@@ -129,12 +129,33 @@ jobs:
           if (-not (Test-Path "$env:ProgramData/Microsoft/Windows/Start Menu/Programs/madrip.lnk")) {
             Write-Output "::error::the MSI made no Start menu shortcut"; exit 1
           }
+          $path = [Environment]::GetEnvironmentVariable('PATH', 'Machine')
+          if (-not ($path -split ';' | Where-Object { $_.TrimEnd('\') -eq $installed })) {
+            Write-Output "::error::the MSI did not put $installed on the PATH"; exit 1
+          }
           & (Join-Path $installed madrip.exe) --version
           $p = Start-Process msiexec -Wait -PassThru -ArgumentList '/x', "`"$msi`"", '/qn'
           if ($p.ExitCode) { exit $p.ExitCode }
-          if (Test-Path (Join-Path $installed madrip.exe)) {
-            Write-Output "::error::uninstalling left madrip.exe"; exit 1
+          # Nothing left behind: the folder, the shortcut, the registry
+          # key, the PATH entry.
+          $left = @()
+          if (Test-Path $installed) {
+            $left += "$installed, with: " +
+              ((Get-ChildItem -Recurse $installed | ForEach-Object FullName) -join ', ')
           }
+          if (Test-Path "$env:ProgramData/Microsoft/Windows/Start Menu/Programs/madrip.lnk") {
+            $left += 'the Start menu shortcut'
+          }
+          if (Test-Path 'HKLM:/Software/madrip') { $left += 'HKLM\Software\madrip' }
+          $path = [Environment]::GetEnvironmentVariable('PATH', 'Machine')
+          if ($path -split ';' | Where-Object { $_.TrimEnd('\') -eq $installed }) {
+            $left += 'the PATH entry'
+          }
+          if ($left) {
+            $left | ForEach-Object { Write-Output "::error::uninstalling left $_" }
+            exit 1
+          }
+          Write-Output 'installed, then uninstalled leaving nothing behind'
       - uses: actions/upload-artifact@v4
         with:
           name: release-windows
