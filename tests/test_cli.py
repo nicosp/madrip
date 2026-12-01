@@ -63,6 +63,12 @@ def run(madrip, *args, expect=0, env=None):
     if p.returncode != expect:
         sys.exit(f'madrip {" ".join(args)}: exit {p.returncode}, wanted '
                  f'{expect}\n{p.stderr.decode(errors="replace")}')
+    # Text ends its lines with CR LF on Windows; audio on stdout (-o -) is
+    # bytes as they are.
+    pcm = any(a == '-o' and b == '-' for a, b in zip(args, args[1:]))
+    if not pcm:
+        p.stdout = p.stdout.replace(b'\r\n', b'\n')
+    p.stderr = p.stderr.replace(b'\r\n', b'\n')
     return p
 
 

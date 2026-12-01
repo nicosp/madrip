@@ -33,6 +33,8 @@
 #include <direct.h>
 #include <fcntl.h>
 #include <io.h>
+#include <windows.h>
+#include <shellapi.h>
 #define isatty _isatty
 #define fileno _fileno
 #else
@@ -814,6 +816,66 @@ static int cmd_verify(struct options *o)
     madrip_files_report_free(r);
     return code;
 }
+
+#ifdef _WIN32
+/* UTF-8 of a wide string, malloc'd; NULL if it cannot be. */
+static char *utf8_of(const wchar_t *w)
+{
+    int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, NULL, 0, NULL, NULL);
+    char *s = n > 0 ? malloc((size_t)n) : NULL;
+    if (s && WideCharToMultiByte(CP_UTF8, 0, w, -1, s, n, NULL, NULL) != n) {
+        free(s);
+        s = NULL;
+    }
+    return s;
+}
+
+/* fopen() for a UTF-8 path: Windows' fopen() takes the ANSI code page. */
+static FILE *utf8_fopen(const char *path, const char *mode)
+{
+    wchar_t wpath[MAX_PATH * 2], wmode[8];
+    if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wpath,
+                             MAX_PATH * 2) ||
+        !MultiByteToWideChar(CP_UTF8, 0, mode, -1, wmode, 8))
+        return NULL;
+    return _wfopen(wpath, wmode);
+}
+#define fopen utf8_fopen
+
+static UINT console_cp;
+
+static void restore_console(void)
+{
+    SetConsoleOutputCP(console_cp);
+}
+
+/* madrip's strings are UTF-8, so its arguments are taken as UTF-8 from
+ * the wide command line (argv is in the ANSI code page), and the console
+ * shows what it prints as UTF-8, as it was set back at exit.  The strings
+ * are kept until the process ends. */
+static char **utf8_argv(int *argc, char **argv)
+{
+    console_cp = GetConsoleOutputCP();
+    if (console_cp && console_cp != CP_UTF8 && SetConsoleOutputCP(CP_UTF8))
+        atexit(restore_console);
+    int n = 0;
+    wchar_t **w = CommandLineToArgvW(GetCommandLineW(), &n);
+    char **v = w && n > 0 ? calloc((size_t)n + 1, sizeof(*v)) : NULL;
+    for (int i = 0; v && i < n; i++)
+        if (!(v[i] = utf8_of(w[i]))) {
+            while (i--)
+                free(v[i]);
+            free(v);
+            v = NULL;
+        }
+    if (w)
+        LocalFree(w);
+    if (!v)
+        return argv; /* as it is, then */
+    *argc = n;
+    return v;
+}
+#endif
 
 static int cmd_check_log(int argc, char **argv, int first)
 {
@@ -1833,6 +1895,9 @@ static int run(int argc, char **argv, struct options *o)
 
 int main(int argc, char **argv)
 {
+#ifdef _WIN32
+    argv = utf8_argv(&argc, argv);
+#endif
     struct options o = {0};
     o.paranoia = -1;
     o.replaygain = -1;

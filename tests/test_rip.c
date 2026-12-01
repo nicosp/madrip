@@ -13,6 +13,21 @@
 
 #include <madrip/madrip.h>
 
+#ifdef _WIN32
+#include <windows.h>
+/* fopen() for a UTF-8 path, as madrip opens them: the album's name, and so
+ * the log's, is not ASCII. */
+static FILE *utf8_fopen(const char *path, const char *mode)
+{
+    wchar_t wpath[1024], wmode[8];
+    if (!MultiByteToWideChar(CP_UTF8, 0, path, -1, wpath, 1024) ||
+        !MultiByteToWideChar(CP_UTF8, 0, mode, -1, wmode, 8))
+        return NULL;
+    return _wfopen(wpath, wmode);
+}
+#define fopen utf8_fopen
+#endif
+
 static int failures;
 
 #define CHECK(cond)                                                          \

@@ -43,6 +43,11 @@ if cc.get_argument_syntax() == 'msvc'
   add_project_arguments('-D_CRT_SECURE_NO_WARNINGS', '-D_CRT_NONSTDC_NO_WARNINGS',
                         language: 'c')
 endif
+# MinGW: C99's printf (%zu, %lld), which the old MSVCRT lacks, and the
+# format checks that go with it.
+if host_machine.system() == 'windows' and cc.get_argument_syntax() != 'msvc'
+  add_project_arguments('-D__USE_MINGW_ANSI_STDIO=1', language: 'c')
+endif
 
 # libcdio and libcdio-paranoia come from the system when they are new
 # enough, and otherwise from the wraps in subprojects/, which point at
