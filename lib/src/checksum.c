@@ -18,17 +18,6 @@
 #define SKIP_FRAMES (5 * MADRIP_FRAMES_PER_SECTOR)
 
 /* CRC-32 (IEEE 802.3, reflected 0xEDB88320), as zlib's. */
-static const uint32_t crc_table[256];
-
-uint32_t madrip_crc32(uint32_t crc, const void *data, size_t size)
-{
-    const unsigned char *b = data;
-    crc = ~crc;
-    for (size_t i = 0; i < size; i++)
-        crc = crc_table[(crc ^ b[i]) & 0xFF] ^ (crc >> 8);
-    return ~crc;
-}
-
 static const uint32_t crc_table[256] = {
     0x00000000u, 0x77073096u, 0xEE0E612Cu, 0x990951BAu, 0x076DC419u, 0x706AF48Fu,
     0xE963A535u, 0x9E6495A3u, 0x0EDB8832u, 0x79DCB8A4u, 0xE0D5E91Eu, 0x97D2D988u,
@@ -74,6 +63,15 @@ static const uint32_t crc_table[256] = {
     0x54DE5729u, 0x23D967BFu, 0xB3667A2Eu, 0xC4614AB8u, 0x5D681B02u, 0x2A6F2B94u,
     0xB40BBE37u, 0xC30C8EA1u, 0x5A05DF1Bu, 0x2D02EF8Du,
 };
+
+uint32_t madrip_crc32(uint32_t crc, const void *data, size_t size)
+{
+    const unsigned char *b = data;
+    crc = ~crc;
+    for (size_t i = 0; i < size; i++)
+        crc = crc_table[(crc ^ b[i]) & 0xFF] ^ (crc >> 8);
+    return ~crc;
+}
 
 void madrip_checksum_init(madrip_checksum *c, uint64_t frames, bool first,
                           bool last)

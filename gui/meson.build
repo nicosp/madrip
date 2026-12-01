@@ -36,9 +36,17 @@ icons = qt6.compile_resources(name: 'madrip_icons',
 # count.  Their version is asked with -version (Meson asks --version,
 # which they refuse; it can be told otherwise only from Meson 1.5).
 translation_languages = ['el']
-qt6_bins = [qt6_dep.get_variable(pkgconfig: 'bindir', configtool: 'QT_HOST_BINS',
-                                 default_value: '/usr/lib/qt6/bin'),
-            '/usr/lib/qt6/bin', '/usr/lib/qt6/libexec']
+qt6_bins = []
+qt6_bindir = qt6_dep.get_variable(pkgconfig: 'bindir',
+                                  configtool: 'QT_HOST_BINS', default_value: '')
+if qt6_bindir != ''
+  qt6_bins += qt6_bindir
+endif
+# Where Debian and others keep Qt 6's tools, off PATH.  Not on Windows,
+# where Meson takes no path without a drive.
+if build_machine.system() != 'windows'
+  qt6_bins += ['/usr/lib/qt6/bin', '/usr/lib/qt6/libexec']
+endif
 
 # A Qt tool named @name, of Qt 6 or later, or a not-found program.
 qt6_tools = {}

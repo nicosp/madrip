@@ -100,7 +100,7 @@ int madrip_dir_each(const char *dir, void (*fn)(void *, const char *),
 bool madrip_file_age(const char *path, int64_t *seconds)
 {
     wchar_t *w = widen(path);
-    struct _stat64 st;
+    struct _stat64 st = {0};
     bool ok = w && _wstat64(w, &st) == 0;
     free(w);
     if (ok)

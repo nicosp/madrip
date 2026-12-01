@@ -106,12 +106,21 @@ cjson_dep = dependency('libcjson', version: '>= 1.7.10')
 # Network providers (MusicBrainz) need libcurl 7.57 or newer, which shares
 # connections between handles.  From the wrap, only HTTP(S), without the
 # curl tool and tests.
+# Its TLS is the system's on Windows (Schannel) and macOS (Secure
+# Transport): an OpenSSL found there, Homebrew's say, may be one the
+# wrap's curl cannot build with.
+curl_tls = []
+if host_machine.system() == 'windows'
+  curl_tls = ['openssl=disabled', 'schannel=enabled']
+elif host_machine.system() == 'darwin'
+  curl_tls = ['openssl=disabled', 'secure-transport=enabled']
+endif
 curl_dep = dependency('libcurl', version: '>= 7.57.0',
   required: get_option('network'),
   default_options: ['tool=disabled', 'tests=disabled', 'unittests=disabled',
                     'brotli=disabled', 'zstd=disabled', 'psl=disabled',
                     'idn=disabled', 'ssh=disabled', 'ldap=disabled',
-                    'ldaps=disabled', 'gss-api=disabled'])
+                    'ldaps=disabled', 'gss-api=disabled'] + curl_tls)
 
 # Our warnings are for our code: the libraries' headers are included as
 # system headers, so that what they declare (twice, say) is not reported in

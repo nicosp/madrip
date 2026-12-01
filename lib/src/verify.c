@@ -833,7 +833,7 @@ static int feed(void *opaque, const int16_t *samples, size_t frames)
 static madrip_status feed_silence(struct pass *p, uint64_t frames,
                                   madrip_error *err)
 {
-    static const int16_t zeros[2 * 1024];
+    static const int16_t zeros[2 * 1024] = {0};
     while (frames) {
         size_t n = frames < 1024 ? (size_t)frames : 1024;
         if (feed(p, zeros, n) != 0)
