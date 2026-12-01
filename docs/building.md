@@ -41,10 +41,14 @@ sudo apt install qt6-base-dev qt6-base-dev-tools qt6-l10n-tools
 libcdio and libcdio-paranoia come from the wraps there: the
 distributions' are older than the 2.3 madrip needs.
 
+On macOS, madrip uses the system's own libcurl, which has Apple's TLS
+and the system's certificates. curl's wrap is curl 8.23.0, with the Meson
+build proposed for WrapDB, kept in `subprojects/packagefiles/curl` until
+WrapDB has it; on Windows it uses the system's TLS (Schannel).
+
 To build the libraries from the wraps into a self-contained binary (curl
-still from the system, as its wrap would also build OpenSSL; on Windows and
-macOS, where it uses the system's TLS, `--wrap-mode=forcefallback` takes it
-from its wrap too):
+still from the system on Linux, as its wrap would need OpenSSL; on Windows
+`--wrap-mode=forcefallback` takes it from its wrap too):
 
 ```sh
 meson setup build -Ddefault_library=static \

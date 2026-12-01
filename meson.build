@@ -109,23 +109,36 @@ endif
 libebur128_dep = dependency('libebur128', version: '>= 1.2.4')
 cjson_dep = dependency('libcjson', version: '>= 1.7.10')
 # Network providers (MusicBrainz) need libcurl 7.57 or newer, which shares
-# connections between handles.  From the wrap, only HTTP(S), without the
-# curl tool and tests.
-# Its TLS is the system's on Windows (Schannel) and macOS (Secure
-# Transport): an OpenSSL found there, Homebrew's say, may be one the
-# wrap's curl cannot build with.
+# connections between handles.
+curl_dep = dependency('', required: false)
+if host_machine.system() == 'darwin' and get_option('network').allowed()
+  # macOS's own libcurl: Apple's TLS and the system's certificates, which a
+  # curl built here would have neither of.  The SDK has no pkg-config file
+  # for it, so it is found as a library.
+  mac_curl = cc.find_library('curl', has_headers: ['curl/curl.h'],
+                             required: false)
+  if mac_curl.found() and cc.compute_int('LIBCURL_VERSION_NUM',
+                                         prefix: '#include <curl/curl.h>',
+                                         dependencies: mac_curl) >= 0x073900
+    curl_dep = mac_curl
+  endif
+endif
+# Elsewhere the system's, or the wrap's: only HTTP(S), without the curl tool
+# and tests, and on Windows with its TLS (Schannel).  The wrap's asks for
+# C11, which hides what glibc declares only for GNU C (explicit_bzero(),
+# strerror_r()), an error since GCC 14: gnu11.
 curl_tls = []
 if host_machine.system() == 'windows'
   curl_tls = ['openssl=disabled', 'schannel=enabled']
-elif host_machine.system() == 'darwin'
-  curl_tls = ['openssl=disabled', 'secure-transport=enabled']
 endif
-curl_dep = dependency('libcurl', version: '>= 7.57.0',
-  required: get_option('network'),
-  default_options: ['tool=disabled', 'tests=disabled', 'unittests=disabled',
-                    'brotli=disabled', 'zstd=disabled', 'psl=disabled',
-                    'idn=disabled', 'ssh=disabled', 'ldap=disabled',
-                    'ldaps=disabled', 'gss-api=disabled'] + curl_tls)
+if not curl_dep.found()
+  curl_dep = dependency('libcurl', version: '>= 7.57.0',
+    required: get_option('network'),
+    default_options: ['tool=disabled', 'tests=disabled', 'unittests=disabled',
+                      'brotli=disabled', 'zstd=disabled', 'psl=disabled',
+                      'idn=disabled', 'ssh=disabled', 'ldap=disabled',
+                      'ldaps=disabled', 'gss-api=disabled', 'c_std=gnu11'] + curl_tls)
+endif
 
 # Our warnings are for our code: the libraries' headers are included as
 # system headers, so that what they declare (twice, say) is not reported in
