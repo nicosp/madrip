@@ -1212,6 +1212,71 @@ static madrip_status track_paths(madrip_rip *r, struct ripped *done,
 /* Rip track @n of the TOC, or with @n 0 the audio before track 1's
  * INDEX 01 (@t then describes it: sectors 0 on).  *@silent says whether
  * it was digital silence; for track 0 that is not kept. */
+/* A read's temporary file: the track's first file's name and this, then
+ * 1 or 2. */
+#define READ_SUFFIX ".madrip-read"
+/* One that has not changed for this long is a rip's that was stopped
+ * (a read writes as it goes, and the encoding after takes seconds). */
+#define STALE_SECONDS 600
+
+struct sweep {
+    madrip_rip *r;
+    const char *dir;
+    int removed;
+};
+
+static void sweep_one(void *opaque, const char *name)
+{
+    struct sweep *w = opaque;
+    size_t n = strlen(name), sl = sizeof(READ_SUFFIX) - 1;
+    if (n <= sl + 1 || strncmp(name + n - sl - 1, READ_SUFFIX, sl) != 0 ||
+        (name[n - 1] != '1' && name[n - 1] != '2'))
+        return;
+    size_t len = strlen(w->dir) + n + 2;
+    char *path = malloc(len);
+    if (!path)
+        return;
+    snprintf(path, len, "%s/%s", w->dir, name);
+    int64_t age;
+    if (madrip_file_age(path, &age) && age >= STALE_SECONDS &&
+        madrip_remove(path) == 0)
+        w->removed++;
+    free(path);
+}
+
+/* Reads left behind by a rip that was stopped (killed, or crashed):
+ * @beside's own, and any old one in its directory. */
+static void remove_stale_reads(madrip_rip *r, const char *beside)
+{
+    size_t len = strlen(beside) + sizeof(READ_SUFFIX) + 4;
+    char *path = malloc(len);
+    if (!path)
+        return;
+    int removed = 0;
+    for (int i = 1; i <= 2; i++) {
+        snprintf(path, len, "%s" READ_SUFFIX "%d", beside, i);
+        FILE *f = madrip_fopen(path, "rb");
+        if (f) {
+            fclose(f);
+            removed += madrip_remove(path) == 0;
+        }
+    }
+    /* Its directory: up to the last separator. */
+    size_t cut = 0;
+    for (size_t i = 0; beside[i]; i++)
+        if (beside[i] == '/' || beside[i] == '\\')
+            cut = i;
+    memcpy(path, beside, cut);
+    path[cut] = '\0';
+    struct sweep w = {r, cut ? path : ".", 0};
+    madrip_dir_each(w.dir, sweep_one, &w);
+    removed += w.removed;
+    if (removed)
+        say(r, MADRIP_LOG_INFO, "%d reads left behind by a rip that was "
+                                "stopped removed", removed);
+    free(path);
+}
+
 /* One read of a track: its samples kept in a temporary file, with their
  * checksums (and, for other pressings, the samples at its ends). */
 struct track_read {
@@ -1246,10 +1311,10 @@ static madrip_status read_once(madrip_rip *r, int n, const madrip_track *t,
 {
     const char *beside = r->to_stdout || !done->paths[0] ? "madrip-track"
                                                           : done->paths[0];
-    size_t len = strlen(beside) + 16;
+    size_t len = strlen(beside) + sizeof(READ_SUFFIX) + 4;
     if (!(tr->path = malloc(len)))
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
-    snprintf(tr->path, len, "%s.read%d", beside, which);
+    snprintf(tr->path, len, "%s" READ_SUFFIX "%d", beside, which);
     if (!(tr->f = madrip_fopen(tr->path, "w+b")))
         return madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot create",
                                 tr->path);
@@ -1383,6 +1448,8 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
     struct progress progress = {r, n, 0, plain ? 2 : 1};
     struct track_read first = {0}, second = {0};
     const struct track_read *use = &first;
+    remove_stale_reads(r, r->to_stdout || !done->paths[0] ? "madrip-track"
+                                                          : done->paths[0]);
     st = read_once(r, n, t, done, frames,
                    plain ? MADRIP_PARANOIA_OFF : r->o.paranoia, 1, &progress,
                    &first, err);

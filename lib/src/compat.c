@@ -15,7 +15,10 @@
 
 #ifdef _WIN32
 #include <direct.h> /* _wmkdir */
+#include <sys/stat.h>
+#include <time.h>
 #else
+#include <dirent.h>
 #include <sys/stat.h>
 #include <time.h>
 #endif
@@ -67,6 +70,44 @@ int madrip_fseek64(FILE *f, int64_t offset, int whence)
     return _fseeki64(f, offset, whence);
 }
 
+int madrip_dir_each(const char *dir, void (*fn)(void *, const char *),
+                    void *opaque)
+{
+    size_t n = strlen(dir);
+    char *pattern = malloc(n + 3);
+    if (!pattern)
+        return -1;
+    memcpy(pattern, dir, n);
+    memcpy(pattern + n, "\\*", 3);
+    wchar_t *w = widen(pattern);
+    free(pattern);
+    WIN32_FIND_DATAW fd;
+    HANDLE h = w ? FindFirstFileW(w, &fd) : INVALID_HANDLE_VALUE;
+    free(w);
+    if (h == INVALID_HANDLE_VALUE)
+        return -1;
+    do {
+        char name[MAX_PATH * 4];
+        if (WideCharToMultiByte(CP_UTF8, 0, fd.cFileName, -1, name,
+                                (int)sizeof(name), NULL, NULL) > 0 &&
+            strcmp(name, ".") != 0 && strcmp(name, "..") != 0)
+            fn(opaque, name);
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    return 0;
+}
+
+bool madrip_file_age(const char *path, int64_t *seconds)
+{
+    wchar_t *w = widen(path);
+    struct _stat64 st;
+    bool ok = w && _wstat64(w, &st) == 0;
+    free(w);
+    if (ok)
+        *seconds = (int64_t)(time(NULL) - st.st_mtime);
+    return ok;
+}
+
 int64_t madrip_ftell64(FILE *f)
 {
     return _ftelli64(f);
@@ -90,6 +131,28 @@ int madrip_rename(const char *from, const char *to)
 int madrip_fseek64(FILE *f, int64_t offset, int whence)
 {
     return fseeko(f, (off_t)offset, whence);
+}
+
+int madrip_dir_each(const char *dir, void (*fn)(void *, const char *),
+                    void *opaque)
+{
+    DIR *d = opendir(dir);
+    if (!d)
+        return -1;
+    for (struct dirent *e; (e = readdir(d));)
+        if (strcmp(e->d_name, ".") != 0 && strcmp(e->d_name, "..") != 0)
+            fn(opaque, e->d_name);
+    closedir(d);
+    return 0;
+}
+
+bool madrip_file_age(const char *path, int64_t *seconds)
+{
+    struct stat st;
+    if (stat(path, &st) != 0)
+        return false;
+    *seconds = (int64_t)(time(NULL) - st.st_mtime);
+    return true;
 }
 
 int64_t madrip_ftell64(FILE *f)

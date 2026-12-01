@@ -603,7 +603,7 @@ def main():
             with open(os.path.join(out, name), 'rb') as f, \
                     open(os.path.join(plain_base, name), 'rb') as g:
                 assert f.read() == g.read(), (which, name)
-        assert not [f for f in os.listdir(out) if '.read' in f], \
+        assert not [f for f in os.listdir(out) if '.madrip-read' in f], \
             os.listdir(out)
     with open(os.path.join(work + '-plain-badar',
                            'Unknown Artist - Unknown Album.log'),

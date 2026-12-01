@@ -23,6 +23,12 @@ int madrip_remove(const char *path);
 int madrip_rename(const char *from, const char *to);
 /* Make the directory @path; 0 if it is there already. */
 int madrip_mkdir(const char *path);
+/* Call @fn with each name in the directory @dir ("." and ".." left out);
+ * -1 if it cannot be listed. */
+int madrip_dir_each(const char *dir, void (*fn)(void *opaque, const char *name),
+                    void *opaque);
+/* Seconds since @path was last changed; false if it cannot be told. */
+bool madrip_file_age(const char *path, int64_t *seconds);
 int madrip_fseek64(FILE *f, int64_t offset, int whence);
 int64_t madrip_ftell64(FILE *f);
 

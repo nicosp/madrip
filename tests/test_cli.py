@@ -12,6 +12,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import time
 
 # Reference tools (flac, metaflac, ffmpeg) run without the test's library
 # path: in a sanitizer build it points at instrumented libraries, which a
@@ -356,6 +357,30 @@ def check_data_tracks(madrip, cue, work):
             '-o', out, expect=2)
 
 
+def check_stale_reads(madrip, cue, work):
+    """Reads a stopped rip left behind: the track's own removed, an old
+    one beside it too; a fresh one (another rip's, under way) and what is
+    not a read kept."""
+    out = os.path.join(work, 'stale')
+    os.makedirs(out, exist_ok=True)
+    names = {'01.pcm.madrip-read1': 0, 'other.flac.madrip-read2': 3600,
+             'fresh.flac.madrip-read1': 0, 'notes.madrip-read1x': 3600}
+    now = time.time()
+    for name, age in names.items():
+        with open(os.path.join(out, name), 'wb') as f:
+            f.write(b'left behind')
+        os.utime(os.path.join(out, name), (now - age, now - age))
+    p = run(madrip, 'rip', '-m', 'none', '--verify', 'none', '-f', 'pcm',
+            '-n', '%tracknumber%', '-t', '1', '-d', cue, '-o', out)
+    assert b'2 reads left behind by a rip that was stopped removed' in \
+        p.stderr, p.stderr
+    left = sorted(os.listdir(out))
+    assert 'fresh.flac.madrip-read1' in left and \
+        'notes.madrip-read1x' in left, left
+    assert not [f for f in left if f in ('01.pcm.madrip-read1',
+                                         'other.flac.madrip-read2')], left
+
+
 def check_verify_none(madrip, cue, work):
     """--verify none: no database asked, nothing verified, and the log says
     so; what is not a method, or is one twice, a usage error (double-read
@@ -613,6 +638,7 @@ def main():
     check_deemphasis(madrip, cue, work, track_bytes)
     check_track_tags(madrip, cue, work)
     check_verify_none(madrip, cue, work)
+    check_stale_reads(madrip, cue, work)
     check_data_tracks(madrip, cue, work)
     check_silent(madrip, cue, work, track_bytes)
     if 'mp3' in built:
