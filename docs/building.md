@@ -80,6 +80,44 @@ meson setup build-asan -Db_sanitize=address,undefined -Dstrict=true
 meson test -C build-asan
 ```
 
+## Packages
+
+The packages a release has, each made by a script that CI runs too, so
+that one made by hand is the same:
+
+| Package | Made by | Or |
+|---|---|---|
+| Source, with the subprojects | `meson dist -C build --include-subprojects` | |
+| Windows zip | `data/windows/package.ps1` | `meson compile -C build package` |
+| Windows installer (MSI) | the same, with `-Msi` | `meson compile -C build package-msi` |
+| macOS app and disk image | `data/macos/make-app.sh` | `meson compile -C build package` |
+| Flatpak bundle | `flatpak/make-bundle.sh` | `meson compile -C build package` |
+
+The `package` targets build what they need first and put the packages in
+`build/packages`.
+
+## Windows zip and installer
+
+`data/windows/package.ps1 -Build BUILD -Out OUT [-Msi]` makes
+`madrip-VERSION-windows-x64.zip` from an MSVC build: both programs, Qt's
+DLLs and plugins (`windeployqt`), the MSVC runtime beside them, the
+documentation and `licences\`. It checks that every DLL the programs and
+Qt need is in it or is Windows' own, and that the command line starts.
+With `-Msi`, it also makes `madrip-VERSION-windows-x64.msi` of the same
+files with [WiX](https://wixtoolset.org) 5 (`data/windows/madrip.wxs`):
+installed for every user in `Program Files\madrip`, the window in the
+Start menu, `madrip.exe` on the PATH; a later version replaces an earlier
+one, and it uninstalls from Settings. Neither is signed, so SmartScreen
+warns before the first start.
+
+From a Visual Studio x64 developer prompt, with Qt's `bin` on the PATH:
+
+```powershell
+dotnet tool install --global wix --version 5.0.2
+meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dbuildtype=release -Dgui=enabled
+meson compile -C build package-msi
+```
+
 ## macOS app
 
 `data/macos/make-app.sh BUILD OUT` makes `madrip.app` from a build with the
@@ -99,6 +137,8 @@ meson compile -C build
 data/macos/make-app.sh build dist
 ```
 
+It ends by mounting the disk image and starting both programs from it.
+
 ## Flatpak
 
 `flatpak/io.github.nicosp.madrip.yml` builds the window and the command line
@@ -112,6 +152,9 @@ flatpak-builder --user --install --force-clean build-dir \
 flatpak run io.github.nicosp.madrip                    # the window
 flatpak run --command=madrip io.github.nicosp.madrip rip   # the command line
 ```
+
+`flatpak/make-bundle.sh OUT VERSION` builds it the same way into a single
+file, `madrip-VERSION-ARCH.flatpak`, that `flatpak install --user` takes.
 
 It may use the CD drive (`--device=all`), the network (MusicBrainz,
 AccurateRip, the CTDB, the Cover Art Archive) and `~/Music`, where rips go

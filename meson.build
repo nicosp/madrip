@@ -218,6 +218,40 @@ if get_option('tests')
   subdir('tests')
 endif
 
+# Packages, as the release workflow makes them, into BUILD/packages:
+# meson compile -C BUILD package (and package-msi on Windows).  Windows: the
+# zip (data/windows/package.ps1, from a Visual Studio developer prompt);
+# macOS: the app and its disk image (data/macos/make-app.sh, the window
+# built); elsewhere: the Flatpak bundle (flatpak/make-bundle.sh, from the
+# source tree).  The source: meson dist --include-subprojects.
+package_out = meson.project_build_root() / 'packages'
+if get_option('cli').allowed() and host_machine.system() == 'windows'
+  powershell = find_program('pwsh', 'powershell', required: false)
+  if powershell.found()
+    package_deps = [madrip_exe]
+    if gui_enabled
+      package_deps += madrip_gui
+    endif
+    foreach target : [['package', []], ['package-msi', ['-Msi']]]
+      run_target(target[0],
+        command: [powershell, '-NoProfile', '-ExecutionPolicy', 'Bypass',
+                  '-File', files('data/windows/package.ps1'),
+                  '-Build', meson.project_build_root(),
+                  '-Out', package_out] + target[1],
+        depends: package_deps)
+    endforeach
+  endif
+elif get_option('cli').allowed() and gui_enabled and host_machine.system() == 'darwin'
+  run_target('package',
+    command: [find_program('data/macos/make-app.sh'),
+              meson.project_build_root(), package_out],
+    depends: [madrip_exe, madrip_gui])
+elif host_machine.system() == 'linux'
+  run_target('package',
+    command: [find_program('flatpak/make-bundle.sh'), package_out,
+              meson.project_version()])
+endif
+
 summary({
   'libcdio': libcdio_dep.version(),
   'libcdio-paranoia': libcdio_paranoia_dep.version(),

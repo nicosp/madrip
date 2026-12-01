@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # A release: on a tag vX.Y.Z, the source (with its subprojects), Windows
-# (a zip), macOS (a disk image) and the Flatpak, built, tested and
+# (a zip and an MSI), macOS (a disk image) and the Flatpak, built, tested and
 # attached to a draft GitHub release, its notes NEWS.md's section, to be
 # looked over and published by hand.  Run by hand (workflow_dispatch), it
 # builds them all as artifacts, and publishes nothing.
@@ -80,6 +80,9 @@ jobs:
           arch: win64_msvc2022_64
           cache: true
       - uses: ilammy/msvc-dev-cmd@v1
+      # WiX 5: WiX 6 and later ask for an agreement to a maintenance fee.
+      - name: Install WiX
+        run: dotnet tool install --global wix --version 5.0.2
       - name: Build and test
         # Stop at the first command that fails (PowerShell 7.3 and later);
         # not bash, whose /usr/bin/link.exe Meson would take for MSVC's.
@@ -89,35 +92,20 @@ jobs:
           meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dbuildtype=release -Dgui=enabled
           meson compile -C build
           meson test -C build --print-errorlogs
-      # Both programs, Qt's DLLs and plugins (windeployqt), the MSVC
-      # runtime beside them, and the licences.
-      - name: Make the zip
-        shell: pwsh
+      # The zip and the MSI (data/windows/package.ps1): both programs, Qt's
+      # DLLs and plugins, the MSVC runtime, the licences; every DLL needed
+      # in it or Windows' own (the runner's Qt and Visual Studio would hide
+      # one missing; a GUI program cannot be started here).
+      - name: Make the zip and the MSI
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          $v = "${{ needs.version.outputs.version }}"
-          $d = "madrip-$v-windows-x64"
-          New-Item -ItemType Directory $d | Out-Null
-          Copy-Item build/cli/madrip.exe, build/gui/madrip-gui.exe $d
-          # No vc_redist installer (the runtime's DLLs are copied below) and
-          # no Direct3D shader compilers (a Widgets window draws without).
-          windeployqt --release --no-compiler-runtime --no-system-d3d-compiler `
-            --no-system-dxc-compiler --no-opengl-sw "$d/madrip-gui.exe"
-          Copy-Item "$env:VCToolsRedistDir/x64/Microsoft.VC*.CRT/*.dll" $d
-          Copy-Item COPYING, AUTHORS, README.md, NEWS.md $d
-          # The licences of what the zip carries: its libraries', Qt's.
-          bash data/licences.sh "$d/licences"
-          & "$d/madrip.exe" --version
+          meson compile -C build package-msi
           New-Item -ItemType Directory dist | Out-Null
-          Compress-Archive -Path $d -DestinationPath "dist/$d.zip"
-      # The zip as it will be opened: extracted afresh; the command line
-      # run from it; and every DLL the window, Qt's DLLs and plugins need
-      # either in it or Windows' own (the runner has Qt and Visual Studio
-      # installed, which would hide one missing; a GUI program cannot be
-      # started here, as --version shows a message box).
-      - name: Check the zip
-        shell: pwsh
+          Move-Item build/packages/*.zip, build/packages/*.msi dist/
+      # Each as it will be opened: the zip extracted afresh, the MSI
+      # installed (and uninstalled), and the command line run from each.
+      - name: Check the zip and the MSI
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
@@ -126,27 +114,27 @@ jobs:
           $d = (Get-ChildItem $check -Directory)[0].FullName
           & "$d/madrip.exe" --version
           & "$d/madrip.exe" formats | Out-Null
-          $here = Get-ChildItem $d -Recurse -Include *.dll, *.exe |
-                  ForEach-Object { $_.Name.ToLower() }
-          $ours = '^(qt6|msvcp|vcruntime|concrt|vccorlib)'
-          $missing = @()
-          foreach ($f in Get-ChildItem $d -Recurse -Include *.dll, *.exe) {
-            $deps = dumpbin /nologo /dependents $f.FullName |
-                    Where-Object { $_ -match '^\s+(\S+\.dll)\s*$' } |
-                    ForEach-Object { $Matches[1].ToLower() }
-            foreach ($dep in $deps) {
-              if ($here -contains $dep) { continue }
-              $system = Test-Path (Join-Path $env:WINDIR "System32/$dep")
-              if ($dep -like 'api-ms-win-*' -or $dep -like 'ext-ms-*' -or
-                  ($system -and $dep -notmatch $ours)) { continue }
-              $missing += "$($f.Name): $dep"
+          $msi = (Get-ChildItem dist/*.msi).FullName
+          $log = Join-Path $env:RUNNER_TEMP msi.log
+          $p = Start-Process msiexec -Wait -PassThru `
+                 -ArgumentList '/i', "`"$msi`"", '/qn', '/l*', "`"$log`""
+          if ($p.ExitCode) { Get-Content $log -Tail 40; exit $p.ExitCode }
+          $installed = Join-Path $env:ProgramFiles madrip
+          foreach ($f in 'madrip.exe', 'madrip-gui.exe', 'Qt6Widgets.dll',
+                         'platforms/qwindows.dll', 'licences/COPYING') {
+            if (-not (Test-Path (Join-Path $installed $f))) {
+              Write-Output "::error::the MSI did not install $f"; exit 1
             }
           }
-          if ($missing) {
-            $missing | ForEach-Object { Write-Output "::error::not in the zip: $_" }
-            exit 1
+          if (-not (Test-Path "$env:ProgramData/Microsoft/Windows/Start Menu/Programs/madrip.lnk")) {
+            Write-Output "::error::the MSI made no Start menu shortcut"; exit 1
           }
-          Write-Output "every DLL needed is in the zip or Windows' own"
+          & (Join-Path $installed madrip.exe) --version
+          $p = Start-Process msiexec -Wait -PassThru -ArgumentList '/x', "`"$msi`"", '/qn'
+          if ($p.ExitCode) { exit $p.ExitCode }
+          if (Test-Path (Join-Path $installed madrip.exe)) {
+            Write-Output "::error::uninstalling left madrip.exe"; exit 1
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: release-windows
