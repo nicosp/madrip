@@ -76,7 +76,11 @@ Plain first (`[drive] plain-first`, `--no-plain-first` to turn it off): a
 track AccurateRip or the CTDB knows is read without paranoia first, which
 is fast, as dBpoweramp does; only if their rips do not vouch for it is it
 read again with paranoia, whose read is kept (the log gives the plain
-read's CRC32 too). Each read goes to a temporary file beside the track's,
+read's CRC32 too). Where the drive gives C2 error pointers, the plain read
+asks for them: a sector they flag says an error occurred, and sends the
+track to paranoia whatever the databases say; no flag proves nothing, so
+the databases must still vouch. Cache eviction is paranoia's business,
+not madrip's. Each read goes to a temporary file beside the track's,
 and only the one kept is encoded. On the real drive, three tracks the
 databases know took 50 s this way, where paranoia took 48 s for one of
 them.

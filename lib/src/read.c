@@ -11,6 +11,8 @@
 
 #include "internal.h"
 
+#include <cdio/mmc_ll_cmds.h>
+
 
 /* Sectors per read without paranoia: 26 is what most drives take in one
  * READ CD command (64 KiB). */
@@ -99,10 +101,97 @@ static madrip_status feed(shaper *sh, const int16_t *sector)
     return first ? MADRIP_OK : deliver(sh, sh->out);
 }
 
+/* Sectors per READ CD with C2 pointers: 2646 bytes each, within the
+ * 64 KiB a command takes on every drive. */
+#define C2_CHUNK 24
+#define C2_SECTOR (MADRIP_SECTOR_BYTES + 294)
+
+bool madrip_drive_has_c2(madrip_drive *drive)
+{
+    if (!drive || drive->is_image)
+        return false;
+    if (!drive->c2) {
+        cdio_drive_read_cap_t rd = 0;
+        cdio_drive_write_cap_t wr = 0;
+        cdio_drive_misc_cap_t misc = 0;
+        cdio_get_drive_cap(drive->cdio, &rd, &wr, &misc);
+        drive->c2 = rd != CDIO_DRIVE_CAP_ERROR &&
+                            (rd & CDIO_DRIVE_CAP_READ_C2_ERRS)
+                        ? 1
+                        : -1;
+    }
+    return drive->c2 > 0;
+}
+
+/* @n sectors from @lsn with their C2 pointers, the audio to @samples (as
+ * read, little-endian) and the sectors flagged counted; false if the
+ * drive would not. */
+static bool read_c2(madrip_drive *drive, unsigned char *raw, int16_t *samples,
+                    int32_t lsn, int32_t n, uint32_t *flagged)
+{
+    if (mmc_read_cd(drive->cdio, raw, lsn, 0 /* any type */, false, false,
+                    0, true /* user data */, false, 1 /* C2 pointers */,
+                    0, C2_SECTOR, (uint32_t)n) != DRIVER_OP_SUCCESS)
+        return false;
+    for (int32_t i = 0; i < n; i++) {
+        const unsigned char *s = raw + (size_t)i * C2_SECTOR;
+        memcpy(samples + (size_t)i * SAMPLES_PER_SECTOR, s,
+               MADRIP_SECTOR_BYTES);
+        bool any = false;
+        for (size_t k = MADRIP_SECTOR_BYTES; k < C2_SECTOR && !any; k++)
+            any = s[k] != 0;
+        *flagged += any;
+    }
+    return true;
+}
+
 static madrip_status read_direct(madrip_drive *drive, int32_t start,
                                  int32_t length, shaper *sh,
                                  madrip_error *err)
 {
+    bool c2 = sh->o->c2 && madrip_drive_has_c2(drive);
+    if (c2) {
+        unsigned char *raw = malloc((size_t)C2_CHUNK * C2_SECTOR);
+        int16_t *samples = malloc((size_t)C2_CHUNK * MADRIP_SECTOR_BYTES);
+        madrip_status st = raw && samples
+                               ? MADRIP_OK
+                               : madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
+                                                  "out of memory");
+        uint32_t flagged = 0;
+        int32_t done = 0;
+        while (st == MADRIP_OK && done < length) {
+            int32_t n = length - done < C2_CHUNK ? length - done : C2_CHUNK;
+            if (!read_c2(drive, raw, samples, start + done, n, &flagged)) {
+                if (done == 0) {
+                    /* The drive says it gives them, but will not: plain
+                     * reads, from now on. */
+                    drive->c2 = -1;
+                    break;
+                }
+                if (sh->o->stats)
+                    sh->o->stats->read_errors++;
+                st = madrip_set_error(err, MADRIP_ERR_READ,
+                                      "%s: reading sectors %d to %d failed",
+                                      drive->device, start + done,
+                                      start + done + n - 1);
+                break;
+            }
+            le_to_host(samples, (size_t)n * SAMPLES_PER_SECTOR);
+            for (int32_t i = 0; i < n && st == MADRIP_OK; i++, done++)
+                st = feed(sh, samples + (size_t)i * SAMPLES_PER_SECTOR);
+        }
+        free(raw);
+        free(samples);
+        if (st != MADRIP_OK || done == length) {
+            if (sh->o->stats) {
+                sh->o->stats->c2 = true;
+                sh->o->stats->c2_sectors += flagged;
+            }
+            return st;
+        }
+    }
+
+
     int16_t *buf = malloc((size_t)DIRECT_CHUNK * MADRIP_SECTOR_BYTES);
     if (!buf)
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");

@@ -123,6 +123,9 @@ Read a track AccurateRip or the CTDB knows (when
 asks them) without paranoia first, which is fast: their rips check it.
 Only if they do not vouch for it is it read again with paranoia, whose
 read is kept.
+Where the drive gives C2 error pointers, the plain read asks for them, and
+a sector they flag sends the track to paranoia whatever the databases
+say; no flag proves nothing.
 On by default; it does nothing with
 .BR "\-\-paranoia off" .
 

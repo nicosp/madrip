@@ -47,6 +47,7 @@ struct madrip_drive {
      * reads the TOC again. */
     cdrom_drive_t *cdda;
     madrip_subchannel subchannel; /* found out on first use */
+    int c2;                       /* -1 no C2 pointers, 1 yes, 0 not known */
 };
 
 #if defined(__GNUC__)

@@ -331,6 +331,13 @@ typedef struct madrip_read_stats {
      * one of five of its block joins, whose 22 or so sectors were each
      * read from the disc once. */
     uint32_t cache_errors;
+    /** Read with C2 error pointers (madrip_read_options.c2, the drive
+     * giving them), and the sectors they flagged: the drive found errors
+     * in them that its correction could not fix (it may have hidden
+     * them).  A flag says an error occurred; no flag does not say the
+     * sector is right. */
+    bool c2;
+    uint32_t c2_sectors;
 } madrip_read_stats;
 
 typedef struct madrip_read_options {
@@ -352,6 +359,10 @@ typedef struct madrip_read_options {
      * audio tracks) is silence.  0 for disc images.
      */
     int32_t offset;
+    /** Without paranoia: read with the drive's C2 error pointers, where
+     * it gives them (madrip_drive_has_c2()), counting the sectors they
+     * flag in stats. */
+    bool c2;
 } madrip_read_options;
 
 /** The largest read offset taken, in samples: ten sectors. */
@@ -368,6 +379,14 @@ MADRIP_API madrip_status madrip_read_audio(madrip_drive *drive, int32_t start,
                                            int32_t length,
                                            const madrip_read_options *options,
                                            madrip_error *err);
+
+/**
+ * Whether the drive says it gives C2 error pointers with audio (its
+ * capabilities page), and has not failed a read of them since.  Never for
+ * disc images.  Whether the pointers it gives are accurate cannot be told
+ * from a disc without errors.
+ */
+MADRIP_API bool madrip_drive_has_c2(madrip_drive *drive);
 
 /** Read the audio track numbered @p number of @p toc. */
 MADRIP_API madrip_status madrip_read_track(madrip_drive *drive,

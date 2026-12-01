@@ -945,7 +945,15 @@ static void rip_track_done(void *opaque, const madrip_rip_track *t)
     fprintf(stderr, "          AccurateRip v1 %08X  v2 %08X  CRC32 %08X\n",
             t->sums.accuraterip_v1, t->sums.accuraterip_v2, t->sums.crc32);
     if (t->plain && !t->plain_failed)
-        fprintf(stderr, "          Read plainly: the databases vouch for it\n");
+        fprintf(stderr, "          Read plainly%s: the databases vouch for "
+                        "it\n",
+                stats->c2 ? " (C2: no sector flagged)" : "");
+    else if (t->plain_failed && t->plain_c2_sectors)
+        fprintf(stderr, "          Read plainly (CRC32 %08X), C2 flagging %u "
+                        "sectors: read again with paranoia, %s\n",
+                t->plain_crc32, t->plain_c2_sectors,
+                t->plain_crc32 == t->sums.crc32 ? "the same audio"
+                                                : "other audio");
     else if (t->plain_failed)
         fprintf(stderr, "          Read plainly (CRC32 %08X), not vouched for: "
                         "read again with paranoia, %s\n",

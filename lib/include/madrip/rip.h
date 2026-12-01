@@ -136,6 +136,9 @@ typedef struct madrip_rip_track {
      * same audio: one the databases do not know). */
     bool plain, plain_failed;
     uint32_t plain_crc32;
+    /** The plain read's C2 pointers flagged this many sectors: errors
+     * occurred, so it was not kept, whatever the databases said. */
+    uint32_t plain_c2_sectors;
 } madrip_rip_track;
 
 typedef struct madrip_rip_callbacks {

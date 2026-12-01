@@ -366,6 +366,7 @@ def check_verify_none(madrip, cue, work):
     log = read_file(out, 'Unknown Artist - Unknown Album.log').decode()
     assert 'Verification:   none' in log, log
     assert 'AccurateRip:    not asked' in log, log
+    assert 'C2 pointers:    none: a disc image' in log, log
     assert log.count('  Verified:     no: no database asked') == 3, log
     assert 'Result:       3 of 3 tracks read exactly\n' in log, log
     for bad in ('fast', 'ctdb,ctdb', 'double-read'):

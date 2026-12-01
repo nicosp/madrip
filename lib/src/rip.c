@@ -1289,6 +1289,8 @@ static madrip_status read_once(madrip_rip *r, int n, const madrip_track *t,
     ro.progress_opaque = progress;
     ro.stats = &tr->stats;
     ro.offset = r->offset;
+    /* A plain read: with C2 pointers, where the drive gives them. */
+    ro.c2 = level == MADRIP_PARANOIA_OFF;
     madrip_error e;
     madrip_status st = n ? madrip_read_track(r->drive, &r->toc, n, &ro, &e)
                          : madrip_read_audio(r->drive, 0, t->length, &ro, &e);
@@ -1386,10 +1388,21 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
                    &first, err);
     if (st == MADRIP_OK && plain) {
         pub->plain = true;
-        if (!databases_vouch(r, n, t, &first.sums)) {
+        /* C2 pointers say errors occurred, whatever else does; none say
+         * nothing, and the databases must vouch. */
+        pub->plain_c2_sectors = first.stats.c2_sectors;
+        bool flagged = first.stats.c2_sectors > 0;
+        bool vouched = !flagged && databases_vouch(r, n, t, &first.sums);
+        if (flagged)
+            say(r, MADRIP_LOG_INFO, "track %d: the drive's C2 pointers flag "
+                                    "%u sectors of its plain read: read "
+                                    "again with paranoia",
+                n, first.stats.c2_sectors);
+        else if (!vouched)
             say(r, MADRIP_LOG_INFO, "track %d: its plain read is not as the "
                                     "databases' rips: read again with "
                                     "paranoia", n);
+        if (!vouched) {
             pub->plain_failed = true;
             pub->plain_crc32 = first.sums.crc32;
             progress.pass = 1;
@@ -1749,7 +1762,14 @@ static void build_log(const madrip_rip *r, text *t)
     if (strcmp(paranoia_name(o->paranoia, image), "off") != 0)
         textf(t, ", %d retries", o->max_retries > 0 ? o->max_retries : 20);
     madrip_subchannel sub = madrip_drive_subchannel(r->drive);
-    textf(t, "\n%-16s%s\n", "Pregaps:",
+    textf(t, "\n%-16s%s\n", "C2 pointers:",
+          image ? "none: a disc image"
+          : madrip_drive_has_c2(r->drive)
+              ? "the drive gives them: read with plain reads, a sector "
+                "flagged sends its track to paranoia (no flag proves "
+                "nothing)"
+              : "the drive does not give them");
+    textf(t, "%-16s%s\n", "Pregaps:",
           image                         ? "from the image"
           : sub == MADRIP_SUBCHANNEL_RAW ? "Q sub-channel, raw P-W"
           : sub == MADRIP_SUBCHANNEL_Q   ? "Q sub-channel, formatted"
@@ -1881,8 +1901,16 @@ static void build_log(const madrip_rip *r, text *t)
                 textf(t, ": not in the database\n");
         }
         if (d->plain && !d->plain_failed)
-            textf(t, "  Paranoia:     not needed: read plainly, and the "
-                     "databases' rips vouch for it\n");
+            textf(t, "  Paranoia:     not needed: read plainly%s, and the "
+                     "databases' rips vouch for it\n",
+                  d->stats.c2 ? ", its C2 pointers flagging no sector" : "");
+        else if (d->plain_failed && d->plain_c2_sectors)
+            textf(t, "  First read:   plain, CRC32 %08X, C2 pointers "
+                     "flagging %u sectors: read again with paranoia, %s\n",
+                  d->plain_crc32, d->plain_c2_sectors,
+                  d->plain_crc32 == d->sums.crc32
+                      ? "the same audio"
+                      : "other audio");
         else if (d->plain_failed)
             textf(t, "  First read:   plain, CRC32 %08X, not vouched for by "
                      "the databases' rips: read again with paranoia, %s\n",
