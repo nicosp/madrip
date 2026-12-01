@@ -65,6 +65,13 @@ jobs:
         run: |
           meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled
           meson test -C build --print-errorlogs
+      # The app and its disk image, checked to start.
+      - name: Make the app
+        run: data/macos/make-app.sh build dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: madrip-macos
+          path: dist/*.dmg
 
   msvc:
     runs-on: windows-latest

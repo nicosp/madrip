@@ -80,6 +80,23 @@ meson setup build-asan -Db_sanitize=address,undefined -Dstrict=true
 meson test -C build-asan
 ```
 
+## macOS app
+
+`data/macos/make-app.sh BUILD OUT` makes `madrip.app` from a build with the
+window (`-Dgui=enabled`), with the command line beside it in
+`Contents/MacOS`, and a disk image of it. Qt's frameworks, and the other
+libraries they need, are copied into it by Qt's `macdeployqt` (Homebrew's
+`qt` has it), and it is signed ad hoc: Gatekeeper asks before opening it
+the first time, as it is not notarised. It runs on the macOS and the
+processor it was built on and later (CI's: Apple silicon).
+
+```sh
+brew install meson ninja qt
+meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dgui=enabled
+meson compile -C build
+data/macos/make-app.sh build dist
+```
+
 ## Flatpak
 
 `flatpak/io.github.nicosp.madrip.yml` builds the window and the command line

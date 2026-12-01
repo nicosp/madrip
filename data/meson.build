@@ -5,6 +5,12 @@
 
 app_id = 'io.github.nicosp.madrip'
 
+# macOS: the app's Info.plist, for macos/make-app.sh.
+if host_machine.system() == 'darwin'
+  configure_file(input: 'macos/Info.plist.in', output: 'Info.plist',
+                 configuration: {'VERSION': meson.project_version()})
+endif
+
 # Windows: the icon, in each program (madrip_win_resources, for cli/ and
 # gui/).
 madrip_win_resources = []
