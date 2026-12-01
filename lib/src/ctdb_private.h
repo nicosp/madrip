@@ -1,0 +1,46 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * The CTDB's entries, as madrip repair needs them (ctdb.c).
+ */
+
+#ifndef MADRIP_CTDB_PRIVATE_H
+#define MADRIP_CTDB_PRIVATE_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "internal.h"
+
+#include <madrip/ctdb.h>
+
+#define CTDB_MAX_NPAR 16
+#define CTDB_STRIDE_SAMPLES 5880
+
+typedef struct ctdb_entry {
+    uint32_t confidence;
+    size_t tracks;
+    uint32_t crcs[MADRIP_MAX_TRACKS];
+    /* For repair, where the entry has them (0 or empty if not). */
+    uint32_t id;
+    bool has_crc32;
+    uint32_t crc32;         /* the disc's window's */
+    uint32_t stride;        /* samples: 5880 */
+    uint32_t npar;          /* syndromes a column */
+    int syndromes;
+    uint16_t syndrome[CTDB_MAX_NPAR]; /* column 0's */
+    char parity_url[256];   /* its parity (syndromes) file, if it has one */
+} ctdb_entry;
+
+const ctdb_entry *ctdb_entry_at(const madrip_ctdb *db, size_t i);
+
+/* The entry's syndromes for every column, x * 11760 + y, from its parity
+ * file (a URL starting with / is @server's).  The caller frees
+ * *syndromes. */
+madrip_status ctdb_fetch_parity(madrip_ctx *ctx, const ctdb_entry *e,
+                                const char *server, madrip_cancel_cb cancel,
+                                void *opaque, uint16_t **syndromes,
+                                madrip_error *err);
+
+#endif

@@ -33,6 +33,8 @@
 
 #include <madrip/ctdb.h>
 
+#include "ctdb_private.h"
+
 #define CTDB_STRIDE_SECTORS 10
 
 static int hex_value(char c)
@@ -55,12 +57,6 @@ static const char *find(const char *hay, size_t size, const char *needle)
             return hay + i;
     return NULL;
 }
-
-typedef struct ctdb_entry {
-    uint32_t confidence;
-    size_t tracks;
-    uint32_t crcs[MADRIP_MAX_TRACKS];
-} ctdb_entry;
 
 struct madrip_ctdb {
     size_t count;
@@ -98,12 +94,14 @@ void madrip_ctdb_track_window(const madrip_toc *toc, int number,
     *skip_start = *skip_end = 0;
     if (!toc || number < 1)
         return;
-    int audio = 0, nth = -1, last = -1;
+    int audio = 0, nth = -1, first = -1, last = -1;
     for (int i = 0; i < toc->track_count; i++) {
         if (!toc->tracks[i].audio)
             continue;
         if (++audio == number)
             nth = i;
+        if (first < 0)
+            first = i;
         last = i;
     }
     if (nth < 0)
@@ -111,10 +109,11 @@ void madrip_ctdb_track_window(const madrip_toc *toc, int number,
     if (number == 1)
         *skip_start = CTDB_STRIDE_SECTORS * 588;
     if (nth == last) {
-        /* The audio's length, from the first track's start: CUETools'
-         * AudioLength - Pregap. */
+        /* The audio's length, from the first audio track's start:
+         * CUETools' AudioLength - Pregap (CDImage.cs), which a
+         * mixed-mode disc's data track 1 is not in. */
         int32_t length = toc->tracks[last].start + toc->tracks[last].length -
-                         toc->tracks[0].start;
+                         toc->tracks[first].start;
         int32_t extra = length > 0 ? length % CTDB_STRIDE_SECTORS : 0;
         *skip_end = (uint64_t)(CTDB_STRIDE_SECTORS + extra) * 588;
     }
@@ -157,10 +156,98 @@ static const char *attribute(const char *p, const char *end,
     return NULL;
 }
 
+/* Base64 to bytes, up to @size of them: how many, or -1 if it is not
+ * base64. */
+static long base64(const char *v, size_t len, unsigned char *out,
+                   size_t size)
+{
+    size_t n = 0;
+    unsigned acc = 0;
+    int bits = 0;
+    for (size_t i = 0; i < len && v[i] != '='; i++) {
+        char c = v[i];
+        int d = c >= 'A' && c <= 'Z'   ? c - 'A'
+                : c >= 'a' && c <= 'z' ? c - 'a' + 26
+                : c >= '0' && c <= '9' ? c - '0' + 52
+                : c == '+'             ? 62
+                : c == '/'             ? 63
+                                       : -1;
+        if (d < 0)
+            return -1;
+        acc = (acc << 6 | (unsigned)d) & 0xFFFFFF;
+        bits += 6;
+        if (bits >= 8) {
+            bits -= 8;
+            if (n == size)
+                return -1;
+            out[n++] = (unsigned char)(acc >> bits);
+        }
+    }
+    return (long)n;
+}
+
+static bool parse_uint(const char *v, size_t len, uint32_t *out)
+{
+    uint64_t n = 0;
+    if (!v || !len || len > 10)
+        return false;
+    for (size_t i = 0; i < len; i++) {
+        if (v[i] < '0' || v[i] > '9')
+            return false;
+        n = n * 10 + (uint64_t)(v[i] - '0');
+    }
+    if (n > UINT32_MAX)
+        return false;
+    *out = (uint32_t)n;
+    return true;
+}
+
+/* What repair needs of an entry, where it has it: its id, CRC, stride,
+ * syndromes and parity file. */
+static void parse_repair(const char *p, const char *end, ctdb_entry *e)
+{
+    size_t len;
+    const char *v = attribute(p, end, "id", &len);
+    uint32_t n;
+    if (parse_uint(v, len, &n))
+        e->id = n;
+    v = attribute(p, end, "crc32", &len);
+    if (v && len && len <= 8) {
+        uint32_t crc = 0;
+        size_t i = 0;
+        for (; i < len && hex_value(v[i]) >= 0; i++)
+            crc = crc << 4 | (uint32_t)hex_value(v[i]);
+        if (i == len) {
+            e->crc32 = crc;
+            e->has_crc32 = true;
+        }
+    }
+    v = attribute(p, end, "stride", &len);
+    if (parse_uint(v, len, &n))
+        e->stride = n;
+    v = attribute(p, end, "npar", &len);
+    if (parse_uint(v, len, &n))
+        e->npar = n;
+    v = attribute(p, end, "syndrome", &len);
+    unsigned char b[2 * CTDB_MAX_NPAR];
+    long got = v ? base64(v, len, b, sizeof(b)) : -1;
+    if (got > 0 && got % 2 == 0) {
+        e->syndromes = (int)(got / 2);
+        for (int i = 0; i < e->syndromes; i++)
+            e->syndrome[i] = (uint16_t)(b[2 * i] | b[2 * i + 1] << 8);
+    }
+    v = attribute(p, end, "hasparity", &len);
+    if (v && len && len < sizeof(e->parity_url)) {
+        memcpy(e->parity_url, v, len);
+        e->parity_url[len] = 0;
+    }
+}
+
 static bool parse_entry(const char *p, const char *end, ctdb_entry *e)
 {
     size_t len;
     memset(e, 0, sizeof(*e));
+    parse_repair(p, end, e);
     const char *v = attribute(p, end, "confidence", &len);
     if (!v || !len || len > 9)
         return false;
@@ -273,6 +360,73 @@ madrip_status madrip_ctdb_fetch(madrip_ctx *ctx, const madrip_toc *toc,
         st = madrip_set_error(err, MADRIP_ERR_NETWORK, "CTDB: %s answered %ld",
                               server, res.status);
     madrip_http_response_free(&res);
+    return st;
+}
+
+const ctdb_entry *ctdb_entry_at(const madrip_ctdb *db, size_t i)
+{
+    return db && i < db->count ? &db->entries[i] : NULL;
+}
+
+madrip_status ctdb_fetch_parity(madrip_ctx *ctx, const ctdb_entry *e,
+                                const char *server, madrip_cancel_cb cancel,
+                                void *opaque, uint16_t **syndromes,
+                                madrip_error *err)
+{
+    *syndromes = NULL;
+    if (!e->parity_url[0] || e->npar < 1 || e->npar > CTDB_MAX_NPAR ||
+        e->stride != CTDB_STRIDE_SAMPLES)
+        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
+                                "CTDB: entry %lu has no parity",
+                                (unsigned long)e->id);
+    char url[sizeof(e->parity_url) + 512];
+    if (e->parity_url[0] == '/')
+        snprintf(url, sizeof(url), "%s%s",
+                 server ? server : MADRIP_CTDB_SERVER, e->parity_url);
+    else if (strncmp(e->parity_url, "http://", 7) == 0 ||
+             strncmp(e->parity_url, "https://", 8) == 0)
+        snprintf(url, sizeof(url), "%s", e->parity_url);
+    else
+        return madrip_set_error(err, MADRIP_ERR_PARSE,
+                                "CTDB: entry %lu's parity is at \"%s\"",
+                                (unsigned long)e->id, e->parity_url);
+    madrip_http_response res;
+    madrip_status st = madrip_http_get(ctx, url, "application/octet-stream",
+                                       cancel, opaque, &res, err);
+    if (st != MADRIP_OK)
+        return st;
+    /* npar syndromes a column, syndrome-major, little-endian. */
+    size_t words = (size_t)e->npar * CTDB_STRIDE_SAMPLES * 2;
+    if (res.status != 200)
+        st = madrip_set_error(err, MADRIP_ERR_NETWORK,
+                              "CTDB: %s answered %ld", url, res.status);
+    else if (res.size != words * 2)
+        st = madrip_set_error(err, MADRIP_ERR_PARSE,
+                              "CTDB: entry %lu's parity is %zu bytes, not "
+                              "%zu", (unsigned long)e->id, res.size,
+                              words * 2);
+    uint16_t *s = st == MADRIP_OK ? malloc(words * sizeof(*s)) : NULL;
+    if (st == MADRIP_OK && !s)
+        st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    if (s) {
+        const unsigned char *b = (const unsigned char *)res.body;
+        for (size_t i = 0; i < words; i++)
+            s[i] = (uint16_t)(b[2 * i] | b[2 * i + 1] << 8);
+        /* Its column 0 is the entry's own. */
+        for (int x = 0; x < e->syndromes && x < (int)e->npar; x++)
+            if (s[(size_t)x * CTDB_STRIDE_SAMPLES * 2] != e->syndrome[x]) {
+                st = madrip_set_error(err, MADRIP_ERR_PARSE,
+                                      "CTDB: entry %lu's parity is not its "
+                                      "own", (unsigned long)e->id);
+                free(s);
+                s = NULL;
+                break;
+            }
+    }
+    madrip_http_response_free(&res);
+    *syndromes = s;
+    if (st == MADRIP_OK)
+        madrip_clear_error(err);
     return st;
 }
 

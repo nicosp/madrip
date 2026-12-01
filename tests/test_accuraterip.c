@@ -289,6 +289,26 @@ static void test_ctdb(void)
     madrip_ctdb_track_window(&toc, 4, &a, &b); /* no 4th audio track */
     CHECK(a == 0 && b == 0);
 
+    /* A mixed-mode disc, data first: the audio is counted from its own
+     * first track, as CUETools' AudioLength - Pregap is.  40003 - 20005
+     * sectors leave 8 over: 18 sectors skipped (not 13, from 0). */
+    madrip_toc mixed;
+    memset(&mixed, 0, sizeof(mixed));
+    mixed.first_track = 1;
+    mixed.track_count = 3;
+    mixed.leadout = 40003;
+    const int32_t mstarts[] = {0, 20005, 30005, 40003};
+    for (int i = 0; i < 3; i++) {
+        mixed.tracks[i].number = i + 1;
+        mixed.tracks[i].start = mixed.tracks[i].pregap = mstarts[i];
+        mixed.tracks[i].length = mstarts[i + 1] - mstarts[i];
+        mixed.tracks[i].audio = i > 0;
+    }
+    madrip_ctdb_track_window(&mixed, 1, &a, &b);
+    CHECK(a == 10 * 588 && b == 0);
+    madrip_ctdb_track_window(&mixed, 2, &a, &b);
+    CHECK(a == 0 && b == 18 * 588);
+
     /* The window's CRC is that of the frames it covers alone. */
     int16_t samples[2 * 30];
     for (int i = 0; i < 60; i++)
