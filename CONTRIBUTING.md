@@ -1,0 +1,135 @@
+# Contributing to madrip
+
+Bug reports, fixes and new features are all welcome. This file says how
+to report a problem, where things are, and what a change needs before it
+goes in.
+
+## Reporting a bug
+
+Please include:
+
+- **The versions:** `madrip --version`, or **About**, then **Copy
+  versions**, in the window. Both list the libraries madrip runs with.
+- **The system:** the operating system, and how madrip was installed
+  (built from source, the Flatpak).
+- **The drive**, as `madrip drives` names it, for anything about reading.
+- **What you ran and what happened:** the command or the steps in the
+  window, and madrip's output.
+- **The rip's log**, whole, if there is one. It ends with a checksum, so
+  please attach it as it is rather than an edited copy.
+- **The disc**, for a problem with one disc: `madrip toc` shows its table
+  of contents, and `madrip lookup` what MusicBrainz and CD-Text say.
+
+## Where things are
+
+| Directory | What it holds |
+|---|---|
+| `lib/` | libmadrip, the ripping library. Its public headers are in `lib/include/madrip/`, its code in `lib/src/`. |
+| `app/` | libmadrip-app: the configuration file and the settings, shared by the command line and the window. |
+| `cli/` | The command line, `madrip`, and its man page, `madrip.1`. |
+| `gui/` | The window, `madrip-gui`: Qt 6 Widgets, and its translations. |
+| `data/` | The desktop entry, the AppStream metadata and the icons. |
+| `tests/` | The tests, and the disc image and fake servers they use. |
+| `subprojects/` | Meson wraps for the libraries madrip uses. |
+| `flatpak/` | The Flatpak manifest. |
+| `docs/` | The user guide, building, and the library's design. |
+
+[docs/library.md](docs/library.md) explains how the library is put
+together: contexts, rip sessions, sinks, encoders and providers.
+
+## Building for development
+
+[docs/building.md](docs/building.md) has the dependencies. For
+development, build with warnings as errors, and keep a second build with
+the sanitizers:
+
+```sh
+meson setup build -Dstrict=true
+meson test -C build
+
+meson setup build-asan -Db_sanitize=address,undefined -Dstrict=true
+meson test -C build-asan
+```
+
+`-Dstrict=true` turns warnings in madrip's own code into errors, but not
+in the libraries under `subprojects/`.
+
+## Tests
+
+`meson test` runs everything: the library's tests in C, the command
+line's and the metadata tests in Python 3, and the window's with Qt Test,
+on Qt's offscreen platform. A change in what madrip does comes with a
+test that shows it.
+
+The tests follow a few rules, and new tests must too:
+
+- **No drive.** They rip a disc image that `tests/make_image.py`
+  generates, and compare every byte.
+- **No network.** MusicBrainz, AccurateRip, the CTDB and the Cover Art
+  Archive are fakes on localhost (`tests/with_servers.py`,
+  `tests/test_metadata.py`). On Linux, this checks that nothing reaches
+  out:
+
+  ```sh
+  unshare -rn sh -c "ip link set lo up && meson test -C build"
+  ```
+
+- **No configuration of yours.** `tests/meson.build` points the
+  configuration directories at one that doesn't exist, so neither your
+  file nor the system's is read. A test that needs one writes its own.
+- **Clean under the sanitizers.** AddressSanitizer, LeakSanitizer and
+  UndefinedBehaviorSanitizer all pass. A leak fails the tests.
+
+## Code
+
+- **Portable C11** for the library and the command line, and C++17 for
+  the window. madrip builds on Linux, Windows (MSVC and MinGW) and macOS,
+  with GCC, Clang and MSVC, and without a warning on any of them.
+- **Layout:** as `.editorconfig` says: four spaces, no tabs, and C within
+  80 columns. Follow the code around a change.
+- **Every source file** starts with its license:
+
+  ```c
+  /*
+   * This file is part of madrip.
+   * SPDX-License-Identifier: GPL-3.0-or-later
+   *
+   * What this file does.
+   */
+  ```
+
+- **The library** keeps no global state of its own and prints nothing.
+  Errors come back as a `madrip_status` with a message in a
+  `madrip_error`, and log messages go to the context's handler. Every
+  public declaration in `lib/include/madrip/` has a comment that says
+  what it does.
+
+### Common changes
+
+- **A format:** one file in `lib/src/` implementing `lib/src/encoder.h`.
+- **A metadata provider:** one file implementing `lib/src/provider.h`.
+- **A setting:** an entry in the schema in `app/src/config.c`, where it
+  reaches the rip's options in `app/src/settings.c`, the option in
+  `cli/main.c`, the man page, and [docs/guide.md](docs/guide.md). The
+  window builds its settings dialog from the schema.
+- **A translation:** [docs/guide.md](docs/guide.md#the-window) says how
+  to add a language and bring the `.ts` files up to date.
+
+## Commits and pull requests
+
+- **One change a commit**, with the tests passing at each.
+- **The message:** a subject that says what changed, and a body that says
+  why, and how it was tested. A change that needed a real drive says
+  which.
+- **The documentation:** update the man page, `docs/` and the
+  `--help` text with the change.
+- **CI** builds and tests every pull request on Linux (GCC, Clang, the
+  sanitizers, and a static build from the wraps), macOS, Windows (MSVC,
+  and MinGW's UCRT64 and MINGW64), and as a Flatpak. All of them must
+  pass.
+
+## License
+
+madrip is GPL-3.0-or-later, and contributions are taken under the same
+license. Add your name to `AUTHORS` with your first contribution: its
+authors hold madrip's copyright together.
