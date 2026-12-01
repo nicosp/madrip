@@ -79,11 +79,15 @@ typedef struct madrip_repair_report {
     madrip_toc toc;            /**< the disc's, as read */
     bool toc_from_log;
     char *log_path;            /**< the log read, or NULL */
-    size_t entries;            /**< the CTDB's for the disc */
+    size_t entries;            /**< the CTDB's for the disc's own TOC */
     /** The entry the rip is, or was repaired to be. */
     uint32_t entry_id;
     uint32_t confidence;       /**< its rips */
-    uint32_t total;            /**< all the entries' rips */
+    uint32_t total;            /**< all the disc's TOC's entries' rips */
+    /** The entry is of another TOC with the same audio: another
+     * pressing's, or the disc submitted otherwise (without its data
+     * track, say), which the CTDB's fuzzy lookup finds. */
+    bool other_toc;
     int npar;                  /**< its parity's syndromes a column */
     /** Its audio against the rip's, in samples (another pressing's, or
      * the drive read at another offset). */

@@ -132,7 +132,7 @@ def ctdb(disc, toc):
             '\n</ctdb>\n')
 
 
-def repair_entry(disc, toc, helper, work, url, shift=0):
+def repair_entry(disc, toc, helper, work, url, shift=0, entries=None):
     """A CTDB answer with an entry of @disc's audio moved by @shift
     samples (another pressing), as CUETools submits them: its CRC and
     trackcrcs, and parity data at @url, which test_ctdbfix makes; and the
@@ -151,11 +151,14 @@ def repair_entry(disc, toc, helper, work, url, shift=0):
     with open(parity, 'rb') as f:
         data = f.read()
     tracks = ctdb(disc, toc).split('trackcrcs="')[1].split('"')[0]
+    # Each (its TOC, confidence, id): the disc's own by default.
+    rows = ''.join(
+        f' <entry confidence="{conf}" crc32="{crc}" hasparity="{url}" '
+        f'id="{eid}" npar="8" stride="5880" syndrome="{syndrome}" '
+        f'toc="{etoc}" trackcrcs="{tracks}" />\n'
+        for etoc, conf, eid in (entries or [(toc, 9, 7)]))
     return ('<?xml version="1.0" encoding="utf-8"?>\n'
-            '<ctdb xmlns="http://db.cuetools.net/ns/mmd-1.0#">\n'
-            f' <entry confidence="9" crc32="{crc}" hasparity="{url}" id="7" '
-            f'npar="8" stride="5880" syndrome="{syndrome}" toc="{toc}" '
-            f'trackcrcs="{tracks}" />\n'
+            '<ctdb xmlns="http://db.cuetools.net/ns/mmd-1.0#">\n' + rows +
             '</ctdb>\n'), data
 
 
@@ -231,6 +234,19 @@ def check_repair(madrip, cue, disc, work, base, nocaa):
               f'{base}/shiftrepair')
     assert 'its audio +77 samples apart: 300 words changed' in err, err
     assert files(out, '.wav') == files(os.path.dirname(good_wav), '.wav')
+    # The fuzzy lookup's: none of the disc's own TOC, one of another
+    # length (passed over though more confident), and one of other track
+    # boundaries but the same audio, which repairs it.
+    out = os.path.join(work, 'repaired-fuzzy')
+    err = run('repair', bad_wav, '-o', out, '--ctdb-server',
+              f'{base}/fuzzyrepair')
+    assert 'Repaired from CTDB entry 8 (confidence 3, an entry of another ' \
+           'TOC with this audio, 8 syndromes a column): 300 words ' \
+           'changed' in err, err
+    assert files(out, '.wav') == files(os.path.dirname(good_wav), '.wav')
+    asked = [urllib.parse.parse_qs(q)['fuzzy'] for p, q, _, _ in
+             Handler.requests if p == '/fuzzyrepair/lookup2.php']
+    assert asked == [['1']], asked  # repair asks for other TOCs too
 
     # FLAC: decoded, repaired and encoded again, tags kept; the CTDB's
     # track CRCs, of the good disc, then vouch for every track.
@@ -397,11 +413,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             q = urllib.parse.parse_qs(url.query)
             return self.reply(200, ctdb(self.data['bin'], q['toc'][0]),
                               'application/xml')
-        if parts[0] in ('repairctdb', 'shiftrepair') and \
+        if parts[0] in ('repairctdb', 'shiftrepair', 'fuzzyrepair') and \
                 parts[1] == 'lookup2.php':
             xml = self.data[parts[0]][0]
             return self.reply(200, xml, 'application/xml')
-        if parts[0] in ('repairctdb', 'shiftrepair') and \
+        if parts[0] in ('repairctdb', 'shiftrepair', 'fuzzyrepair') and \
                 parts[1] == 'parity':
             return self.reply(200, self.data[parts[0]][1],
                               'application/octet-stream')
@@ -600,6 +616,9 @@ def main():
             disc, toc, ctdbfix, work, f'{base}/repairctdb/parity/7')
         Handler.data['shiftrepair'] = repair_entry(
             disc, toc, ctdbfix, work, f'{base}/shiftrepair/parity/7', -77)
+        Handler.data['fuzzyrepair'] = repair_entry(
+            disc, toc, ctdbfix, work, f'{base}/fuzzyrepair/parity/8',
+            entries=[('0:450:1500:2210', 50, 9), ('0:600:1500:2200', 3, 8)])
         check_repair(madrip, cue, disc, work + '-repair', base, nocaa)
     with open(os.path.join(work, name + '.cue'), 'rb') as f:
         sheet = f.read()

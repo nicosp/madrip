@@ -457,11 +457,22 @@ static madrip_status reencode_flac(struct cue_file *cf, const char *path,
 /* Repairing                                                           */
 /* ------------------------------------------------------------------ */
 
+/* An entry, and whether its TOC is the disc's (a fuzzy lookup gives
+ * others). */
+struct candidate {
+    const ctdb_entry *e;
+    bool same_toc;
+};
+
+/* The disc's own TOC's entries first, then the most confident. */
 static int by_confidence(const void *a, const void *b)
 {
-    const ctdb_entry *x = *(const ctdb_entry *const *)a;
-    const ctdb_entry *y = *(const ctdb_entry *const *)b;
-    return x->confidence > y->confidence ? -1 : x->confidence < y->confidence;
+    const struct candidate *x = a, *y = b;
+    if (x->same_toc != y->same_toc)
+        return x->same_toc ? -1 : 1;
+    return x->e->confidence > y->e->confidence   ? -1
+           : x->e->confidence < y->e->confidence ? 1
+                                                 : 0;
 }
 
 static bool add_written(madrip_repair_report *r, const char *path)
@@ -609,7 +620,7 @@ madrip_status madrip_repair_files(madrip_ctx *ctx,
     struct disc *d = calloc(1, sizeof(*d));
     ctdbfix *fix = NULL;
     madrip_ctdb *db = NULL;
-    const ctdb_entry **order = NULL;
+    struct candidate *order = NULL;
     uint16_t *parity = NULL;
     ctdbfix_fix *fixes = NULL;
     size_t count = 0;
@@ -640,9 +651,10 @@ madrip_status madrip_repair_files(madrip_ctx *ctx,
         goto report;
     }
 
-    /* The CTDB first: no reading if it does not know the disc. */
-    if ((st = madrip_ctdb_fetch(ctx, &rf.toc, o->ctdb_server, o->cancel,
-                                o->cancel_opaque, &db, err)) != MADRIP_OK)
+    /* The CTDB first: no reading if it does not know the disc.  Its fuzzy
+     * lookup: other TOCs' entries of the same audio can repair it too. */
+    if ((st = ctdb_fetch_fuzzy(ctx, &rf.toc, o->ctdb_server, o->cancel,
+                               o->cancel_opaque, &db, err)) != MADRIP_OK)
         goto done;
     r->entries = madrip_ctdb_entries(db);
     if (!r->entries) {
@@ -655,19 +667,43 @@ madrip_status madrip_repair_files(madrip_ctx *ctx,
         st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
         goto done;
     }
+    char toc[MADRIP_CTDB_TOC_SIZE] = "";
+    madrip_ctdb_toc(&rf.toc, toc, sizeof(toc), NULL);
+    int32_t sectors = (int32_t)(frames / MADRIP_FRAMES_PER_SECTOR);
+    size_t usable = 0, same = 0;
     for (size_t i = 0; i < r->entries; i++) {
-        order[i] = ctdb_entry_at(db, i);
-        r->total += order[i]->confidence;
+        const ctdb_entry *e = ctdb_entry_at(db, i);
+        bool same_toc = !e->toc[0] || strcmp(e->toc, toc) == 0;
+        same += same_toc;
+        if (same_toc)
+            r->total += e->confidence;
+        /* Of other audio, it cannot repair this (CUETools' rule too). */
+        if (e->audio_sectors && e->audio_sectors != sectors)
+            continue;
+        order[usable].e = e;
+        order[usable++].same_toc = same_toc;
     }
-    qsort(order, r->entries, sizeof(*order), by_confidence);
+    qsort(order, usable, sizeof(*order), by_confidence);
+    if (!same) {
+        /* Only other TOCs': the disc itself is not in the CTDB. */
+        r->entries = 0;
+        if (!usable) {
+            r->outcome = MADRIP_REPAIR_UNKNOWN;
+            snprintf(r->why, sizeof(r->why),
+                     "the CTDB does not know the disc");
+            goto report;
+        }
+    } else {
+        r->entries = same;
+    }
 
     struct walk w = {o, 0, d->from, d->to, 0, 2 * frames, into_fix, fix};
     if ((st = walk_files(&rf, &w, err)) != MADRIP_OK)
         goto done;
 
     /* Where each entry is against the rip: one it is already? */
-    int32_t *offsets = calloc(r->entries, sizeof(*offsets));
-    bool *found = calloc(r->entries, sizeof(*found));
+    int32_t *offsets = calloc(usable ? usable : 1, sizeof(*offsets));
+    bool *found = calloc(usable ? usable : 1, sizeof(*found));
     if (!offsets || !found) {
         free(offsets);
         free(found);
@@ -675,8 +711,8 @@ madrip_status madrip_repair_files(madrip_ctx *ctx,
         goto done;
     }
     bool any_parity = false;
-    for (size_t i = 0; i < r->entries; i++) {
-        const ctdb_entry *e = order[i];
+    for (size_t i = 0; i < usable; i++) {
+        const ctdb_entry *e = order[i].e;
         bool exact = false;
         int npar = e->syndromes;
         if (e->stride != CTDB_STRIDE_SAMPLES || !e->has_crc32 || npar < 2)
@@ -685,6 +721,7 @@ madrip_status madrip_repair_files(madrip_ctx *ctx,
                                        &offsets[i], &exact);
         if (found[i] && exact) {
             r->outcome = MADRIP_REPAIR_NOT_NEEDED;
+            r->other_toc = !order[i].same_toc;
             r->entry_id = e->id;
             r->confidence = e->confidence;
             r->npar = (int)e->npar;
@@ -693,9 +730,9 @@ madrip_status madrip_repair_files(madrip_ctx *ctx,
         }
     }
     /* Else the most confident one whose parity repairs it. */
-    for (size_t i = 0; i < r->entries && r->outcome != MADRIP_REPAIR_NOT_NEEDED;
+    for (size_t i = 0; i < usable && r->outcome != MADRIP_REPAIR_NOT_NEEDED;
          i++) {
-        const ctdb_entry *e = order[i];
+        const ctdb_entry *e = order[i].e;
         if (!e->parity_url[0])
             continue;
         any_parity = true;
@@ -715,6 +752,7 @@ madrip_status madrip_repair_files(madrip_ctx *ctx,
         if (ctdbfix_decode(fix, parity, (int)e->npar, e->crc32, offsets[i],
                            &fixes, &count)) {
             r->outcome = MADRIP_REPAIR_DONE;
+            r->other_toc = !order[i].same_toc;
             r->entry_id = e->id;
             r->confidence = e->confidence;
             r->npar = (int)e->npar;

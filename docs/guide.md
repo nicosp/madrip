@@ -256,7 +256,10 @@ anywhere on the disc (a burst of up to ten sectors costs one of them),
 for a rip of that entry's audio, from the same pressing or within 5879
 samples of it. madrip reads the rip as `madrip verify` does, finds the
 entry, and repairs it only if, corrected, its CRC is the entry's: it is
-then that entry's rip exactly.
+then that entry's rip exactly. The entries of the disc's own TOC come
+first; then, from the CTDB's fuzzy lookup, those of other TOCs with the
+same audio (another pressing's, or the disc submitted without its data
+track).
 
 The repaired rip goes into `DIR`, the cue sheet and every file as they
 were: WAV and raw files with the damaged samples changed, FLAC files

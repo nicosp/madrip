@@ -31,9 +31,21 @@ typedef struct ctdb_entry {
     int syndromes;
     uint16_t syndrome[CTDB_MAX_NPAR]; /* column 0's */
     char parity_url[256];   /* its parity (syndromes) file, if it has one */
+    char toc[MADRIP_CTDB_TOC_SIZE]; /* its TOC, as the CTDB writes them */
+    /* Its audio's length, from its first audio track's start to the
+     * audio's end, in sectors: 0 if its TOC is not known. */
+    int32_t audio_sectors;
 } ctdb_entry;
 
 const ctdb_entry *ctdb_entry_at(const madrip_ctdb *db, size_t i);
+
+/* madrip_ctdb_fetch(), with the CTDB's fuzzy lookup: entries of other
+ * TOCs too, near enough to it (other pressings, a disc submitted without
+ * its data track...). */
+madrip_status ctdb_fetch_fuzzy(madrip_ctx *ctx, const madrip_toc *toc,
+                               const char *server, madrip_cancel_cb cancel,
+                               void *opaque, madrip_ctdb **db,
+                               madrip_error *err);
 
 /* The entry's syndromes for every column, x * 11760 + y, from its parity
  * file (a URL starting with / is @server's).  The caller frees

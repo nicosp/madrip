@@ -202,6 +202,44 @@ static bool parse_uint(const char *v, size_t len, uint32_t *out)
     return true;
 }
 
+/* The audio's length in a TOC string ("0:13530:...:-266726:327374"),
+ * from its first audio track's start to the audio's end, as CUETools'
+ * CDImageLayout has it (AudioLength - Pregap): an audio track before a
+ * data track ends 11400 sectors before it (the gap between an Enhanced
+ * CD's sessions).  0 if it cannot be read. */
+static int32_t toc_audio_sectors(const char *s)
+{
+    long start[MADRIP_MAX_TRACKS + 1];
+    bool data[MADRIP_MAX_TRACKS + 1];
+    int n = 0;
+    while (*s && n <= MADRIP_MAX_TRACKS) {
+        data[n] = *s == '-';
+        if (data[n])
+            s++;
+        char *end;
+        start[n] = strtol(s, &end, 10);
+        if (end == s || start[n] < 0 || (*end && *end != ':'))
+            return 0;
+        n++;
+        s = *end ? end + 1 : end;
+    }
+    if (*s || n < 2)
+        return 0;
+    int tracks = n - 1, first = -1, last = -1; /* start[tracks]: lead-out */
+    for (int i = 0; i < tracks; i++)
+        if (!data[i]) {
+            if (first < 0)
+                first = i;
+            last = i;
+        }
+    if (first < 0)
+        return 0;
+    long end = last + 1 < tracks && data[last + 1]
+                   ? start[last + 1] - 11400
+                   : start[last + 1];
+    return end > start[first] ? (int32_t)(end - start[first]) : 0;
+}
+
 /* What repair needs of an entry, where it has it: its id, CRC, stride,
  * syndromes and parity file. */
 static void parse_repair(const char *p, const char *end, ctdb_entry *e)
@@ -240,6 +278,12 @@ static void parse_repair(const char *p, const char *end, ctdb_entry *e)
     if (v && len && len < sizeof(e->parity_url)) {
         memcpy(e->parity_url, v, len);
         e->parity_url[len] = 0;
+    }
+    v = attribute(p, end, "toc", &len);
+    if (v && len && len < sizeof(e->toc)) {
+        memcpy(e->toc, v, len);
+        e->toc[len] = 0;
+        e->audio_sectors = toc_audio_sectors(e->toc);
     }
 }
 
@@ -327,10 +371,10 @@ madrip_status madrip_ctdb_parse(const char *xml, size_t size,
     return MADRIP_OK;
 }
 
-madrip_status madrip_ctdb_fetch(madrip_ctx *ctx, const madrip_toc *toc,
-                                const char *server, madrip_cancel_cb cancel,
-                                void *opaque, madrip_ctdb **db,
-                                madrip_error *err)
+static madrip_status fetch(madrip_ctx *ctx, const madrip_toc *toc,
+                           const char *server, bool fuzzy,
+                           madrip_cancel_cb cancel, void *opaque,
+                           madrip_ctdb **db, madrip_error *err)
 {
     if (!ctx || !toc || !db)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
@@ -345,8 +389,8 @@ madrip_status madrip_ctdb_fetch(madrip_ctx *ctx, const madrip_toc *toc,
     char url[MADRIP_CTDB_TOC_SIZE + 512];
     /* The TOC is digits, '-' and ':' alone: nothing to escape. */
     snprintf(url, sizeof(url),
-             "%s/lookup2.php?version=3&ctdb=1&fuzzy=0&metadata=none&toc=%s",
-             server, tocs);
+             "%s/lookup2.php?version=3&ctdb=1&fuzzy=%d&metadata=none&toc=%s",
+             server, fuzzy, tocs);
     madrip_http_response res;
     st = madrip_http_get(ctx, url, "application/xml", cancel, opaque, &res,
                          err);
@@ -428,6 +472,22 @@ madrip_status ctdb_fetch_parity(madrip_ctx *ctx, const ctdb_entry *e,
     if (st == MADRIP_OK)
         madrip_clear_error(err);
     return st;
+}
+
+madrip_status madrip_ctdb_fetch(madrip_ctx *ctx, const madrip_toc *toc,
+                                const char *server, madrip_cancel_cb cancel,
+                                void *opaque, madrip_ctdb **db,
+                                madrip_error *err)
+{
+    return fetch(ctx, toc, server, false, cancel, opaque, db, err);
+}
+
+madrip_status ctdb_fetch_fuzzy(madrip_ctx *ctx, const madrip_toc *toc,
+                               const char *server, madrip_cancel_cb cancel,
+                               void *opaque, madrip_ctdb **db,
+                               madrip_error *err)
+{
+    return fetch(ctx, toc, server, true, cancel, opaque, db, err);
 }
 
 void madrip_ctdb_free(madrip_ctdb *db)

@@ -866,22 +866,29 @@ static int cmd_repair(struct options *o)
         fprintf(stderr, "TOC:         from the cue sheet%s: an audio-only "
                         "disc is assumed\n",
                 r->log_path ? " (the log has none)" : ", without a log");
-    char offset[64] = "";
+    char offset[64] = "", conf[96];
     if (r->offset)
         snprintf(offset, sizeof(offset), ", its audio %+d samples apart",
                  (int)r->offset);
+    if (r->other_toc)
+        snprintf(conf, sizeof(conf),
+                 "confidence %u, an entry of another TOC with this audio",
+                 r->confidence);
+    else
+        snprintf(conf, sizeof(conf), "confidence %u of %u", r->confidence,
+                 r->total);
     int code = EXIT_SUCCESS;
     switch (r->outcome) {
     case MADRIP_REPAIR_NOT_NEEDED:
         fprintf(stderr, "Nothing to repair: the rip is CTDB entry %lu's "
-                        "(confidence %u of %u)%s\n",
-                (unsigned long)r->entry_id, r->confidence, r->total, offset);
+                        "(%s)%s\n",
+                (unsigned long)r->entry_id, conf, offset);
         break;
     case MADRIP_REPAIR_DONE:
-        fprintf(stderr, "Repaired from CTDB entry %lu (confidence %u of %u, "
-                        "%d syndromes a column)%s: %llu words changed\n",
-                (unsigned long)r->entry_id, r->confidence, r->total, r->npar,
-                offset, (unsigned long long)r->words_fixed);
+        fprintf(stderr, "Repaired from CTDB entry %lu (%s, %d syndromes a "
+                        "column)%s: %llu words changed\n",
+                (unsigned long)r->entry_id, conf, r->npar, offset,
+                (unsigned long long)r->words_fixed);
         for (size_t i = 0; i < r->track_count; i++)
             if (r->tracks[i].samples_fixed)
                 fprintf(stderr, "Track %02d: %llu samples repaired\n",
