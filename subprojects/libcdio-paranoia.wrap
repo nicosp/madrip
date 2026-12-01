@@ -1,5 +1,5 @@
 [wrap-git]
-url = https://github.com/nicosp/libcdio-paranoia.git
+url = https://github.com/libcdio/libcdio-paranoia.git
 revision = meson-export-symbols
 depth = 1
 

@@ -18,7 +18,18 @@ libopusenc (and libopus), LAME and libcurl. Each comes
 from the system if it is new enough, and otherwise from the wraps in
 `subprojects/`, which build them with Meson on Linux, macOS and Windows
 (MSVC and MinGW). With libcdio from its wrap, libcdio-paranoia comes from
-its wrap too, built against it. On Debian and Ubuntu:
+its wrap too, built against it.
+
+The libcdio and libcdio-paranoia wraps follow branches in the libcdio
+project's own repositories that add a Meson build, which neither has
+released yet: `export-macros` in
+[libcdio-C](https://github.com/libcdio/libcdio-C) (its Meson build is
+proposed in [#138](https://github.com/libcdio/libcdio-C/pull/138)) and
+`meson-export-symbols` in
+[libcdio-paranoia](https://github.com/libcdio/libcdio-paranoia). Both also
+mark their exported symbols, so that MSVC can build them as DLLs.
+
+On Debian and Ubuntu:
 
 ```sh
 sudo apt install meson ninja-build libflac-dev libmp3lame-dev libopusenc-dev \

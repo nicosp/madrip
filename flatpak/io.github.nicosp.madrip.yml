@@ -7,8 +7,10 @@
 #       flatpak/io.github.nicosp.madrip.yml
 #
 # Qt 6, libcurl, FLAC, Opus and LAME come with the KDE runtime; libcdio
-# and libcdio-paranoia are the branches madrip's wraps follow, which build
-# with Meson, pinned.
+# and libcdio-paranoia are the branches madrip's wraps follow, pinned:
+# their Meson builds, in the libcdio project's repositories, not yet in a
+# release (libcdio-C's export-macros, libcdio-paranoia's
+# meson-export-symbols).
 app-id: io.github.nicosp.madrip
 runtime: org.kde.Platform
 runtime-version: '6.10'
@@ -60,7 +62,7 @@ modules:
       - -Dcxx=false
     sources:
       - type: git
-        url: https://github.com/nicosp/libcdio-paranoia.git
+        url: https://github.com/libcdio/libcdio-paranoia.git
         commit: 2cbcb604834351f9bbfe7de556ee08c7afc51d30
 
   - name: cjson
