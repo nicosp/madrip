@@ -336,9 +336,9 @@ madrip reads the first of these that is there, and only that one:
    `~/.config/madrip/madrip.conf` (`~/Library/Application Support/madrip/`
    on macOS, `%APPDATA%\madrip\` on Windows);
 3. the system's: `madrip/madrip.conf` in each of `$XDG_CONFIG_DIRS`
-   (`/etc/xdg`), then in the build's configuration directory (`/etc`,
-   `/usr/local/etc`); `/Library/Application Support/madrip/` on macOS,
-   `%PROGRAMDATA%\madrip\` on Windows.
+   (if it is not set, `/etc/xdg`, or `/Library/Application Support` on
+   macOS), then in the build's configuration directory (`/etc`,
+   `/usr/local/etc`); `%PROGRAMDATA%\madrip\` on Windows.
 
 `madrip config path` says which. `madrip config set` changes that file,
 but for the system's: then it writes yours, starting as a copy of it.

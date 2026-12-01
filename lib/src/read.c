@@ -61,7 +61,7 @@ typedef struct shaper {
     int16_t out[SAMPLES_PER_SECTOR];
 } shaper;
 
-static const int16_t silence[SAMPLES_PER_SECTOR];
+static const int16_t silence[SAMPLES_PER_SECTOR] = {0};
 
 /* Passing one sector on to the caller, which can stop the read. */
 static madrip_status deliver(shaper *sh, const int16_t *s)

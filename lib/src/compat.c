@@ -262,18 +262,24 @@ void madrip_mutex_unlock(madrip_mutex *m)
     ReleaseSRWLockExclusive(m);
 }
 
-static BOOL CALLBACK run_once(PINIT_ONCE once, PVOID fn, PVOID *ctx)
+/* The function to call, in a structure: ISO C converts no function
+ * pointer to a data pointer, which InitOnceExecuteOnce() passes. */
+struct once_call {
+    void (*fn)(void);
+};
+
+static BOOL CALLBACK run_once(PINIT_ONCE once, PVOID call, PVOID *ctx)
 {
     (void)once;
     (void)ctx;
-    ((void (*)(void))fn)();
+    ((struct once_call *)call)->fn();
     return TRUE;
 }
 
 void madrip_call_once(madrip_once *once, void (*fn)(void))
 {
-    /* A function pointer through a data pointer: fine on Windows. */
-    InitOnceExecuteOnce(once, run_once, (PVOID)fn, NULL);
+    struct once_call call = {fn}; /* InitOnceExecuteOnce() returns after */
+    InitOnceExecuteOnce(once, run_once, &call, NULL);
 }
 
 int64_t madrip_monotonic_ms(void)

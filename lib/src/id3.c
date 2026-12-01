@@ -237,7 +237,7 @@ unsigned char *madrip_id3_build(const madrip_tags *tags,
     }
 
     /* Padding: zeros, which no frame ID starts with. */
-    static const unsigned char zeros[256];
+    static const unsigned char zeros[256] = {0};
     while (!b.failed && b.len < min_size) {
         size_t n = min_size - b.len;
         put(&b, zeros, n < sizeof(zeros) ? n : sizeof(zeros));

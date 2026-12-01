@@ -641,8 +641,13 @@ def main():
     assert '01 - One.flac' in audio(out2), audio(out2)
     # That release has no cover: none, and the log says so.
     assert not os.path.exists(os.path.join(out2, 'cover.png'))
-    log = next(f for f in os.listdir(out2) if f.endswith('.log'))
-    with open(os.path.join(out2, log), encoding='utf-8') as f:
+    # This rip's log: the first rip here, without a release, wrote
+    # Unknown Artist - Unknown Album.log (the order os.listdir() gives
+    # differs between systems).
+    logs = [f for f in os.listdir(out2)
+            if f.endswith('.log') and not f.startswith('Unknown Artist')]
+    assert len(logs) == 1, os.listdir(out2)
+    with open(os.path.join(out2, logs[0]), encoding='utf-8') as f:
         assert 'Cover art:      none for this release' in f.read()
     assert 6 not in flac_blocks(os.path.join(out2, '01 - One.flac'))
 

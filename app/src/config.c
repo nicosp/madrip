@@ -1284,13 +1284,16 @@ static void list_places(const char *program_dir, struct places *p)
     if (data)
         add_place(p, join(data, FILE_IN_DIR), MADRIP_CONFIG_SYSTEM);
     free(data);
-#elif defined(__APPLE__)
-    add_place(p, copy("/Library/Application Support" FILE_IN_DIR),
-              MADRIP_CONFIG_SYSTEM);
 #else
-    /* $XDG_CONFIG_DIRS, ':' between them; only absolute ones count. */
+    /* $XDG_CONFIG_DIRS, ':' between them; only absolute ones count.  On
+     * macOS, as for the user's file, only when it is set: else
+     * /Library/Application Support. */
     char *dirs = env("XDG_CONFIG_DIRS");
+#ifdef __APPLE__
+    const char *list = dirs ? dirs : "/Library/Application Support";
+#else
     const char *list = dirs ? dirs : "/etc/xdg";
+#endif
     for (const char *d = list; *d;) {
         size_t n = strcspn(d, ":");
         if (n && d[0] == '/') {
