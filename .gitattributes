@@ -29,3 +29,6 @@
 *.7z binary
 *.gz binary
 *.xz binary
+
+# Fuzz seeds are inputs, byte for byte (madrip writes CR LF cue sheets).
+tests/fuzz/corpus/** -text
