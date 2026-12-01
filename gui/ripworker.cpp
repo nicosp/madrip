@@ -98,8 +98,7 @@ void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
 {
     TrackResult r;
     r.number = t->number;
-    r.exact = t->stats.skips == 0 &&
-              (t->verified || !t->reread || t->reread_matches);
+    r.exact = t->stats.skips == 0;
     if (t->is_data) {
         r.status = t->extracted
                        ? RipWorker::tr("Files copied out: %n", nullptr,
@@ -115,8 +114,6 @@ void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
     } else if (t->stats.skips)
         r.status = RipWorker::tr("%n sectors skipped", nullptr,
                                  static_cast<int>(t->stats.skips));
-    else if (!r.exact)
-        r.status = RipWorker::tr("Read differently twice");
     else if (t->verified && t->shifted)
         r.status = RipWorker::tr("Accurate: %1, another pressing, %2 of %3")
                        .arg(t->verified_by == MADRIP_VERIFY_ACCURATERIP
@@ -133,13 +130,19 @@ void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
         r.status = RipWorker::tr("Accurate: CTDB, %1 of %2")
                        .arg(t->ctdb.confidence)
                        .arg(t->ctdb.total);
-    else if (t->verified)
-        r.status = RipWorker::tr("Verified: read the same twice");
     else if (t->contradicted)
         r.status = RipWorker::tr("Not verified: no rip in the databases "
                                  "matches");
+    else if (t->stats.read_errors || t->stats.fixups || t->stats.drift)
+        r.status = RipWorker::tr("Not verified; paranoia: %1 read errors, "
+                                 "%2 fixups, %3 drift")
+                       .arg(t->stats.read_errors)
+                       .arg(t->stats.fixups)
+                       .arg(t->stats.drift);
     else
         r.status = RipWorker::tr("Not verified");
+    if (t->stats.cache_errors)
+        r.status += RipWorker::tr(", paranoia checked the drive's cache");
     if (t->deemphasized)
         r.status += RipWorker::tr(", de-emphasised");
     for (size_t i = 0; i < t->path_count; i++)

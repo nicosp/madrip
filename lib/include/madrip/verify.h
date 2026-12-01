@@ -68,8 +68,8 @@ typedef struct madrip_files_options {
      * ("Album.cue", "Album.log"), as madrip writes them, if there is
      * one. */
     bool find_log;
-    /** AccurateRip and the CTDB, in order, until one vouches for a track
-     * (double-read, which needs the disc, is left out). */
+    /** AccurateRip and the CTDB, in order, until one vouches for a
+     * track. */
     madrip_verify_method verify[MADRIP_VERIFY_METHODS];
     int verify_count;
     const char *accuraterip_server; /**< NULL: the real one */

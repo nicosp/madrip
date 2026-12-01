@@ -761,11 +761,10 @@ static const madrip_config_key schema[] = {
      "musicbrainz,cdtext", "--metadata",
      "Where to look the disc up, in order, or none."},
 
-    {"verify", "methods", MADRIP_CONFIG_LIST, "accuraterip|ctdb|double-read",
-     0, 0, "accuraterip,ctdb,double-read", "--verify",
-     "How to verify each track, in order, until one vouches for it: "
-     "AccurateRip, the CUETools database (CTDB), or reading it again "
-     "(double-read, which takes twice as long); or none."},
+    {"verify", "methods", MADRIP_CONFIG_LIST, "accuraterip|ctdb", 0, 0,
+     "accuraterip,ctdb", "--verify",
+     "The databases to verify each track by, in order, until one vouches "
+     "for it: AccurateRip and the CUETools database (CTDB); or none."},
 
     {"accuraterip", "server", MADRIP_CONFIG_STRING, NULL, 0, 0, NULL,
      "--accuraterip-server",

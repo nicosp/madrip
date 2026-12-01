@@ -329,8 +329,7 @@ typedef struct madrip_read_stats {
      * that it checked what it read against a copy, not the disc.  It
      * notices some of them: on an Optiarc AD-7740H, in one measurement,
      * one of five of its block joins, whose 22 or so sectors were each
-     * read from the disc once.  MADRIP_VERIFY_DOUBLE_READ, which evicts the cache
-     * first, does not rely on it. */
+     * read from the disc once. */
     uint32_t cache_errors;
 } madrip_read_stats;
 
@@ -353,14 +352,6 @@ typedef struct madrip_read_options {
      * audio tracks) is silence.  0 for disc images.
      */
     int32_t offset;
-    /**
-     * Paranoia's: how many more places to read at, after its seek, to
-     * evict the drive's cache before it reads again to verify (a drive
-     * keeping n segments needs n - 1: madrip_cache_info.places less 1);
-     * 0, its default, for none.  Only where libcdio-paranoia can:
-     * madrip_paranoia_evicts_cache().
-     */
-    int cache_flush_places;
 } madrip_read_options;
 
 /** The largest read offset taken, in samples: ten sectors. */
@@ -383,50 +374,6 @@ MADRIP_API madrip_status madrip_read_track(madrip_drive *drive,
                                            const madrip_toc *toc, int number,
                                            const madrip_read_options *options,
                                            madrip_error *err);
-
-/**
- * What a drive's cache does to reading again.  A drive that keeps what it
- * read answers the same read again from its cache, not the disc, and
- * reading twice proves nothing.  Most keep a few segments, one for each
- * place they were reading: reading at more places than it has evicts
- * them.
- */
-typedef struct madrip_cache_info {
-    /** It answered a read repeated at once from its cache. */
-    bool caches;
-    /** Reads at this many other places evict what it keeps; 0 if no
-     * number up to 16 did (or it does not cache). */
-    int places;
-} madrip_cache_info;
-
-/**
- * Find out, by timing reads of the first audio track: a read repeated at
- * once against the next, then whether reading elsewhere evicts it.
- * Takes a few seconds; disc images have no cache.
- */
-MADRIP_API madrip_status madrip_drive_probe_cache(madrip_drive *drive,
-                                                  const madrip_toc *toc,
-                                                  madrip_cache_info *info,
-                                                  madrip_error *err);
-
-/**
- * Whether paranoia can evict a drive's cache of several segments
- * (madrip_read_options.cache_flush_places): libcdio-paranoia's
- * cdio_paranoia_cache_flush_places().  Without it, paranoia's second read
- * of a block may be the cache's.
- */
-MADRIP_API bool madrip_paranoia_evicts_cache(void);
-
-/**
- * Evict what the drive keeps: one sector read at @p places places of the
- * disc's audio, far from @p away_from (the LSN about to be read again)
- * and from each other.
- */
-MADRIP_API madrip_status madrip_drive_flush_cache(madrip_drive *drive,
-                                                  const madrip_toc *toc,
-                                                  int32_t away_from,
-                                                  int places,
-                                                  madrip_error *err);
 
 /** How a data track is kept. */
 typedef enum madrip_data_mode {

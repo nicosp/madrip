@@ -121,8 +121,8 @@ Retries of a sector that does not read back the same (default: 20).
 Read a track AccurateRip or the CTDB knows (when
 .B \-\-verify
 asks them) without paranoia first, which is fast: their rips check it.
-Only if they do not vouch for it is it read again with paranoia, and the
-two reads are then reading it twice.
+Only if they do not vouch for it is it read again with paranoia, whose
+read is kept.
 On by default; it does nothing with
 .BR "\-\-paranoia off" .
 
@@ -300,21 +300,16 @@ one vouches for it, as one is enough; or
 .B accuraterip
 matches its checksums against AccurateRip's;
 .B ctdb
-its CRC against the CUETools database's;
-.B double-read
-reads it again after the copy and compares the CRC32s: a track the drive
-does not read back the same is not exact.
+its CRC against the CUETools database's.
 A database that knows a track, none of whose rips match, is tried with
 the samples shifted up to 5 sectors either way, for another pressing's
 rips (AccurateRip's by their v1 checksums); without a match it
-contradicts the rip, and reading again does not outweigh it.
-Before reading again, the drive's cache is probed once and evicted each
-time: a drive that keeps what it read whatever else is read cannot
-verify by reading again.
-Only the databases listed are asked; reading again takes as long as the
-copy.
+contradicts the rip.
+A track neither knows rests on paranoia's read, whose read errors,
+fixups, drift, skipped sectors and cache warnings the log gives.
+Only the databases listed are asked.
 Default:
-.BR accuraterip,ctdb,double-read .
+.BR accuraterip,ctdb .
 .TP
 .BR \-\-replaygain ", " \-\-no-replaygain
 Measure ReplayGain 2.0 and tag it (the default), or not.
@@ -449,10 +444,9 @@ A command, option or setting that is wrong.
 .TP
 .B 3
 A rip not exact (sectors that could not be read back the same and were
-skipped, or a track read differently twice), or with a track no method of
-.B \-\-verify
-vouched for (a database knowing it otherwise among them), or a data track
-with sectors not as their EDC says.
+skipped), or with a track a database knows otherwise (none of its rips
+matching), or a data track with sectors not as their EDC says.
+A track no database knows is not verified, but no failure.
 For
 .BR check-log ,
 a log that was changed, or has no checksum.

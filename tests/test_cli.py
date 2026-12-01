@@ -356,35 +356,19 @@ def check_data_tracks(madrip, cue, work):
             '-o', out, expect=2)
 
 
-def check_double_read(madrip, cue, work):
-    """--verify double-read: each track read again; an image reads the
-    same both times, so the files are those of one read, and the log has
-    each track verified so."""
-    plain = os.path.join(work, 'tc-plain')
-    tested = os.path.join(work, 'tc-tested')
-    for out, how in ((plain, 'none'), (tested, 'double-read')):
-        run(madrip, 'rip', '-q', '-m', 'none', '--verify', how, '-f', 'pcm',
-            '--deemphasis', 'never', '-n', '%tracknumber%', '-d', cue,
-            '-o', out)
-    for name in ('01.pcm', '02.pcm', '03.pcm'):
-        assert read_file(plain, name) == read_file(tested, name), name
-    log = read_file(tested, 'Unknown Artist - Unknown Album.log').decode()
-    assert 'Verification:   double-read, until one vouches' in log, log
+def check_verify_none(madrip, cue, work):
+    """--verify none: no database asked, nothing verified, and the log says
+    so; what is not a method, or is one twice, a usage error (double-read
+    is no more)."""
+    out = os.path.join(work, 'tc-plain')
+    run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none', '-f', 'pcm',
+        '--deemphasis', 'never', '-n', '%tracknumber%', '-d', cue, '-o', out)
+    log = read_file(out, 'Unknown Artist - Unknown Album.log').decode()
+    assert 'Verification:   none' in log, log
     assert 'AccurateRip:    not asked' in log, log
-    assert 'Drive cache:    none: a disc image' in log, log
-    copies = re.findall(r'  CRC32:        ([0-9A-F]{8})\n', log)
-    again = re.findall(r'Read again:   CRC32 ([0-9A-F]{8}), as the copy\'s\n'
-                       r'  Verified:     by reading it again', log)
-    assert len(again) == 3 and again == copies, (again, copies)
-    assert 'Verified:     3 of 3 tracks: 0 by AccurateRip, 0 by the CTDB, ' \
-           '3 by reading them twice' in log, log
+    assert log.count('  Verified:     no: no database asked') == 3, log
     assert 'Result:       3 of 3 tracks read exactly\n' in log, log
-    plain_log = read_file(plain, 'Unknown Artist - Unknown Album.log').decode()
-    assert 'Verification:   none' in plain_log, plain_log
-    assert 'Read again' not in plain_log
-    assert '  Verified:     no: no method asked' in plain_log, plain_log
-    # Not a method, or one twice: a usage error.
-    for bad in ('fast', 'ctdb,ctdb'):
+    for bad in ('fast', 'ctdb,ctdb', 'double-read'):
         p = run(madrip, 'rip', '-q', '-m', 'none', '--verify', bad, '-d', cue,
                 '-o', os.path.join(work, 'tc-bad'), expect=2)
         assert b'verify' in p.stderr, p.stderr
@@ -627,7 +611,7 @@ def main():
     check_single_file(madrip, cue, work, disc)
     check_deemphasis(madrip, cue, work, track_bytes)
     check_track_tags(madrip, cue, work)
-    check_double_read(madrip, cue, work)
+    check_verify_none(madrip, cue, work)
     check_data_tracks(madrip, cue, work)
     check_silent(madrip, cue, work, track_bytes)
     if 'mp3' in built:

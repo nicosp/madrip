@@ -91,7 +91,7 @@ int main(void)
                "retries = 5\n"
                "device = ~/disc.cue\n"
                "[verify]\n"
-               "methods = CTDB,double-read\n"
+               "methods = CTDB,accuraterip\n"
                "[format.wav]\n"
                "[metadata.musicbrainz]\n"
                "interval = 2000\n"
@@ -115,7 +115,7 @@ int main(void)
         madrip_rip_options ro;
         CHECK_OK(madrip_settings_rip_options(s, &ro, &err), err);
         CHECK(ro.verify_count == 2 && ro.verify[0] == MADRIP_VERIFY_CTDB &&
-              ro.verify[1] == MADRIP_VERIFY_DOUBLE_READ);
+              ro.verify[1] == MADRIP_VERIFY_ACCURATERIP);
     }
     char *path = NULL;
     CHECK_OK(madrip_settings_get_path(s, "drive", "device", &path, &err),

@@ -160,14 +160,14 @@ void TestGui::settingsKeepTheFile()
     /* Nothing changed, so nothing was rewritten. */
     QCOMPARE(readFile(conf), text);
 
-    /* The verification methods: the file's, checked, in its order, then
-     * the one it leaves out; one more checked and moved first, saved. */
+    /* The verification methods: the file's, checked, in its order;
+     * AccurateRip moved first, the CTDB left out, saved. */
     {
         SettingsDialog d(ctx, conf, conf);
         auto *list = d.findChild<QListWidget *>(
             QStringLiteral("verify/methods"));
         QVERIFY(list);
-        QCOMPARE(list->count(), 3);
+        QCOMPARE(list->count(), 2);
         QStringList order;
         for (int i = 0; i < list->count(); i++)
             order << list->item(i)->text() +
@@ -175,24 +175,21 @@ void TestGui::settingsKeepTheFile()
                               ? QStringLiteral("+")
                               : QStringLiteral("-"));
         QCOMPARE(order, (QStringList{QStringLiteral("ctdb+"),
-                                     QStringLiteral("accuraterip+"),
-                                     QStringLiteral("double-read-")}));
-        list->item(2)->setCheckState(Qt::Checked);
-        list->setCurrentRow(2);
+                                     QStringLiteral("accuraterip+")}));
+        list->setCurrentRow(1);
         QToolButton *up = nullptr;
         for (auto *b : d.findChildren<QToolButton *>())
             if (b->arrowType() == Qt::UpArrow)
                 up = b;
         QVERIFY(up);
         up->click();
-        up->click();
-        list->item(2)->setCheckState(Qt::Unchecked); /* accuraterip */
+        list->item(1)->setCheckState(Qt::Unchecked); /* the CTDB */
         d.findChild<QDialogButtonBox *>()
             ->button(QDialogButtonBox::Save)
             ->click();
         QCOMPARE(d.result(), int(QDialog::Accepted));
     }
-    QVERIFY(readFile(conf).contains("methods = double-read,ctdb\n"));
+    QVERIFY(readFile(conf).contains("methods = accuraterip\n"));
     madrip_ctx_free(ctx);
 }
 

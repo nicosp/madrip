@@ -400,10 +400,6 @@
             </translation>
         </message>
         <message>
-            <source>Read differently twice</source>
-            <translation type="unfinished">Διαβάστηκε διαφορετικά δύο φορές</translation>
-        </message>
-        <message>
             <source>Accurate: %1, another pressing, %2 of %3</source>
             <translation type="unfinished">Ακριβές: %1, άλλη έκδοση του δίσκου, %2 από %3</translation>
         </message>
@@ -416,16 +412,20 @@
             <translation type="unfinished">Ακριβές: CTDB, %1 από %2</translation>
         </message>
         <message>
-            <source>Verified: read the same twice</source>
-            <translation type="unfinished">Επαληθεύτηκε: διαβάστηκε ίδιο δύο φορές</translation>
-        </message>
-        <message>
             <source>Not verified: no rip in the databases matches</source>
             <translation type="unfinished">Δεν επαληθεύτηκε: καμία αντιγραφή στις βάσεις δεν ταιριάζει</translation>
         </message>
         <message>
+            <source>Not verified; paranoia: %1 read errors, %2 fixups, %3 drift</source>
+            <translation type="unfinished">Δεν επαληθεύτηκε· paranoia: %1 σφάλματα ανάγνωσης, %2 διορθώσεις, %3 μετατοπίσεις</translation>
+        </message>
+        <message>
             <source>Not verified</source>
             <translation type="unfinished">Δεν επαληθεύτηκε</translation>
+        </message>
+        <message>
+            <source>, paranoia checked the drive's cache</source>
+            <translation type="unfinished">, η paranoia έλεγξε την προσωρινή μνήμη του οδηγού</translation>
         </message>
         <message>
             <source>, de-emphasised</source>

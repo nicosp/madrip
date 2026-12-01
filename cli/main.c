@@ -660,9 +660,7 @@ static const char *lowered(const char *s, char *out, size_t size);
 
 static const char *method_title(madrip_verify_method m)
 {
-    return m == MADRIP_VERIFY_ACCURATERIP ? "AccurateRip"
-           : m == MADRIP_VERIFY_CTDB      ? "the CTDB"
-                                          : "reading it again";
+    return m == MADRIP_VERIFY_ACCURATERIP ? "AccurateRip" : "the CTDB";
 }
 
 static bool verify_progress(void *opaque, uint64_t done, uint64_t total)
@@ -724,10 +722,9 @@ static int cmd_verify(struct options *o)
             fprintf(stderr, "madrip: --verify: %s\n", err.message);
             return EXIT_USAGE;
         }
-        fo.verify_count = 0;
+        fo.verify_count = count;
         for (int i = 0; i < count; i++)
-            if (m[i] != MADRIP_VERIFY_DOUBLE_READ)
-                fo.verify[fo.verify_count++] = m[i];
+            fo.verify[i] = m[i];
     }
 
     fo.log = o->verify_log;
@@ -952,13 +949,9 @@ static void rip_track_done(void *opaque, const madrip_rip_track *t)
     else if (t->plain_failed)
         fprintf(stderr, "          Read plainly (CRC32 %08X), not vouched for: "
                         "read again with paranoia, %s\n",
-                t->reread_crc32,
-                t->reread_matches ? "the same" : "NOT the same");
-    else if (t->reread)
-        fprintf(stderr, "          Read again: CRC32 %08X, %s\n",
-                t->reread_crc32,
-                t->reread_matches ? "as the copy's"
-                                  : "NOT as the copy's: read differently");
+                t->plain_crc32,
+                t->plain_crc32 == t->sums.crc32 ? "the same audio"
+                                                : "other audio");
     if (t->deemphasized)
         fprintf(stderr, "          De-emphasised\n");
     if (o->replaygain && t->gain.valid)
@@ -993,9 +986,7 @@ static void rip_track_done(void *opaque, const madrip_rip_track *t)
     else if (t->verified)
         fprintf(stderr, "          Verified by %s\n",
                 t->verified_by == MADRIP_VERIFY_ACCURATERIP ? "AccurateRip"
-                : t->verified_by == MADRIP_VERIFY_CTDB      ? "the CTDB"
-                : t->read_twice ? "reading it twice (paranoia's two reads)"
-                                : "reading it again");
+                                                            : "the CTDB");
     else
         fprintf(stderr, "          Not verified%s\n",
                 t->contradicted ? ": a database knows it, and none of its "
@@ -1171,7 +1162,7 @@ static int cmd_rip(struct options *o)
                 sum.verified + sum.unverified,
                 sum.contradicted ? "; a database contradicts some" : "");
     madrip_rip_free(rip);
-    return sum.exact < sum.tracks || sum.unverified || sum.data_misread
+    return sum.exact < sum.tracks || sum.contradicted || sum.data_misread
                ? EXIT_INEXACT
                : EXIT_SUCCESS;
 }

@@ -55,45 +55,39 @@ From one disc alone, the drive's offset cannot be told from another
 pressing whose audio sits elsewhere on the disc: `madrip offset` lists
 every candidate, the likeliest first, and a second disc settles it.
 
-Each track is verified by the first of `--verify`'s methods that vouches
-for it (`[verify] methods`; default `accuraterip,ctdb,double-read`), as
-dBpoweramp and XLD fall back to re-reading a track AccurateRip does not
-know:
+Each track is verified by the first database of `--verify` whose rips
+vouch for it (`[verify] methods`; default `accuraterip,ctdb`):
 
 - `accuraterip`: its checksums match AccurateRip's.
 - `ctdb`: its CRC matches the CUETools database's, which holds plain
   CRC32s of each track (the first track's first 10 sectors and the last
   one's last 10 to 19 left out) and knows discs AccurateRip does not.
-- `double-read`: read again after the copy, it gives the same CRC32. A
-  track whose two reads differ is not exact; the log gives both. It takes
-  as long as the copy, so it comes last. A drive's cache would give the
-  same read back without reading the disc: madrip finds it once, timing
-  reads, and evicts it before each read again (an Optiarc AD-7740H keeps
-  three segments, which reading at three other places evicts); a drive
-  whose cache cannot be evicted does not verify by reading again. With paranoia
-  FULL, which reads every block twice itself, the copy can be that double
-  read: given the count (with a libcdio-paranoia that has
-  `cdio_paranoia_cache_flush_places()`), paranoia evicts the cache before
-  its own second reads, and a track with nothing skipped and no cache
-  warning is verified without a second pass. Paranoia's one seek alone
-  leaves such a cache's segments: on that drive about 22 sectors at each
-  of its 1200-sector block joins were read from the disc once.
+
+A track neither knows rests on paranoia's read (FULL by default for
+drives), reported as not verified with what paranoia found: read errors,
+fixups, drift, sectors skipped, and its warnings that the drive answered
+from its cache (paranoia's one seek does not evict a cache of several
+segments: on an Optiarc AD-7740H about 22 sectors at each of its
+1200-sector block joins were checked against the cache, and it warned
+for few of them). That is no failure: exit status 3 is for a track not
+exact, or one a database contradicts.
 
 Plain first (`[drive] plain-first`, `--no-plain-first` to turn it off): a
 track AccurateRip or the CTDB knows is read without paranoia first, which
 is fast, as dBpoweramp does; only if their rips do not vouch for it is it
-read again with paranoia, and those two reads are then reading it twice.
-Each read goes to a temporary file beside the track's, and only the one
-kept is encoded. On the real drive, three tracks the databases know took
-50 s this way, where paranoia took 48 s for one of them.
+read again with paranoia, whose read is kept (the log gives the plain
+read's CRC32 too). Each read goes to a temporary file beside the track's,
+and only the one kept is encoded. On the real drive, three tracks the
+databases know took 50 s this way, where paranoia took 48 s for one of
+them.
 
 A database that knows a track, none of whose rips match, may hold
 another pressing's, whose audio sits a few hundred samples away: madrip
 looks within 5 sectors either way, as CUETools does, from the samples at
 the track's ends, without reading again (AccurateRip's by their v1
 checksums: v2's cannot be shifted so). Without a match the database
-contradicts the rip, and reading it again, which a drive can get wrong
-the same way twice, does not outweigh that: the track is not verified.
+contradicts the rip: the track is not verified, unless the other
+database vouches for it.
 
 Kept data tracks are checked too: every raw sector's EDC, its own
 error-detecting code. A sector that never matches it, read as often as a

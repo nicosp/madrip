@@ -62,19 +62,13 @@ typedef enum madrip_verify_method {
     MADRIP_VERIFY_ACCURATERIP,
     /** Its CRC matches the CUETools database's (madrip/ctdb.h). */
     MADRIP_VERIFY_CTDB,
-    /** Read again after the copy, it gives the same CRC32: the drive reads
-     * it back the same, as EAC's Test & Copy checks (a test read first)
-     * and dBpoweramp's and XLD's re-reads do for a track AccurateRip does
-     * not know.  The one method that takes time: the track is read
-     * twice. */
-    MADRIP_VERIFY_DOUBLE_READ,
     MADRIP_VERIFY_METHODS /**< how many there are */
 } madrip_verify_method;
 
 /** The default methods, in order. */
-#define MADRIP_VERIFY_DEFAULT "accuraterip,ctdb,double-read"
+#define MADRIP_VERIFY_DEFAULT "accuraterip,ctdb"
 
-/** "accuraterip", "ctdb" or "double-read". */
+/** "accuraterip" or "ctdb". */
 MADRIP_API const char *madrip_verify_method_name(madrip_verify_method m);
 
 /**
@@ -125,10 +119,9 @@ typedef struct madrip_rip_track {
      * says which, the first in the list that did. */
     bool verified;
     madrip_verify_method verified_by;
-    /** A database asked knows the track, and none of its rips matches:
-     * a sign of a misread that reading it again, which a drive can get
-     * wrong the same way twice, does not outweigh (a match in another
-     * database does). */
+    /** A database asked knows the track, and none of its rips matches
+     * (nor another pressing's): a sign of a misread, which only a match
+     * in another database outweighs. */
     bool contradicted;
     /** The database that verified it did by another pressing's rips: its
      * samples matched shifted by @c shift (within 5 sectors either way),
@@ -137,20 +130,12 @@ typedef struct madrip_rip_track {
     bool shifted;
     int32_t shift;
     uint32_t shift_confidence, shift_total;
-    /** MADRIP_VERIFY_DOUBLE_READ: the track was read again after the copy,
-     * to its checksums alone; reread_matches if that read's CRC32 is the
-     * copy's (sums).  One that differs makes the track not exact. */
-    bool reread, reread_matches;
     /** Read plainly first (madrip_rip_options.plain_first); and that read
-     * not vouched for, so read again with paranoia: the reread_* fields
-     * are the plain read's, the rest paranoia's. */
+     * not vouched for, so read again with paranoia, whose read was kept:
+     * plain_crc32 is the plain read's, for what it says (a misread, or the
+     * same audio: one the databases do not know). */
     bool plain, plain_failed;
-    /** Verified by reading twice without reading again: paranoia (FULL,
-     * on a drive whose cache it evicted, with no sector skipped and no
-     * cache warning) read every block of the copy twice from the disc. */
-    bool read_twice;
-    uint32_t reread_crc32;
-    madrip_read_stats reread_stats;
+    uint32_t plain_crc32;
 } madrip_rip_track;
 
 typedef struct madrip_rip_callbacks {
@@ -180,8 +165,8 @@ typedef struct madrip_rip_options {
     int max_retries;     /**< 0: 20 */
     /** Read a track a database asked (verify) knows without paranoia
      * first, which is fast: its rips check it.  Only if they do not vouch
-     * for it is it read again with paranoia; the two reads are then
-     * reading it twice.  True by default. */
+     * for it is it read again with paranoia, whose read is kept.  True by
+     * default. */
     bool plain_first;
 
     /* What to write. */
@@ -356,11 +341,10 @@ typedef struct madrip_rip_summary {
     bool cue_sheet;         /**< cue sheets were written */
     bool cover_art;         /**< cover art was embedded or saved */
     int verified;           /**< vouched for by some method */
-    int unverified;         /**< with methods asked, by none of them */
+    int unverified;         /**< with methods asked, by none of them (no
+                                 database knows them: paranoia's reads) */
     int contradicted;       /**< of those, which a database knows otherwise */
     int verified_by[MADRIP_VERIFY_METHODS]; /**< by each */
-    int reread;             /**< read again, by MADRIP_VERIFY_DOUBLE_READ */
-    int reread_mismatches;  /**< of those, whose two reads differ */
     int data_tracks;        /**< kept (madrip_rip_track_at() has them
                                  after the audio tracks) */
     int data_misread;       /**< of those, with sectors not as their EDC

@@ -535,18 +535,17 @@ def main():
     assert p.returncode == 0, p.stderr
     assert 'only close ones' in p.stderr, p.stderr
     assert 'AccurateRip does not know this disc yet' in p.stderr, p.stderr
-    # AccurateRip knowing it otherwise: reading it again, the same, does
-    # not outweigh that; the rip is not verified.
+    # AccurateRip knowing it otherwise: the rip is not verified, and says
+    # so with exit status 3.
     contra = work + '-contradicted'
     pc = subprocess.run([madrip, 'rip', '-d', cue, '-o', contra, '-t', '1',
                         '-f', 'pcm', '-m', 'none', *nocaa,
                         '--accuraterip-server', f'{base}/badar',
                         '--ctdb-server', f'{base}/unknown-ctdb',
-                        '--verify', 'accuraterip,ctdb,double-read'],
+                        '--verify', 'accuraterip,ctdb'],
                        capture_output=True, text=True, encoding='utf-8')
     assert pc.returncode == 3, (pc.returncode, pc.stderr)
     assert 'AccurateRip: no match among 9 rips' in pc.stderr, pc.stderr
-    assert 'Read again: CRC32' in pc.stderr and "as the copy's" in pc.stderr
     assert 'Not verified: a database knows it' in pc.stderr, pc.stderr
     assert 'a database contradicts some' in pc.stderr, pc.stderr
     log = next(os.path.join(d, f) for d, _, names in os.walk(contra)
@@ -554,7 +553,7 @@ def main():
     with open(log, encoding='utf-8') as f:
         text = f.read()
     assert ('Verified:     NO: a database knows it, and none of its rips '
-            'matches (though read the same twice)') in text, text
+            'matches\n') in text, text
     assert 'Contradicted: 1 tracks' in text, text
 
     # Another pressing's rips alone: matched with the samples shifted,
@@ -594,7 +593,7 @@ def main():
         pp = subprocess.run([madrip, 'rip', '-d', cue, '-f', 'pcm', '-m',
                              'none', *nocaa, '-p', 'full', '--deemphasis',
                              'never', '-n', '%tracknumber%',
-                             '--verify', 'accuraterip,double-read',
+                             '--verify', 'accuraterip',
                              '--accuraterip-server', f'{base}/{which}',
                              '-o', out],
                             capture_output=True, text=True, encoding='utf-8')
@@ -620,10 +619,11 @@ def main():
                         capture_output=True, text=True, encoding='utf-8')
     assert pn.returncode == 0 and 'Read plainly' not in pn.stderr, pn.stderr
 
-    # Neither database knows it: read again, by default, as the last way.
+    # Neither database knows it: not verified, which is no failure.
     assert 'The CTDB does not know this disc yet' in p.stderr, p.stderr
-    assert 'Read again: CRC32' in p.stderr, p.stderr
-    assert 'Verified by reading it again' in p.stderr, p.stderr
+    assert 'Not verified' in p.stderr, p.stderr
+    assert 'track 1 is not verified: no database knows it' in p.stderr, \
+        p.stderr
     assert audio(out2) == ['01.flac'], audio(out2)
     p = subprocess.run([madrip, 'rip', '-q', '-d', cue, '-o', out2, '-t', '1',
                         '-n', '%tracknumber%[ - %title%]',

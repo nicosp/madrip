@@ -64,10 +64,6 @@ struct madrip_rip {
     /* Other pressings: the track's samples kept while it is read. */
     shift_capture *cap;
     int cap_track; /* the track it holds, or -1 */
-    /* MADRIP_VERIFY_DOUBLE_READ: the drive's cache, found once. */
-    bool cache_probed;
-    madrip_cache_info cache;
-    int reread, reread_mismatches; /* MADRIP_VERIFY_DOUBLE_READ */
     bool album_gain, cue_sheet;
     madrip_gain album;
     char *log_path;
@@ -119,7 +115,7 @@ static bool cancelled(void *opaque)
 /* Setting up                                                             */
 
 static const char *const verify_names[MADRIP_VERIFY_METHODS] = {
-    "accuraterip", "ctdb", "double-read"};
+    "accuraterip", "ctdb"};
 
 const char *madrip_verify_method_name(madrip_verify_method m)
 {
@@ -149,7 +145,7 @@ madrip_status madrip_verify_parse(const char *list,
             *count = 0;
             return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                     "\"%.*s\" is not a way to verify: "
-                                    "accuraterip, ctdb or double-read",
+                                    "accuraterip or ctdb",
                                     (int)n, p);
         }
         for (int i = 0; i < *count; i++)
@@ -178,8 +174,7 @@ void madrip_rip_options_init(madrip_rip_options *o)
     o->skip_unbuilt_providers = true;
     o->verify[0] = MADRIP_VERIFY_ACCURATERIP;
     o->verify[1] = MADRIP_VERIFY_CTDB;
-    o->verify[2] = MADRIP_VERIFY_DOUBLE_READ;
-    o->verify_count = 3;
+    o->verify_count = 2;
     o->plain_first = true;
     o->cover_art = true;
     o->cover_size = 500;
@@ -995,46 +990,6 @@ static bool on_progress(void *opaque, int32_t done, int32_t total)
                           passes * total);
 }
 
-/* MADRIP_VERIFY_DOUBLE_READ: the track read again, to its checksums
- * alone, nothing written. */
-static madrip_status reread(madrip_rip *r, int n, const madrip_track *t,
-                            uint64_t frames, struct progress *progress,
-                            madrip_rip_track *pub, madrip_error *err)
-{
-    madrip_checksum checksum;
-    checksum_start(r, n, frames, &checksum);
-    madrip_read_options ro;
-    madrip_read_options_init(&ro);
-    ro.paranoia = r->o.paranoia;
-    ro.max_retries = r->o.max_retries;
-    ro.sink = madrip_checksum_sink;
-    ro.sink_opaque = &checksum;
-    ro.progress = on_progress;
-    ro.progress_opaque = progress;
-    ro.stats = &pub->reread_stats;
-    ro.offset = r->offset;
-    madrip_error e;
-    madrip_status st = n ? madrip_read_track(r->drive, &r->toc, n, &ro, &e)
-                         : madrip_read_audio(r->drive, 0, t->length, &ro, &e);
-    if (st != MADRIP_OK)
-        return madrip_set_error(err, st, "track %d, reading it again: %s",
-                                n, e.message);
-    madrip_checksums sums;
-    madrip_checksum_result(&checksum, &sums);
-    pub->reread = true;
-    pub->reread_crc32 = sums.crc32;
-    pub->reread_matches = sums.crc32 == pub->sums.crc32;
-    r->reread++;
-    if (!pub->reread_matches) {
-        r->reread_mismatches++;
-        say(r, MADRIP_LOG_WARNING, "track %d: read again, its CRC32 is "
-                                   "%08X, not the copy's %08X: the drive "
-                                   "does not read it back the same",
-            n, pub->reread_crc32, pub->sums.crc32);
-    }
-    return MADRIP_OK;
-}
-
 static bool verifies_by(const madrip_rip *r, madrip_verify_method m)
 {
     for (int i = 0; i < r->o.verify_count; i++)
@@ -1043,11 +998,10 @@ static bool verifies_by(const madrip_rip *r, madrip_verify_method m)
     return false;
 }
 
-/* The track not read back the same, nor vouched for otherwise. */
+/* Read without sectors skipped. */
 static bool track_exact(const madrip_rip_track *d)
 {
-    return d->stats.skips == 0 &&
-           (d->verified || !d->reread || d->reread_matches);
+    return d->stats.skips == 0;
 }
 
 /* Keeps the last @size frames of what it is given, or the first. */
@@ -1131,27 +1085,6 @@ static bool other_pressing(madrip_rip *r, int n, const madrip_track *t,
     return true;
 }
 
-/* The drive's cache, found once: for reading again, and for paranoia to
- * evict before its own second reads. */
-static void probe_cache(madrip_rip *r)
-{
-    if (r->cache_probed)
-        return;
-    r->cache_probed = true;
-    madrip_error e;
-    if (madrip_drive_probe_cache(r->drive, &r->toc, &r->cache, &e) !=
-        MADRIP_OK) {
-        say(r, MADRIP_LOG_WARNING, "the drive's cache could not be probed: "
-                                   "%s", e.message);
-        r->cache.caches = true; /* not known: not trusted */
-        r->cache.places = 0;
-    } else if (r->cache.caches && !r->cache.places) {
-        say(r, MADRIP_LOG_WARNING, "the drive keeps what it read, whatever "
-                                   "else is read: reading a track again "
-                                   "cannot verify it");
-    }
-}
-
 static int paranoia_level(const madrip_rip *r)
 {
     if (r->o.paranoia >= 0)
@@ -1160,23 +1093,13 @@ static int paranoia_level(const madrip_rip *r)
                                            : MADRIP_PARANOIA_FULL;
 }
 
-/* Paranoia FULL, on a drive whose cache it evicts (or that has none),
- * reads every block of the copy twice from the disc: the copy is read
- * twice, unless it skipped or found the cache answering. */
-static bool copy_read_twice(const madrip_rip *r)
-{
-    return !madrip_drive_is_image(r->drive) &&
-           paranoia_level(r) == MADRIP_PARANOIA_FULL &&
-           madrip_paranoia_evicts_cache() && r->cache_probed &&
-           (!r->cache.caches || r->cache.places > 0);
-}
-
 /* Each of the methods in turn, until one vouches for the track. */
 static madrip_status verify_track(madrip_rip *r, int n,
                                   const madrip_track *t, uint64_t frames,
                                   struct progress *progress,
                                   madrip_rip_track *pub, madrip_error *err)
 {
+    (void)err;
     for (int i = 0; i < r->o.verify_count && !pub->verified; i++) {
         madrip_verify_method m = r->o.verify[i];
         bool ok = false;
@@ -1208,36 +1131,6 @@ static madrip_status verify_track(madrip_rip *r, int n,
             if (!ok && pub->ctdb.in_database)
                 ok = other_pressing(r, n, t, m, pub);
             pub->contradicted |= !ok && pub->ctdb.in_database;
-        } else if (m == MADRIP_VERIFY_DOUBLE_READ && pub->plain_failed) {
-            /* Read twice already: plainly, then with paranoia. */
-            ok = pub->reread_matches && !pub->contradicted &&
-                 (!r->cache.caches || r->cache.places);
-        } else if (m == MADRIP_VERIFY_DOUBLE_READ &&
-                   copy_read_twice(r) && !pub->stats.skips &&
-                   !pub->stats.cache_errors) {
-            /* Paranoia read each block twice from the disc already. */
-            pub->read_twice = true;
-            ok = !pub->contradicted;
-        } else if (m == MADRIP_VERIFY_DOUBLE_READ) {
-            /* What the drive keeps would be read again, not the disc:
-             * evicted first, if it can be. */
-            madrip_status st = MADRIP_OK;
-            probe_cache(r);
-            if (progress->passes < 2)
-                progress->passes = 2;
-            if (r->cache.places)
-                st = madrip_drive_flush_cache(r->drive, &r->toc, t->start,
-                                              r->cache.places, err);
-            if (st != MADRIP_OK)
-                return st;
-            progress->pass = 1;
-            st = reread(r, n, t, frames, progress, pub, err);
-            if (st != MADRIP_OK)
-                return st;
-            /* Read the same twice, but not as the database's rips: the
-             * same misread twice, or another pressing. */
-            ok = pub->reread_matches && !pub->contradicted &&
-                 (!r->cache.caches || r->cache.places);
         }
         if (ok) {
             pub->contradicted = false;
@@ -1250,13 +1143,16 @@ static madrip_status verify_track(madrip_rip *r, int n,
     if (r->o.verify_count && !pub->verified) {
         r->unverified++;
         r->contradicted += pub->contradicted;
-        say(r, MADRIP_LOG_WARNING, "track %d is not verified%s", n,
-            pub->contradicted ? ": a database knows it, and none of its "
-                                "rips matches"
-                              : "");
+        if (pub->contradicted)
+            say(r, MADRIP_LOG_WARNING, "track %d is not verified: a database "
+                                       "knows it, and none of its rips "
+                                       "matches", n);
+        else
+            say(r, MADRIP_LOG_INFO, "track %d is not verified: no database "
+                                    "knows it", n);
     }
-    /* Not read again: the progress, of two reads, is done. */
-    if (progress->passes > 1 && !pub->reread && r->cb.progress) {
+    /* Read once, plainly: the progress, of two reads, is done. */
+    if (progress->passes > 1 && !pub->plain_failed && r->cb.progress) {
         int32_t total = (int32_t)(frames / MADRIP_FRAMES_PER_SECTOR);
         r->cb.progress(r->cb.opaque, n, progress->passes * total,
                        progress->passes * total);
@@ -1393,9 +1289,6 @@ static madrip_status read_once(madrip_rip *r, int n, const madrip_track *t,
     ro.progress_opaque = progress;
     ro.stats = &tr->stats;
     ro.offset = r->offset;
-    /* Paranoia's own seek is one of the places that evict the cache. */
-    if (r->cache_probed && r->cache.places > 1)
-        ro.cache_flush_places = r->cache.places - 1;
     madrip_error e;
     madrip_status st = n ? madrip_read_track(r->drive, &r->toc, n, &ro, &e)
                          : madrip_read_audio(r->drive, 0, t->length, &ro, &e);
@@ -1483,16 +1376,9 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
     bool plain = r->o.plain_first && n &&
                  paranoia_level(r) != MADRIP_PARANOIA_OFF &&
                  databases_know(r);
-    /* Reading twice, or again: the drive's cache found first, so that it
-     * can be evicted (by paranoia too) and the reads are of the disc. */
-    bool twice = verifies_by(r, MADRIP_VERIFY_DOUBLE_READ);
-    if ((twice || plain) && !madrip_drive_is_image(r->drive) &&
-        paranoia_level(r) == MADRIP_PARANOIA_FULL)
-        probe_cache(r);
-    /* The reads: the plain one, then paranoia's if it is needed; or
-     * paranoia's, then another if it is to be: each its half. */
-    struct progress progress = {
-        r, n, 0, plain || (twice && !copy_read_twice(r)) ? 2 : 1};
+    /* The reads: the plain one, then paranoia's if it is needed, each
+     * its half; or paranoia's alone. */
+    struct progress progress = {r, n, 0, plain ? 2 : 1};
     struct track_read first = {0}, second = {0};
     const struct track_read *use = &first;
     st = read_once(r, n, t, done, frames,
@@ -1505,21 +1391,11 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
                                     "databases' rips: read again with "
                                     "paranoia", n);
             pub->plain_failed = true;
-            if (r->cache.places)
-                st = madrip_drive_flush_cache(r->drive, &r->toc, t->start,
-                                              r->cache.places, err);
+            pub->plain_crc32 = first.sums.crc32;
             progress.pass = 1;
-            if (st == MADRIP_OK)
-                st = read_once(r, n, t, done, frames, r->o.paranoia, 2,
-                               &progress, &second, err);
+            st = read_once(r, n, t, done, frames, r->o.paranoia, 2,
+                           &progress, &second, err);
             use = &second;
-            /* The two reads are reading it twice. */
-            pub->reread = true;
-            pub->reread_crc32 = first.sums.crc32;
-            pub->reread_stats = first.stats;
-            pub->reread_matches = first.sums.crc32 == second.sums.crc32;
-            r->reread++;
-            r->reread_mismatches += !pub->reread_matches;
         }
     }
     if (st != MADRIP_OK)
@@ -1936,24 +1812,6 @@ static void build_log(const madrip_rip *r, text *t)
           : madrip_accuraterip_pressings(r->ar)
               ? "the disc is in the database"
               : "the disc is not in the database");
-    if (r->cache_probed)
-        textf(t, "%-16s%s%.0d%s%s\n", "Drive cache:",
-              !r->cache.caches ? (madrip_drive_is_image(r->drive)
-                                      ? "none: a disc image"
-                                      : "none found")
-              : r->cache.places
-                  ? "found; evicted before each read again, by reading at "
-                  : "found, and nothing evicts it: reading again cannot "
-                    "verify",
-              r->cache.places, r->cache.places ? " other places" : "",
-              !r->cache.caches || !r->cache.places ? ""
-              : copy_read_twice(r)
-                  ? " (paranoia too, before its own second reads)"
-                  : paranoia_level(r) == MADRIP_PARANOIA_FULL &&
-                          !madrip_paranoia_evicts_cache()
-                      ? " (not by paranoia, whose libcdio-paranoia cannot: "
-                        "the copy is read again)"
-                      : "");
     textf(t, "%-16s%s\n", "CTDB:",
           !verifies_by(r, MADRIP_VERIFY_CTDB) ? "not asked"
           : !r->ctdb ? "could not be asked"
@@ -2028,14 +1886,11 @@ static void build_log(const madrip_rip *r, text *t)
         else if (d->plain_failed)
             textf(t, "  First read:   plain, CRC32 %08X, not vouched for by "
                      "the databases' rips: read again with paranoia, %s\n",
-                  d->reread_crc32,
-                  d->reread_matches ? "the same"
-                                    : "NOT the same: the plain read was "
-                                      "wrong, or this one is");
-        else if (d->reread)
-            textf(t, "  Read again:   CRC32 %08X, %s\n", d->reread_crc32,
-                  d->reread_matches ? "as the copy's"
-                                    : "NOT as the copy's: read differently");
+                  d->plain_crc32,
+                  d->plain_crc32 == d->sums.crc32
+                      ? "the same audio"
+                      : "other audio: the plain read was wrong, or this "
+                        "one is");
         char pressing[128] = "";
         if (d->verified && d->shifted)
             snprintf(pressing, sizeof(pressing),
@@ -2045,20 +1900,16 @@ static void build_log(const madrip_rip *r, text *t)
         textf(t, "  Verified:     %s%s%s\n",
               d->verified ? (d->verified_by == MADRIP_VERIFY_ACCURATERIP
                                  ? "by AccurateRip"
-                             : d->verified_by == MADRIP_VERIFY_CTDB
-                                 ? "by the CTDB"
-                             : d->read_twice
-                                 ? "by reading it twice: paranoia read each "
-                                   "block twice from the disc, the drive's "
-                                   "cache evicted between"
-                                 : "by reading it again")
+                                 : "by the CTDB")
               : d->contradicted ? "NO: a database knows it, and none of its "
                                   "rips matches"
-              : o->verify_count ? "no: no method could"
-                                : "no: no method asked",
+              : o->verify_count ? "no: no database knows it"
+                                : "no: no database asked",
               pressing,
-              !d->verified && d->contradicted && d->reread_matches
-                  ? " (though read the same twice)"
+              !d->verified && !d->contradicted && d->number
+                  ? paranoia_level(r) == MADRIP_PARANOIA_OFF
+                        ? " (read without paranoia)"
+                        : " (paranoia's read: see Read above)"
                   : "");
         const madrip_track *k = d->number ? madrip_toc_track(&r->toc,
                                                              d->number)
@@ -2161,11 +2012,10 @@ static void build_log(const madrip_rip *r, text *t)
               r->ctdb_checked);
     if (o->verify_count) {
         textf(t, "Verified:     %d of %d tracks: %d by AccurateRip, %d by the "
-                 "CTDB, %d by reading them twice\n",
+                 "CTDB\n",
               r->verified, r->ripped_count,
               r->verified_by[MADRIP_VERIFY_ACCURATERIP],
-              r->verified_by[MADRIP_VERIFY_CTDB],
-              r->verified_by[MADRIP_VERIFY_DOUBLE_READ]);
+              r->verified_by[MADRIP_VERIFY_CTDB]);
         if (r->contradicted)
             textf(t, "Contradicted: %d tracks a database knows, none of "
                      "whose rips match\n",
@@ -2174,8 +2024,6 @@ static void build_log(const madrip_rip *r, text *t)
     textf(t, "Result:       %d of %d tracks read exactly%s\n", exact,
           r->ripped_count,
           exact == r->ripped_count ? ""
-          : r->reread_mismatches   ? "; the others had sectors skipped, or "
-                                     "read differently twice"
                                    : "; the others had sectors skipped");
 }
 
@@ -2740,8 +2588,6 @@ void madrip_rip_summary_get(const madrip_rip *r, madrip_rip_summary *s)
         s->verified_by[i] = r->verified_by[i];
     s->unverified = r->unverified;
     s->contradicted = r->contradicted;
-    s->reread = r->reread;
-    s->reread_mismatches = r->reread_mismatches;
 }
 
 const madrip_rip_track *madrip_rip_track_at(const madrip_rip *r,
