@@ -111,6 +111,7 @@ cjson_dep = dependency('libcjson', version: '>= 1.7.10')
 # Network providers (MusicBrainz) need libcurl 7.57 or newer, which shares
 # connections between handles.
 curl_dep = dependency('', required: false)
+mac_curl_found = false
 if host_machine.system() == 'darwin' and get_option('network').allowed()
   # macOS's own libcurl: Apple's TLS and the system's certificates, which a
   # curl built here would have neither of.  The SDK has no pkg-config file
@@ -121,6 +122,7 @@ if host_machine.system() == 'darwin' and get_option('network').allowed()
                                          prefix: '#include <curl/curl.h>',
                                          dependencies: mac_curl) >= 0x073900
     curl_dep = mac_curl
+    mac_curl_found = true
   endif
 endif
 # Elsewhere the system's, or the wrap's: only HTTP(S), without the curl tool
@@ -150,7 +152,11 @@ opusenc_dep = opusenc_dep.as_system()
 opus_dep = opus_dep.as_system()
 libebur128_dep = libebur128_dep.as_system()
 cjson_dep = cjson_dep.as_system()
-curl_dep = curl_dep.as_system()
+# (macOS's libcurl is the SDK's, a system library already, and a library
+# found so has no as_system().)
+if not mac_curl_found
+  curl_dep = curl_dep.as_system()
+endif
 
 subdir('lib')
 subdir('app')
