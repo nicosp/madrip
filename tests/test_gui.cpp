@@ -279,8 +279,9 @@ void TestGui::about()
             QStringLiteral("license"));
         QVERIFY(license && license->toPlainText().contains(
                                QStringLiteral("GNU GENERAL PUBLIC LICENSE")));
-        auto *names = tabbed.findChild<QListWidget *>(QStringLiteral("authors"));
-        QVERIFY(names && names->count() == 1);
+        auto *authors =
+            tabbed.findChild<QListWidget *>(QStringLiteral("authors"));
+        QVERIFY(authors && authors->count() == 1);
     }
     AboutDialog shown;
     shown.show();

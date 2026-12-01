@@ -107,11 +107,19 @@ if gui_enabled
   qt6_test_dep = dependency('qt6', modules: ['Core', 'Gui', 'Widgets', 'Test'],
                             required: false, include_type: 'system')
   if qt6_test_dep.found()
+    # QSKIP("why") leaves its variadic arguments out, which Clang calls a
+    # C++20 extension in C++17.
+    test_gui_args = meson.get_compiler('cpp').get_supported_arguments(
+      '-Wno-variadic-macro-arguments-omitted',
+      '-Wno-gnu-zero-variadic-macro-arguments')
+    if not is_disabler(lrelease)
+      test_gui_args += '-DMADRIP_GUI_TRANSLATIONS'
+    endif
     test_gui = executable('test_gui', 'test_gui.cpp',
       qt6.compile_moc(sources: files('test_gui.cpp'),
                       dependencies: qt6_test_dep),
       dependencies: [madrip_gui_core_dep, qt6_test_dep],
-      cpp_args: not is_disabler(lrelease) ? ['-DMADRIP_GUI_TRANSLATIONS'] : [],
+      cpp_args: test_gui_args,
       override_options: strict_options)
     test('gui', test_gui, args: [image[0]],
       workdir: meson.current_build_dir(), env: config_env, timeout: 120)
