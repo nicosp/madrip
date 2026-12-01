@@ -58,11 +58,12 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install Meson
-        run: brew install meson ninja
+      # Qt for the window: Homebrew's.
+      - name: Install Meson and Qt
+        run: brew install meson ninja qt
       - name: Build and test
         run: |
-          meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true
+          meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled
           meson test -C build --print-errorlogs
 
   msvc:
@@ -74,10 +75,16 @@ jobs:
           python-version: '3.x'
       - name: Install Meson
         run: pip install meson ninja
+      # Qt for the window: the Qt Company's MSVC build.
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.*'
+          arch: win64_msvc2022_64
+          cache: true
       - uses: ilammy/msvc-dev-cmd@v1
       - name: Build and test
         run: |
-          meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true
+          meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled
           meson test -C build --print-errorlogs
 
   mingw:
