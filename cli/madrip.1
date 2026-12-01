@@ -61,6 +61,26 @@ wrong for an Enhanced CD.
 A track the log says was de-emphasised when written is not checked: its
 audio is not the disc's.
 .TP
+.BI repair " CUE \fB\-o\fP DIR"
+Repair a rip from the CUETools database's parity data, which it keeps
+for some of its entries: a few damaged samples in every 5880, anywhere
+on the disc, from a rip of that entry's audio, of the same pressing or
+within 5879 samples of it.
+The rip is read as
+.B verify
+reads it (its whole disc's audio is needed), and repaired only if,
+corrected, it is the entry's rip exactly, by its CRC; the repaired rip is
+written into
+.IR DIR ,
+the cue sheet and every file as they were (each in its format, tags and
+all; FLAC files are encoded again), and read back to check it.
+The rip itself is left as it was, and no file in
+.I DIR
+is written over.
+Repair cannot reach the first 10 sectors of the disc's audio, its last
+10 to 19, or a hidden track before track 1; nor a track written
+de-emphasised.
+.TP
 .BI check-log " LOG" \fR...
 Check the checksum that ends each of madrip's logs.
 .TP
@@ -473,6 +493,15 @@ a log that was changed, or has no checksum.
 For
 .BR verify ,
 a track no method vouched for, or one whose CRC32 is not the log's.
+For
+.BR repair ,
+a rip too damaged to repair, or no entry's rip.
+.TP
+.B 4
+For
+.BR repair :
+nothing to repair it from (the CTDB does not know the disc, or has no
+parity data for it).
 .TP
 .B 130
 Stopped (Ctrl-C).

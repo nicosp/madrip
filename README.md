@@ -17,7 +17,8 @@ built on, `libmadrip`.
 - **The whole disc:** a cue sheet with the pregaps, hidden tracks before
   track 1, pre-emphasis, and the data tracks of Enhanced and mixed-mode
   CDs.
-- **A checksummed log**, and `madrip verify` to check a rip again later.
+- **A checksummed log**, `madrip verify` to check a rip again later, and
+  `madrip repair` to fix a damaged rip from the CTDB's parity data.
 
 madrip is young and has had no release yet.
 

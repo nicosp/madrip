@@ -132,6 +132,143 @@ def ctdb(disc, toc):
             '\n</ctdb>\n')
 
 
+def repair_entry(disc, toc, helper, work, url, shift=0):
+    """A CTDB answer with an entry of @disc's audio moved by @shift
+    samples (another pressing), as CUETools submits them: its CRC and
+    trackcrcs, and parity data at @url, which test_ctdbfix makes; and the
+    parity file's bytes."""
+    fields = toc.split(':')
+    starts = [int(f) for f in fields[:-1]]
+    leadout = int(fields[-1])
+    disc = pressing(disc, shift)
+    pcm = os.path.join(work, f'entry{shift}.pcm')
+    parity = os.path.join(work, f'entry{shift}.parity')
+    with open(pcm, 'wb') as f:
+        f.write(disc[starts[0] * 2352:leadout * 2352])
+    p = subprocess.run([helper, 'entry', pcm, parity], capture_output=True,
+                       text=True, check=True)
+    crc, syndrome = p.stdout.split()
+    with open(parity, 'rb') as f:
+        data = f.read()
+    tracks = ctdb(disc, toc).split('trackcrcs="')[1].split('"')[0]
+    return ('<?xml version="1.0" encoding="utf-8"?>\n'
+            '<ctdb xmlns="http://db.cuetools.net/ns/mmd-1.0#">\n'
+            f' <entry confidence="9" crc32="{crc}" hasparity="{url}" id="7" '
+            f'npar="8" stride="5880" syndrome="{syndrome}" toc="{toc}" '
+            f'trackcrcs="{tracks}" />\n'
+            '</ctdb>\n'), data
+
+
+def damage(disc, samples):
+    """@disc with each of @samples (counted from LSN 0) changed."""
+    b = bytearray(disc)
+    for s in samples:
+        b[4 * s] ^= 0x5A
+        b[4 * s + 3] ^= 0xC3
+    return bytes(b)
+
+
+def check_repair(madrip, cue, disc, work, base, nocaa):
+    """madrip repair: rips of a damaged copy of the disc, repaired from the
+    fake CTDB's parity data."""
+    def run(*args, expect=0):
+        p = subprocess.run([madrip, '--no-config', *args],
+                           capture_output=True, text=True, encoding='utf-8')
+        assert p.returncode == expect, (args, p.returncode, p.stderr)
+        return p.stderr
+
+    def rip(image, fmt, out):
+        run('rip', '-q', '-d', image, '-f', fmt, '-m', 'none', *nocaa,
+            '--verify', 'none', '--deemphasis', 'never', '-n',
+            '%tracknumber%', '-o', out)
+        return glob.glob(os.path.join(out, '*.cue'))[0]
+
+    def image(name, data):
+        d = os.path.join(work, name)
+        os.makedirs(d)
+        with open(cue, 'rb') as f:
+            sheet = f.read()
+        with open(os.path.join(d, 'disc.cue'), 'wb') as f:
+            f.write(sheet)
+        with open(os.path.join(d, 'disc.bin'), 'wb') as f:
+            f.write(data)
+        return os.path.join(d, 'disc.cue')
+
+    def files(d, ext):
+        names = sorted(n for n in os.listdir(d) if n.endswith(ext))
+        out = []
+        for n in names:
+            with open(os.path.join(d, n), 'rb') as f:
+                out.append((n, f.read()))
+        return out
+
+    # A burst of 50 samples and 100 scattered ones, in track 2.
+    hurt = list(range(300000, 300050)) + [400000 + 997 * i
+                                          for i in range(100)]
+    bad = image('damaged', damage(disc, hurt))
+    good_wav = rip(cue, 'wav', os.path.join(work, 'good-wav'))
+    bad_wav = rip(bad, 'wav', os.path.join(work, 'bad-wav'))
+    assert files(os.path.dirname(good_wav), '.wav') != \
+        files(os.path.dirname(bad_wav), '.wav')
+    server = ['--ctdb-server', f'{base}/repairctdb']
+
+    # WAV: repaired in place in the copy, the same bytes as a good rip's.
+    out = os.path.join(work, 'repaired-wav')
+    err = run('repair', bad_wav, '-o', out, *server)
+    assert 'Repaired from CTDB entry 7 (confidence 9 of 9, 8 syndromes a ' \
+           'column): 300 words changed' in err, err
+    assert 'Track 02: 150 samples repaired' in err, err
+    assert 'Track 01' not in err and 'Track 03' not in err, err
+    assert files(out, '.wav') == files(os.path.dirname(good_wav), '.wav')
+    assert files(out, '.cue') == files(os.path.dirname(bad_wav), '.cue')
+    assert files(os.path.dirname(bad_wav), '.wav') != files(out, '.wav')
+    # Not over what is there.
+    err = run('repair', bad_wav, '-o', out, *server, expect=1)
+    assert 'is there already' in err, err
+    # Another pressing's entry, 77 samples off: the same repair.
+    out = os.path.join(work, 'repaired-shift')
+    err = run('repair', bad_wav, '-o', out, '--ctdb-server',
+              f'{base}/shiftrepair')
+    assert 'its audio +77 samples apart: 300 words changed' in err, err
+    assert files(out, '.wav') == files(os.path.dirname(good_wav), '.wav')
+
+    # FLAC: decoded, repaired and encoded again, tags kept; the CTDB's
+    # track CRCs, of the good disc, then vouch for every track.
+    bad_flac = rip(bad, 'flac', os.path.join(work, 'bad-flac'))
+    out = os.path.join(work, 'repaired-flac')
+    err = run('repair', bad_flac, '-o', out, *server)
+    assert 'Track 02: 150 samples repaired' in err, err
+    repaired = glob.glob(os.path.join(out, '*.cue'))[0]
+    err = run('verify', repaired, '--verify', 'ctdb', *server)
+    assert err.count('Verified by the CTDB') == 3, err
+    for n, _ in files(out, '.flac'):
+        assert 4 in flac_blocks(os.path.join(out, n)), n  # VORBIS_COMMENT
+    err = run('verify', bad_flac, '--verify', 'ctdb', *server, expect=3)
+    assert err.count('Verified by the CTDB') == 2, err
+
+    # Nothing to repair in a good rip: nothing written.
+    out = os.path.join(work, 'repaired-good')
+    err = run('repair', good_wav, '-o', out, *server)
+    assert "Nothing to repair: the rip is CTDB entry 7's" in err, err
+    assert not os.path.exists(out)
+    # What cannot be repaired.
+    err = run('repair', bad_wav, '-o', out, '--ctdb-server',
+              f'{base}/unknown-ctdb', expect=4)
+    assert 'Cannot repair: the CTDB does not know the disc' in err, err
+    err = run('repair', bad_wav, '-o', out, '--ctdb-server', f'{base}/ctdb',
+              expect=4)
+    assert 'no parity data' in err, err
+    # Ten sectors and more in a row: five symbols of every column.
+    worse = image('worse', damage(disc, range(600000, 630000)))
+    worse_wav = rip(worse, 'wav', os.path.join(work, 'worse-wav'))
+    err = run('repair', worse_wav, '-o', out, *server, expect=3)
+    assert 'too much is damaged' in err, err
+    assert not os.path.exists(out) or not os.listdir(out)
+    # It needs -o.
+    err = run('repair', bad_wav, *server, expect=2)
+    assert '-o DIR' in err, err
+
+
 def check_verify(madrip, cue, work, name, servers, nocaa):
     """madrip verify: the rip's files, by its cue sheet and log, against
     the fake AccurateRip and CTDB."""
@@ -260,6 +397,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             q = urllib.parse.parse_qs(url.query)
             return self.reply(200, ctdb(self.data['bin'], q['toc'][0]),
                               'application/xml')
+        if parts[0] in ('repairctdb', 'shiftrepair') and \
+                parts[1] == 'lookup2.php':
+            xml = self.data[parts[0]][0]
+            return self.reply(200, xml, 'application/xml')
+        if parts[0] in ('repairctdb', 'shiftrepair') and \
+                parts[1] == 'parity':
+            return self.reply(200, self.data[parts[0]][1],
+                              'application/octet-stream')
         if parts == ['unknown-ctdb', 'lookup2.php']:
             return self.reply(404, 'Not Found', 'text/plain')
         if parts[:2] == ['shiftar', 'accuraterip']:
@@ -332,6 +477,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 def main():
     test, madrip, cue, latin1, bin_path, data, work = sys.argv[1:8]
     metaflac = sys.argv[8] if len(sys.argv) > 8 and sys.argv[8] else None
+    ctdbfix = sys.argv[9] if len(sys.argv) > 9 else None
     with open(os.path.join(data, 'mb-discid.json'), encoding='utf-8') as f:
         exact = f.read()
     with open(os.path.join(data, 'mb-toc.json'), encoding='utf-8') as f:
@@ -448,6 +594,13 @@ def main():
                   if line.startswith('freedb'))
     name = 'The Testers & Ms. Guest - Noise Café'
     check_verify(madrip, cue, work, name, ar, nocaa)
+    if ctdbfix:
+        toc = '0:450:1500:2200'
+        Handler.data['repairctdb'] = repair_entry(
+            disc, toc, ctdbfix, work, f'{base}/repairctdb/parity/7')
+        Handler.data['shiftrepair'] = repair_entry(
+            disc, toc, ctdbfix, work, f'{base}/shiftrepair/parity/7', -77)
+        check_repair(madrip, cue, disc, work + '-repair', base, nocaa)
     with open(os.path.join(work, name + '.cue'), 'rb') as f:
         sheet = f.read()
     assert sheet.startswith(b'REM '), sheet[:8]  # UTF-8, no BOM

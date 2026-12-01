@@ -93,8 +93,9 @@ if get_option('cli').allowed() and curl_dep.found()
            meson.current_source_dir() / 'data',
            meson.current_build_dir() / 'metadata-work',
            find_program('metaflac', required: false).found()
-             ? find_program('metaflac').full_path() : ''],
-    depends: [test_metadata, madrip_exe, image],
+             ? find_program('metaflac').full_path() : '',
+           test_ctdbfix],
+    depends: [test_metadata, madrip_exe, image, test_ctdbfix],
     env: config_env,
     timeout: 120,
   )

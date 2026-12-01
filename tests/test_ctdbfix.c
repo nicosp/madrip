@@ -7,6 +7,13 @@
  * one track of 9801 sectors of .NET's Random(2423) bytes, has these
  * syndromes and CRC, and a rip of it with 2940 samples damaged, at the
  * same offset or 48 samples off, is repaired.
+ *
+ *   test_ctdbfix entry PCM PARITY
+ *
+ * makes a CTDB entry of the disc audio in the raw file PCM (from the
+ * first audio track's start to the audio's end, 16-bit little-endian
+ * stereo) for test_metadata.py's fake CTDB: it prints its CRC and column
+ * 0's 8 syndromes in base64, and writes its parity file to PARITY.
  */
 
 #include <stdint.h>
@@ -263,8 +270,72 @@ done:
     free(bad);
 }
 
-int main(void)
+static void base64_print(const unsigned char *b, size_t n)
 {
+    static const char abc[] =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    for (size_t i = 0; i < n; i += 3) {
+        unsigned v = (unsigned)b[i] << 16 |
+                     (i + 1 < n ? (unsigned)b[i + 1] << 8 : 0) |
+                     (i + 2 < n ? b[i + 2] : 0);
+        putchar(abc[v >> 18 & 63]);
+        putchar(abc[v >> 12 & 63]);
+        putchar(i + 1 < n ? abc[v >> 6 & 63] : '=');
+        putchar(i + 2 < n ? abc[v & 63] : '=');
+    }
+}
+
+static int make_entry(const char *pcm, const char *parity)
+{
+    FILE *f = fopen(pcm, "rb");
+    if (!f)
+        return 1;
+    fseek(f, 0, SEEK_END);
+    long size = ftell(f);
+    rewind(f);
+    unsigned char *b = size > 0 ? malloc((size_t)size) : NULL;
+    if (!b || fread(b, 1, (size_t)size, f) != (size_t)size) {
+        fclose(f);
+        free(b);
+        return 1;
+    }
+    fclose(f);
+    ctdbfix *fix = read_disc(b, (size_t)size / 4);
+    free(b);
+    uint16_t *file = fix ? entry_file(fix, 8) : NULL;
+    uint32_t crc;
+    if (!file || !ctdbfix_crc(fix, 0, &crc)) {
+        ctdbfix_free(fix);
+        free(file);
+        return 1;
+    }
+    unsigned char s0[16];
+    for (int x = 0; x < 8; x++) {
+        s0[2 * x] = (unsigned char)file[(size_t)x * CTDBFIX_STRIDE];
+        s0[2 * x + 1] = (unsigned char)(file[(size_t)x * CTDBFIX_STRIDE] >> 8);
+    }
+    FILE *out = fopen(parity, "wb");
+    int ret = out ? 0 : 1;
+    for (size_t i = 0; out && i < (size_t)8 * CTDBFIX_STRIDE; i++) {
+        unsigned char w[2] = {(unsigned char)file[i],
+                              (unsigned char)(file[i] >> 8)};
+        if (fwrite(w, 1, 2, out) != 2)
+            ret = 1;
+    }
+    if (out && fclose(out) != 0)
+        ret = 1;
+    printf("%08x ", (unsigned)crc);
+    base64_print(s0, sizeof(s0));
+    putchar('\n');
+    ctdbfix_free(fix);
+    free(file);
+    return ret;
+}
+
+int main(int argc, char **argv)
+{
+    if (argc == 4 && strcmp(argv[1], "entry") == 0)
+        return make_entry(argv[2], argv[3]);
     unsigned char *good = noise(SEED, START, SAMPLES, 0);
     ctdbfix *ref = good ? read_disc(good, SAMPLES) : NULL;
     CHECK(ref != NULL);

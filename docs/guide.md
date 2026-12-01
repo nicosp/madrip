@@ -247,6 +247,34 @@ taken to be the cue sheet's, which an Enhanced CD is not.
 Tracks de-emphasised when written are not checked: their audio is not the
 disc's.
 
+## Repairing a rip
+
+`madrip repair ALBUM.cue -o DIR` repairs a finished rip from the CUETools
+database. For some of its entries the CTDB keeps parity data of the whole
+disc's audio: enough to correct a few damaged samples in every 5880,
+anywhere on the disc (a burst of up to ten sectors costs one of them),
+for a rip of that entry's audio, from the same pressing or within 5879
+samples of it. madrip reads the rip as `madrip verify` does, finds the
+entry, and repairs it only if, corrected, its CRC is the entry's: it is
+then that entry's rip exactly.
+
+The repaired rip goes into `DIR`, the cue sheet and every file as they
+were: WAV and raw files with the damaged samples changed, FLAC files
+encoded again with their tags and pictures. It is read back to check it;
+the rip itself is left as it was, and no file in `DIR` is written over.
+`madrip verify` then vouches for it.
+
+Repair needs the whole disc's audio, and cannot reach the first 10
+sectors of it, its last 10 to 19, or a hidden track before track 1. A
+track written de-emphasised is not the disc's audio, so a rip with one
+cannot be repaired. The exit status is 0 when the rip was repaired or
+needed nothing, 3 when it is too damaged (or no entry's rip), and 4 when
+the CTDB has nothing to repair it from.
+
+The parity data and its layout are CUETools': madrip decodes it with
+the textbook Reed-Solomon algorithms, and checks itself against
+CUETools' own test vectors.
+
 ## Pre-emphasis
 
 Some discs, mostly of the mid-1980s, were mastered with pre-emphasis: a

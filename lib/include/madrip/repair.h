@@ -1,0 +1,116 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/**
+ * @file repair.h
+ * Repairing a finished rip from the CUETools database (CTDB).
+ *
+ * For some of its entries the CTDB keeps parity data of the whole disc's
+ * audio: enough to correct a few damaged samples in every 5880, wherever
+ * they are, in a rip within 5879 samples of the entry's.  A rip is
+ * repaired only if, corrected, its CRC is the entry's: it is then that
+ * entry's rip exactly.  The repaired rip is written into a directory of
+ * its own, as the rip was (each file in its own format, tags and all),
+ * and the rip itself is left as it was.
+ *
+ * What repair cannot reach: the first 10 sectors of the disc's audio and
+ * its last 10 to 19, and audio before track 1 (a hidden track).
+ */
+
+#ifndef MADRIP_REPAIR_H
+#define MADRIP_REPAIR_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include <madrip/madrip.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct madrip_repair_options {
+    const char *cue;     /**< the rip's cue sheet; its files beside it */
+    const char *log;     /**< its log, or NULL */
+    /** Without @c log: the one beside the cue sheet, named alike, if
+     * there is one (true by default). */
+    bool find_log;
+    /** Where the repaired rip goes: a directory of its own; no file in
+     * it is written over. */
+    const char *out_dir;
+    const char *ctdb_server; /**< NULL: the real one */
+    madrip_cancel_cb cancel;
+    void *cancel_opaque;
+    /** Frames read, of all (the rip is read twice, and what was written
+     * once); false to stop.  NULL: none. */
+    bool (*progress)(void *opaque, uint64_t done, uint64_t total);
+    void *progress_opaque;
+} madrip_repair_options;
+
+MADRIP_API void madrip_repair_options_init(madrip_repair_options *options);
+
+typedef enum madrip_repair_outcome {
+    /** An entry's rips are this rip already: nothing to repair. */
+    MADRIP_REPAIR_NOT_NEEDED = 0,
+    /** Repaired, and written into @c out_dir. */
+    MADRIP_REPAIR_DONE,
+    /** The CTDB does not know the disc. */
+    MADRIP_REPAIR_UNKNOWN,
+    /** It knows the disc, but none of its entries near this rip has
+     * parity data (the CTDB keeps it for some). */
+    MADRIP_REPAIR_NO_PARITY,
+    /** No entry's parity data could repair it: too much is damaged, or
+     * it is no entry's rip.  @c why says which. */
+    MADRIP_REPAIR_FAILED
+} madrip_repair_outcome;
+
+typedef struct madrip_repair_track {
+    int number;
+    /** Samples changed in it. */
+    uint64_t samples_fixed;
+} madrip_repair_track;
+
+typedef struct madrip_repair_report {
+    madrip_repair_outcome outcome;
+    char why[256];             /**< for the outcomes but the first two */
+    madrip_toc toc;            /**< the disc's, as read */
+    bool toc_from_log;
+    char *log_path;            /**< the log read, or NULL */
+    size_t entries;            /**< the CTDB's for the disc */
+    /** The entry the rip is, or was repaired to be. */
+    uint32_t entry_id;
+    uint32_t confidence;       /**< its rips */
+    uint32_t total;            /**< all the entries' rips */
+    int npar;                  /**< its parity's syndromes a column */
+    /** Its audio against the rip's, in samples (another pressing's, or
+     * the drive read at another offset). */
+    int32_t offset;
+    uint64_t words_fixed;      /**< 16-bit words: a sample is two */
+    madrip_repair_track tracks[MADRIP_MAX_TRACKS];
+    size_t track_count;        /**< audio tracks */
+    /** What was written into out_dir: the cue sheet and its files. */
+    char **written;
+    size_t written_count;
+} madrip_repair_report;
+
+/**
+ * Repair the rip of @c options->cue.  MADRIP_OK whatever the outcome,
+ * which *report gives; an error if the rip cannot be read, the CTDB
+ * cannot be asked, or the repaired rip cannot be written (nothing is
+ * left in out_dir then).
+ */
+MADRIP_API madrip_status madrip_repair_files(madrip_ctx *ctx,
+                                             const madrip_repair_options *options,
+                                             madrip_repair_report **report,
+                                             madrip_error *err);
+
+MADRIP_API void madrip_repair_report_free(madrip_repair_report *report);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

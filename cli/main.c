@@ -43,8 +43,9 @@
 #endif
 
 #include <madrip-app/madrip-app.h>
+#include <madrip/repair.h>
 
-enum { EXIT_USAGE = 2, EXIT_INEXACT = 3 };
+enum { EXIT_USAGE = 2, EXIT_INEXACT = 3, EXIT_CANNOT = 4 };
 
 /* printf's formats are C99's: GCC checks MinGW's printf against
  * Microsoft's instead (no %zu) unless told gnu_printf, which is what
@@ -88,6 +89,8 @@ struct options {
     const char *verify_methods;         /* [verify] methods, as read */
     const char *verify_cue;             /* madrip verify CUE */
     const char *verify_log;             /* --log FILE */
+    const char *repair_cue;             /* madrip repair CUE */
+    bool output_given;                  /* -o: not the setting's */
     const char *deemphasis;             /* --deemphasis */
     const char *data_tracks;            /* --data-tracks */
     int cover_art;                      /* -1, 0 or 1, as below */
@@ -157,6 +160,9 @@ static void usage(FILE *f)
         "                  has them, against AccurateRip and the CTDB\n"
         "                  (the disc's TOC from the rip log beside it,\n"
         "                  or --log's)\n"
+        "  repair CUE -o DIR\n"
+        "                  repair a rip from the CTDB's parity data into\n"
+        "                  DIR, leaving the rip as it is\n"
         "  check-log LOG.. check the checksum that ends madrip's logs\n"
         "  config [ACTION] show or change the configuration file: list\n"
         "                  (the default), path, get KEY, set KEY VALUE,\n"
@@ -819,6 +825,83 @@ static int cmd_verify(struct options *o)
                    ? EXIT_SUCCESS
                    : EXIT_INEXACT;
     madrip_files_report_free(r);
+    return code;
+}
+
+/* madrip repair CUE -o DIR: the rip, repaired from the CTDB's parity
+ * data, into DIR. */
+static int cmd_repair(struct options *o)
+{
+    if (!o->repair_cue) {
+        fprintf(stderr, "madrip: repair takes the rip's cue sheet\n");
+        return EXIT_USAGE;
+    }
+    if (!o->output_given || !o->output || !*o->output) {
+        fprintf(stderr, "madrip: repair writes the repaired rip into a "
+                        "directory of its own: give it with -o DIR\n");
+        return EXIT_USAGE;
+    }
+    madrip_repair_options ro;
+    madrip_repair_options_init(&ro);
+    ro.cue = o->repair_cue;
+    ro.log = o->verify_log;
+    ro.out_dir = o->output;
+    ro.ctdb_server = o->ctdb_server && *o->ctdb_server ? o->ctdb_server
+                                                        : NULL;
+    ro.cancel = verify_cancel;
+    ro.progress = verify_progress;
+    ro.progress_opaque = o;
+    madrip_error err;
+    madrip_repair_report *r = NULL;
+    madrip_status st = madrip_repair_files(o->ctx, &ro, &r, &err);
+    if (!o->quiet)
+        fprintf(stderr, "\r%-30s\r", "");
+    if (st != MADRIP_OK) {
+        fprintf(stderr, "madrip: %s\n", err.message);
+        return st == MADRIP_ERR_CANCELLED ? 130 : EXIT_FAILURE;
+    }
+    if (r->toc_from_log)
+        fprintf(stderr, "TOC:         from the log, %s\n", r->log_path);
+    else
+        fprintf(stderr, "TOC:         from the cue sheet%s: an audio-only "
+                        "disc is assumed\n",
+                r->log_path ? " (the log has none)" : ", without a log");
+    char offset[64] = "";
+    if (r->offset)
+        snprintf(offset, sizeof(offset), ", its audio %+d samples apart",
+                 (int)r->offset);
+    int code = EXIT_SUCCESS;
+    switch (r->outcome) {
+    case MADRIP_REPAIR_NOT_NEEDED:
+        fprintf(stderr, "Nothing to repair: the rip is CTDB entry %lu's "
+                        "(confidence %u of %u)%s\n",
+                (unsigned long)r->entry_id, r->confidence, r->total, offset);
+        break;
+    case MADRIP_REPAIR_DONE:
+        fprintf(stderr, "Repaired from CTDB entry %lu (confidence %u of %u, "
+                        "%d syndromes a column)%s: %llu words changed\n",
+                (unsigned long)r->entry_id, r->confidence, r->total, r->npar,
+                offset, (unsigned long long)r->words_fixed);
+        for (size_t i = 0; i < r->track_count; i++)
+            if (r->tracks[i].samples_fixed)
+                fprintf(stderr, "Track %02d: %llu samples repaired\n",
+                        r->tracks[i].number,
+                        (unsigned long long)r->tracks[i].samples_fixed);
+        fprintf(stderr, "Written:\n");
+        for (size_t i = 0; i < r->written_count; i++)
+            fprintf(stderr, "  %s\n", r->written[i]);
+        break;
+    case MADRIP_REPAIR_UNKNOWN:
+    case MADRIP_REPAIR_NO_PARITY:
+        fprintf(stderr, "Cannot repair: %s\n", r->why);
+        code = EXIT_CANNOT;
+        break;
+    case MADRIP_REPAIR_FAILED:
+        fprintf(stderr, "Cannot repair: %s\n", r->why);
+        code = EXIT_INEXACT;
+        break;
+    }
+    madrip_repair_report_free(r);
     return code;
 }
 
@@ -1771,6 +1854,7 @@ static int run(int argc, char **argv, struct options *o)
             o->tracks = v;
         } else if (take(argc, argv, &i, "-o", "--output", &v)) {
             o->output = v;
+            o->output_given = true;
         } else if (take(argc, argv, &i, "-f", "--format", &v)) {
             o->formats = v;
         } else if (take(argc, argv, &i, "-O", "--option", &v)) {
@@ -1843,6 +1927,9 @@ static int run(int argc, char **argv, struct options *o)
         } else if (command && strcmp(command, "verify") == 0 &&
                    !o->verify_cue) {
             o->verify_cue = a;
+        } else if (command && strcmp(command, "repair") == 0 &&
+                   !o->repair_cue) {
+            o->repair_cue = a;
         } else if (!command) {
             command = a;
             if (strcmp(a, "config") == 0) {
@@ -1892,6 +1979,8 @@ static int run(int argc, char **argv, struct options *o)
         return cmd_rip(o);
     if (strcmp(command, "verify") == 0)
         return cmd_verify(o);
+    if (strcmp(command, "repair") == 0)
+        return cmd_repair(o);
 
     fprintf(stderr, "madrip: unknown command \"%s\"\n", command);
     usage(stderr);
