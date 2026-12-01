@@ -124,9 +124,7 @@ if host_machine.system() == 'darwin' and get_option('network').allowed()
   endif
 endif
 # Elsewhere the system's, or the wrap's: only HTTP(S), without the curl tool
-# and tests, and on Windows with its TLS (Schannel).  The wrap's asks for
-# C11, which hides what glibc declares only for GNU C (explicit_bzero(),
-# strerror_r()), an error since GCC 14: gnu11.
+# and tests, and on Windows with its TLS (Schannel).
 curl_tls = []
 if host_machine.system() == 'windows'
   curl_tls = ['openssl=disabled', 'schannel=enabled']
@@ -137,7 +135,7 @@ if not curl_dep.found()
     default_options: ['tool=disabled', 'tests=disabled', 'unittests=disabled',
                       'brotli=disabled', 'zstd=disabled', 'psl=disabled',
                       'idn=disabled', 'ssh=disabled', 'ldap=disabled',
-                      'ldaps=disabled', 'gss-api=disabled', 'c_std=gnu11'] + curl_tls)
+                      'ldaps=disabled', 'gss-api=disabled'] + curl_tls)
 endif
 
 # Our warnings are for our code: the libraries' headers are included as

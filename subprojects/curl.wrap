@@ -1,7 +1,9 @@
 # curl 8.23.0, built with the Meson port proposed for WrapDB in
 # https://github.com/mesonbuild/wrapdb/pull/3007 (head 5cd5cb1a, MIT like
 # WrapDB), kept in packagefiles/curl until WrapDB has it: WrapDB's own
-# stops at 8.12.1.  Used on Windows, and wherever no libcurl is found;
+# stops at 8.12.1, with _GNU_SOURCE added where curl's own builds define
+# it (packagefiles/curl/meson.build).  Used on Windows, and wherever no
+# libcurl is found;
 # macOS uses its own (meson.build).
 [wrap-file]
 directory = curl-8.23.0

@@ -13,6 +13,16 @@ pkg = import('pkgconfig')
 cc = meson.get_compiler('c')
 cdata = configuration_data()
 
+# As curl's CMake and autotools builds: _GNU_SOURCE where glibc and
+# Cygwin declare accept4(), pipe2(), explicit_bzero() and strerror_r()
+# only with it, for the compiler and the checks alike, so that a
+# standard C (c11) build has them.  (madrip's addition to the port.)
+gnu_source = []
+if host_machine.system() in ['linux', 'cygwin', 'gnu']
+  gnu_source = ['-D_GNU_SOURCE']
+  add_project_arguments(gnu_source, language: 'c')
+endif
+
 sys_deps = []
 lib_deps = []
 public_args = []
@@ -149,7 +159,7 @@ threads_dep = dependency(
 
 # Basic checks. {{{
 
-check_args = []
+check_args = [] + gnu_source
 check_headers = []
 
 _headerlist = {
@@ -259,7 +269,8 @@ foreach _header, _symlist : _headerlist
     _flag = 'HAVE_' + _symbol.underscorify().to_upper()
     _available = (
       cdata.get(_flag, false)
-      or (_has_header and cc.has_header_symbol(_header, _symbol))
+      or (_has_header and cc.has_header_symbol(_header, _symbol,
+                                               args: gnu_source))
     )
     cdata.set(_flag, _available)
   endforeach
