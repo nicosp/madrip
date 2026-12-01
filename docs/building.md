@@ -20,9 +20,10 @@ from the system if it is new enough, and otherwise from the wraps in
 (MSVC and MinGW). With libcdio from its wrap, libcdio-paranoia comes from
 its wrap too, built against it.
 
-The libcdio and libcdio-paranoia wraps follow branches in the libcdio
-project's own repositories that add a Meson build, which neither has
-released yet: `export-macros` in
+The libcdio and libcdio-paranoia wraps pin commits of branches in the
+libcdio project's own repositories that add a Meson build, which neither
+has released yet (so a build is the same whenever it is made):
+`export-macros` in
 [libcdio-C](https://github.com/libcdio/libcdio-C) (its Meson build is
 proposed in [#138](https://github.com/libcdio/libcdio-C/pull/138)) and
 `meson-export-symbols` in
