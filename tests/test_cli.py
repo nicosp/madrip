@@ -392,6 +392,17 @@ def check_verify_none(madrip, cue, work):
     assert 'Verification:   none' in log, log
     assert 'AccurateRip:    not asked' in log, log
     assert 'C2 pointers:    none: a disc image' in log, log
+    assert 'Read speed:     none: a disc image' in log, log
+    assert '  Speed:' not in log, log
+    # A speed asked of an image: nothing to set, nothing to warn of.
+    p = run(madrip, 'rip', '-m', 'none', '--verify', 'none', '-f', 'pcm',
+            '--speed', '8', '--paranoia-speed', 'max', '-t', '1', '-d', cue,
+            '-o', os.path.join(work, 'tc-speed'))
+    assert b'speed' not in p.stderr.lower(), p.stderr
+    for bad in ('0', 'fast'):
+        p = run(madrip, 'rip', '-q', '-m', 'none', '--speed', bad, '-d', cue,
+                '-o', os.path.join(work, 'tc-bad'), expect=2)
+        assert b'speed' in p.stderr, p.stderr
     assert log.count('  Verified:     no: no database asked') == 3, log
     assert 'Result:       3 of 3 tracks read exactly\n' in log, log
     for bad in ('fast', 'ctdb,ctdb', 'double-read'):

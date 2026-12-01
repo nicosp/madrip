@@ -85,6 +85,15 @@ and only the one kept is encoded. On the real drive, three tracks the
 databases know took 50 s this way, where paranoia took 48 s for one of
 them.
 
+`--speed` (`[drive] speed`) sets how fast the drive reads, in times a
+CD's own speed, or `max`; `auto`, the default, leaves it as it is.
+`--paranoia-speed` sets it for paranoia's reads alone (tracks no database
+knows, and the plain read's fallback), where reading slower can recover
+sectors a fast read misses. Drives round to speeds of their own: an
+Optiarc AD-7740H has two, about 9x and 18x at the disc's outside, and
+reads at the slower for anything up to 16x. The log gives the speed each
+track was actually read at.
+
 A database that knows a track, none of whose rips match, may hold
 another pressing's, whose audio sits a few hundred samples away: madrip
 looks within 5 sectors either way, as CUETools does, from the samples at

@@ -90,6 +90,8 @@ int main(void)
     write_file("[drive]\n"
                "retries = 5\n"
                "device = ~/disc.cue\n"
+               "speed = 8\n"
+               "paranoia-speed = max\n"
                "[verify]\n"
                "methods = CTDB,accuraterip\n"
                "[format.wav]\n"
@@ -116,6 +118,7 @@ int main(void)
         CHECK_OK(madrip_settings_rip_options(s, &ro, &err), err);
         CHECK(ro.verify_count == 2 && ro.verify[0] == MADRIP_VERIFY_CTDB &&
               ro.verify[1] == MADRIP_VERIFY_ACCURATERIP);
+        CHECK(ro.speed == 8 && ro.paranoia_speed == MADRIP_SPEED_MAX);
     }
     char *path = NULL;
     CHECK_OK(madrip_settings_get_path(s, "drive", "device", &path, &err),

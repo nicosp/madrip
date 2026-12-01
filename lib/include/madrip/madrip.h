@@ -185,6 +185,21 @@ MADRIP_API const char *madrip_drive_device(const madrip_drive *drive);
 /** True for a disc image rather than a drive. */
 MADRIP_API bool madrip_drive_is_image(const madrip_drive *drive);
 
+/** madrip_drive_set_speed(): the drive's fastest. */
+#define MADRIP_SPEED_MAX 0
+
+/**
+ * Ask the drive to read at @p speed times a CD's own speed (1x is 75
+ * sectors a second), or MADRIP_SPEED_MAX for its fastest.  Drives take
+ * the nearest speed they have, or ignore it: time the reads to know.
+ * Slower reads can recover sectors faster ones miss.  The drive keeps it
+ * until told otherwise, by this or another program.
+ * MADRIP_ERR_UNSUPPORTED for disc images, and drives that cannot.
+ */
+MADRIP_API madrip_status madrip_drive_set_speed(madrip_drive *drive,
+                                                int speed,
+                                                madrip_error *err);
+
 /** What the drive reports about itself.  Empty strings for an image. */
 typedef struct madrip_drive_info {
     char vendor[9];

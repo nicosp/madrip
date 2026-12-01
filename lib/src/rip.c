@@ -62,6 +62,9 @@ struct madrip_rip {
     int unverified, contradicted;
     int data_misread;
     /* Other pressings: the track's samples kept while it is read. */
+    /* The read speed set last: -1 none yet. */
+    int speed_set;
+    bool speed_warned;
     shift_capture *cap;
     int cap_track; /* the track it holds, or -1 */
     bool album_gain, cue_sheet;
@@ -176,6 +179,7 @@ void madrip_rip_options_init(madrip_rip_options *o)
     o->verify[1] = MADRIP_VERIFY_CTDB;
     o->verify_count = 2;
     o->plain_first = true;
+    o->speed = o->paranoia_speed = -1;
     o->cover_art = true;
     o->cover_size = 500;
     o->cover_embed = true;
@@ -298,6 +302,7 @@ madrip_status madrip_rip_new(madrip_ctx *ctx,
     r->ctx = ctx;
     r->o = *options;
     r->cap_track = -1;
+    r->speed_set = -1;
     if (callbacks)
         r->cb = *callbacks;
     if (options->tags) {
@@ -1085,6 +1090,17 @@ static bool other_pressing(madrip_rip *r, int n, const madrip_track *t,
     return true;
 }
 
+/* "8x", "fastest", or @unset for -1. */
+static void speed_name(int speed, const char *unset, char *out, size_t size)
+{
+    if (speed == -1)
+        snprintf(out, size, "%s", unset);
+    else if (speed == MADRIP_SPEED_MAX)
+        snprintf(out, size, "fastest");
+    else
+        snprintf(out, size, "%dx", speed);
+}
+
 static int paranoia_level(const madrip_rip *r)
 {
     if (r->o.paranoia >= 0)
@@ -1284,6 +1300,7 @@ struct track_read {
     char *path;
     madrip_checksums sums;
     madrip_read_stats stats;
+    double seconds; /* the read's own time */
 };
 
 static void track_read_free(struct track_read *tr)
@@ -1356,9 +1373,30 @@ static madrip_status read_once(madrip_rip *r, int n, const madrip_track *t,
     ro.offset = r->offset;
     /* A plain read: with C2 pointers, where the drive gives them. */
     ro.c2 = level == MADRIP_PARANOIA_OFF;
+    /* The speed asked for these reads, if it is not the drive's now; with
+     * the speed left as it is but paranoia's set, the fastest once
+     * paranoia's has been. */
+    int speed = level != MADRIP_PARANOIA_OFF && r->o.paranoia_speed != -1
+                    ? r->o.paranoia_speed
+                    : r->o.speed;
+    if (speed == -1 && r->speed_set != -1)
+        speed = MADRIP_SPEED_MAX;
+    if (speed != -1 && speed != r->speed_set &&
+        !madrip_drive_is_image(r->drive)) {
+        madrip_error se;
+        if (madrip_drive_set_speed(r->drive, speed, &se) != MADRIP_OK &&
+            !r->speed_warned) {
+            say(r, MADRIP_LOG_WARNING, "%s; reading at the drive's own speed",
+                se.message);
+            r->speed_warned = true;
+        }
+        r->speed_set = speed;
+    }
     madrip_error e;
+    int64_t began = madrip_monotonic_ms();
     madrip_status st = n ? madrip_read_track(r->drive, &r->toc, n, &ro, &e)
                          : madrip_read_audio(r->drive, 0, t->length, &ro, &e);
+    tr->seconds = (double)(madrip_monotonic_ms() - began) / 1000.0;
     if (st == MADRIP_ERR_SINK)
         return madrip_set_error(err, st, "%s: cannot write", tr->path);
     if (st != MADRIP_OK)
@@ -1482,6 +1520,9 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
         goto out;
     pub->sums = use->sums;
     pub->stats = use->stats;
+    if (!madrip_drive_is_image(r->drive) && use->seconds > 0)
+        pub->speed = (float)((double)t->length / use->seconds /
+                             MADRIP_SECTORS_PER_SECOND);
     *silent = pub->sums.silent;
     if (n == 0 && *silent) {
         /* Silence before track 1: the cue sheet's PREGAP, not a file. */
@@ -1828,6 +1869,17 @@ static void build_log(const madrip_rip *r, text *t)
     textf(t, "%-16s%s", "Paranoia:", paranoia_name(o->paranoia, image));
     if (strcmp(paranoia_name(o->paranoia, image), "off") != 0)
         textf(t, ", %d retries", o->max_retries > 0 ? o->max_retries : 20);
+    {
+        char asked[32], paranoia[48] = "";
+        speed_name(o->speed, "as the drive is", asked, sizeof(asked));
+        if (o->paranoia_speed != -1) {
+            char p[24];
+            speed_name(o->paranoia_speed, "", p, sizeof(p));
+            snprintf(paranoia, sizeof(paranoia), "; paranoia's reads: %s", p);
+        }
+        textf(t, "\n%-16s%s%s", "Read speed:",
+              image ? "none: a disc image" : asked, image ? "" : paranoia);
+    }
     madrip_subchannel sub = madrip_drive_subchannel(r->drive);
     textf(t, "\n%-16s%s\n", "C2 pointers:",
           image ? "none: a disc image"
@@ -1930,6 +1982,8 @@ static void build_log(const madrip_rip *r, text *t)
                  "%u drift, %u skipped\n",
               d->stats.sectors, d->stats.read_errors, d->stats.fixups,
               d->stats.drift, d->stats.skips);
+        if (d->speed > 0)
+            textf(t, "  Speed:        %.1fx\n", (double)d->speed);
         if (d->stats.cache_errors)
             textf(t, "  Cache:        paranoia found the drive answering "
                      "from its cache (%u times): some of its checks were "
@@ -2650,6 +2704,14 @@ madrip_status madrip_rip_run(madrip_rip *r, const bool *selected,
     for (int i = 0; i <= audio_end; i++)
         if (r->toc.tracks[i].audio && !chosen[r->toc.tracks[i].number])
             whole = false;
+    /* A speed left as it was, but changed for paranoia's reads: the
+     * fastest again. */
+    if (r->o.speed == -1 && r->speed_set != -1 &&
+        r->speed_set != MADRIP_SPEED_MAX) {
+        madrip_error se;
+        madrip_drive_set_speed(r->drive, MADRIP_SPEED_MAX, &se);
+        r->speed_set = MADRIP_SPEED_MAX;
+    }
     if ((st = write_reports(r, whole, err)) != MADRIP_OK)
         return st;
     madrip_clear_error(err);

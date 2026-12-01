@@ -117,6 +117,23 @@ full for drives and off for images by default.
 .BR \-r ", " \-\-retries " \fIN\fR"
 Retries of a sector that does not read back the same (default: 20).
 .TP
+.BI \-\-speed " N\fR|\fBmax\fR|\fBauto"
+How fast the drive reads, in times a CD's own speed (75 sectors a second):
+.B auto
+(the default) leaves it as it is.
+Drives round to a speed of their own, or ignore it; the log gives the
+speed each track was read at.
+.TP
+.BI \-\-paranoia-speed " N\fR|\fBmax\fR|\fBsame"
+How fast paranoia reads: tracks no database knows, and a plain read's
+fallback.
+Slower reads can recover sectors faster ones miss.
+.B same
+(the default) is
+.BR \-\-speed 's.
+After paranoia's reads, a speed left as it was becomes the fastest
+again.
+.TP
 .BR \-\-plain-first ", " \-\-no-plain-first
 Read a track AccurateRip or the CTDB knows (when
 .B \-\-verify

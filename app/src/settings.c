@@ -414,6 +414,22 @@ madrip_status madrip_settings_rip_options(madrip_settings *s,
                                            : MADRIP_PARANOIA_FULL;
     o->max_retries = (int)madrip_settings_get_int(s, "drive", "retries", 20);
     o->plain_first = madrip_settings_get_bool(s, "drive", "plain-first");
+    const char *speeds[2] = {"speed", "paranoia-speed"};
+    int *into[2] = {&o->speed, &o->paranoia_speed};
+    for (int i = 0; i < 2; i++) {
+        v = madrip_settings_get(s, "drive", speeds[i], NULL);
+        if (!v || same_word(v, "auto") || same_word(v, "same"))
+            *into[i] = -1;
+        else if (same_word(v, "max"))
+            *into[i] = MADRIP_SPEED_MAX;
+        else if (app_parse_int(v, 1, 99, &n))
+            *into[i] = (int)n;
+        else
+            return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                             "[drive] %s: \"%s\" is not %s, max or a speed "
+                             "from 1 to 99", speeds[i], v,
+                             i ? "same" : "auto");
+    }
 
     o->formats = madrip_settings_get(s, "output", "format", NULL);
     o->configure_output = configure_output;

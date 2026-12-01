@@ -720,6 +720,16 @@ static const madrip_config_key schema[] = {
      "if not set."},
     {"drive", "retries", MADRIP_CONFIG_INT, NULL, 1, 1000, "20", "--retries",
      "Retries of a sector that does not read back the same."},
+    {"drive", "speed", MADRIP_CONFIG_INT, "auto|max", 1, 99, "auto",
+     "--speed",
+     "How fast the drive reads, in times a CD's speed: auto leaves it as "
+     "it is.  Drives round to a speed of their own; the log says how fast "
+     "each track went."},
+    {"drive", "paranoia-speed", MADRIP_CONFIG_INT, "same|max", 1, 99, "same",
+     "--paranoia-speed",
+     "How fast paranoia reads (tracks no database knows, and the plain "
+     "read's fallback): slower reads can recover sectors faster ones "
+     "miss."},
     {"drive", "plain-first", MADRIP_CONFIG_BOOL, NULL, 0, 0, "true",
      "--plain-first, --no-plain-first",
      "Read a track AccurateRip or the CTDB knows without paranoia first, "

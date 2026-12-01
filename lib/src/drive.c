@@ -188,6 +188,33 @@ const char *madrip_drive_device(const madrip_drive *drive)
     return drive ? drive->device : NULL;
 }
 
+madrip_status madrip_drive_set_speed(madrip_drive *drive, int speed,
+                                     madrip_error *err)
+{
+    if (!drive || speed < 0)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no drive, or a speed below 0");
+    if (drive->is_image)
+        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
+                                "%s: a disc image has no speed",
+                                drive->device);
+    madrip_use_ctx(drive->ctx);
+    /* 0 is the fastest to Linux's CDROM_SELECT_SPEED, and to libcdio's
+     * MMC SET CD SPEED (0xFFFF). */
+    driver_return_code_t rc = cdio_set_speed(drive->cdio, speed);
+    if (rc == DRIVER_OP_UNSUPPORTED || rc == DRIVER_OP_NOT_PERMITTED)
+        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
+                                "%s: cannot set the read speed",
+                                drive->device);
+    if (rc != DRIVER_OP_SUCCESS)
+        return madrip_set_error(err, MADRIP_ERR_READ,
+                                "%s: the drive refused the read speed %s%d",
+                                drive->device, speed ? "" : "max ",
+                                speed);
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
+
 bool madrip_drive_is_image(const madrip_drive *drive)
 {
     return drive && drive->is_image;

@@ -139,6 +139,10 @@ typedef struct madrip_rip_track {
     /** The plain read's C2 pointers flagged this many sectors: errors
      * occurred, so it was not kept, whatever the databases said. */
     uint32_t plain_c2_sectors;
+    /** How fast the read kept went, in times a CD's speed (0 for disc
+     * images): the drive's answer to madrip_rip_options.speed, which it
+     * may round to a speed of its own or ignore. */
+    float speed;
 } madrip_rip_track;
 
 typedef struct madrip_rip_callbacks {
@@ -171,6 +175,13 @@ typedef struct madrip_rip_options {
      * for it is it read again with paranoia, whose read is kept.  True by
      * default. */
     bool plain_first;
+    /** The drive's read speed (madrip_drive_set_speed()): -1 to leave it
+     * as it is (the default), MADRIP_SPEED_MAX, or times a CD's speed.
+     * paranoia_speed is the speed for paranoia's reads (of a track no
+     * database knows, and the plain read's fallback): -1 for the same as
+     * speed.  Slower reads can recover sectors faster ones miss.  Disc
+     * images have none. */
+    int speed, paranoia_speed;
 
     /* What to write. */
     /** Comma-separated: "flac,mp3"; NULL: flac if this build has it, else

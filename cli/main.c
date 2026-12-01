@@ -91,6 +91,8 @@ struct options {
     int paranoia;                       /* -1: by the drive */
     int retries;                        /* 0: the default */
     int plain_first;                    /* -1, 0 or 1: --[no-]plain-first */
+    const char *speed;                  /* --speed */
+    const char *paranoia_speed;         /* --paranoia-speed */
     int verbose;
     /* -1 until the command line or the configuration says; then 0 or 1. */
     int replaygain;
@@ -211,6 +213,10 @@ static void usage(FILE *f)
         "  -p, --paranoia LEVEL  off, overlap or full (default: full for\n"
         "                        drives, off for images)\n"
         "  -r, --retries N       retries of a bad sector (default: 20)\n"
+        "      --speed N|max|auto  how fast the drive reads, in times a CD's\n"
+        "                        speed (default: auto, as the drive is)\n"
+        "      --paranoia-speed N|max|same  how fast paranoia reads (default:\n"
+        "                        same)\n"
         "      --[no-]plain-first  read a track the databases know without\n"
         "                        paranoia first, which is fast, and with it\n"
         "                        only if they do not vouch for it (default)\n"
@@ -1325,6 +1331,8 @@ static int load_settings(struct options *o)
         {"drive", "offset", o->offset},
         {"drive", "paranoia", o->paranoia >= 0 ? levels[o->paranoia] : NULL},
         {"drive", "plain-first", tri(o->plain_first)},
+        {"drive", "speed", o->speed},
+        {"drive", "paranoia-speed", o->paranoia_speed},
         {"drive", "retries", o->retries ? retries : NULL},
         {"output", "directory", o->output},
         {"output", "format", o->formats},
@@ -1641,6 +1649,10 @@ static int run(int argc, char **argv, struct options *o)
             o->verbose += 2;
         } else if (take(argc, argv, &i, NULL, "--verify", &v)) {
             o->verify = v;
+        } else if (take(argc, argv, &i, NULL, "--speed", &v)) {
+            o->speed = v;
+        } else if (take(argc, argv, &i, NULL, "--paranoia-speed", &v)) {
+            o->paranoia_speed = v;
         } else if (strcmp(a, "--plain-first") == 0) {
             o->plain_first = 1;
         } else if (strcmp(a, "--no-plain-first") == 0) {
