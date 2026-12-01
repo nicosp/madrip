@@ -325,8 +325,8 @@
             <translation type="unfinished">Οι ρυθμίσεις αποθηκεύτηκαν: διαβάστε ξανά τον δίσκο για να αντιγράψετε με αυτές.</translation>
         </message>
         <message>
-            <source>Reading %1%</source>
-            <translation type="unfinished">Ανάγνωση %1%</translation>
+            <source>Ripping %1%</source>
+            <translation type="unfinished">Αντιγραφή %1%</translation>
         </message>
         <message>
             <source>No match</source>
@@ -359,6 +359,58 @@
         <message>
             <source>Stopped.</source>
             <translation type="unfinished">Διακόπηκε.</translation>
+        </message>
+        <message>
+            <source>Verify…</source>
+            <translation type="unfinished">Επαλήθευση…</translation>
+        </message>
+        <message>
+            <source>Check a finished rip, from its cue sheet&apos;s files, against AccurateRip and the CTDB</source>
+            <translation type="unfinished">Έλεγχος μιας ολοκληρωμένης αντιγραφής, από τα αρχεία του cue sheet της, με το AccurateRip και τη CTDB</translation>
+        </message>
+        <message>
+            <source>Repair…</source>
+            <translation type="unfinished">Επισκευή…</translation>
+        </message>
+        <message>
+            <source>Repair a damaged rip from the CTDB&apos;s parity data, into a directory of its own</source>
+            <translation type="unfinished">Επισκευή μιας κατεστραμμένης αντιγραφής από τα δεδομένα ισοτιμίας της CTDB, σε δικό της κατάλογο</translation>
+        </message>
+        <message>
+            <source>Ripping</source>
+            <translation type="unfinished">Αντιγραφή</translation>
+        </message>
+        <message>
+            <source>Verify a rip: its cue sheet</source>
+            <translation type="unfinished">Επαλήθευση αντιγραφής: το cue sheet της</translation>
+        </message>
+        <message>
+            <source>Cue sheets (*.cue)</source>
+            <translation type="unfinished">Cue sheets (*.cue)</translation>
+        </message>
+        <message>
+            <source>Repair a rip: its cue sheet</source>
+            <translation type="unfinished">Επισκευή αντιγραφής: το cue sheet της</translation>
+        </message>
+        <message>
+            <source>Where the repaired rip goes (its own directory)</source>
+            <translation type="unfinished">Πού πηγαίνει η επισκευασμένη αντιγραφή (δικός της κατάλογος)</translation>
+        </message>
+        <message>
+            <source>Repair</source>
+            <translation type="unfinished">Επισκευή</translation>
+        </message>
+        <message>
+            <source>The repaired rip needs a directory of its own: the rip itself is left as it is.</source>
+            <translation type="unfinished">Η επισκευασμένη αντιγραφή χρειάζεται δικό της κατάλογο: η ίδια η αντιγραφή μένει ως έχει.</translation>
+        </message>
+        <message>
+            <source>Verifying %1…</source>
+            <translation type="unfinished">Επαλήθευση του %1…</translation>
+        </message>
+        <message>
+            <source>Repairing %1…</source>
+            <translation type="unfinished">Επισκευή του %1…</translation>
         </message>
     </context>
     <context>
@@ -450,6 +502,82 @@
         <message>
             <source>; log: %1</source>
             <translation type="unfinished">· αρχείο καταγραφής: %1</translation>
+        </message>
+        <message>
+            <source>AccurateRip</source>
+            <translation type="unfinished">το AccurateRip</translation>
+        </message>
+        <message>
+            <source>the CTDB</source>
+            <translation type="unfinished">τη CTDB</translation>
+        </message>
+        <message>
+            <source>Verifying %1, the TOC from its log</source>
+            <translation type="unfinished">Επαλήθευση του %1, με τον πίνακα περιεχομένων από το αρχείο καταγραφής του</translation>
+        </message>
+        <message>
+            <source>Verifying %1, the TOC from its cue sheet (no log): an audio-only disc is assumed</source>
+            <translation type="unfinished">Επαλήθευση του %1, με τον πίνακα περιεχομένων από το cue sheet του (χωρίς αρχείο καταγραφής): θεωρείται δίσκος μόνο ήχου</translation>
+        </message>
+        <message>
+            <source>Track %1: </source>
+            <translation type="unfinished">Κομμάτι %1: </translation>
+        </message>
+        <message>
+            <source>de-emphasised when written, so not checked</source>
+            <translation type="unfinished">γράφτηκε με αποέμφαση, οπότε δεν ελέγχεται</translation>
+        </message>
+        <message>
+            <source>verified by %1, by another pressing&apos;s rips (%2 samples apart)</source>
+            <translation type="unfinished">επαληθεύτηκε από %1, με αντιγραφές άλλης έκδοσης (απόσταση %2 δειγμάτων)</translation>
+        </message>
+        <message>
+            <source>verified by %1</source>
+            <translation type="unfinished">επαληθεύτηκε από %1</translation>
+        </message>
+        <message>
+            <source>not verified</source>
+            <translation type="unfinished">δεν επαληθεύτηκε</translation>
+        </message>
+        <message>
+            <source>; its CRC32 is not the log&apos;s: the file has changed</source>
+            <translation type="unfinished">· το CRC32 του δεν είναι αυτό του αρχείου καταγραφής: το αρχείο έχει αλλάξει</translation>
+        </message>
+        <message>
+            <source>%1 of %2 tracks verified</source>
+            <translation type="unfinished">Επαληθεύτηκαν %1 από %2 κομμάτια</translation>
+        </message>
+        <message>
+            <source>%1 tracks read</source>
+            <translation type="unfinished">Διαβάστηκαν %1 κομμάτια</translation>
+        </message>
+        <message>
+            <source>, %1 not as the log has them</source>
+            <translation type="unfinished">, %1 όχι όπως τα έχει το αρχείο καταγραφής</translation>
+        </message>
+        <message>
+            <source>CTDB entry %1 (confidence %2, another TOC with this audio)</source>
+            <translation type="unfinished">καταχώριση %1 της CTDB (εμπιστοσύνη %2, άλλος πίνακας περιεχομένων με αυτόν τον ήχο)</translation>
+        </message>
+        <message>
+            <source>CTDB entry %1 (confidence %2 of %3)</source>
+            <translation type="unfinished">καταχώριση %1 της CTDB (εμπιστοσύνη %2 από %3)</translation>
+        </message>
+        <message>
+            <source>Nothing to repair: the rip is %1&apos;s</source>
+            <translation type="unfinished">Τίποτα για επισκευή: η αντιγραφή είναι αυτή της %1</translation>
+        </message>
+        <message>
+            <source>Track %1: %2 samples repaired</source>
+            <translation type="unfinished">Κομμάτι %1: επισκευάστηκαν %2 δείγματα</translation>
+        </message>
+        <message>
+            <source>Repaired from %1, into %2</source>
+            <translation type="unfinished">Επισκευάστηκε από %1, στο %2</translation>
+        </message>
+        <message>
+            <source>Cannot repair: %1</source>
+            <translation type="unfinished">Δεν είναι δυνατή η επισκευή: %1</translation>
         </message>
     </context>
     <context>

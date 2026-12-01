@@ -108,6 +108,15 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     ejectAct_ = bar->addAction(tr("Eject"), this, &MainWindow::eject);
     ejectAct_->setToolTip(tr("Open the drive's tray"));
     bar->addSeparator();
+    verifyAct_ = bar->addAction(tr("Verify…"), this, &MainWindow::askVerify);
+    verifyAct_->setToolTip(tr("Check a finished rip, from its cue sheet's "
+                              "files, against AccurateRip and the CTDB"));
+    verifyAct_->setObjectName(QStringLiteral("verify"));
+    repairAct_ = bar->addAction(tr("Repair…"), this, &MainWindow::askRepair);
+    repairAct_->setToolTip(tr("Repair a damaged rip from the CTDB's parity "
+                              "data, into a directory of its own"));
+    repairAct_->setObjectName(QStringLiteral("repair"));
+    bar->addSeparator();
     settingsAct_ = bar->addAction(tr("Settings…"), this,
                                   &MainWindow::editSettings);
     aboutAct_ = bar->addAction(tr("About"), this, &MainWindow::showAbout);
@@ -291,6 +300,9 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     connect(worker_, &RipWorker::trackDone, this, &MainWindow::onTrackDone);
     connect(worker_, &RipWorker::ripped, this, &MainWindow::onRipped);
     connect(worker_, &RipWorker::failed, this, &MainWindow::onFailed);
+    connect(this, &MainWindow::requestVerify, worker_, &RipWorker::verifyRip);
+    connect(this, &MainWindow::requestRepair, worker_, &RipWorker::repairRip);
+    connect(worker_, &RipWorker::checked, this, &MainWindow::onChecked);
     thread_.start();
 
     loadSettings();
@@ -436,7 +448,8 @@ void MainWindow::closeEvent(QCloseEvent *event)
 void MainWindow::setBusy(bool busy)
 {
     busy_ = busy;
-    for (QAction *a : {refreshAct_, openAct_, readAct_, settingsAct_})
+    for (QAction *a : {refreshAct_, openAct_, readAct_, settingsAct_,
+                       verifyAct_, repairAct_})
         a->setEnabled(!busy);
     /* A drive's tray: not a disc image's. */
     ejectAct_->setEnabled(!busy &&
@@ -898,13 +911,21 @@ void MainWindow::showAbout()
 
 void MainWindow::onProgress(int track, int done, int total)
 {
+    if (track < 0) {
+        /* Verify or Repair: the files read, in thousandths. */
+        progress_->setValue(total > 0 ? done * 1000 / total : 0);
+        return;
+    }
     int row = rowOf(track);
-    if (row >= 0 && total > 0)
-        table_->item(row, Status)->setText(
-            tr("Reading %1%").arg(static_cast<int>(qint64(done) * 100 / total)));
+    if (row < 0 || total <= 0)
+        return;
+    /* Its reads, then writing its files: each its share of total. */
+    table_->item(row, Status)->setText(
+        tr("Ripping %1%").arg(static_cast<int>(qint64(done) * 100 / total)));
     if (ripSectors_ > 0)
         progress_->setValue(static_cast<int>(
-            (doneSectors_ + done) * 1000 / ripSectors_));
+            (doneSectors_ + qint64(done) * disc_.tracks[row].sectors / total) *
+            1000 / ripSectors_));
 }
 
 void MainWindow::onMessage(int level, const QString &text)
@@ -935,7 +956,7 @@ void MainWindow::onRipped(const QString &summary, bool exact)
     int hidden = rowOf(0);
     QTableWidgetItem *s = hidden >= 0 ? table_->item(hidden, Status) : nullptr;
     if (s && (s->text() == tr("Waiting") ||
-              s->text().startsWith(tr("Reading"))))
+              s->text().startsWith(tr("Ripping"))))
         s->setText(madrip_settings_get_bool(settings_, "output", "single-file")
                        ? tr("In the file, as track 1's pregap")
                        : tr("Silence: the cue sheet's PREGAP"));
@@ -952,10 +973,73 @@ void MainWindow::onFailed(const QString &error, bool cancelled)
     for (int row = 0; row < table_->rowCount(); row++) {
         QTableWidgetItem *s = table_->item(row, Status);
         if (s && (s->text() == tr("Waiting") ||
-                  s->text().startsWith(tr("Reading"))))
+                  s->text().startsWith(tr("Ripping"))))
             s->setText(cancelled ? tr("Stopped") : QString());
     }
     onMessage(cancelled ? MADRIP_LOG_INFO : MADRIP_LOG_ERROR,
               cancelled ? tr("Stopped.") : error);
     statusBar()->showMessage(cancelled ? tr("Stopped.") : error);
+}
+
+/* ------------------------------------------------------------------ */
+/* A finished rip                                                      */
+
+void MainWindow::askVerify()
+{
+    QString cue = QFileDialog::getOpenFileName(
+        this, tr("Verify a rip: its cue sheet"), lastRipDir_,
+        tr("Cue sheets (*.cue)"));
+    if (cue.isEmpty())
+        return;
+    lastRipDir_ = QFileInfo(cue).absolutePath();
+    verifyRip(cue);
+}
+
+void MainWindow::askRepair()
+{
+    QString cue = QFileDialog::getOpenFileName(
+        this, tr("Repair a rip: its cue sheet"), lastRipDir_,
+        tr("Cue sheets (*.cue)"));
+    if (cue.isEmpty())
+        return;
+    lastRipDir_ = QFileInfo(cue).absolutePath();
+    QString dir = QFileDialog::getExistingDirectory(
+        this, tr("Where the repaired rip goes (its own directory)"),
+        lastRipDir_);
+    if (dir.isEmpty())
+        return;
+    if (QDir(dir) == QDir(lastRipDir_)) {
+        QMessageBox::warning(this, tr("Repair"),
+                             tr("The repaired rip needs a directory of its "
+                                "own: the rip itself is left as it is."));
+        return;
+    }
+    repairRip(cue, dir);
+}
+
+void MainWindow::verifyRip(const QString &cue)
+{
+    setBusy(true);
+    progress_->setValue(0);
+    statusBar()->showMessage(tr("Verifying %1…").arg(QFileInfo(cue).fileName()));
+    emit requestVerify(cue);
+}
+
+void MainWindow::repairRip(const QString &cue, const QString &dir)
+{
+    setBusy(true);
+    progress_->setValue(0);
+    statusBar()->showMessage(tr("Repairing %1…").arg(QFileInfo(cue).fileName()));
+    emit requestRepair(cue, dir);
+}
+
+void MainWindow::onChecked(const QString &summary, bool ok)
+{
+    progress_->setValue(progress_->maximum());
+    /* The disc's session, if there was one, was let go for the files:
+     * read the disc again to rip it. */
+    canRip_ = false;
+    setBusy(false);
+    onMessage(ok ? MADRIP_LOG_INFO : MADRIP_LOG_WARNING, summary);
+    statusBar()->showMessage(summary);
 }

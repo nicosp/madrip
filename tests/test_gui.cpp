@@ -51,6 +51,7 @@ private slots:
     void coverPreview();
     void searchRelease();
     void language();
+    void verifyAndRepair();
 };
 
 static void writeFile(const QString &path, const QByteArray &text)
@@ -612,3 +613,57 @@ int main(int argc, char **argv)
 }
 
 #include "test_gui.moc"
+
+/* Verify and Repair: a rip of the test image checked from its files, and
+ * a repair that cannot reach the CTDB, which fails cleanly. */
+void TestGui::verifyAndRepair()
+{
+    QString conf = QStringLiteral("gui-work/check.conf");
+    writeFile(conf, "[output]\n"
+                    "format = wav\n"
+                    "directory = gui-work/check\n"
+                    "naming = %tracknumber%\n"
+                    "deemphasis = never\n"
+                    "[metadata]\n"
+                    "providers = cdtext\n"
+                    "[verify]\n"
+                    "methods = none\n"
+                    "[ctdb]\n"
+                    "server = http://127.0.0.1:9\n");
+    MainWindow w(conf);
+    w.show();
+    auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
+    auto *read = w.findChild<QAction *>(QStringLiteral("read"));
+    auto *rip = w.findChild<QAction *>(QStringLiteral("rip"));
+    auto *verify = w.findChild<QAction *>(QStringLiteral("verify"));
+    auto *repair = w.findChild<QAction *>(QStringLiteral("repair"));
+    auto *log = w.findChild<QPlainTextEdit *>();
+    QVERIFY(drives && read && rip && verify && repair && log);
+    QVERIFY(verify->isEnabled() && repair->isEnabled());
+    drives->addItem(QStringLiteral("disc.cue"), image);
+    drives->setCurrentIndex(drives->count() - 1);
+    read->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
+    rip->trigger();
+    QVERIFY(!verify->isEnabled()); /* not while ripping */
+    QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
+    QStringList cues = QDir(QStringLiteral("gui-work/check"))
+                           .entryList({QStringLiteral("*.cue")});
+    QCOMPARE(cues.size(), 1);
+    QString cue = QStringLiteral("gui-work/check/") + cues[0];
+
+    w.verifyRip(cue);
+    QVERIFY(!verify->isEnabled() && !read->isEnabled());
+    QTRY_VERIFY_WITH_TIMEOUT(verify->isEnabled(), 30000);
+    QVERIFY(log->toPlainText().contains(QStringLiteral("Track 03: ")));
+    QVERIFY(w.statusBar()->currentMessage().contains(
+        QStringLiteral("3 tracks read")));
+    QVERIFY(!rip->isEnabled()); /* the disc's session was let go */
+
+    /* No CTDB to ask: an error, nothing written, the window usable. */
+    w.repairRip(cue, QStringLiteral("gui-work/repaired"));
+    QTRY_VERIFY_WITH_TIMEOUT(repair->isEnabled(), 30000);
+    QVERIFY(!w.statusBar()->currentMessage().isEmpty());
+    QVERIFY(!QFile::exists(QStringLiteral("gui-work/repaired/") + cues[0]));
+    QVERIFY(read->isEnabled());
+}

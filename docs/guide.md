@@ -389,6 +389,13 @@ edits the configuration file, a field for each setting and each format's
 and provider's options, keeping the rest of the file as it was. Like the
 command line, it takes `--config FILE` and `--no-config`.
 
+**Verify…** checks a finished rip from its cue sheet's files, as `madrip
+verify` does, and **Repair…** repairs one from the CTDB's parity data
+into a directory of its own, as `madrip repair` does: the report goes to
+the log, the verdict to the status bar, and **Stop** stops either. A
+track's row shows how far it is, its reads and then the writing of its
+files.
+
 **Eject** opens the drive's tray (`madrip eject` on the command line).
 The window comes back as it was left: its size and place, the split
 between the tracks and the log, the columns, and the drive or disc image

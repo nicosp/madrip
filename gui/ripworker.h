@@ -16,6 +16,7 @@
 #include <atomic>
 
 #include <madrip-app/madrip-app.h>
+#include <madrip/repair.h>
 
 /* What the window shows of a disc, a release and a track ripped: plain
  * Qt values, so that they cross from the worker's thread to the
@@ -96,6 +97,12 @@ public slots:
     void search(const QString &artist, const QString &title);
     /* Let the session go, then open @device's tray: ejected or failed. */
     void eject(const QString &device);
+    /* A finished rip, from its cue sheet's files (madrip verify): the
+     * report a line at a time as messages, then checked or failed. */
+    void verifyRip(const QString &cue);
+    /* The rip of @cue repaired from the CTDB's parity data into @dir
+     * (madrip repair): the same. */
+    void repairRip(const QString &cue, const QString &dir);
 
 signals:
     void ejected();
@@ -109,6 +116,8 @@ signals:
     void message(int level, const QString &text);
     void trackDone(const TrackResult &track);
     void ripped(const QString &summary, bool exact);
+    /* verifyRip's or repairRip's verdict: @ok, all is well. */
+    void checked(const QString &summary, bool ok);
     void failed(const QString &error, bool cancelled);
 
 private:
@@ -118,6 +127,9 @@ private:
     static void onMessage(void *opaque, madrip_log_level level,
                           const char *text);
     static void onTrackDone(void *opaque, const madrip_rip_track *track);
+    static bool onFilesProgress(void *opaque, uint64_t done, uint64_t total);
+    /* The settings' verify methods and servers, or false and failed. */
+    bool checkOptions(madrip_rip_options *o);
 
     void closeSession();
 

@@ -353,3 +353,152 @@ void RipWorker::rip(const QVector<int> &tracks, const TagEdits &edits)
     closeSession();
     emit ripped(summary, exact);
 }
+
+/* ------------------------------------------------------------------ */
+/* A finished rip: madrip verify and madrip repair                     */
+
+bool RipWorker::onFilesProgress(void *opaque, uint64_t done, uint64_t total)
+{
+    auto *self = static_cast<RipWorker *>(opaque);
+    /* Not a track's: -1, in thousandths. */
+    emit self->progress(-1, total ? static_cast<int>(done * 1000 / total) : 0,
+                        1000);
+    return !self->stop_;
+}
+
+bool RipWorker::checkOptions(madrip_rip_options *o)
+{
+    closeSession(); /* the files, not the disc */
+    stop_ = false;
+    madrip_error err;
+    if (madrip_settings_rip_options(settings_, o, &err) != MADRIP_OK) {
+        emit failed(QString::fromUtf8(err.message), false);
+        return false;
+    }
+    return true;
+}
+
+static QString methodName(madrip_verify_method m)
+{
+    return m == MADRIP_VERIFY_ACCURATERIP ? RipWorker::tr("AccurateRip")
+                                          : RipWorker::tr("the CTDB");
+}
+
+void RipWorker::verifyRip(const QString &cue)
+{
+    madrip_rip_options o;
+    if (!checkOptions(&o))
+        return;
+    QByteArray path = cue.toUtf8();
+    madrip_files_options fo;
+    madrip_files_options_init(&fo);
+    fo.cue = path.constData();
+    for (int i = 0; i < o.verify_count; i++)
+        fo.verify[i] = o.verify[i];
+    fo.verify_count = o.verify_count;
+    fo.accuraterip_server = o.accuraterip_server;
+    fo.ctdb_server = o.ctdb_server;
+    fo.cancel = onCancelled;
+    fo.cancel_opaque = this;
+    fo.progress = onFilesProgress;
+    fo.progress_opaque = this;
+    madrip_files_report *r = nullptr;
+    madrip_error err;
+    madrip_status st = madrip_verify_files(ctx_, &fo, &r, &err);
+    if (st != MADRIP_OK) {
+        emit failed(QString::fromUtf8(err.message), st == MADRIP_ERR_CANCELLED);
+        return;
+    }
+    emit message(MADRIP_LOG_INFO,
+                 r->toc_from_log
+                     ? tr("Verifying %1, the TOC from its log").arg(cue)
+                     : tr("Verifying %1, the TOC from its cue sheet (no log): "
+                          "an audio-only disc is assumed").arg(cue));
+    for (size_t i = 0; i < r->count; i++) {
+        const madrip_file_track *t = &r->tracks[i];
+        QString line = tr("Track %1: ").arg(t->number, 2, 10, QLatin1Char('0'));
+        if (t->deemphasized)
+            line += tr("de-emphasised when written, so not checked");
+        else if (t->verified && t->shifted)
+            line += tr("verified by %1, by another pressing's rips (%2 "
+                       "samples apart)")
+                        .arg(methodName(t->verified_by))
+                        .arg(t->shift);
+        else if (t->verified)
+            line += tr("verified by %1").arg(methodName(t->verified_by));
+        else
+            line += tr("not verified");
+        if (t->in_log && !t->deemphasized && !t->log_matches)
+            line += tr("; its CRC32 is not the log's: the file has changed");
+        bool bad = (!t->verified && fo.verify_count && !t->deemphasized) ||
+                   (t->in_log && !t->log_matches);
+        emit message(bad ? MADRIP_LOG_WARNING : MADRIP_LOG_INFO, line);
+    }
+    int checkable = static_cast<int>(r->count) - r->deemphasized;
+    bool ok = (!fo.verify_count || r->verified == checkable) &&
+              !r->log_mismatches;
+    QString summary =
+        fo.verify_count
+            ? tr("%1 of %2 tracks verified").arg(r->verified).arg(checkable)
+            : tr("%1 tracks read").arg(static_cast<qulonglong>(r->count));
+    if (r->log_mismatches)
+        summary += tr(", %1 not as the log has them").arg(r->log_mismatches);
+    madrip_files_report_free(r);
+    emit checked(summary, ok);
+}
+
+void RipWorker::repairRip(const QString &cue, const QString &dir)
+{
+    madrip_rip_options o;
+    if (!checkOptions(&o))
+        return;
+    QByteArray path = cue.toUtf8(), out = dir.toUtf8();
+    madrip_repair_options ro;
+    madrip_repair_options_init(&ro);
+    ro.cue = path.constData();
+    ro.out_dir = out.constData();
+    ro.ctdb_server = o.ctdb_server;
+    ro.cancel = onCancelled;
+    ro.cancel_opaque = this;
+    ro.progress = onFilesProgress;
+    ro.progress_opaque = this;
+    madrip_repair_report *r = nullptr;
+    madrip_error err;
+    madrip_status st = madrip_repair_files(ctx_, &ro, &r, &err);
+    if (st != MADRIP_OK) {
+        emit failed(QString::fromUtf8(err.message), st == MADRIP_ERR_CANCELLED);
+        return;
+    }
+    QString entry = r->other_toc
+                        ? tr("CTDB entry %1 (confidence %2, another TOC with "
+                             "this audio)")
+                              .arg(r->entry_id)
+                              .arg(r->confidence)
+                        : tr("CTDB entry %1 (confidence %2 of %3)")
+                              .arg(r->entry_id)
+                              .arg(r->confidence)
+                              .arg(r->total);
+    QString summary;
+    bool ok = true;
+    switch (r->outcome) {
+    case MADRIP_REPAIR_NOT_NEEDED:
+        summary = tr("Nothing to repair: the rip is %1's").arg(entry);
+        break;
+    case MADRIP_REPAIR_DONE:
+        for (size_t i = 0; i < r->track_count; i++)
+            if (r->tracks[i].samples_fixed)
+                emit message(MADRIP_LOG_INFO,
+                             tr("Track %1: %2 samples repaired")
+                                 .arg(r->tracks[i].number, 2, 10,
+                                      QLatin1Char('0'))
+                                 .arg(r->tracks[i].samples_fixed));
+        summary = tr("Repaired from %1, into %2").arg(entry, dir);
+        break;
+    default:
+        summary = tr("Cannot repair: %1").arg(QString::fromUtf8(r->why));
+        ok = false;
+        break;
+    }
+    madrip_repair_report_free(r);
+    emit checked(summary, ok);
+}

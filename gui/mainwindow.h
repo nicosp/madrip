@@ -41,6 +41,12 @@ public:
     /* A message for the log, from any thread. */
     void post(int level, const QString &text);
 
+    /* Check the finished rip of @cue (madrip verify), or repair it into
+     * @dir (madrip repair): what the Verify and Repair actions do once
+     * they have asked which. */
+    void verifyRip(const QString &cue);
+    void repairRip(const QString &cue, const QString &dir);
+
 signals:
     void requestRead(const QString &device);
     void requestChoose(int index);
@@ -48,6 +54,8 @@ signals:
     void requestForget();
     void requestEject(const QString &device);
     void requestSearch(const QString &artist, const QString &title);
+    void requestVerify(const QString &cue);
+    void requestRepair(const QString &cue, const QString &dir);
 
 private slots:
     void refreshDrives();
@@ -73,6 +81,10 @@ private slots:
     void onTrackDone(const TrackResult &track);
     void onRipped(const QString &summary, bool exact);
     void onFailed(const QString &error, bool cancelled);
+    void onChecked(const QString &summary, bool ok);
+    /* Ask which rip (and, to repair, where to), then do it. */
+    void askVerify();
+    void askRepair();
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -109,7 +121,8 @@ private:
     QProgressBar *progress_;
     QPlainTextEdit *log_;
     QAction *refreshAct_, *openAct_, *readAct_, *ripAct_, *stopAct_,
-        *ejectAct_, *settingsAct_, *aboutAct_, *quitAct_;
+        *ejectAct_, *verifyAct_, *repairAct_, *settingsAct_, *aboutAct_,
+        *quitAct_;
     QSplitter *split_ = nullptr;
     QLabel *cover_ = nullptr;      /* the release's front cover, small */
     QToolButton *search_ = nullptr;
@@ -120,6 +133,7 @@ private:
     bool canRip_ = false;          /* a session is open, not yet run */
     qint64 ripSectors_ = 0;        /* of the tracks being ripped */
     qint64 doneSectors_ = 0;       /* of the tracks done */
+    QString lastRipDir_;           /* where Verify and Repair looked last */
 };
 
 #endif
