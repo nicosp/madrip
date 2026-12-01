@@ -103,3 +103,17 @@ jobs:
           # libraries, which have wraps; Qt has none.
           meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled
           meson test -C build --print-errorlogs
+
+  # The Flatpak, as the manifest builds it.
+  flatpak:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:kde-6.10
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          bundle: madrip.flatpak
+          manifest-path: flatpak/io.github.nicosp.madrip.yml
+          cache-key: flatpak-builder-${{ github.sha }}

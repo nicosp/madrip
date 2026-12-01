@@ -458,6 +458,25 @@ meson setup build-asan -Db_sanitize=address,undefined -Dstrict=true
 meson test -C build-asan
 ```
 
+### Flatpak
+
+`flatpak/io.github.nicosp.madrip.yml` builds the window and the command line
+on the KDE runtime (Qt 6, libcurl, FLAC, Opus and LAME come with it;
+libcdio and libcdio-paranoia are the branches the wraps follow, pinned):
+
+```sh
+flatpak install --user flathub org.kde.Sdk//6.10 org.kde.Platform//6.10
+flatpak-builder --user --install --force-clean build-dir \
+    flatpak/io.github.nicosp.madrip.yml
+flatpak run io.github.nicosp.madrip                    # the window
+flatpak run --command=madrip io.github.nicosp.madrip rip   # the command line
+```
+
+It may use the CD drive (`--device=all`), the network (MusicBrainz,
+AccurateRip, the CTDB, the Cover Art Archive) and `~/Music`, where rips go
+by default; another output directory needs `flatpak override --user
+--filesystem=PATH io.github.nicosp.madrip`.
+
 ## The library
 
 See `lib/include/madrip/madrip.h`. In short:

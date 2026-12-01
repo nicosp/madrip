@@ -4,6 +4,9 @@
 /builddir/
 /_install*/
 
+# flatpak-builder's state
+/.flatpak-builder/
+
 # Subprojects that Meson downloads from the wraps
 /subprojects/*/
 !/subprojects/packagefiles/

@@ -152,6 +152,23 @@ if get_option('gui').allowed() and add_languages('cpp', native: false,
   endif
 endif
 
+# Elsewhere: the desktop entry and its AppStream data, with the window;
+# the icon in each hicolor size, and as SVG (the large drawing).
+if host_machine.system() not in ['windows', 'darwin'] and gui_enabled
+  datadir = get_option('datadir')
+  app_id = 'io.github.nicosp.madrip'
+  install_data('data' / app_id + '.desktop', install_dir: datadir / 'applications')
+  install_data('data' / app_id + '.metainfo.xml', install_dir: datadir / 'metainfo')
+  foreach size : [16, 24, 32, 48, 64, 128, 256, 512]
+    install_data('data' / 'icons' / 'madrip-@0@.png'.format(size),
+      rename: app_id + '.png',
+      install_dir: datadir / 'icons' / 'hicolor' /
+                   '@0@x@0@'.format(size) / 'apps')
+  endforeach
+  install_data('data' / 'icons' / 'madrip.svg', rename: app_id + '.svg',
+    install_dir: datadir / 'icons' / 'hicolor' / 'scalable' / 'apps')
+endif
+
 if get_option('tests')
   subdir('tests')
 endif

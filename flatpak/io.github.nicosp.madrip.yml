@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# madrip as a Flatpak: the window (madrip-gui) and the command line
+# (flatpak run --command=madrip io.github.nicosp.madrip).
+#
+#   flatpak-builder --user --install --force-clean build-dir \
+#       flatpak/io.github.nicosp.madrip.yml
+#
+# Qt 6, libcurl, FLAC, Opus and LAME come with the KDE runtime; libcdio
+# and libcdio-paranoia are the branches madrip's wraps follow, which build
+# with Meson, pinned.
+app-id: io.github.nicosp.madrip
+runtime: org.kde.Platform
+runtime-version: '6.10'
+sdk: org.kde.Sdk
+command: madrip-gui
+finish-args:
+  # The CD drive.
+  - --device=all
+  # MusicBrainz, AccurateRip, the CTDB and the Cover Art Archive.
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  # Where rips go by default (~/Music).
+  - --filesystem=xdg-music
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /lib/cmake
+  - /share/doc
+  - '*.a'
+  - '*.la'
+modules:
+  - name: libcdio
+    buildsystem: meson
+    config-opts:
+      - -Dtests=false
+      - -Dexamples=false
+      - -Dcxx=false
+      - -Dcd-drive=false
+      - -Dcd-info=false
+      - -Dcd-read=false
+      - -Diso-info=false
+      - -Diso-read=false
+      - -Dcdda-player=disabled
+      - -Dcddb=disabled
+      - -Dman=disabled
+      - -Dinfo=disabled
+    sources:
+      - type: git
+        url: https://github.com/nicosp/libcdio-C.git
+        commit: 962e084d5d0a5b1362c6ff9d41bf0d92363bcbee
+
+  - name: libcdio-paranoia
+    buildsystem: meson
+    config-opts:
+      - -Dtests=false
+      - -Dexamples=false
+      - -Dcxx=false
+    sources:
+      - type: git
+        url: https://github.com/nicosp/libcdio-paranoia.git
+        commit: 162212f2db71a22d17760aa1da44d88e8f1d5ca9
+
+  - name: cjson
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DENABLE_CJSON_TEST=OFF
+      - -DENABLE_CJSON_UTILS=OFF
+      - -DBUILD_SHARED_AND_STATIC_LIBS=OFF
+      - -DCMAKE_INSTALL_LIBDIR=lib
+      # Its CMakeLists.txt asks for a CMake older than 3.5, which CMake 4
+      # no longer takes without this.
+      - -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+    sources:
+      - type: archive
+        url: https://github.com/DaveGamble/cJSON/archive/refs/tags/v1.7.19.tar.gz
+        sha256: 7fa616e3046edfa7a28a32d5f9eacfd23f92900fe1f8ccd988c1662f30454562
+
+  - name: libebur128
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_INSTALL_LIBDIR=lib
+      # Its CMakeLists.txt asks for a CMake older than 3.5, which CMake 4
+      # no longer takes without this.
+      - -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+    sources:
+      - type: archive
+        url: https://github.com/jiixyj/libebur128/archive/refs/tags/v1.2.6.tar.gz
+        sha256: baa7fc293a3d4651e244d8022ad03ab797ca3c2ad8442c43199afe8059faa613
+
+  - name: libopusenc
+    config-opts:
+      - --disable-static
+      - --disable-doc
+      - --disable-examples
+    sources:
+      - type: archive
+        url: https://downloads.xiph.org/releases/opus/libopusenc-0.3.tar.gz
+        sha256: f616d3aff9b2034547894ccb8ab56c36cf1a4acb0d922c5d7119f97bbe58642c
+
+  - name: madrip
+    buildsystem: meson
+    config-opts:
+      # Everything from the runtime and the modules above, nothing fetched.
+      - --wrap-mode=nofallback
+      - -Dgui=enabled
+      - -Dtranslations=enabled
+      - -Dnetwork=enabled
+      - -Dflac=enabled
+      - -Dopus=enabled
+      - -Dmp3=enabled
+      - -Dtests=false
+    sources:
+      - type: dir
+        path: ..
+        skip:
+          - build
+          - build-dir
+          - .flatpak-builder
