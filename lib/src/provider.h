@@ -73,4 +73,9 @@ void madrip_strbuf_addf(madrip_strbuf *b, const char *fmt, ...)
     MADRIP_PRINTF(2, 3);
 void madrip_strbuf_free(madrip_strbuf *b);
 
+/* A MusicBrainz web service answer (JSON, NUL-terminated), its releases
+ * to @out, as a lookup does: for the fuzzer. */
+madrip_status musicbrainz_parse(const char *body, const madrip_lookup *l,
+                                madrip_releases *out, madrip_error *err);
+
 #endif

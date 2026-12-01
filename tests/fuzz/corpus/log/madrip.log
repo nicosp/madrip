@@ -1,0 +1,61 @@
+madrip 0.1.0, rip log, 2026-12-01 14:35:20 UTC
+
+Image:          disc.cue
+Read offset:    +0 samples (a disc image needs none)
+Paranoia:       off
+Read speed:     none: a disc image
+C2 pointers:    none: a disc image
+Pregaps:        from the image
+MusicBrainz ID: KG.NY06lnFMeS7Ks1mw0UPzgJX4-
+freedb ID:      0e001d03
+AccurateRip ID: 003-00001036-00003779-0e001d03
+MCN:            0724384960650
+Release:        The Testers – Noise Café (CD-Text) [cdtext, by disc ID]
+Formats:        pcm
+ReplayGain:     2.0 (EBU R 128, -18 LUFS), true peak
+De-emphasis:    where flagged
+Layout:         one file per track
+Before track 1: none
+Data tracks:    not kept
+Cover art:      none for this release
+Verification:   none
+AccurateRip:    not asked
+CTDB:           not asked
+
+Track   Start  Length  Duration  Pregap    Type   ISRC
+    1       0     450  00:06.00  00:00.00  audio  GBAYE2600001
+    2     450    1050  00:14.00  00:02.00  audio  
+    3    1500     700  00:09.25  00:00.00  audio  
+Lead-out   2200
+
+Track 01
+  File:         fz/01.pcm
+  Read:         450 sectors, 0 read errors, 0 fixups, 0 drift, 0 skipped
+  CRC32:        BFC0EF93
+  AccurateRip:  v1 AA783450, v2 BB904B47
+  CTDB:         CRC 7CACEDCD
+  Verified:     no: no database asked (read without paranoia)
+  ReplayGain:   -19.36 dB, peak 1.000000, true peak 1.630003, 1.36 LUFS
+
+Track 02
+  File:         fz/02.pcm
+  Read:         1050 sectors, 0 read errors, 0 fixups, 0 drift, 0 skipped
+  CRC32:        AA66C6EF
+  AccurateRip:  v1 9393186A, v2 C4171F30
+  CTDB:         CRC AA66C6EF
+  Verified:     no: no database asked (read without paranoia)
+  Emphasis:     pre-emphasis, in the TOC; de-emphasised as written
+  ReplayGain:   -13.23 dB, peak 0.897491, true peak 1.006606, -4.77 LUFS
+
+Track 03
+  File:         fz/03.pcm
+  Read:         700 sectors, 0 read errors, 0 fixups, 0 drift, 0 skipped
+  CRC32:        E3F851B7
+  AccurateRip:  v1 EFB11AD8, v2 A6536355
+  CTDB:         CRC 43C27E3D
+  Verified:     no: no database asked (read without paranoia)
+  ReplayGain:   -19.36 dB, peak 1.000000, true peak 1.673724, 1.36 LUFS
+
+Album ReplayGain: -17.39 dB, peak 1.000000, true peak 1.673724, -0.61 LUFS
+Result:       3 of 3 tracks read exactly
+==== madrip log checksum (SHA-256) d87d5fa4adf3146b1d6a1b3c0e595f49c4938e6b4a45da748c02b5b98b893c99 ====

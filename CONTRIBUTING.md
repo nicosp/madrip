@@ -79,6 +79,10 @@ The tests follow a few rules, and new tests must too:
   file nor the system's is read. A test that needs one writes its own.
 - **Clean under the sanitizers.** AddressSanitizer, LeakSanitizer and
   UndefinedBehaviorSanitizer all pass. A leak fails the tests.
+- **Fuzzed.** The parsers of what madrip reads from outside have fuzz
+  targets, which also run over their corpus as tests:
+  [tests/fuzz/README.md](tests/fuzz/README.md). A change to one of them
+  is worth a few minutes of fuzzing.
 
 ## Code
 

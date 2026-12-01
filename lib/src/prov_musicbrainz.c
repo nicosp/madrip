@@ -465,6 +465,12 @@ static madrip_status parse(const char *body, const madrip_lookup *l,
     return st;
 }
 
+madrip_status musicbrainz_parse(const char *body, const madrip_lookup *l,
+                                madrip_releases *out, madrip_error *err)
+{
+    return parse(body, l, out, err);
+}
+
 /* GET @url, waiting our turn; 503 means slow down: try again, waiting
  * longer each time.  @res is the last answer. */
 static madrip_status get(const mb_settings *s, const madrip_lookup *l,

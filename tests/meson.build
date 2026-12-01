@@ -35,6 +35,8 @@ test_iso = executable('test_iso', 'test_iso.c',
 test('iso', test_iso, args: [image[12], image[13], image[14], image[15]],
   workdir: meson.current_build_dir())
 
+subdir('fuzz')
+
 test_vocab = executable('test_vocab', 'test_vocab.c',
   override_options: strict_options,
   dependencies: madrip_dep)

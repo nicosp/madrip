@@ -159,14 +159,34 @@ static bool toc_add(madrip_toc *toc, int number, int32_t start,
 }
 
 /* madrip's "mm:ss.ff", in sectors; -1 if it is not one ("?"). */
+/* "M:SS" then @sep then "FF" (frames), nothing after: in sectors, or -1.
+ * Digits are read by hand: sscanf's %d is undefined past INT_MAX, and
+ * minutes are kept to what a disc (or an image) can have, so that the
+ * sum cannot overflow. */
+static int32_t time_sectors(const char *s, char sep, int max_frames)
+{
+    long part[3] = {0, 0, 0};
+    for (int i = 0; i < 3; i++) {
+        int digits = 0;
+        while (*s >= '0' && *s <= '9' && digits < 5) {
+            part[i] = part[i] * 10 + (*s++ - '0');
+            digits++;
+        }
+        if (!digits || (i == 0 && *s != ':') || (i == 1 && *s != sep) ||
+            (i == 2 && *s))
+            return -1;
+        if (i < 2)
+            s++;
+    }
+    if (part[0] > 9999 || part[1] > 59 || part[2] > max_frames)
+        return -1;
+    return (int32_t)((part[0] * 60 + part[1]) * MADRIP_SECTORS_PER_SECOND +
+                     part[2]);
+}
+
 static int32_t duration(const char *s)
 {
-    int m, sec, f;
-    char tail;
-    if (sscanf(s, "%d:%d.%d%c", &m, &sec, &f, &tail) != 3 || m < 0 ||
-        sec < 0 || f < 0)
-        return -1;
-    return (m * 60 + sec) * MADRIP_SECTORS_PER_SECOND + f;
+    return time_sectors(s, '.', 74);
 }
 
 static void parse_madrip_log(char *text, madrip_rip_log *log)
@@ -270,12 +290,10 @@ static bool cue_word(const char **p, char *out, size_t size)
 
 static bool cue_msf(const char *s, int32_t *sectors)
 {
-    int m, sec, f;
-    char tail;
-    if (sscanf(s, "%d:%d:%d%c", &m, &sec, &f, &tail) != 3 || m < 0 ||
-        sec < 0 || sec > 59 || f < 0 || f > 74)
+    int32_t v = time_sectors(s, ':', 74);
+    if (v < 0)
         return false;
-    *sectors = (m * 60 + sec) * MADRIP_SECTORS_PER_SECOND + f;
+    *sectors = v;
     return true;
 }
 
@@ -680,6 +698,12 @@ static madrip_status file_probe(struct cue_file *cf, madrip_error *err)
 }
 
 /* All of @cf's samples to @sink. */
+madrip_status ripfiles_parse_cue(const char *path, char *text, struct cue *c,
+                                 madrip_error *err)
+{
+    return cue_parse(path, text, c, err);
+}
+
 madrip_status ripfiles_read_file(struct cue_file *cf,
                                int (*sink)(void *, const int16_t *, size_t),
                                void *opaque, madrip_error *err)

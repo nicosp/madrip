@@ -1,0 +1,1 @@
+[%date% - ]$left(%title%,5)$replace(%artist%,a,b)'literal'$num(%tracknumber%,3)/$upper(x)

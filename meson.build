@@ -43,6 +43,14 @@ if cc.get_argument_syntax() == 'msvc'
   add_project_arguments('-D_CRT_SECURE_NO_WARNINGS', '-D_CRT_NONSTDC_NO_WARNINGS',
                         language: 'c')
 endif
+# Fuzzing: madrip's code instrumented for libFuzzer (tests/fuzz).
+if get_option('fuzz')
+  if cc.get_id() != 'clang'
+    error('-Dfuzz=true needs Clang (libFuzzer)')
+  endif
+  add_project_arguments('-fsanitize=fuzzer-no-link', language: ['c'])
+endif
+
 # MinGW: C99's printf (%zu, %lld), which the old MSVCRT lacks, and the
 # format checks that go with it.
 if host_machine.system() == 'windows' and cc.get_argument_syntax() != 'msvc'

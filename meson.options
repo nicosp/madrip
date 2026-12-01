@@ -17,3 +17,6 @@ option('strict', type: 'boolean', value: false,
                     'the libraries\', as -Dwerror would)')
 option('tests', type: 'boolean', value: true,
        description: 'Build the tests')
+option('fuzz', type: 'boolean', value: false,
+       description: 'Build the fuzz targets for libFuzzer (Clang): ' +
+                    'tests/fuzz/README.md')

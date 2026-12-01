@@ -68,6 +68,11 @@ madrip_status ripfiles_read_whole(const char *path, char **out, size_t *size,
                                   madrip_error *err);
 void ripfiles_cue_free(struct cue *c);
 
+/* The cue sheet @text (NUL-terminated, changed) of the file @path, its
+ * files named beside it but not opened: for the fuzzer. */
+madrip_status ripfiles_parse_cue(const char *path, char *text, struct cue *c,
+                                 madrip_error *err);
+
 /* All of @cf's samples to @sink, as 16-bit stereo; a non-zero return from
  * it stops. */
 madrip_status ripfiles_read_file(struct cue_file *cf,
