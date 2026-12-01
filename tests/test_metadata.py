@@ -13,6 +13,7 @@ the fixtures, "unknown" 404, "busy" 503 once then the fixture, "error" 500,
 "garbage" something that is not JSON.  It counts TCP connections, so that
 the test can check the requests shared one."""
 
+import glob
 import http.server
 import json
 import os
@@ -372,7 +373,10 @@ def main():
         assert path.endswith('/KG.NY06lnFMeS7Ks1mw0UPzgJX4-'), path
 
     # madrip lookup and rip, with the metadata.
-    shutil.rmtree(work, ignore_errors=True)
+    # The work directory, and those beside it (WORK-verify, WORK-plain-...)
+    # that the checks below use: a run starts from none of an earlier one's.
+    for old in [work, *glob.glob(glob.escape(work) + '-*')]:
+        shutil.rmtree(old, ignore_errors=True)
     os.makedirs(work)
     server_option = f'musicbrainz:server={base}/exact'
     p = subprocess.run([madrip, 'lookup', '-d', cue, '-M', server_option,
