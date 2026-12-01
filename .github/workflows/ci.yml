@@ -92,9 +92,11 @@ jobs:
           cache: true
       - uses: ilammy/msvc-dev-cmd@v1
       - name: Build and test
-        # bash stops at the first command that fails; pwsh does not.
-        shell: bash
+        # Stop at the first command that fails (PowerShell 7.3 and later);
+        # not bash, whose /usr/bin/link.exe Meson would take for MSVC's.
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled
           meson compile -C build
           meson test -C build --print-errorlogs
