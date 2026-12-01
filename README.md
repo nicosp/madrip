@@ -21,6 +21,10 @@ built on, `libmadrip`.
 
 madrip is young and has had no release yet.
 
+![madrip-gui with a disc read and its CD-Text release chosen](docs/images/window.png)
+
+*The window, with the test suite's disc image.*
+
 ## Getting it
 
 There are no packages yet: build it from source, or as a Flatpak, as
