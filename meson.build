@@ -186,8 +186,11 @@ gui_enabled = false
 if get_option('gui').allowed() and add_languages('cpp', native: false,
                                                  required: get_option('gui'))
   cxx = meson.get_compiler('cpp')
+  # main: on Windows, Qt's entry point (WinMain, calling main), which a
+  # GUI program needs with MSVC.
   qt6_dep = dependency('qt6', modules: ['Core', 'Gui', 'Widgets'],
-                       required: get_option('gui'), include_type: 'system')
+                       required: get_option('gui'), include_type: 'system',
+                       main: true)
   if qt6_dep.found()
     subdir('gui')
     gui_enabled = true

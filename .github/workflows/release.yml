@@ -81,6 +81,8 @@ jobs:
           cache: true
       - uses: ilammy/msvc-dev-cmd@v1
       - name: Build and test
+        # bash stops at the first command that fails; pwsh does not.
+        shell: bash
         run: |
           meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dbuildtype=release -Dgui=enabled
           meson compile -C build
@@ -95,9 +97,11 @@ jobs:
           New-Item -ItemType Directory $d | Out-Null
           Copy-Item build/cli/madrip.exe, build/gui/madrip-gui.exe $d
           windeployqt --release --no-system-d3d-compiler --no-opengl-sw "$d/madrip-gui.exe"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Copy-Item "$env:VCToolsRedistDir/x64/Microsoft.VC*.CRT/*.dll" $d
           Copy-Item COPYING, AUTHORS, README.md, NEWS.md $d
           & "$d/madrip.exe" --version
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           New-Item -ItemType Directory dist | Out-Null
           Compress-Archive -Path $d -DestinationPath "dist/$d.zip"
       - uses: actions/upload-artifact@v4

@@ -60,7 +60,8 @@ if [ -n "$bad" ]; then
     echo "$bad" >&2
     exit 1
 fi
-QT_QPA_PLATFORM=offscreen "$app/Contents/MacOS/madrip-gui" --version
+# (Qt's own platform: macdeployqt bundles that one alone.)
+"$app/Contents/MacOS/madrip-gui" --version
 "$app/Contents/MacOS/madrip" --version
 
 hdiutil create -volname "madrip $version" -srcfolder "$app" -ov \
