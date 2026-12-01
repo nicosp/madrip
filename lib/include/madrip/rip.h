@@ -147,8 +147,8 @@ typedef struct madrip_rip_track {
 
 typedef struct madrip_rip_callbacks {
     void *opaque;
-    /** How far the reading of @p track is; false stops the rip
-     * (MADRIP_ERR_CANCELLED).  NULL for none. */
+    /** How far @p track is: its reads, then writing its files; false
+     * stops the rip (MADRIP_ERR_CANCELLED).  NULL for none. */
     bool (*progress)(void *opaque, int track, int32_t done, int32_t total);
     /** Whether to stop a network request (a lookup); NULL for never. */
     bool (*cancelled)(void *opaque);

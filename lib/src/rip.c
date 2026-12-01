@@ -981,18 +981,21 @@ static madrip_status save_cover(madrip_rip *r, const char *dir,
 struct progress {
     madrip_rip *r;
     int track;
-    /* Test & Copy reads a track twice: each read its share of it. */
+    /* A track's reads (a plain one, then paranoia's) each have their share
+     * of its progress, and, with @encode, writing its files the last one:
+     * pass @passes. */
     int pass, passes;
+    bool encode;
 };
 
 static bool on_progress(void *opaque, int32_t done, int32_t total)
 {
     const struct progress *p = opaque;
     const madrip_rip *r = p->r;
-    int passes = p->passes > 1 ? p->passes : 1;
+    int shares = (p->passes > 1 ? p->passes : 1) + (p->encode ? 1 : 0);
     return !r->cb.progress ||
            r->cb.progress(r->cb.opaque, p->track, p->pass * total + done,
-                          passes * total);
+                          shares * total);
 }
 
 static bool verifies_by(const madrip_rip *r, madrip_verify_method m)
@@ -1111,8 +1114,7 @@ static int paranoia_level(const madrip_rip *r)
 
 /* Each of the methods in turn, until one vouches for the track. */
 static madrip_status verify_track(madrip_rip *r, int n,
-                                  const madrip_track *t, uint64_t frames,
-                                  struct progress *progress,
+                                  const madrip_track *t,
                                   madrip_rip_track *pub, madrip_error *err)
 {
     (void)err;
@@ -1166,12 +1168,6 @@ static madrip_status verify_track(madrip_rip *r, int n,
         else
             say(r, MADRIP_LOG_INFO, "track %d is not verified: no database "
                                     "knows it", n);
-    }
-    /* Read once, plainly: the progress, of two reads, is done. */
-    if (progress->passes > 1 && !pub->plain_failed && r->cb.progress) {
-        int32_t total = (int32_t)(frames / MADRIP_FRAMES_PER_SECTOR);
-        r->cb.progress(r->cb.opaque, n, progress->passes * total,
-                       progress->passes * total);
     }
     return MADRIP_OK;
 }
@@ -1483,7 +1479,7 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
                  databases_know(r);
     /* The reads: the plain one, then paranoia's if it is needed, each
      * its half; or paranoia's alone. */
-    struct progress progress = {r, n, 0, plain ? 2 : 1};
+    struct progress progress = {r, n, 0, plain ? 2 : 1, true};
     struct track_read first = {0}, second = {0};
     const struct track_read *use = &first;
     remove_stale_reads(r, r->to_stdout || !done->paths[0] ? "madrip-track"
@@ -1558,6 +1554,10 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
         }
         madrip_tee_add(&written, madrip_replaygain_sink, r->rg);
     }
+    /* The reads' shares are done (a plain read the databases vouch for
+     * needs no second): the files' is next. */
+    progress.pass = progress.passes;
+    const int32_t sectors = (int32_t)(frames / MADRIP_FRAMES_PER_SECTOR);
     madrip_deemphasis deemph;
     madrip_deemphasis_init(&deemph, madrip_tee_sink, &written);
     int (*to)(void *, const int16_t *, size_t) =
@@ -1581,6 +1581,11 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
                                   e.message);
         }
         left -= want;
+        if (st == MADRIP_OK &&
+            !on_progress(&progress,
+                         (int32_t)((frames - left) / MADRIP_FRAMES_PER_SECTOR),
+                         sectors))
+            st = madrip_set_error(err, MADRIP_ERR_CANCELLED, "stopped");
     }
     free(buf);
     if (st != MADRIP_OK) {
@@ -1606,7 +1611,7 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
             update_tags(r, done);
         }
     }
-    if ((st = verify_track(r, n, t, frames, &progress, pub, err)) !=
+    if ((st = verify_track(r, n, t, pub, err)) !=
         MADRIP_OK)
         return st;
     if (pub->stats.cache_errors)
@@ -1752,7 +1757,7 @@ static madrip_status rip_image(madrip_rip *r, madrip_error *err)
 
     if (before) {
         /* What is before track 1: in the file, as it is. */
-        struct progress progress = {r, 0, 0, 1};
+        struct progress progress = {r, 0, 0, 1, false};
         madrip_read_options ro;
         madrip_read_options_init(&ro);
         ro.paranoia = r->o.paranoia;
@@ -2356,7 +2361,7 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
         d->paths[0] = NULL;
         return MADRIP_ERR_SINK;
     }
-    struct progress p = {r, n, 0, 1};
+    struct progress p = {r, n, 0, 1, false};
     st = madrip_read_data_track(r->drive, &r->toc, n, mode,
                                 r->o.max_retries, write_data, f, on_progress,
                                 &p, &d->pub.data, err);

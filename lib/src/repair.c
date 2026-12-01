@@ -338,6 +338,7 @@ static madrip_status patch_file(const struct cue_file *cf, const char *path,
 
 #ifdef MADRIP_HAVE_FLAC
 struct reencode {
+    const madrip_repair_options *o;
     FLAC__StreamEncoder *enc;
     const ctdbfix_fix *fixes;
     size_t count, next;
@@ -349,6 +350,8 @@ struct reencode {
 static int reencode_feed(void *opaque, const int16_t *samples, size_t frames)
 {
     struct reencode *r = opaque;
+    if (r->o->cancel && r->o->cancel(r->o->cancel_opaque))
+        return 1;
     while (frames && !r->failed) {
         size_t n = frames < 4096 ? frames : 4096;
         for (size_t i = 0; i < 2 * n; i++, r->word++) {
@@ -371,7 +374,8 @@ static int reencode_feed(void *opaque, const int16_t *samples, size_t frames)
 
 /* FLAC: decoded, fixed and encoded again, its metadata but the seek table
  * (which would point wrong) kept. */
-static madrip_status reencode_flac(struct cue_file *cf, const char *path,
+static madrip_status reencode_flac(const madrip_repair_options *o,
+                                   struct cue_file *cf, const char *path,
                                    const ctdbfix_fix *fixes, size_t count,
                                    uint64_t first_word, madrip_error *err)
 {
@@ -410,6 +414,7 @@ static madrip_status reencode_flac(struct cue_file *cf, const char *path,
         st = madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot write", path);
     if (st == MADRIP_OK) {
         r->enc = FLAC__stream_encoder_new();
+        r->o = o;
         r->fixes = fixes;
         r->count = count;
         r->word = first_word;
@@ -556,8 +561,8 @@ static madrip_status write_rip(const madrip_repair_options *o,
             st = copy_file(cf->path, path, err);
         } else if (cf->kind == FILE_FLAC) {
 #ifdef MADRIP_HAVE_FLAC
-            st = reencode_flac(cf, path, fixes + a, b - a, (uint64_t)first,
-                               err);
+            st = reencode_flac(o, cf, path, fixes + a, b - a,
+                               (uint64_t)first, err);
 #endif
         } else {
             st = copy_file(cf->path, path, err);
