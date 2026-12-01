@@ -16,6 +16,7 @@ sources = files(
   'src/accuraterip.c',
   'src/shift.c',
   'src/ctdb.c',
+  'src/ripfiles.c',
   'src/verify.c',
   'src/checksum.c',
   'src/compat.c',

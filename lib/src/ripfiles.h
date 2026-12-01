@@ -1,0 +1,82 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * A rip from its files (ripfiles.c): madrip verify's and madrip repair's.
+ */
+
+#ifndef MADRIP_RIPFILES_H
+#define MADRIP_RIPFILES_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include <madrip/madrip.h>
+#include <madrip/verify.h>
+
+enum file_kind { FILE_RAW_LE, FILE_RAW_BE, FILE_WAV, FILE_FLAC, FILE_SKIP };
+
+struct cue_file {
+    char *path;            /* as a path to open */
+    char type[32];         /* the cue sheet's: WAVE, BINARY... */
+    enum file_kind kind;
+    uint64_t frames;       /* of audio, or sectors * 588 of data skipped */
+    uint64_t data_offset;  /* WAV: where the samples begin */
+    int32_t lead;          /* PREGAP silence before it, sectors */
+    int32_t base;          /* where it begins on the timeline */
+    bool has_index, has_audio, has_data;
+    int data_sector_bytes; /* its data tracks' */
+};
+
+struct cue_track {
+    int number;
+    bool audio;
+    int sector_bytes;
+    int file0, file1;      /* INDEX 00's and 01's files; -1: none */
+    int32_t index0, index1; /* sectors into them */
+};
+
+struct cue {
+    struct cue_file files[MADRIP_MAX_TRACKS + 1];
+    int file_count;
+    struct cue_track tracks[MADRIP_MAX_TRACKS + 1];
+    int track_count;
+    int32_t end;           /* of the timeline */
+};
+
+/* A rip's log, cue sheet, files and TOC. */
+struct ripfiles {
+    struct cue *cue;      /* its files placed on the timeline */
+    madrip_rip_log *log;  /* NULL: none */
+    char *log_path;       /* NULL: none */
+    char *cue_text;
+    /* The disc's TOC: the log's, or else the cue sheet's. */
+    madrip_toc toc;
+    bool toc_from_log;
+};
+
+/* Read @cue's rip: the log at @log_path, or with @find_log the one beside
+ * the cue sheet named as it, if there is one; its files probed and
+ * placed on the timeline; the disc's TOC. */
+madrip_status ripfiles_load(const char *cue, const char *log_path,
+                            bool find_log, struct ripfiles *rf,
+                            madrip_error *err);
+void ripfiles_free(struct ripfiles *rf);
+
+/* All of @path, NUL-terminated (*size without the NUL). */
+madrip_status ripfiles_read_whole(const char *path, char **out, size_t *size,
+                                  madrip_error *err);
+void ripfiles_cue_free(struct cue *c);
+
+/* All of @cf's samples to @sink, as 16-bit stereo; a non-zero return from
+ * it stops. */
+madrip_status ripfiles_read_file(struct cue_file *cf,
+                                 int (*sink)(void *, const int16_t *, size_t),
+                                 void *opaque, madrip_error *err);
+
+/* The audio track numbered @n in @toc, its position among the audio
+ * tracks (from 1) in *nth; NULL if there is none. */
+const madrip_track *ripfiles_audio_track(const madrip_toc *toc, int n,
+                                         int *nth);
+
+#endif
