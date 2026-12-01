@@ -85,8 +85,11 @@ The tests follow a few rules, and new tests must too:
 - **Portable C11** for the library and the command line, and C++17 for
   the window. madrip builds on Linux, Windows (MSVC and MinGW) and macOS,
   with GCC, Clang and MSVC, and without a warning on any of them.
-- **Layout:** as `.editorconfig` says: four spaces, no tabs, and C within
-  80 columns. Follow the code around a change.
+- **Layout:** as `.editorconfig` and `.clang-format` say: four spaces, no
+  tabs, and C within 80 columns. `git clang-format` formats the lines you
+  changed, and CI checks them on pull requests. The code written before
+  `.clang-format` was added is not reformatted, so don't reformat the
+  lines around a change.
 - **Every source file** starts with its license:
 
   ```c

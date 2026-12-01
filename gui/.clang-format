@@ -1,0 +1,4 @@
+# The window's C++: as madrip's C, but with no column limit (see
+# .editorconfig).
+BasedOnStyle: InheritParentConfig
+ColumnLimit: 0

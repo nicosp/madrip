@@ -105,6 +105,22 @@ jobs:
           meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled
           meson test -C build --print-errorlogs
 
+  # Pull requests: the lines they change are formatted as .clang-format
+  # says (the rest of the code is left as it was written).
+  format:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install clang-format
+        run: sudo apt-get update && sudo apt-get install -y clang-format
+      - name: Check the changed lines
+        run: |
+          git clang-format --diff --extensions c,h,cpp \
+            "origin/${{ github.base_ref }}" -- lib app cli gui tests
+
   # The Flatpak, as the manifest builds it.
   flatpak:
     runs-on: ubuntu-latest

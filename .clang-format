@@ -1,0 +1,17 @@
+# The layout of madrip's C and C++ code, for clang-format.  CI checks only
+# the lines a pull request changes (git clang-format), as the code was
+# written before this: format what you change, not the files around it.
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 80
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterFunction: true
+PointerAlignment: Right
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Never
+AlignTrailingComments:
+  Kind: Leave
+SortIncludes: Never
