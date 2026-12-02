@@ -51,6 +51,9 @@ namespace {
 
 enum Column { Rip, Play, Number, Title, Artist, Length, Status, Columns };
 
+/* A tick the user may change, when the window is not busy. */
+constexpr int TickableRole = Qt::UserRole + 1;
+
 /* The drive list: it looks for drives again each time it is opened, a
  * drive plugged in since found. */
 class DriveBox : public QComboBox
@@ -635,7 +638,17 @@ void MainWindow::setBusy(bool busy)
     search_->setEnabled(!busy && canRip_);
     ripAct_->setEnabled(!busy && canRip_);
     stopAct_->setEnabled(busy);
-    table_->setEnabled(!busy);
+    /* The track list stays enabled, to scroll and read while it rips,
+       but nothing in it changes: no ticking, no editing. */
+    table_->setEditTriggers(busy ? QAbstractItemView::NoEditTriggers
+                                 : QAbstractItemView::DoubleClicked |
+                                       QAbstractItemView::EditKeyPressed);
+    for (int row = 0; row < table_->rowCount(); row++) {
+        QTableWidgetItem *tick = table_->item(row, Rip);
+        if (tick && tick->data(TickableRole).toBool())
+            tick->setFlags(busy ? Qt::ItemIsEnabled
+                                : Qt::ItemIsUserCheckable | Qt::ItemIsEnabled);
+    }
     showPlaying(); /* the play buttons, enabled as the rest */
     for (QLineEdit *e : {albumArtist_, albumTitle_, date_, genre_})
         e->setEnabled(!busy && canRip_);
@@ -908,7 +921,9 @@ void MainWindow::showTracks()
             tick->setCheckState(next ? next->checkState() : Qt::Checked);
         } else if (t.audio || keepData) {
             /* Data: kept when the settings say how. */
-            tick->setFlags(Qt::ItemIsUserCheckable | Qt::ItemIsEnabled);
+            tick->setFlags(busy_ ? Qt::ItemIsEnabled
+                                 : Qt::ItemIsUserCheckable | Qt::ItemIsEnabled);
+            tick->setData(TickableRole, true); /* when not busy */
             if (!t.audio)
                 tick->setToolTip(tr("Data: kept %1, beside the log")
                                      .arg(QString::fromUtf8(dataMode)));

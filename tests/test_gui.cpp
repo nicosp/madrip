@@ -138,6 +138,11 @@ void TestGui::readAndRip()
     table->item(2, 0)->setCheckState(Qt::Unchecked);
     rip->trigger();
     QVERIFY(!rip->isEnabled());
+    /* While it rips, the list scrolls, but nothing in it changes. */
+    QVERIFY(table->isEnabled());
+    QVERIFY(!(table->item(0, 0)->flags() & Qt::ItemIsUserCheckable));
+    QCOMPARE(table->editTriggers(),
+             QAbstractItemView::EditTriggers(QAbstractItemView::NoEditTriggers));
     QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
     QCOMPARE(table->item(0, 6)->text(), QStringLiteral("Not verified"));
     /* Track 2 is flagged pre-emphasised: de-emphasised, by default. */
@@ -147,6 +152,8 @@ void TestGui::readAndRip()
     QVERIFY(QFile::exists(QStringLiteral("gui-work/rips/01.pcm")));
     QVERIFY(QFile::exists(QStringLiteral("gui-work/rips/02.pcm")));
     QVERIFY(!QFile::exists(QStringLiteral("gui-work/rips/03.pcm")));
+    QVERIFY(table->item(0, 0)->flags() & Qt::ItemIsUserCheckable);
+    QVERIFY(table->editTriggers() & QAbstractItemView::DoubleClicked);
     QCOMPARE(QFile(QStringLiteral("gui-work/rips/02.pcm")).size(),
              qint64(1050) * 2352);
     /* A session rips once: read again to rip again. */
