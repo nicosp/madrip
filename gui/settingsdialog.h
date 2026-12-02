@@ -49,6 +49,7 @@ private:
         /* LIST: an item per word, checked if listed, in the list's order */
         QListWidget *list = nullptr;
         QString fallback;           /* LIST: the default, as the file has it */
+        QString none;               /* LIST: the value with none checked */
     };
 
     QWidget *schemaTab(const char *section);

@@ -9,6 +9,9 @@
 #include "player.h"
 #include "settingsdialog.h"
 #include "theme.h"
+#include "icons.h"
+
+#include <functional>
 
 #include <QAction>
 #include <QApplication>
@@ -17,6 +20,7 @@
 #include <QFileDialog>
 #include <QCloseEvent>
 #include <QDir>
+#include <QEvent>
 #include <QFileInfo>
 #include <QToolButton>
 #include <QPushButton>
@@ -39,12 +43,27 @@
 #include <QSplitter>
 #include <QStatusBar>
 #include <QTableWidget>
+#include <QTimer>
 #include <QToolBar>
 #include <QVBoxLayout>
 
 namespace {
 
 enum Column { Rip, Play, Number, Title, Artist, Length, Status, Columns };
+
+/* The drive list: it looks for drives again each time it is opened, a
+ * drive plugged in since found. */
+class DriveBox : public QComboBox
+{
+public:
+    std::function<void()> aboutToShow;
+    void showPopup() override
+    {
+        if (aboutToShow)
+            aboutToShow();
+        QComboBox::showPopup();
+    }
+};
 
 /* libmadrip's and libcdio's messages, from whichever thread logs. */
 void logHandler(void *opaque, madrip_log_level level, const char *message)
@@ -70,7 +89,7 @@ QString duration(int sectors)
 } // namespace
 
 MainWindow::MainWindow(const QString &configPath, bool noConfig)
-    : configPath_(configPath), noConfig_(noConfig), drives_(new QComboBox), release_(new QComboBox), albumArtist_(new QLineEdit),
+    : configPath_(configPath), noConfig_(noConfig), drives_(new DriveBox), release_(new QComboBox), albumArtist_(new QLineEdit),
       albumTitle_(new QLineEdit), date_(new QLineEdit), genre_(new QLineEdit),
       table_(new QTableWidget(0, Columns)), progress_(new QProgressBar),
       log_(new QPlainTextEdit)
@@ -98,13 +117,16 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     drives_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     drives_->setToolTip(tr("The drive or disc image to read"));
     bar->addWidget(drives_);
-    refreshAct_ = bar->addAction(tr("Refresh"), this, &MainWindow::refreshDrives);
-    refreshAct_->setToolTip(tr("Look for drives again"));
+    static_cast<DriveBox *>(drives_)->aboutToShow = [this] {
+        if (!busy_)
+            refreshDrives();
+    };
     openAct_ = bar->addAction(tr("Open image…"), this, &MainWindow::openImage);
     bar->addSeparator();
-    readAct_ = bar->addAction(tr("Read disc"), this, &MainWindow::readDisc);
-    readAct_->setToolTip(tr("Read the disc's table of contents and look it "
-                            "up"));
+    /* Refresh: the disc, read again (it is read by itself when the window
+       opens and another drive is chosen). */
+    readAct_ = bar->addAction(tr("Refresh"), this, &MainWindow::readDisc);
+    readAct_->setToolTip(tr("Read the disc again, and look it up"));
     ripAct_ = bar->addAction(tr("Rip"), this, &MainWindow::rip);
     ripAct_->setToolTip(tr("Rip the tracks ticked"));
     stopAct_ = bar->addAction(tr("Stop"), this, &MainWindow::stop);
@@ -130,7 +152,6 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     aboutAct_ = menu->addAction(tr("About madrip"), this,
                                 &MainWindow::showAbout);
     aboutAct_->setObjectName(QStringLiteral("about"));
-    refreshAct_->setObjectName(QStringLiteral("refresh"));
     openAct_->setObjectName(QStringLiteral("open"));
     readAct_->setObjectName(QStringLiteral("read"));
     ripAct_->setObjectName(QStringLiteral("rip"));
@@ -144,51 +165,27 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     addActions(menu->actions());
 
     /* Refresh, Open image, Stop and Eject as icons, their names in their
-       tool tips: the desktop's icons (Qt 6.7 and later have them on
-       Windows and macOS too), or their names where it has none. */
+       tool tips: the desktop's, or madrip's own where it has none. */
     bar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    struct {
-        QAction *action;
-        const char *name;
-#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
-        QIcon::ThemeIcon icon;
-#endif
-    } icons[] = {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
-        {refreshAct_, "view-refresh", QIcon::ThemeIcon::ViewRefresh},
-        {openAct_, "document-open", QIcon::ThemeIcon::DocumentOpen},
-        {stopAct_, "process-stop", QIcon::ThemeIcon::ProcessStop},
-        {ejectAct_, "media-eject", QIcon::ThemeIcon::MediaEject},
-#else
-        {refreshAct_, "view-refresh"},
-        {openAct_, "document-open"},
-        {stopAct_, "process-stop"},
-        {ejectAct_, "media-eject"},
-#endif
-    };
-    for (const auto &i : icons) {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
-        QIcon icon = QIcon::fromTheme(i.icon);
-#else
-        QIcon icon = QIcon::fromTheme(QLatin1String(i.name));
-#endif
-        if (icon.isNull())
-            continue;
-        i.action->setIcon(icon);
-        if (i.action->toolTip() == i.action->text())
-            i.action->setToolTip(i.action->text().remove(QLatin1Char('&')));
-        if (auto *b = qobject_cast<QToolButton *>(bar->widgetForAction(i.action)))
+    for (auto [action, glyph] : {std::pair{readAct_, Glyph::Refresh},
+                                 std::pair{openAct_, Glyph::Open},
+                                 std::pair{stopAct_, Glyph::Stop},
+                                 std::pair{ejectAct_, Glyph::Eject}}) {
+        action->setIcon(glyphIcon(glyph));
+        if (action->icon().isNull())
+            continue; /* no SVG plugin, no theme: its name */
+        if (auto *b = qobject_cast<QToolButton *>(bar->widgetForAction(action)))
             b->setToolButtonStyle(Qt::ToolButtonIconOnly);
     }
+    /* Rip, the one that matters most: its icon and its name. */
+    ripAct_->setIcon(glyphIcon(Glyph::Rip));
 
     auto *spacer = new QWidget;
     spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     bar->addWidget(spacer);
     auto *menuButton = new QToolButton;
     menuButton->setObjectName(QStringLiteral("menuButton"));
-    menuButton->setIcon(QIcon::fromTheme(
-        QStringLiteral("application-menu"),
-        QIcon::fromTheme(QStringLiteral("open-menu-symbolic"))));
+    menuButton->setIcon(glyphIcon(Glyph::Menu));
     if (menuButton->icon().isNull())
         menuButton->setText(QStringLiteral("\u2630")); /* ☰ */
     menuButton->setToolTip(tr("Menu"));
@@ -213,9 +210,10 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
         QAction *action;
         QKeySequence key;
     } keys[] = {
-        {refreshAct_, QKeySequence(QKeySequence::Refresh)},
         {openAct_, QKeySequence(QKeySequence::Open)},
-        {readAct_, QKeySequence(Qt::CTRL | Qt::Key_R)},
+        {readAct_, QKeySequence(QKeySequence::Refresh).isEmpty()
+                       ? QKeySequence(Qt::Key_F5)
+                       : QKeySequence(QKeySequence::Refresh)},
         {ripAct_, QKeySequence(Qt::CTRL | Qt::Key_Return)},
         {stopAct_, QKeySequence(Qt::Key_Escape)},
         {ejectAct_, QKeySequence(Qt::CTRL | Qt::Key_E)},
@@ -239,6 +237,11 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
                               : tip,
                 k.key.toString(QKeySequence::NativeText)));
     }
+
+    /* Refresh: Ctrl+R too, as Read disc had. */
+    if (readAct_->shortcut() != QKeySequence(Qt::CTRL | Qt::Key_R))
+        readAct_->setShortcuts(
+            {readAct_->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_R)});
 
     /* The disc: its release, its tracks. */
     auto *top = new QWidget;
@@ -321,6 +324,14 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     h->setSectionResizeMode(Title, QHeaderView::Stretch);
     h->setSectionResizeMode(Artist, QHeaderView::Stretch);
     v->addWidget(table_);
+    /* Over the empty list: what to do, or what is happening. */
+    placeholder_ = new QLabel(table_->viewport());
+    placeholder_->setObjectName(QStringLiteral("placeholder"));
+    placeholder_->setAlignment(Qt::AlignCenter);
+    placeholder_->setWordWrap(true);
+    placeholder_->setEnabled(false); /* the muted colour */
+    placeholder_->setAttribute(Qt::WA_TransparentForMouseEvents);
+    table_->viewport()->installEventFilter(this);
     progress_->setRange(0, 1000);
     progress_->setValue(0);
     progress_->setTextVisible(false);
@@ -393,6 +404,10 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     connect(this, &MainWindow::requestSearch, worker_, &RipWorker::search);
     connect(worker_, &RipWorker::searched, this, &MainWindow::onSearched);
     connect(worker_, &RipWorker::discRead, this, &MainWindow::onDiscRead);
+    connect(worker_, &RipWorker::stage, this, [this](const QString &text) {
+        statusBar()->showMessage(text);
+        showPlaceholder(text);
+    });
     connect(worker_, &RipWorker::progress, this, &MainWindow::onProgress);
     connect(worker_, &RipWorker::message, this, &MainWindow::onMessage);
     connect(worker_, &RipWorker::trackDone, this, &MainWindow::onTrackDone);
@@ -414,8 +429,45 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
         if (!busy_)
             setBusy(false);
     });
+    /* Another drive chosen: its disc read. */
+    connect(drives_, &QComboBox::activated, this, [this] {
+        if (readsByItself_ && !busy_)
+            readDisc();
+    });
     setBusy(false);
-    statusBar()->showMessage(tr("Put a disc in, and read it."));
+    showPlaceholder(tr("Insert an audio CD, or open a disc image."));
+    /* The disc in the drive, if there is a drive, read once the window
+       is up. */
+    if (readsByItself_ && (drives_->count() > 1 ||
+                           QFileInfo(drives_->currentData().toString())
+                               .isFile()))
+        QTimer::singleShot(0, this, [this] {
+            if (!busy_)
+                readDisc();
+        });
+    else
+        statusBar()->showMessage(tr("Put a disc in, and read it."));
+}
+
+bool MainWindow::readsByItself_ = true;
+
+bool MainWindow::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == table_->viewport() && event->type() == QEvent::Resize)
+        placeholder_->setGeometry(table_->viewport()->rect().adjusted(
+            24, 24, -24, -24));
+    return QMainWindow::eventFilter(watched, event);
+}
+
+void MainWindow::setReadsByItself(bool reads)
+{
+    readsByItself_ = reads;
+}
+
+void MainWindow::showPlaceholder(const QString &text)
+{
+    placeholder_->setText(text);
+    placeholder_->setVisible(table_->rowCount() == 0 && !text.isEmpty());
 }
 
 /* The resources of a static library are kept only if asked for; the
@@ -553,7 +605,12 @@ void MainWindow::setBusy(bool busy)
     if (busy)
         player_->stopAndWait();
     busy_ = busy;
-    for (QAction *a : {refreshAct_, openAct_, readAct_, settingsAct_,
+    /* The read's busy bar, back to a measure. */
+    if (!busy && progress_->maximum() == 0) {
+        progress_->setRange(0, 1000);
+        progress_->setValue(0);
+    }
+    for (QAction *a : {openAct_, readAct_, settingsAct_,
                        verifyAct_, repairAct_})
         a->setEnabled(!busy);
     /* A drive's tray: not a disc image's. */
@@ -689,6 +746,7 @@ void MainWindow::onCover(const QByteArray &image)
 void MainWindow::onEjected()
 {
     setBusy(false);
+    showPlaceholder(tr("Insert an audio CD, or open a disc image."));
     statusBar()->showMessage(tr("Ejected"));
 }
 
@@ -697,6 +755,8 @@ void MainWindow::readDisc()
     clearDisc();
     setBusy(true);
     statusBar()->showMessage(tr("Reading the disc…"));
+    showPlaceholder(tr("Reading the disc…"));
+    progress_->setRange(0, 0); /* busy, for as long as it takes */
     emit requestRead(drives_->currentData().toString());
 }
 
@@ -822,6 +882,7 @@ void MainWindow::showTracks()
     }
     player_->stopAndWait();
     table_->setRowCount(static_cast<int>(disc_.tracks.size()));
+    placeholder_->setVisible(table_->rowCount() == 0);
     for (int row = 0; row < disc_.tracks.size(); row++) {
         const TrackInfo &t = disc_.tracks[row];
         auto *tick = new QTableWidgetItem;
@@ -866,7 +927,16 @@ void MainWindow::showTracks()
                 item->setToolTip(tr("Double-click to change it"));
             table_->setItem(row, column, item);
         }
-        table_->setItem(row, Length, new QTableWidgetItem(duration(t.sectors)));
+        /* Audio: how long it plays.  Data: how much it holds, 2048 bytes
+           of each sector (the rest is headers and error correction). */
+        auto *length = new QTableWidgetItem(
+            t.audio ? duration(t.sectors)
+                    : locale().formattedDataSize(qint64(t.sectors) * 2048, 1,
+                                                 QLocale::DataSizeSIFormat));
+        if (!t.audio)
+            length->setToolTip(tr("%n sectors of 2048 bytes", nullptr,
+                                  t.sectors));
+        table_->setItem(row, Length, length);
         if (!table_->item(row, Status))
             table_->setItem(row, Status, new QTableWidgetItem);
         /* Audio tracks: a button to listen to it. */
@@ -897,17 +967,8 @@ void MainWindow::togglePlay(int row)
 
 void MainWindow::showPlaying()
 {
-#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
-    static const QIcon playIcon =
-        QIcon::fromTheme(QIcon::ThemeIcon::MediaPlaybackStart);
-    static const QIcon stopIcon =
-        QIcon::fromTheme(QIcon::ThemeIcon::MediaPlaybackStop);
-#else
-    static const QIcon playIcon =
-        QIcon::fromTheme(QStringLiteral("media-playback-start"));
-    static const QIcon stopIcon =
-        QIcon::fromTheme(QStringLiteral("media-playback-stop"));
-#endif
+    const QIcon playIcon = glyphIcon(Glyph::Play);
+    const QIcon stopIcon = glyphIcon(Glyph::PlaybackStop);
     for (int row = 0; row < table_->rowCount(); row++) {
         auto *b = qobject_cast<QToolButton *>(table_->cellWidget(row, Play));
         if (!b)
@@ -916,9 +977,9 @@ void MainWindow::showPlaying()
         bool playing = player_->track() == number;
         const QIcon &icon = playing ? stopIcon : playIcon;
         b->setIcon(icon);
-        b->setText(icon.isNull() ? QString(playing ? QStringLiteral("\u25a0")
-                                                   : QStringLiteral("\u25b6"))
-                                 : QString());
+        b->setText(!icon.isNull() ? QString()
+                   : playing      ? QStringLiteral("\u25a0")  /* ■ */
+                                  : QStringLiteral("\u25b6")); /* ▶ */
         QString tip = playing ? tr("Stop playing track %1").arg(number)
                               : tr("Play track %1").arg(number);
         b->setToolTip(tip);
@@ -1158,6 +1219,10 @@ void MainWindow::onRipped(const QString &summary, bool exact)
 void MainWindow::onFailed(const QString &error, bool cancelled)
 {
     setBusy(false);
+    if (table_->rowCount() == 0)
+        showPlaceholder(cancelled ? tr("Insert an audio CD, or open a disc "
+                                       "image.")
+                                  : error);
     for (int row = 0; row < table_->rowCount(); row++) {
         QTableWidgetItem *s = table_->item(row, Status);
         if (s && (s->text() == tr("Waiting") ||

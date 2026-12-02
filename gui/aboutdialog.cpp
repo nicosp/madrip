@@ -45,6 +45,9 @@ QVector<Row> rows()
                  QStringLiteral("GPL-3.0-or-later")});
     r.push_back({QStringLiteral("Qt"), QString::fromLatin1(qVersion()),
                  QStringLiteral("LGPL-3.0-only")});
+    /* The window's icons, where the desktop has none (gui/icons). */
+    r.push_back({QStringLiteral("Lucide"), QStringLiteral("icons"),
+                 QStringLiteral("ISC, MIT")});
     return r;
 }
 

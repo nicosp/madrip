@@ -28,6 +28,7 @@
 #include <QTest>
 
 #include "aboutdialog.h"
+#include "icons.h"
 #include "mainwindow.h"
 #include "player.h"
 #include "translations.h"
@@ -45,6 +46,7 @@ private slots:
     void readAndRip();
     void settingsKeepTheFile();
     void themes();
+    void icons();
     void about();
     void hiddenTrack();
     void editMetadata();
@@ -178,6 +180,23 @@ void TestGui::settingsKeepTheFile()
     /* Nothing changed, so nothing was rewritten. */
     QCOMPARE(readFile(conf), text);
 
+    /* The Output and Metadata tabs, as they look. */
+    {
+        SettingsDialog d(ctx, conf, conf);
+        auto *tabs = d.findChild<QTabWidget *>();
+        QVERIFY(tabs);
+        d.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&d));
+        for (const char *tab : {"Output", "Metadata"})
+            for (int i = 0; i < tabs->count(); i++)
+                if (tabs->tabText(i) == QLatin1String(tab)) {
+                    tabs->setCurrentIndex(i);
+                    QVERIFY(d.grab().save(
+                        QStringLiteral("gui-work/settings-%1.png")
+                            .arg(QString::fromLatin1(tab).toLower())));
+                }
+    }
+
     /* The verification methods: the file's, checked, in its order;
      * AccurateRip moved first, the CTDB left out, saved. */
     {
@@ -196,7 +215,8 @@ void TestGui::settingsKeepTheFile()
                                      QStringLiteral("accuraterip+")}));
         list->setCurrentRow(1);
         QToolButton *up = nullptr;
-        for (auto *b : d.findChildren<QToolButton *>())
+        /* The list's own, beside it (the providers' list has some too). */
+        for (auto *b : list->parentWidget()->findChildren<QToolButton *>())
             if (b->arrowType() == Qt::UpArrow)
                 up = b;
         QVERIFY(up);
@@ -208,6 +228,44 @@ void TestGui::settingsKeepTheFile()
         QCOMPARE(d.result(), int(QDialog::Accepted));
     }
     QVERIFY(readFile(conf).contains("methods = accuraterip\n"));
+
+    /* The providers and the formats: this build's, ticked as the file
+     * has them (no providers: the default's), by name; the formats with
+     * no order to keep, so no buttons. */
+    {
+        SettingsDialog d(ctx, conf, conf);
+        auto *providers = d.findChild<QListWidget *>(
+            QStringLiteral("metadata/providers"));
+        auto *formats = d.findChild<QListWidget *>(
+            QStringLiteral("output/format"));
+        QVERIFY(providers && formats);
+        QStringList on;
+        for (int i = 0; i < providers->count(); i++)
+            if (providers->item(i)->checkState() == Qt::Checked)
+                on << providers->item(i)->data(Qt::UserRole).toString();
+        QVERIFY(on.contains(QStringLiteral("cdtext")));
+        QStringList ticked;
+        for (int i = 0; i < formats->count(); i++)
+            if (formats->item(i)->checkState() == Qt::Checked)
+                ticked << formats->item(i)->data(Qt::UserRole).toString();
+        QCOMPARE(ticked, QStringList{QStringLiteral("pcm")});
+        bool arrows = false;
+        for (auto *b : formats->parentWidget()->findChildren<QToolButton *>())
+            arrows |= b->arrowType() != Qt::NoArrow;
+        QVERIFY(!arrows);
+        /* WAV ticked too: both written. */
+        for (int i = 0; i < formats->count(); i++)
+            if (formats->item(i)->data(Qt::UserRole) == QStringLiteral("wav"))
+                formats->item(i)->setCheckState(Qt::Checked);
+        d.findChild<QDialogButtonBox *>()
+            ->button(QDialogButtonBox::Save)
+            ->click();
+        QCOMPARE(d.result(), int(QDialog::Accepted));
+    }
+    QVERIFY(readFile(conf).contains("format=pcm,wav\n") ||
+            readFile(conf).contains("format = pcm,wav\n") ||
+            readFile(conf).contains("format=wav,pcm\n") ||
+            readFile(conf).contains("format = wav,pcm\n"));
     madrip_ctx_free(ctx);
 }
 
@@ -256,6 +314,24 @@ void TestGui::themes()
         QVERIFY(found);
     }
     madrip_ctx_free(ctx);
+}
+
+void TestGui::icons()
+{
+    /* madrip's own: each SVG there, read and recoloured, where Qt can
+     * read SVG at all. */
+    if (!drawnIconsAvailable())
+        QSKIP("no SVG plugin");
+    for (Glyph g : {Glyph::Refresh, Glyph::Open, Glyph::Stop, Glyph::Eject,
+                    Glyph::Play, Glyph::PlaybackStop, Glyph::Menu, Glyph::Rip}) {
+        QImage image = drawnIcon(g).pixmap(QSize(24, 24)).toImage();
+        QVERIFY(!image.isNull());
+        bool inked = false;
+        for (int y = 0; y < image.height() && !inked; y++)
+            for (int x = 0; x < image.width() && !inked; x++)
+                inked = qAlpha(image.pixel(x, y)) > 128;
+        QVERIFY2(inked, qPrintable(QString::number(static_cast<int>(g))));
+    }
 }
 
 void TestGui::about()
@@ -493,8 +569,9 @@ void TestGui::windowState()
         drives->addItem(QStringLiteral("enhanced.cue"), disc);
         drives->setCurrentIndex(drives->count() - 1);
         QVERIFY(eject && !eject->isEnabled()); /* an image */
-        QCOMPARE(w.findChild<QAction *>(QStringLiteral("read"))->shortcut(),
-                 QKeySequence(Qt::CTRL | Qt::Key_R));
+        QVERIFY(w.findChild<QAction *>(QStringLiteral("read"))
+                    ->shortcuts()
+                    .contains(QKeySequence(Qt::CTRL | Qt::Key_R)));
         QCOMPARE(w.findChild<QAction *>(QStringLiteral("open"))->shortcut(),
                  QKeySequence(QKeySequence::Open));
         QVERIFY(w.findChild<QAction *>(QStringLiteral("quit")));
@@ -632,6 +709,8 @@ int main(int argc, char **argv)
     /* No desktop's colour scheme either: no session bus, so no portal. */
     qputenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/madrip-test");
     QApplication app(argc, argv);
+    /* Never the machine's own drive: only what a test opens. */
+    MainWindow::setReadsByItself(false);
     TestGui t;
     /* QtTest's own arguments, such as a test's name, after the image. */
     QVector<char *> args{argv[0]};

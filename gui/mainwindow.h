@@ -39,6 +39,15 @@ public:
     /* What the application needs before a window: its icon, and the
      * desktop entry's name, by which Wayland finds the icon. */
     static void setUpApplication();
+    /* Whether a window reads the disc by itself, when it opens and when
+     * another drive is chosen (the default); the tests say not. */
+    static void setReadsByItself(bool reads);
+
+protected:
+    /* The track list's placeholder, kept the size of the list. */
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
+public:
 
     /* A message for the log, from any thread. */
     void post(int level, const QString &text);
@@ -107,6 +116,8 @@ private:
     void togglePlay(int row);
     /* The play buttons as the player is: ■ on the one playing. */
     void showPlaying();
+    /* What the empty track list says, as the disc is. */
+    void showPlaceholder(const QString &text);
     int rowOf(int track) const;
     TagEdits edits() const;
     /* Why a value of the album's is not one MusicBrainz takes; marks it. */
@@ -126,13 +137,15 @@ private:
     QTableWidget *table_;
     QProgressBar *progress_;
     QPlainTextEdit *log_;
-    QAction *refreshAct_, *openAct_, *readAct_, *ripAct_, *stopAct_,
+    QAction *openAct_, *readAct_, *ripAct_, *stopAct_,
         *ejectAct_, *verifyAct_, *repairAct_, *settingsAct_, *aboutAct_,
         *quitAct_;
     QSplitter *split_ = nullptr;
     QLabel *cover_ = nullptr;      /* the release's front cover, small */
     QToolButton *search_ = nullptr;
     Player *player_ = nullptr;     /* a track played before ripping */
+    QLabel *placeholder_ = nullptr; /* over the track list while empty */
+    static bool readsByItself_;
     QString lastDrive_;            /* from window.ini */
 
     DiscInfo disc_;

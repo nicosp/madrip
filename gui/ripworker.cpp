@@ -186,10 +186,14 @@ void RipWorker::readDisc(const QString &device)
                                onTrackDone};
     if (st == MADRIP_OK)
         st = madrip_rip_new(ctx_, &options_, &cb, &rip_, &err);
-    if (st == MADRIP_OK)
+    if (st == MADRIP_OK) {
+        emit stage(tr("Reading the disc's table of contents…"));
         st = madrip_rip_open(rip_, &err);
-    if (st == MADRIP_OK)
+    }
+    if (st == MADRIP_OK) {
+        emit stage(tr("Looking the disc up…"));
         st = madrip_rip_lookup(rip_, &err);
+    }
     if (st != MADRIP_OK) {
         closeSession();
         emit failed(QString::fromUtf8(err.message),

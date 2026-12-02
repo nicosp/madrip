@@ -118,9 +118,24 @@
             <source>Quit</source>
             <translation type="unfinished">Τερματισμός</translation>
         </message>
+        <message numerus="yes">
+            <source>%n sectors of 2048 bytes</source>
+            <translation type="unfinished">
+                <numerusform>%n τομέας των 2048 byte</numerusform>
+                <numerusform>%n τομείς των 2048 byte</numerusform>
+            </translation>
+        </message>
         <message>
             <source>Menu</source>
             <translation type="unfinished">Μενού</translation>
+        </message>
+        <message>
+            <source>Look for drives again (a drive plugged in)</source>
+            <translation type="unfinished">Αναζήτηση μονάδων ξανά (μια μονάδα που συνδέθηκε)</translation>
+        </message>
+        <message>
+            <source>Insert an audio CD, or open a disc image.</source>
+            <translation type="unfinished">Βάλτε ένα CD ήχου ή ανοίξτε ένα είδωλο δίσκου.</translation>
         </message>
         <message>
             <source>Playing track %1</source>
@@ -452,6 +467,14 @@
     <context>
         <name>RipWorker</name>
         <message>
+            <source>Reading the disc's table of contents…</source>
+            <translation type="unfinished">Ανάγνωση του πίνακα περιεχομένων του δίσκου…</translation>
+        </message>
+        <message>
+            <source>Looking the disc up…</source>
+            <translation type="unfinished">Αναζήτηση του δίσκου…</translation>
+        </message>
+        <message>
             <source>Cover art: %1</source>
             <translation type="unfinished">Εξώφυλλο: %1</translation>
         </message>
@@ -654,6 +677,10 @@
     </context>
     <context>
         <name>SettingsDialog</name>
+        <message>
+            <source>Tried in this order: drag them, or use the arrows.</source>
+            <translation type="unfinished">Δοκιμάζονται με αυτή τη σειρά: σύρετέ τα ή χρησιμοποιήστε τα βέλη.</translation>
+        </message>
         <message>
             <source>Output</source>
             <translation type="unfinished">Αρχεία εξόδου</translation>

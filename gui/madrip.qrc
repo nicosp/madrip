@@ -23,7 +23,19 @@
     <file alias="libebur128">../data/notices/libebur128.txt</file>
     <file alias="cJSON">../data/notices/cJSON.txt</file>
     <file alias="libcurl">../data/notices/libcurl.txt</file>
+    <file alias="Lucide">../data/notices/Lucide.txt</file>
     <file alias="Qt">../data/licences/Qt.txt</file>
     <file alias="LGPL-3.0">../data/licences/LGPL-3.0.txt</file>
+  </qresource>
+  <!-- The window's own icons, where the desktop has none: gui/icons. -->
+  <qresource prefix="/glyphs">
+    <file alias="refresh.svg">icons/refresh.svg</file>
+    <file alias="open.svg">icons/open.svg</file>
+    <file alias="stop.svg">icons/stop.svg</file>
+    <file alias="eject.svg">icons/eject.svg</file>
+    <file alias="play.svg">icons/play.svg</file>
+    <file alias="playback-stop.svg">icons/playback-stop.svg</file>
+    <file alias="menu.svg">icons/menu.svg</file>
+    <file alias="rip.svg">icons/rip.svg</file>
   </qresource>
 </RCC>

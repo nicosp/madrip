@@ -5,6 +5,9 @@
 
 #include "settingsdialog.h"
 
+#include <madrip/encode.h>
+#include <madrip/metadata.h>
+
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFileDialog>
@@ -14,6 +17,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMap>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QScrollArea>
@@ -135,14 +139,48 @@ QWidget *SettingsDialog::schemaTab(const char *section)
         QString fallback = k->fallback ? str(k->fallback) : tr("not set");
         QWidget *field;
 
-        if (k->type == MADRIP_CONFIG_LIST) {
-            /* The words listed, checked, in their order; the others after,
-             * not.  Dragged, or moved with the buttons, to reorder. */
+        if (k->type == MADRIP_CONFIG_LIST ||
+            k->type == MADRIP_CONFIG_PROVIDERS ||
+            k->type == MADRIP_CONFIG_FORMATS) {
+            /* A box to tick for each word: the words listed, checked, in
+             * their order; the others after, not.  Where the order counts
+             * (not the formats, all written at once), dragged, or moved
+             * with the buttons.  The providers and formats are this
+             * build's, by name, their descriptions in their tool tips. */
             f.fallback = fallback;
             f.list = new QListWidget;
             f.list->setObjectName(f.section + QLatin1Char('/') + f.key);
-            f.list->setDragDropMode(QAbstractItemView::InternalMove);
-            QStringList words = str(k->values).split(QLatin1Char('|'));
+            QStringList words;
+            QMap<QString, QPair<QString, QString>> shown; /* label, tip */
+            bool ordered = k->type != MADRIP_CONFIG_FORMATS;
+            f.none = k->type == MADRIP_CONFIG_FORMATS ? QString()
+                                                       : QStringLiteral("none");
+            if (k->type == MADRIP_CONFIG_PROVIDERS) {
+                for (size_t p = 0; madrip_provider_get(p); p++) {
+                    const madrip_provider_info *info = madrip_provider_get(p);
+                    if (!info->available)
+                        continue;
+                    QString d = str(info->description);
+                    words << str(info->name);
+                    shown[str(info->name)] = {d.section(QLatin1Char(':'), 0, 0),
+                                              d};
+                }
+            } else if (k->type == MADRIP_CONFIG_FORMATS) {
+                for (size_t e = 0; madrip_encoder_get(e); e++) {
+                    const madrip_encoder_info *info = madrip_encoder_get(e);
+                    if (!info->available)
+                        continue;
+                    words << str(info->name);
+                    shown[str(info->name)] = {
+                        QStringLiteral("%1 (.%2)").arg(str(info->name).toUpper(),
+                                                       str(info->extension)),
+                        str(info->description)};
+                }
+            } else {
+                words = str(k->values).split(QLatin1Char('|'));
+            }
+            if (ordered)
+                f.list->setDragDropMode(QAbstractItemView::InternalMove);
             QString listed = current.isEmpty() ? fallback : current;
             QStringList on;
             if (listed.compare(QLatin1String("none"), Qt::CaseInsensitive))
@@ -150,24 +188,48 @@ QWidget *SettingsDialog::schemaTab(const char *section)
                     if (words.contains(w.trimmed().toLower()))
                         on << w.trimmed().toLower();
             int listedCount = int(on.size());
+            QSet<QString> ticked(on.begin(), on.end());
             for (const QString &w : words)
                 if (!on.contains(w))
                     on << w;
+            /* No order to keep: the library's, ticked where listed. */
+            if (!ordered)
+                on = words;
             for (int w = 0; w < on.size(); w++) {
-                auto *item = new QListWidgetItem(on[w], f.list);
+                auto *item = new QListWidgetItem(
+                    shown.value(on[w], {on[w], QString()}).first, f.list);
+                item->setData(Qt::UserRole, on[w]);
+                item->setToolTip(shown.value(on[w]).second);
                 item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
-                item->setCheckState(w < listedCount ? Qt::Checked
-                                                    : Qt::Unchecked);
+                item->setCheckState((ordered ? w < listedCount
+                                             : ticked.contains(on[w]))
+                                        ? Qt::Checked
+                                        : Qt::Unchecked);
             }
-            f.list->setMaximumHeight(
-                f.list->sizeHintForRow(0) * (int(on.size()) + 1));
+            /* As tall as its rows, no more: at the top of the tab. */
+            f.list->setFixedHeight(f.list->sizeHintForRow(0) *
+                                       int(on.size()) +
+                                   2 * f.list->frameWidth() + 2);
+            f.list->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
             auto *row = new QWidget;
-            auto *h = new QHBoxLayout(row);
-            h->setContentsMargins(0, 0, 0, 0);
-            h->addWidget(f.list);
+            row->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+            auto *outer = new QVBoxLayout(row);
+            outer->setContentsMargins(0, 0, 0, 0);
+            auto *h = new QHBoxLayout;
+            outer->addLayout(h);
+            if (ordered) {
+                auto *hint = new QLabel(tr("Tried in this order: drag them, "
+                                           "or use the arrows."));
+                hint->setEnabled(false); /* the muted colour */
+                hint->setWordWrap(true);
+                outer->addWidget(hint);
+            }
+            h->addWidget(f.list, 1, Qt::AlignTop);
             auto *buttons = new QVBoxLayout;
             QListWidget *list = f.list;
             for (int step : {-1, 1}) {
+                if (!ordered)
+                    break;
                 auto *move = new QToolButton;
                 move->setArrowType(step < 0 ? Qt::UpArrow : Qt::DownArrow);
                 move->setToolTip(step < 0 ? tr("Earlier") : tr("Later"));
@@ -319,9 +381,8 @@ QString SettingsDialog::value(const Field &f) const
         QStringList on;
         for (int i = 0; i < f.list->count(); i++)
             if (f.list->item(i)->checkState() == Qt::Checked)
-                on << f.list->item(i)->text();
-        return on.isEmpty() ? QStringLiteral("none")
-                            : on.join(QLatin1Char(','));
+                on << f.list->item(i)->data(Qt::UserRole).toString();
+        return on.isEmpty() ? f.none : on.join(QLatin1Char(','));
     }
     return f.line->text().trimmed();
 }

@@ -103,7 +103,8 @@ if not is_disabler(lupdate)
 endif
 
 madrip_gui_core = static_library('madrip-gui-core',
-  'aboutdialog.cpp', 'mainwindow.cpp', 'player.cpp', 'ripworker.cpp',
+  'aboutdialog.cpp', 'icons.cpp', 'mainwindow.cpp', 'player.cpp',
+  'ripworker.cpp',
   'settingsdialog.cpp',
   'theme.cpp', 'translations.cpp', moc,
   icons, translations,

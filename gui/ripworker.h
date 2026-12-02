@@ -107,6 +107,8 @@ public slots:
     void repairRip(const QString &cue, const QString &dir);
 
 signals:
+    /* What the reading of a disc is doing, for the window to say. */
+    void stage(const QString &text);
     void ejected();
     void searched(const DiscInfo &releases, int found, const QString &error);
     /* The chosen release's front cover, small, for the window; empty

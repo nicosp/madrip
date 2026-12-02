@@ -1,0 +1,18 @@
+madrip's own icons, for where the desktop's icon theme has none (GNOME's
+Adwaita, for one, has only "-symbolic" icons, which the usual names do
+not find): Lucide's (https://lucide.dev), as they publish them, under
+the ISC license, some derived from Feather's under the MIT license
+(data/notices/Lucide.txt).  From lucide-icons/lucide at 7541cdc74230:
+
+  refresh.svg        refresh-cw
+  open.svg           folder-open
+  stop.svg           circle-stop
+  eject.svg          eject
+  play.svg           play
+  playback-stop.svg  square
+  menu.svg           menu
+  rip.svg            disc-3
+
+The window recolours them to its text colour (icons.cpp), so they follow
+a light or dark scheme.  They are compiled into the program
+(gui/madrip.qrc, /glyphs).
