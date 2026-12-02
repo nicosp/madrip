@@ -32,6 +32,7 @@ struct cue_track {
     int number;
     bool audio;
     int sector_bytes;
+    int mode;              /* a data track's: MODE1/... 1, MODE2/... 2 */
     int file0, file1;      /* INDEX 00's and 01's files; -1: none */
     int32_t index0, index1; /* sectors into them */
 };

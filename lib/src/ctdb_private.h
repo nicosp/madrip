@@ -28,9 +28,13 @@ typedef struct ctdb_entry {
     bool has_crc32;
     uint32_t crc32;         /* the disc's window's */
     uint32_t stride;        /* samples: 5880 */
-    uint32_t npar;          /* syndromes a column */
+    /* Syndromes a column, as the entry says: its parity file's layout,
+     * which decoding reads. */
+    uint32_t npar;
+    /* Column 0's syndromes the lookup gave (syndrome[]): what placing a
+     * rip against the entry uses.  Normally npar of them. */
     int syndromes;
-    uint16_t syndrome[CTDB_MAX_NPAR]; /* column 0's */
+    uint16_t syndrome[CTDB_MAX_NPAR];
     char parity_url[256];   /* its parity (syndromes) file, if it has one */
     char toc[MADRIP_CTDB_TOC_SIZE]; /* its TOC, as the CTDB writes them */
     /* Its audio's length, from its first audio track's start to the

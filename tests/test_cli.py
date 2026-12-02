@@ -390,6 +390,17 @@ def check_data_tracks(madrip, cue, work):
             assert "as the log's" in after, err
             assert ('EDC: ' + str(checked) + ' sectors, each as its EDC '
                     'says') in after or kind != 'raw', err
+            # Without the log, a mixed-mode disc's raw data track is the
+            # cue sheet's, its mode too (TRACK 01 MODE1/2352).
+            if name == 'mixed' and kind == 'raw':
+                log_path = os.path.join(out, 'Unknown Artist - Unknown '
+                                             'Album.log')
+                os.rename(log_path, log_path + '.away')
+                err = run(madrip, 'verify', '--verify', 'none',
+                          sheet_path).stderr.decode()
+                assert f'Track {number:02d}: data, Mode {mode}, raw' in err, \
+                    err
+                os.rename(log_path + '.away', log_path)
             with open(path, 'r+b') as f:
                 f.seek(20 * (2352 if kind == 'raw' else 2048) + 100)
                 b = f.read(1)
