@@ -182,7 +182,7 @@ def check_htoa(madrip, cue, work, disc):
         '-t', '2')
     assert audio(out) == ['02.pcm'], audio(out)
     assert 'Before track 1: not read' in \
-        read_file(out, name + '.log').decode()
+        read_file(out, name + ' (track 2).log').decode()
 
 
 def check_single_file(madrip, cue, work, disc):
@@ -317,7 +317,8 @@ def check_data_tracks(madrip, cue, work):
     assert os.path.exists(os.path.join(
         album, 'Unknown Artist - Unknown Album - Track 04.iso')), \
         os.listdir(album)
-    log = read_file(album, 'Unknown Artist - Unknown Album.log').decode()
+    log = read_file(album,
+                    'Unknown Artist - Unknown Album (track 4).log').decode()
     assert 'Result:       1 data track kept, every sector as its EDC says' \
         in log, log
     assert 'Verified:' not in log.split('Track 04')[-1], log
@@ -329,7 +330,7 @@ def check_data_tracks(madrip, cue, work):
             '-d', os.path.join(here, 'misread.cue'), '-o', out, expect=3)
     assert b'1 sectors are not as their EDC says' in p.stderr, p.stderr
     log = read_file(out, 'Unknown Artist', 'Unknown Album',
-                    'Unknown Artist - Unknown Album.log').decode()
+                    'Unknown Artist - Unknown Album (track 4).log').decode()
     assert 'EDC:          1 of ' in log and 'NOT as their EDC says' in log, log
     for name, mode, start, number in (('enhanced', 2, 2200, 4),
                                       ('mixed', 1, 0, 1)):
@@ -418,8 +419,9 @@ def check_data_tracks(madrip, cue, work):
         assert read_file(files, 'a.text') == user[29 * 2048:30 * 2048]
         assert read_file(files, 'DIR', 'B.TXT') == user[30 * 2048:32 * 2048]
         assert sorted(os.listdir(out)) == [
-            f'Unknown Artist - Unknown Album - Track {number:02d}',
-            'Unknown Artist - Unknown Album.log'], os.listdir(out)
+            f'Unknown Artist - Unknown Album (track {number}).log',
+            f'Unknown Artist - Unknown Album - Track {number:02d}'], \
+            os.listdir(out)
         # Only the data track, and none without --data-tracks.
         out = os.path.join(work, f'data-{name}-only')
         run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none',
@@ -427,8 +429,9 @@ def check_data_tracks(madrip, cue, work):
             '-d', os.path.join(here, name + '.cue'), '-o', out)
         album = os.path.join(out, 'Unknown Artist', 'Unknown Album')
         assert sorted(os.listdir(album)) == [
-            f'Unknown Artist - Unknown Album - Track {number:02d}.iso',
-            'Unknown Artist - Unknown Album.log'], os.listdir(album)
+            f'Unknown Artist - Unknown Album (track {number}).log',
+            f'Unknown Artist - Unknown Album - Track {number:02d}.iso'], \
+            os.listdir(album)
         run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none',
             '-t', str(number), '-d', os.path.join(here, name + '.cue'),
             '-o', out, expect=2)
@@ -543,7 +546,7 @@ COMMENT = from the config
     out = os.path.join(work, 'conf-rip')
     p = run(madrip, '--config', conf, *rip, '-o', out)
     assert p.stderr == b'', p.stderr  # quiet
-    name = 'Unknown Artist - Unknown Album.log'
+    name = 'Unknown Artist - Unknown Album (track 1).log'
     assert files_under(out) == ['01 from the config.pcm', name], \
         files_under(out)
     assert read_file(out, '01 from the config.pcm') == track_bytes(1)
@@ -793,12 +796,21 @@ def main():
     sheet = os.path.join(out, '01', 'Unknown Artist - Unknown Album.cue')
     assert cue_layout(sheet) == layout, cue_layout(sheet)
 
-    # Some tracks only: a log, no cue sheet.
+    # Some tracks only: a log named for them (a whole rip's left be), no
+    # cue sheet.
     out = os.path.join(work, 'some')
     p = run(madrip, 'rip', '-m', 'none', '--verify', 'none', '-d', cue,
             '-t', '2', '-f', 'pcm', '-o', out, '-n', '%tracknumber%')
-    assert sorted(os.listdir(out)) == ['02.pcm',
-                                       'Unknown Artist - Unknown Album.log']
+    assert sorted(os.listdir(out)) == [
+        '02.pcm', 'Unknown Artist - Unknown Album (track 2).log']
+    run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none', '-d', cue,
+        '-t', '1,3', '-f', 'pcm', '-o', out, '-n', '%tracknumber%')
+    assert 'Unknown Artist - Unknown Album (tracks 1, 3).log' in \
+        os.listdir(out), os.listdir(out)
+    run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none', '-d', cue,
+        '-t', '1-2', '-f', 'pcm', '-o', out, '-n', '%tracknumber%')
+    assert 'Unknown Artist - Unknown Album (tracks 1-2).log' in \
+        os.listdir(out), os.listdir(out)
     assert b'no cue sheet' in p.stderr, p.stderr
 
     # Three formats at once, a directory each, with tags and ReplayGain.

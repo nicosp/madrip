@@ -1025,7 +1025,9 @@ static madrip_status fetch_cover(madrip_rip *r, madrip_error *err)
 }
 
 /* The cover beside the log, in @dir. */
-static madrip_status save_cover(madrip_rip *r, const char *dir,
+/* The front cover beside the rip; for some of the tracks (@partial),
+ * only where there is none yet: a whole rip's stays. */
+static madrip_status save_cover(madrip_rip *r, const char *dir, bool partial,
                                 madrip_error *err)
 {
     if (!r->cover || !r->o.cover_file || !*r->o.cover_file)
@@ -1037,6 +1039,12 @@ static madrip_status save_cover(madrip_rip *r, const char *dir,
     if (!path)
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     snprintf(path, n, "%s/%s.%s", dir, r->o.cover_file, ext);
+    FILE *there = partial ? madrip_fopen(path, "rb") : NULL;
+    if (there) {
+        fclose(there);
+        free(path);
+        return MADRIP_OK;
+    }
     FILE *f = madrip_fopen(path, "wb");
     bool ok = f && fwrite(r->cover, 1, r->cover_picture.size, f) ==
                        r->cover_picture.size;
@@ -2563,6 +2571,52 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
 
 /* The log, and (for a whole disc) the cue sheet, next to each format's
  * first track. */
+/* " (track 56)", " (tracks 3, 7-9, 56)": the tracks a rip of some of
+ * them took, for its log's name, so that it leaves a whole rip's log
+ * be.  " (14 tracks)" where the list would make too long a file name. */
+static char *tracks_note(const madrip_rip *r, size_t name_len)
+{
+    bool took[MADRIP_MAX_TRACKS + 1] = {false};
+    int count = 0;
+    for (int i = 0; i < r->ripped_count; i++)
+        if (r->ripped[i].pub.number > 0 && !took[r->ripped[i].pub.number]) {
+            took[r->ripped[i].pub.number] = true;
+            count++;
+        }
+    for (int i = 0; i < r->data_count; i++)
+        if (!took[r->data[i].pub.number]) {
+            took[r->data[i].pub.number] = true;
+            count++;
+        }
+    text t = {0};
+    textf(&t, " (track%s ", count == 1 ? "" : "s");
+    bool first = true;
+    for (int n = 1; n <= MADRIP_MAX_TRACKS; n++) {
+        if (!took[n])
+            continue;
+        int last = n;
+        while (last < MADRIP_MAX_TRACKS && took[last + 1])
+            last++;
+        textf(&t, "%s%d", first ? "" : ", ", n);
+        if (last > n)
+            textf(&t, "-%d", last);
+        first = false;
+        n = last;
+    }
+    textf(&t, ")");
+    /* A file name's 255 bytes, ".log" included. */
+    if (!t.failed && name_len + t.len + 4 > 255) {
+        free(t.s);
+        t = (text){0};
+        textf(&t, " (%d tracks)", count);
+    }
+    if (t.failed) {
+        free(t.s);
+        return NULL;
+    }
+    return t.s;
+}
+
 static madrip_status write_reports(madrip_rip *r, bool whole,
                                    madrip_error *err)
 {
@@ -2572,6 +2626,20 @@ static madrip_status write_reports(madrip_rip *r, bool whole,
     madrip_status st = album_file_name(r, &name, err);
     if (st != MADRIP_OK)
         return st;
+    /* Some of the tracks: the log says which in its name. */
+    char *log_name = NULL;
+    if (!whole) {
+        char *note = tracks_note(r, strlen(name));
+        size_t n = note ? strlen(name) + strlen(note) + 1 : 0;
+        if (note && (log_name = malloc(n)))
+            snprintf(log_name, n, "%s%s", name, note);
+        free(note);
+        if (!log_name) {
+            free(name);
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
+                                    "out of memory");
+        }
+    }
 
     text log = {0};
     build_log(r, &log);
@@ -2579,6 +2647,7 @@ static madrip_status write_reports(madrip_rip *r, bool whole,
     if (log.failed ||
         madrip_log_checksum(log.s, log.len, sum, err) != MADRIP_OK) {
         free(name);
+        free(log_name);
         free(log.s);
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     }
@@ -2590,7 +2659,8 @@ static madrip_status write_reports(madrip_rip *r, bool whole,
     for (size_t k = 0; k < logs && st == MADRIP_OK; k++) {
         char *dir = dir_of(r->ripped_count ? r->ripped[0].paths[k]
                                            : r->data[0].paths[0]);
-        size_t n = dir ? strlen(dir) + strlen(name) + 8 : 0;
+        size_t n = dir ? strlen(dir) + strlen(log_name ? log_name : name) + 8
+                       : 0;
         char *path = dir ? malloc(n) : NULL;
         if (!path) {
             free(dir);
@@ -2598,7 +2668,7 @@ static madrip_status write_reports(madrip_rip *r, bool whole,
             break;
         }
 
-        snprintf(path, n, "%s/%s.log", dir, name);
+        snprintf(path, n, "%s/%s.log", dir, log_name ? log_name : name);
         FILE *f = madrip_make_parent_dirs(path, err) == MADRIP_OK
                       ? madrip_fopen(path, "wb")
                       : NULL;
@@ -2612,7 +2682,7 @@ static madrip_status write_reports(madrip_rip *r, bool whole,
         else if (k == 0 && !(r->log_path = madrip_strdup(path)))
             st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
         if (st == MADRIP_OK)
-            st = save_cover(r, dir, err);
+            st = save_cover(r, dir, !whole, err);
 
         if (st == MADRIP_OK && r->image_tags) {
             /* One file: every track in it. */
@@ -2686,6 +2756,7 @@ static madrip_status write_reports(madrip_rip *r, bool whole,
         say(r, MADRIP_LOG_INFO, "only some tracks were ripped, so there is "
                                 "no cue sheet");
     free(name);
+    free(log_name);
     free(log.s);
     return st;
 }

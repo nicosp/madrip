@@ -241,6 +241,10 @@ artist% - %album%`), madrip writes for each format:
   check-log` checks: it shows any change to the log, though as madrip is
   open source it cannot prove a log was not forged on purpose.
 
+A rip of some of the tracks names its log for them, `Artist - Album
+(track 56).log`, `Artist - Album (tracks 3, 7-9).log`, so that it leaves a
+whole rip's log beside it be; nor does it replace a cover already there.
+
 `madrip verify ALBUM.cue` checks a rip later, from its files: each track's
 audio (FLAC, WAV or raw) against AccurateRip and the CTDB, by `--verify`'s
 methods, and against the CRC32s of the rip's log, which shows a file
