@@ -23,6 +23,8 @@
 #include "compat.h"
 #include "internal.h"
 #include "ripfiles.h"
+#include <madrip/core.h>
+#include <madrip/verify.h>
 
 /* ------------------------------------------------------------------ */
 /* Text                                                                */

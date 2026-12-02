@@ -46,7 +46,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#include <madrip/madrip.h>
+#include <madrip/core.h>
 #include <madrip-app/export.h>
 
 #ifdef __cplusplus

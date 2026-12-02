@@ -28,7 +28,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include <madrip/madrip.h>
+#include <madrip/core.h>
+#include <madrip/analysis.h>
 
 #ifdef __cplusplus
 extern "C" {

@@ -10,6 +10,9 @@
 
 #include "http.h"
 #include "internal.h"
+#include <madrip/core.h>
+#include <madrip/tags.h>
+#include <madrip/metadata.h>
 
 #define CAA "https://coverartarchive.org"
 

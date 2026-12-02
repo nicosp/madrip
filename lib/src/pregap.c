@@ -18,6 +18,7 @@
 
 
 #include "internal.h"
+#include <madrip/core.h>
 
 #define LEADIN 150
 #define RAW_SUB 96

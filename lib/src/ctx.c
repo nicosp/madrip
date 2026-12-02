@@ -25,6 +25,8 @@
 #include <cdio/logging.h>
 
 #include "internal.h"
+#include <madrip/core.h>
+#include <madrip/metadata.h>
 
 
 static MADRIP_THREAD_LOCAL madrip_ctx *current_ctx;

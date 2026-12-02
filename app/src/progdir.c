@@ -27,6 +27,8 @@
 #include <sys/sysctl.h>
 #else
 #include <unistd.h>
+#include <madrip/core.h>
+#include <madrip-app/config.h>
 #endif
 
 /* The executable's path (malloc'd), or NULL. */

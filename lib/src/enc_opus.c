@@ -23,6 +23,9 @@
 #include <opusenc.h>
 
 #include "encoder.h"
+#include <madrip/core.h>
+#include <madrip/tags.h>
+#include <madrip/encode.h>
 
 typedef struct opus_settings {
     long bitrate; /* kbit/s */

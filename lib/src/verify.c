@@ -16,6 +16,11 @@
 #include "ripfiles.h"
 
 #include <madrip/verify.h>
+#include <madrip/core.h>
+#include <madrip/analysis.h>
+#include <madrip/accuraterip.h>
+#include <madrip/ctdb.h>
+#include <madrip/rip.h>
 
 /* ------------------------------------------------------------------ */
 /* Verifying                                                           */

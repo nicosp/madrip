@@ -19,7 +19,7 @@
 #include <windows.h>
 #endif
 
-#include <madrip-app/madrip-app.h>
+#include <madrip/core.h>
 
 /* printf's formats are C99's: GCC checks MinGW's printf against
  * Microsoft's instead (no %zu) unless told gnu_printf, which is what

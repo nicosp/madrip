@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "vocab_data.h"
+#include <madrip/core.h>
 
 /* doc/Release#Status, as Picard writes them: lower case. */
 static const char *const statuses[] = {

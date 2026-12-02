@@ -11,6 +11,7 @@
 #define MADRIP_HTTP_H
 
 #include "internal.h"
+#include <madrip/core.h>
 
 /* As MusicBrainz asks: the application, its version, and a contact. */
 #define MADRIP_DEFAULT_USER_AGENT \

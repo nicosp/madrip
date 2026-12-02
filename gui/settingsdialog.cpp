@@ -30,6 +30,8 @@
 #include <QTabWidget>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <madrip/core.h>
+#include <madrip-app/config.h>
 
 namespace {
 

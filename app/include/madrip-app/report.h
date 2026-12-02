@@ -14,7 +14,7 @@
 
 #include <stdbool.h>
 
-#include <madrip/madrip.h> /* rip.h, as all of it is included */
+#include <madrip/rip.h>
 #include <madrip-app/export.h>
 
 #ifdef __cplusplus

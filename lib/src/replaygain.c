@@ -15,6 +15,9 @@
 #include <ebur128.h>
 
 #include "internal.h"
+#include <madrip/core.h>
+#include <madrip/tags.h>
+#include <madrip/analysis.h>
 
 #define REFERENCE_LUFS (-18.0)
 

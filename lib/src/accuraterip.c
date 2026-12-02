@@ -24,6 +24,10 @@
 #include "compat.h"
 #include "http.h"
 #include "internal.h"
+#include <madrip/core.h>
+#include <madrip/analysis.h>
+#include <madrip/metadata.h>
+#include <madrip/accuraterip.h>
 
 typedef struct ar_entry {
     uint8_t confidence;

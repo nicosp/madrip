@@ -23,7 +23,11 @@
 
 #include <stdbool.h>
 
-#include <madrip/madrip.h>
+#include <madrip/core.h>
+#include <madrip/tags.h>
+#include <madrip/encode.h>
+#include <madrip/metadata.h>
+#include <madrip/rip.h>
 #include <madrip-app/config.h>
 #include <madrip-app/export.h>
 

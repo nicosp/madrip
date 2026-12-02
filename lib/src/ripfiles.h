@@ -11,7 +11,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include <madrip/madrip.h>
+#include <madrip/core.h>
 #include <madrip/verify.h>
 
 enum file_kind { FILE_RAW_LE, FILE_RAW_BE, FILE_WAV, FILE_FLAC, FILE_SKIP };

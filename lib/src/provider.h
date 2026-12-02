@@ -11,6 +11,9 @@
 
 #include "compat.h"
 #include "internal.h"
+#include <madrip/core.h>
+#include <madrip/tags.h>
+#include <madrip/metadata.h>
 
 /* What a lookup gets: the disc and its identifiers, worked out once for
  * every provider. */

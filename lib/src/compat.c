@@ -24,6 +24,8 @@
 #endif
 
 #include "internal.h"
+#include <madrip/core.h>
+#include <madrip/template.h>
 
 #ifdef _WIN32
 static wchar_t *widen(const char *s)

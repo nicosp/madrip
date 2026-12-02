@@ -14,6 +14,7 @@
 #include "internal.h"
 
 #include <madrip/ctdb.h>
+#include <madrip/core.h>
 
 #define CTDB_MAX_NPAR 16
 #define CTDB_STRIDE_SAMPLES 5880

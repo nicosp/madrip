@@ -13,6 +13,9 @@
 #include <cdio/cdtext.h>
 
 #include "provider.h"
+#include <madrip/core.h>
+#include <madrip/tags.h>
+#include <madrip/metadata.h>
 
 static const struct {
     cdtext_field_t field;

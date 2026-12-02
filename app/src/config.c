@@ -14,6 +14,13 @@
 #include <string.h>
 
 #include "app_internal.h"
+#include <madrip/core.h>
+#include <madrip/tags.h>
+#include <madrip/encode.h>
+#include <madrip/metadata.h>
+#include <madrip/template.h>
+#include <madrip/vocab.h>
+#include <madrip-app/config.h>
 
 
 enum line_kind { LINE_BLANK, LINE_COMMENT, LINE_SECTION, LINE_ENTRY };

@@ -25,7 +25,7 @@
 
 #include <stddef.h>
 #include <madrip/export.h>
-#include <madrip/madrip.h>
+#include <madrip/core.h>
 
 #ifdef __cplusplus
 extern "C" {

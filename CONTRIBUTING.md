@@ -111,6 +111,12 @@ The tests follow a few rules, and new tests must too:
   `madrip_error`, and log messages go to the context's handler. Every
   public declaration in `lib/include/madrip/` has a comment that says
   what it does.
+- **Headers include what they use, never an umbrella.** `madrip/madrip.h`
+  and `madrip-app/madrip-app.h` gather the libraries for programs; no
+  other header includes them, but `madrip/core.h` (the context, errors,
+  drives, the TOC, reading) and the modules whose names it uses. Every
+  public header must compile alone: `tests/meson.build` builds each, the
+  first thing included, as C and as C++.
 
 ### Common changes
 

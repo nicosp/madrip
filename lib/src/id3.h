@@ -12,6 +12,8 @@
 #include <stddef.h>
 
 #include "internal.h"
+#include <madrip/tags.h>
+#include <madrip/encode.h>
 
 /* A tag holding @tags, and @picture as the front cover if not NULL, at
  * least @min_size bytes long, its header included: the rest is padding,

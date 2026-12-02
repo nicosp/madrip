@@ -11,6 +11,7 @@
 
 #include "mainwindow.h"
 #include "translations.h"
+#include <madrip/core.h>
 
 int main(int argc, char **argv)
 {

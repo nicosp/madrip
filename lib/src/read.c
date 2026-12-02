@@ -12,6 +12,7 @@
 #include "internal.h"
 
 #include <cdio/mmc_ll_cmds.h>
+#include <madrip/core.h>
 
 
 /* Sectors per read without paranoia: 26 is what most drives take in one

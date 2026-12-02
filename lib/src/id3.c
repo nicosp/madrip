@@ -12,6 +12,8 @@
 #include <string.h>
 
 #include "id3.h"
+#include <madrip/tags.h>
+#include <madrip/encode.h>
 
 /* Picard's ID3 frames for its tag names: a frame of its own, or a TXXX
  * with that description.  Other keys become a TXXX named after them. */

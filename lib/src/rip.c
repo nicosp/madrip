@@ -16,6 +16,16 @@
 #include "internal.h"
 
 #include <madrip/rip.h>
+#include <madrip/core.h>
+#include <madrip/tags.h>
+#include <madrip/encode.h>
+#include <madrip/analysis.h>
+#include <madrip/metadata.h>
+#include <madrip/accuraterip.h>
+#include <madrip/ctdb.h>
+#include <madrip/template.h>
+#include <madrip/report.h>
+#include <madrip/vocab.h>
 
 #define MAX_PROVIDERS 8
 

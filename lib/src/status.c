@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "internal.h"
+#include <madrip/core.h>
 
 const char *madrip_status_string(madrip_status status)
 {

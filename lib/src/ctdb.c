@@ -34,6 +34,8 @@
 #include <madrip/ctdb.h>
 
 #include "ctdb_private.h"
+#include <madrip/core.h>
+#include <madrip/analysis.h>
 
 #define CTDB_STRIDE_SECTORS 10
 

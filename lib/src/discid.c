@@ -11,6 +11,8 @@
 #include <string.h>
 
 #include "internal.h"
+#include <madrip/core.h>
+#include <madrip/metadata.h>
 
 #define LEADIN 150
 

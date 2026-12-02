@@ -7,6 +7,7 @@
 #include <cdio/mmc_ll_cmds.h>
 #include <stdlib.h>
 #include <string.h>
+#include <madrip/core.h>
 
 #define RAW 2352
 #define USER 2048

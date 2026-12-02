@@ -28,6 +28,7 @@
 #include <madrip/template.h>
 
 #include "ctdb_private.h"
+#include <madrip/core.h>
 
 void madrip_repair_options_init(madrip_repair_options *o)
 {

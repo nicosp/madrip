@@ -17,6 +17,8 @@
 #include <math.h>
 
 #include "internal.h"
+#include <madrip/core.h>
+#include <madrip/analysis.h>
 
 static const double b0 = 0.46032994, b1 = 0.07193056, b2 = -0.03821788;
 static const double a1 = -0.27880073, a2 = -0.22715665;

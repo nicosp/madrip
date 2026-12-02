@@ -14,6 +14,9 @@
 #include <FLAC/stream_encoder.h>
 
 #include "encoder.h"
+#include <madrip/core.h>
+#include <madrip/tags.h>
+#include <madrip/encode.h>
 
 typedef struct flac_settings {
     long compression_level;

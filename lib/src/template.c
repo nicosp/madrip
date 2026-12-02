@@ -15,6 +15,9 @@
 #include <string.h>
 
 #include "provider.h" /* madrip_strbuf */
+#include <madrip/core.h>
+#include <madrip/tags.h>
+#include <madrip/template.h>
 
 typedef enum { N_TEXT, N_FIELD, N_COND, N_FUNC } node_kind;
 

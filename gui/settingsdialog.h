@@ -10,7 +10,8 @@
 #include <QString>
 #include <QVector>
 
-#include <madrip-app/madrip-app.h>
+#include <madrip/core.h>
+#include <madrip-app/config.h>
 
 class QCheckBox;
 class QComboBox;

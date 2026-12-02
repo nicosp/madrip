@@ -8,6 +8,7 @@
 #include <cdio/memory.h>
 
 #include "internal.h"
+#include <madrip/core.h>
 
 /* The first session's lead-out (6750 sectors) and the second session's
  * lead-in (4500) and pregap (150) on an Enhanced CD. */

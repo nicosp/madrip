@@ -1,6 +1,9 @@
 # The library
 
-See `lib/include/madrip/madrip.h`. In short:
+`#include <madrip/madrip.h>` has the whole library; each module's
+header can be included alone, as `<madrip/rip.h>` or `<madrip/encode.h>`,
+and `<madrip/core.h>` has what the rest share: the context, errors,
+drives, the TOC and reading. See `lib/include/madrip/madrip.h`. In short:
 
 - everything starts from a context, `madrip_ctx`, which holds all the
   library keeps between calls: the log handler, the HTTP connection pool,

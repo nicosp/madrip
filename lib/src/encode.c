@@ -7,6 +7,9 @@
 #include <string.h>
 
 #include "encoder.h"
+#include <madrip/core.h>
+#include <madrip/tags.h>
+#include <madrip/encode.h>
 
 /* The formats this build left out: known, so that asking for one says
  * why it cannot be had. */

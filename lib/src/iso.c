@@ -451,6 +451,8 @@ done:
 
 #ifdef MADRIP_HAVE_ISO9660
 #include <cdio/iso9660.h>
+#include <madrip/core.h>
+#include <madrip/template.h>
 
 #define MAX_DEPTH 64
 #define MAX_ENTRIES 1000000u

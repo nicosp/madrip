@@ -20,6 +20,9 @@
 
 #include "http.h"
 #include "provider.h"
+#include <madrip/core.h>
+#include <madrip/tags.h>
+#include <madrip/metadata.h>
 
 typedef struct mb_settings {
     char *server;

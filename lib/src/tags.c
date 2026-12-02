@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "internal.h"
+#include <madrip/tags.h>
 
 struct entry {
     char *key; /* upper case */

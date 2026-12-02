@@ -26,6 +26,7 @@
 #endif
 
 #include "internal.h"
+#include <madrip/core.h>
 
 typedef void (*version_fn)(char *out, size_t size);
 

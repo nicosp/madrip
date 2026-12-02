@@ -33,7 +33,8 @@
 #ifndef MADRIP_TEMPLATE_H
 #define MADRIP_TEMPLATE_H
 
-#include <madrip/madrip.h>
+#include <madrip/core.h>
+#include <madrip/tags.h>
 
 #ifdef __cplusplus
 extern "C" {

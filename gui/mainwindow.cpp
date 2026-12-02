@@ -49,6 +49,10 @@
 #include <QTimer>
 #include <QToolBar>
 #include <QVBoxLayout>
+#include <madrip/core.h>
+#include <madrip/vocab.h>
+#include <madrip-app/config.h>
+#include <madrip-app/settings.h>
 
 namespace {
 

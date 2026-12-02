@@ -9,7 +9,9 @@
 #include <cdio/cdio.h>
 #include <cdio/paranoia/cdda.h>
 
-#include <madrip/madrip.h>
+#include <madrip/core.h>
+#include <madrip/accuraterip.h>
+#include <madrip/ctdb.h>
 
 #include "compat.h"
 

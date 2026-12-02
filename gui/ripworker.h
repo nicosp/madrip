@@ -15,7 +15,10 @@
 
 #include <atomic>
 
-#include <madrip-app/madrip-app.h>
+#include <madrip/core.h>
+#include <madrip/metadata.h>
+#include <madrip/rip.h>
+#include <madrip-app/settings.h>
 #include <madrip/repair.h>
 
 /* What the window shows of a disc, a release and a track ripped: plain

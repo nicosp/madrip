@@ -16,6 +16,9 @@
 
 #include "encoder.h"
 #include "id3.h"
+#include <madrip/core.h>
+#include <madrip/tags.h>
+#include <madrip/encode.h>
 
 typedef enum { MP3_MODE_UNSET, MP3_MODE_VBR, MP3_MODE_CBR } mp3_mode;
 

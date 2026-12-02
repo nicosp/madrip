@@ -10,6 +10,7 @@
 #include <cdio/memory.h>
 
 #include "internal.h"
+#include <madrip/core.h>
 
 madrip_status madrip_list_devices(madrip_ctx *ctx, char ***devices,
                                   madrip_error *err)

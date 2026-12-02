@@ -73,6 +73,7 @@ madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
 #else
 
 #include <curl/curl.h>
+#include <madrip/core.h>
 
 /* A context's share handle and its locks, one per kind of data shared. */
 struct madrip_http {

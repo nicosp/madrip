@@ -12,6 +12,13 @@
 #include <string.h>
 
 #include "app_internal.h"
+#include <madrip/core.h>
+#include <madrip/tags.h>
+#include <madrip/encode.h>
+#include <madrip/metadata.h>
+#include <madrip/rip.h>
+#include <madrip-app/config.h>
+#include <madrip-app/settings.h>
 
 struct madrip_settings {
     madrip_config *file;      /* NULL: none read */

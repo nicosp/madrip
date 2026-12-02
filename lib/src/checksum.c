@@ -14,6 +14,8 @@
 #include <string.h>
 
 #include "internal.h"
+#include <madrip/core.h>
+#include <madrip/analysis.h>
 
 #define SKIP_FRAMES (5 * MADRIP_FRAMES_PER_SECTOR)
 

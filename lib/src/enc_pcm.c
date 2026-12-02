@@ -9,6 +9,9 @@
 #include <string.h>
 
 #include "encoder.h"
+#include <madrip/core.h>
+#include <madrip/tags.h>
+#include <madrip/encode.h>
 
 #define CHUNK_FRAMES MADRIP_FRAMES_PER_SECTOR
 #define CHUNK_SAMPLES (CHUNK_FRAMES * MADRIP_CHANNELS)

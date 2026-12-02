@@ -26,6 +26,10 @@
 #include <string.h>
 
 #include "internal.h"
+#include <madrip/core.h>
+#include <madrip/analysis.h>
+#include <madrip/accuraterip.h>
+#include <madrip/ctdb.h>
 
 #define POLY 0xEDB88320u
 

@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "internal.h"
+#include <madrip/encode.h>
 
 static unsigned be16(const unsigned char *p)
 {

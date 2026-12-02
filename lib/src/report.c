@@ -12,6 +12,10 @@
 
 #include "compat.h"
 #include "provider.h" /* madrip_strbuf */
+#include <madrip/core.h>
+#include <madrip/tags.h>
+#include <madrip/metadata.h>
+#include <madrip/report.h>
 
 /* --------------------------------------------------------------------- */
 /* SHA-256 (FIPS 180-4)                                                   */

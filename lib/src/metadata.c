@@ -9,6 +9,9 @@
 #include <string.h>
 
 #include "provider.h"
+#include <madrip/core.h>
+#include <madrip/tags.h>
+#include <madrip/metadata.h>
 
 static const madrip_provider_class *const providers[] = {
     &madrip_provider_musicbrainz,

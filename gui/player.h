@@ -11,7 +11,7 @@
 
 #include <memory>
 
-#include <madrip/madrip.h>
+#include <madrip/core.h>
 
 /*
  * Plays a track from a drive or a disc image, to listen to before

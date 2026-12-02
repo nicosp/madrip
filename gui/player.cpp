@@ -24,6 +24,7 @@
 #include <cstring>
 #include <mutex>
 #include <vector>
+#include <madrip/core.h>
 
 namespace {
 

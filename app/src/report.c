@@ -9,6 +9,10 @@
 #include <string.h>
 
 #include <madrip-app/report.h>
+#include <madrip/core.h>
+#include <madrip/accuraterip.h>
+#include <madrip/ctdb.h>
+#include <madrip/rip.h>
 
 /* A string grown as it is written; NULL once out of memory. */
 typedef struct {

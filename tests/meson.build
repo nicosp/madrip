@@ -163,3 +163,32 @@ if get_option('cli').allowed()
     timeout: 120,
   )
 endif
+
+# Every public header compiles alone, the first thing included, as C and
+# (where the window's C++ is built) as C++: none leans on another having
+# been included first.
+public_headers = []
+foreach h : ['core.h', 'madrip.h', 'export.h', 'tags.h', 'encode.h',
+             'analysis.h', 'metadata.h', 'accuraterip.h', 'ctdb.h',
+             'verify.h', 'template.h', 'report.h', 'rip.h', 'vocab.h',
+             'repair.h', 'version.h']
+  public_headers += 'madrip/' + h
+endforeach
+foreach h : ['madrip-app.h', 'export.h', 'config.h', 'report.h',
+             'settings.h']
+  public_headers += 'madrip-app/' + h
+endforeach
+header_checks = []
+foreach h : public_headers
+  foreach ext : gui_enabled ? ['c', 'cpp'] : ['c']
+    header_checks += configure_file(
+      input: 'header_check.c.in',
+      output: 'header-check-@0@.@1@'.format(h.underscorify(), ext),
+      configuration: {'HEADER': h, 'NAME': h.underscorify()})
+  endforeach
+endforeach
+static_library('header-check', header_checks,
+  dependencies: madrip_app_dep,
+  override_options: strict_options,
+)
+

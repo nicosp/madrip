@@ -13,6 +13,9 @@
 
 #include "compat.h"
 #include "internal.h"
+#include <madrip/core.h>
+#include <madrip/tags.h>
+#include <madrip/encode.h>
 
 typedef struct madrip_encoder {
     madrip_encoder_info info;

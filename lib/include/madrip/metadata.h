@@ -25,7 +25,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include <madrip/madrip.h>
+#include <madrip/core.h>
+#include <madrip/tags.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -133,9 +134,6 @@ MADRIP_API madrip_status madrip_provider_set_option(madrip_provider *provider,
                                                     const char *name,
                                                     const char *value,
                                                     madrip_error *err);
-
-/** Polled while a network request runs; return true to cancel it. */
-typedef bool (*madrip_cancel_cb)(void *opaque);
 
 MADRIP_API void madrip_provider_set_cancel(madrip_provider *provider,
                                            madrip_cancel_cb cancel,

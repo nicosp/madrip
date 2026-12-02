@@ -11,6 +11,14 @@
 
 #include <QDir>
 #include <QStandardPaths>
+#include <madrip/core.h>
+#include <madrip/tags.h>
+#include <madrip/metadata.h>
+#include <madrip/rip.h>
+#include <madrip/verify.h>
+#include <madrip/repair.h>
+#include <madrip-app/settings.h>
+#include <madrip-app/report.h>
 
 RipWorker::RipWorker(madrip_ctx *ctx, madrip_settings *settings)
     : ctx_(ctx), settings_(settings)
