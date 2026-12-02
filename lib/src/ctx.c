@@ -18,6 +18,7 @@
  *   as the read.
  */
 
+#include <errno.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -46,6 +47,11 @@ void madrip_log(const madrip_ctx *ctx, madrip_log_level level,
 
 static void cdio_handler(cdio_log_level_t level, const char message[])
 {
+    /* libcdio logs as it fails: why it did is left for its caller. */
+    int error = errno;
+#ifdef _WIN32
+    DWORD last_error = GetLastError();
+#endif
     madrip_log_level l;
     switch (level) {
     case CDIO_LOG_DEBUG:
@@ -62,6 +68,10 @@ static void cdio_handler(cdio_log_level_t level, const char message[])
         break;
     }
     madrip_log(current_ctx, l, "libcdio: %s", message);
+#ifdef _WIN32
+    SetLastError(last_error);
+#endif
+    errno = error;
 }
 
 static madrip_once cdio_once = MADRIP_ONCE_INIT;

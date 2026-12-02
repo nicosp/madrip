@@ -56,16 +56,23 @@ extern "C" {
 typedef enum madrip_status {
     MADRIP_OK = 0,               /**< It succeeded. */
     MADRIP_ERR_INVALID_ARGUMENT, /**< A NULL handle, or a value out of range. */
-    MADRIP_ERR_NO_MEMORY,        /**< Memory ran out. */
-    MADRIP_ERR_OPEN,      /**< The drive or disc image would not open. */
-    MADRIP_ERR_NO_DISC,   /**< No disc, or no readable table of contents. */
+    MADRIP_ERR_NO_MEMORY, /**< Memory ran out. */
+    MADRIP_ERR_OPEN, /**< The drive or disc image would not open. */
+    MADRIP_ERR_NO_DISC, /**< No disc, or no readable table of contents. */
     MADRIP_ERR_NOT_AUDIO, /**< The track holds data, not audio. */
-    MADRIP_ERR_READ,      /**< Reading audio failed. */
-    MADRIP_ERR_SINK,      /**< The PCM sink reported an error. */
+    MADRIP_ERR_READ, /**< Reading audio failed. */
+    MADRIP_ERR_SINK, /**< The PCM sink reported an error. */
     MADRIP_ERR_CANCELLED, /**< The progress callback asked to stop. */
-    MADRIP_ERR_NETWORK,   /**< A server could not be reached, or failed. */
-    MADRIP_ERR_PARSE,     /**< A server's answer, or a file, made no sense. */
+    MADRIP_ERR_NETWORK, /**< A server could not be reached, or failed. */
+    MADRIP_ERR_PARSE, /**< A server's answer, or a file, made no sense. */
     MADRIP_ERR_UNSUPPORTED, /**< Built without what this needs. */
+    /** The system refused access to a drive, file or directory. */
+    MADRIP_ERR_PERMISSION,
+    /** No such drive, file or directory. */
+    MADRIP_ERR_NOT_FOUND,
+    /** Writing one of madrip's own files failed (the disk full, an I/O
+     * error...); not a caller's sink, which is MADRIP_ERR_SINK. */
+    MADRIP_ERR_WRITE,
 } madrip_status;
 
 /** Where an error is reported.  Optional: pass NULL to ignore details. */

@@ -39,8 +39,12 @@ void app_clear_error(madrip_error *err);
 /* Copy @from, where a call (a constructor, which returned NULL) said why
  * it failed, into @err (which may be NULL); returns its status. */
 madrip_status app_error_forward(madrip_error *err, const madrip_error *from);
+/* What errno's @error says of a file that could not be opened or made:
+ * MADRIP_ERR_NOT_FOUND, MADRIP_ERR_PERMISSION, or else @otherwise (as
+ * libmadrip's own). */
+madrip_status app_errno_status(int error, madrip_status otherwise);
 
-/* Files, with UTF-8 names on Windows too. */
+/* Files, with UTF-8 names on Windows too; what fails sets errno. */
 FILE *app_fopen(const char *path, const char *mode);
 int app_remove(const char *path);
 /* Rename @from to @to, replacing @to. */

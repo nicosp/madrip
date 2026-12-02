@@ -212,7 +212,7 @@ int main(void)
     /* A file named must be there. */
     remove(FILE_NAME);
     CHECK(madrip_settings_load(s, FILE_NAME, ctx, NULL, NULL, &err) ==
-          MADRIP_ERR_OPEN);
+          MADRIP_ERR_NOT_FOUND);
 
     madrip_settings_free(s);
     madrip_ctx_free(ctx);

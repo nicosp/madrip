@@ -78,7 +78,7 @@ MADRIP_APP_API madrip_config *madrip_config_parse(const char *text, size_t size,
 /**
  * Read the file at @p path.  If there is none and @p missing_ok, give an
  * empty configuration, which madrip_config_save() then creates; else
- * MADRIP_ERR_OPEN.
+ * MADRIP_ERR_NOT_FOUND.  MADRIP_ERR_PERMISSION if it cannot be read.
  * @return the configuration, which madrip_config_free() frees, or NULL:
  *   why in @p err.
  */

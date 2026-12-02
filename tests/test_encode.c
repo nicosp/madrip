@@ -22,6 +22,7 @@
 #define make_dir(p) _mkdir(p)
 #else
 #include <sys/stat.h>
+#include <unistd.h>
 #define make_dir(p) mkdir((p), 0777)
 #endif
 
@@ -461,8 +462,25 @@ static void test_encoders(madrip_drive *drive, const madrip_toc *toc)
     path_of(missing, sizeof(missing), "no/such/dir/x.flac");
     const char *missing_path[] = {missing};
     CHECK(!(w = madrip_writer_open(1, out, missing_path, NULL, 0, &err)) &&
-          err.status == MADRIP_ERR_SINK);
+          err.status == MADRIP_ERR_NOT_FOUND);
     CHECK(w == NULL);
+#ifdef __linux__
+    /* A disk that is full.  Not as root: a failed file is removed. */
+    if (geteuid() != 0) {
+        const char *full[] = {"/dev/full"};
+        CHECK_NEW(w, madrip_writer_open(1, &out[1], full, NULL, 0, &err), err);
+        int16_t sector[2 * MADRIP_FRAMES_PER_SECTOR] = {0};
+        bool stopped = false;
+        for (int i = 0; w && i < 100 && !stopped; i++)
+            stopped = madrip_writer_sink(w, sector, MADRIP_FRAMES_PER_SECTOR);
+        madrip_status st = stopped ? madrip_writer_error(w, &err)
+                                   : madrip_writer_finish(w, &err);
+        CHECK(st == MADRIP_ERR_WRITE && err.status == MADRIP_ERR_WRITE);
+        if (stopped)
+            madrip_writer_abort(w);
+        w = NULL;
+    }
+#endif
 
     madrip_tags_free(tags);
     for (int i = 0; i < 3; i++)

@@ -111,7 +111,7 @@ int main(int argc, char **argv)
     CHECK(madrip_iso_relocate("iso-work.iso", 1000, &rel, &err) ==
           MADRIP_ERR_PARSE);
     CHECK(madrip_iso_relocate("no-such.iso", 1000, &rel, &err) ==
-          MADRIP_ERR_SINK);
+          MADRIP_ERR_NOT_FOUND);
 
     /* Its files, with Rock Ridge's names: A.TXT is a.text (from the
      * continuation area); B.TXT has none, so its ISO 9660 name without

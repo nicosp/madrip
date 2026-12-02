@@ -150,7 +150,7 @@ static int close_cb(void *user_data)
 
 static madrip_status ope_failed(const char *what, int code, madrip_error *err)
 {
-    return madrip_set_error(err, MADRIP_ERR_SINK, "opus: %s: %s", what,
+    return madrip_set_error(err, MADRIP_ERR_WRITE, "opus: %s: %s", what,
                             ope_strerror(code));
 }
 
@@ -206,7 +206,7 @@ static madrip_status opus_write(void *stream, const int16_t *samples,
         int n = frames > 65536 ? 65536 : (int)frames;
         int r = ope_encoder_write(s->enc, samples, n);
         if (s->write_failed)
-            return madrip_set_error(err, MADRIP_ERR_SINK,
+            return madrip_set_error(err, MADRIP_ERR_WRITE,
                                     "opus: cannot write");
         if (r != OPE_OK)
             return ope_failed("cannot encode", r, err);
@@ -221,7 +221,7 @@ static madrip_status opus_finish(void *stream, madrip_error *err)
     opus_stream *s = stream;
     int r = ope_encoder_drain(s->enc);
     if (s->write_failed)
-        return madrip_set_error(err, MADRIP_ERR_SINK, "opus: cannot write");
+        return madrip_set_error(err, MADRIP_ERR_WRITE, "opus: cannot write");
     if (r != OPE_OK)
         return ope_failed("cannot finish", r, err);
     return MADRIP_OK;
@@ -448,8 +448,7 @@ static madrip_status read_file(const char *path, unsigned char **data,
 {
     FILE *f = madrip_fopen(path, "rb");
     if (!f)
-        return madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot open",
-                                path);
+        return madrip_file_error(err, MADRIP_ERR_OPEN, path, "cannot open");
     bytes b = {0};
     unsigned char buf[65536];
     size_t n;
@@ -459,10 +458,9 @@ static madrip_status read_file(const char *path, unsigned char **data,
     fclose(f);
     if (bad || b.failed) {
         free(b.p);
-        return madrip_set_error(err, bad ? MADRIP_ERR_SINK
-                                         : MADRIP_ERR_NO_MEMORY,
-                                bad ? "%s: cannot read" : "out of memory",
-                                path);
+        return madrip_set_error(
+            err, bad ? MADRIP_ERR_READ : MADRIP_ERR_NO_MEMORY,
+            bad ? "%s: cannot read" : "out of memory", path);
     }
     *data = b.p;
     *size = b.len;
@@ -501,10 +499,10 @@ static madrip_status opus_update_tags(const void *settings, const char *path,
     if (!ok || !old) {
         free(d);
         free(old);
-        return madrip_set_error(err, ok ? MADRIP_ERR_NO_MEMORY : MADRIP_ERR_SINK,
-                                ok ? "out of memory"
-                                   : "%s: not an Ogg Opus file madrip reads",
-                                path);
+        return madrip_set_error(
+            err, ok ? MADRIP_ERR_NO_MEMORY : MADRIP_ERR_PARSE,
+            ok ? "out of memory" : "%s: not an Ogg Opus file madrip reads",
+            path);
     }
     size_t o = 0;
     for (size_t i = 0; i < count; i++) {
@@ -519,15 +517,15 @@ static madrip_status opus_update_tags(const void *settings, const char *path,
         free(d);
         free(old);
         free(packet.p);
-        return madrip_set_error(err, MADRIP_ERR_SINK,
+        return madrip_set_error(err, MADRIP_ERR_PARSE,
                                 "%s: its comment header cannot be read, or "
-                                "out of memory", path);
+                                "out of memory",
+                                path);
     }
     if (packet.len == packet_size) {
         FILE *f = madrip_fopen(path, "r+b");
         st = f ? MADRIP_OK
-               : madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot open",
-                                  path);
+               : madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot open");
         o = 0;
         for (size_t i = 0; i < count && st == MADRIP_OK; i++) {
             unsigned char *page = d + pages[i].at;
@@ -538,11 +536,11 @@ static madrip_status opus_update_tags(const void *settings, const char *path,
             set_crc(page, size);
             if (madrip_fseek64(f, (int64_t)pages[i].at, SEEK_SET) != 0 ||
                 fwrite(page, 1, size, f) != size)
-                st = madrip_set_error(err, MADRIP_ERR_SINK,
-                                      "%s: cannot write", path);
+                st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write",
+                                      path);
         }
         if (f && fclose(f) != 0 && st == MADRIP_OK)
-            st = madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot write",
+            st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write",
                                   path);
         free(d);
         free(old);
@@ -585,11 +583,9 @@ static madrip_status opus_update_tags(const void *settings, const char *path,
     free(d);
     if (file.failed || !whole) {
         free(file.p);
-        return madrip_set_error(err, file.failed ? MADRIP_ERR_NO_MEMORY
-                                                 : MADRIP_ERR_SINK,
-                                file.failed ? "out of memory"
-                                            : "%s: a page is cut short",
-                                path);
+        return madrip_set_error(
+            err, file.failed ? MADRIP_ERR_NO_MEMORY : MADRIP_ERR_PARSE,
+            file.failed ? "out of memory" : "%s: a page is cut short", path);
     }
 
     size_t pl = strlen(path);
@@ -601,14 +597,15 @@ static madrip_status opus_update_tags(const void *settings, const char *path,
     memcpy(tmp, path, pl);
     memcpy(tmp + pl, ".tmp", 5);
     FILE *f = madrip_fopen(tmp, "wb");
-    st = f && fwrite(file.p, 1, file.len, f) == file.len
-             ? MADRIP_OK
-             : madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot write", tmp);
+    if (!f)
+        st = madrip_file_error(err, MADRIP_ERR_WRITE, tmp, "cannot create");
+    else if (fwrite(file.p, 1, file.len, f) != file.len)
+        st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write", tmp);
     if (f && fclose(f) != 0 && st == MADRIP_OK)
-        st = madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot write", tmp);
+        st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write", tmp);
     if (st == MADRIP_OK && madrip_rename(tmp, path) != 0)
-        st = madrip_set_error(err, MADRIP_ERR_SINK,
-                              "%s: cannot replace it with %s", path, tmp);
+        st =
+            madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot replace it");
     if (st != MADRIP_OK)
         madrip_remove(tmp);
     free(tmp);

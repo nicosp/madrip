@@ -103,7 +103,9 @@ MADRIP_API madrip_status madrip_template_path(const madrip_template *tmpl,
                                               char **path,
                                               madrip_error *err);
 
-/** Make the directories of the path @p file (UTF-8), as needed. */
+/** Make the directories of the path @p file (UTF-8), as needed.  Errors:
+ * MADRIP_ERR_PERMISSION, MADRIP_ERR_NOT_FOUND (a part of the path is a
+ * file), MADRIP_ERR_WRITE. */
 MADRIP_API madrip_status madrip_path_make_parents(const char *file,
                                                   madrip_error *err);
 

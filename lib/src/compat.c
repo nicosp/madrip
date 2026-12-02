@@ -28,6 +28,35 @@
 #include <madrip/template.h>
 
 #ifdef _WIN32
+/* The errno for Windows' error @e, for those madrip tells apart. */
+static int errno_of(DWORD e)
+{
+    switch (e) {
+    case ERROR_SUCCESS:
+        return 0;
+    case ERROR_FILE_NOT_FOUND:
+    case ERROR_PATH_NOT_FOUND:
+    case ERROR_INVALID_DRIVE:
+    case ERROR_BAD_NETPATH:
+    case ERROR_BAD_NET_NAME:
+    case ERROR_DEV_NOT_EXIST:
+        return ENOENT;
+    case ERROR_ACCESS_DENIED:
+    case ERROR_WRITE_PROTECT:
+        return EACCES;
+    case ERROR_DISK_FULL:
+    case ERROR_HANDLE_DISK_FULL:
+        return ENOSPC;
+    default:
+        return EIO;
+    }
+}
+
+int madrip_system_error(void)
+{
+    return errno ? errno : errno_of(GetLastError());
+}
+
 static wchar_t *widen(const char *s)
 {
     int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s, -1, NULL, 0);
@@ -44,9 +73,12 @@ static wchar_t *widen(const char *s)
 FILE *madrip_fopen(const char *path, const char *mode)
 {
     wchar_t *wpath = widen(path), *wmode = widen(mode);
+    errno = EINVAL; /* not UTF-8, unless _wfopen() says otherwise */
     FILE *f = wpath && wmode ? _wfopen(wpath, wmode) : NULL;
+    int error = errno;
     free(wpath);
     free(wmode);
+    errno = error;
     return f;
 }
 
@@ -62,8 +94,11 @@ int madrip_rename(const char *from, const char *to)
 {
     wchar_t *wf = widen(from), *wt = widen(to);
     int ret = wf && wt && MoveFileExW(wf, wt, MOVEFILE_REPLACE_EXISTING) ? 0 : -1;
+    int error = wf && wt ? errno_of(GetLastError()) : EINVAL;
     free(wf);
     free(wt);
+    if (ret != 0)
+        errno = error;
     return ret;
 }
 
@@ -115,6 +150,11 @@ int64_t madrip_ftell64(FILE *f)
     return _ftelli64(f);
 }
 #else
+int madrip_system_error(void)
+{
+    return errno;
+}
+
 FILE *madrip_fopen(const char *path, const char *mode)
 {
     return fopen(path, mode);
@@ -167,8 +207,11 @@ int madrip_mkdir(const char *path)
 {
 #ifdef _WIN32
     wchar_t *w = widen(path);
+    errno = EINVAL;
     int r = w ? _wmkdir(w) : -1;
+    int error = errno;
     free(w);
+    errno = error;
     return r == 0 || errno == EEXIST ? 0 : -1;
 #else
     return mkdir(path, 0777) == 0 || errno == EEXIST ? 0 : -1;
@@ -193,9 +236,11 @@ madrip_status madrip_path_make_parents(const char *file, madrip_error *err)
         int r = madrip_mkdir(p);
         *c = sep;
         if (r != 0) {
+            int error = errno;
             madrip_status st = madrip_set_error(
-                err, MADRIP_ERR_SINK, "cannot create the directory %.*s: %s",
-                (int)(c - p), p, strerror(errno));
+                err, madrip_errno_status(error, MADRIP_ERR_WRITE),
+                "cannot create the directory %.*s: %s", (int)(c - p), p,
+                strerror(error));
             free(p);
             return st;
         }

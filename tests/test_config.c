@@ -300,7 +300,7 @@ static void test_changing(void)
     /* Loading: a file that is not there. */
     remove(FILE_NAME);
     CHECK(!(c = madrip_config_load(FILE_NAME, false, &err)) &&
-          err.status == MADRIP_ERR_OPEN);
+          err.status == MADRIP_ERR_NOT_FOUND);
     CHECK_NEW(c, madrip_config_load(FILE_NAME, true, &err), err);
     CHECK(c && madrip_config_section(c, 0) == NULL);
     madrip_config_free(c);

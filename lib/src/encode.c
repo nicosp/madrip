@@ -274,8 +274,8 @@ madrip_writer *madrip_writer_open(size_t count, madrip_output *const *outputs,
         }
         s->file = s->is_stdout ? stdout : madrip_fopen(paths[i], "wb");
         if (!s->file) {
-            st = madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot create",
-                                  paths[i]);
+            st = madrip_file_error(err, MADRIP_ERR_WRITE, paths[i],
+                                   "cannot create");
             break;
         }
         st = e->open(s->state, outputs[i]->settings, s->file, tags,
@@ -326,14 +326,14 @@ madrip_status madrip_writer_finish(madrip_writer *writer, madrip_error *err)
         madrip_status r = s->output->encoder->finish(s->state, &e);
         if (r == MADRIP_OK && (s->is_stdout ? fflush(s->file)
                                             : ferror(s->file))) {
-            r = madrip_set_error(&e, MADRIP_ERR_SINK, "%s: cannot write",
+            r = madrip_set_error(&e, MADRIP_ERR_WRITE, "%s: cannot write",
                                  s->path);
         }
         if (r == MADRIP_OK && !s->is_stdout) {
             int closed = fclose(s->file);
             s->file = NULL;
             if (closed != 0)
-                r = madrip_set_error(&e, MADRIP_ERR_SINK, "%s: cannot write",
+                r = madrip_set_error(&e, MADRIP_ERR_WRITE, "%s: cannot write",
                                      s->path);
         }
         if (r != MADRIP_OK && st == MADRIP_OK) {

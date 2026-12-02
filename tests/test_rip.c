@@ -6,10 +6,19 @@
  * No network: no AccurateRip, and CD-Text for metadata.
  */
 
+#if !defined(_WIN32)
+#define _POSIX_C_SOURCE 200809L /* mkdir, chmod, geteuid */
+#endif
+
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#ifndef _WIN32
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 #include <madrip/madrip.h>
 
@@ -362,6 +371,44 @@ static char *slurp_text(const char *path)
     return text;
 }
 
+/* A directory to rip into that cannot be made: the rip says why. */
+static madrip_status rip_into(madrip_ctx *ctx, const char *dir)
+{
+    madrip_error err;
+    madrip_rip_options o;
+    struct seen s = {0};
+    options(&o, &s, dir);
+    o.formats = "pcm";
+    madrip_rip *rip = NULL;
+    CHECK_NEW(rip, madrip_rip_new(ctx, &o, NULL, &err), err);
+    if (!rip)
+        return MADRIP_OK;
+    CHECK_OK(madrip_rip_open(rip, &err), err);
+    madrip_status st = madrip_rip_run(rip, NULL, &err);
+    CHECK(st == err.status);
+    madrip_rip_free(rip);
+    return st;
+}
+
+static void test_unwritable(madrip_ctx *ctx)
+{
+    /* Under a file. */
+    FILE *f = fopen("rip-work/a-file", "wb");
+    CHECK(f != NULL);
+    if (f)
+        fclose(f);
+    CHECK(rip_into(ctx, "rip-work/a-file/rip") == MADRIP_ERR_NOT_FOUND);
+#ifndef _WIN32
+    /* Under a directory not to be written to, but by root. */
+    if (geteuid() == 0)
+        return;
+    mkdir("rip-work/read-only", 0755);
+    CHECK(chmod("rip-work/read-only", 0555) == 0);
+    CHECK(rip_into(ctx, "rip-work/read-only/rip") == MADRIP_ERR_PERMISSION);
+    chmod("rip-work/read-only", 0755);
+#endif
+}
+
 /* Tags edited by hand, over the release's (CD-Text's here). */
 static void test_edits(madrip_ctx *ctx)
 {
@@ -521,6 +568,7 @@ int main(int argc, char **argv)
     test_whole(ctx);
     test_cancel(ctx);
     test_edits(ctx);
+    test_unwritable(ctx);
     test_set_options(ctx);
     test_verify_methods(ctx);
     madrip_ctx_free(ctx);

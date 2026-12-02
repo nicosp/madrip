@@ -6,9 +6,18 @@
  * DISC.bin.
  */
 
+#if !defined(_WIN32)
+#define _POSIX_C_SOURCE 200809L /* chmod, geteuid */
+#endif
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#ifndef _WIN32
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 #include <madrip/madrip.h>
 
@@ -267,11 +276,11 @@ static void check_contexts(void)
 
     madrip_drive *d = NULL;
     CHECK(!(d = madrip_drive_open(a, "does-not-exist.cue", &err)) &&
-          err.status == MADRIP_ERR_OPEN);
+          err.status == MADRIP_ERR_NOT_FOUND);
     CHECK(ca.libcdio > 0 && cb.messages == 0);
     int seen = ca.messages;
     CHECK(!(d = madrip_drive_open(b, "does-not-exist.cue", &err)) &&
-          err.status == MADRIP_ERR_OPEN);
+          err.status == MADRIP_ERR_NOT_FOUND);
     CHECK(cb.libcdio > 0 && ca.messages == seen);
 
     /* Without a context, nothing opens. */
@@ -330,9 +339,45 @@ static void check_errors(madrip_drive *drive, const madrip_toc *toc)
     /* Opening something that is not there. */
     madrip_drive *none;
     CHECK(!(none = madrip_drive_open(ctx, "does-not-exist.cue", &err)) &&
-          err.status == MADRIP_ERR_OPEN);
+          err.status == MADRIP_ERR_NOT_FOUND);
     CHECK(none == NULL);
     CHECK(err.message[0] != '\0');
+}
+
+/* Why an image does not open: not there, a file where a directory would
+ * be, or not to be read. */
+static void check_open_errors(const char *cue)
+{
+    madrip_error err;
+    char path[4096];
+    snprintf(path, sizeof(path), "%s/x.cue", cue);
+    CHECK(!madrip_drive_open(ctx, path, &err) &&
+          err.status == MADRIP_ERR_NOT_FOUND);
+    CHECK(!madrip_drive_open(ctx, "no-such-dir/x.bin", &err) &&
+          err.status == MADRIP_ERR_NOT_FOUND);
+    /* A file that is there but no cue sheet: libcdio says nothing more. */
+    FILE *f = fopen("test-lib-garbage.cue", "wb");
+    if (f) {
+        fputs("garbage\n", f);
+        fclose(f);
+    }
+    CHECK(!madrip_drive_open(ctx, "test-lib-garbage.cue", &err) &&
+          err.status == MADRIP_ERR_OPEN);
+    remove("test-lib-garbage.cue");
+#ifndef _WIN32
+    /* Root reads it anyway. */
+    if (geteuid() == 0)
+        return;
+    const char *locked = "test-lib-locked.cue";
+    f = fopen(locked, "wb");
+    if (f)
+        fclose(f);
+    CHECK(f && chmod(locked, 0) == 0);
+    CHECK(!madrip_drive_open(ctx, locked, &err) &&
+          err.status == MADRIP_ERR_PERMISSION);
+    chmod(locked, 0600);
+    remove(locked);
+#endif
 }
 
 /* The libraries libmadrip says it uses: itself first, the optional ones
@@ -428,6 +473,7 @@ int main(int argc, char **argv)
     check_offsets(drive, &toc);
     check_errors(drive, &toc);
     check_contexts();
+    check_open_errors(argv[1]);
 
     madrip_drive_close(drive);
     free(bin);

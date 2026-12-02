@@ -270,26 +270,28 @@ static madrip_status copy_file(const char *from, const char *to,
 {
     FILE *in = madrip_fopen(from, "rb");
     if (!in)
-        return madrip_set_error(err, MADRIP_ERR_OPEN, "%s: cannot open",
-                                from);
+        return madrip_file_error(err, MADRIP_ERR_OPEN, from, "cannot open");
     FILE *out = madrip_fopen(to, "wb");
     if (!out) {
+        madrip_status st =
+            madrip_file_error(err, MADRIP_ERR_WRITE, to, "cannot create");
         fclose(in);
-        return madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot write",
-                                to);
+        return st;
     }
     unsigned char buf[65536];
     size_t n;
-    bool ok = true;
-    while (ok && (n = fread(buf, 1, sizeof(buf), in)) > 0)
-        ok = fwrite(buf, 1, n, out) == n;
-    ok = ok && !ferror(in);
+    bool written = true;
+    while (written && (n = fread(buf, 1, sizeof(buf), in)) > 0)
+        written = fwrite(buf, 1, n, out) == n;
+    bool read = !ferror(in);
     fclose(in);
     if (fclose(out) != 0)
-        ok = false;
-    return ok ? MADRIP_OK
-              : madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot copy to "
-                                 "%s", from, to);
+        written = false;
+    if (!read)
+        return madrip_set_error(err, MADRIP_ERR_READ, "%s: cannot read", from);
+    return written ? MADRIP_OK
+                   : madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write",
+                                      to);
 }
 
 /* The fixes in [@from, @to) of the disc's words: their range in @fixes. */
@@ -312,8 +314,7 @@ static madrip_status patch_file(const struct cue_file *cf, const char *path,
 {
     FILE *f = madrip_fopen(path, "r+b");
     if (!f)
-        return madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot write",
-                                path);
+        return madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot open");
     bool ok = true;
     for (size_t i = 0; i < count && ok; i++) {
         uint64_t at = cf->data_offset + 2 * (fixes[i].word - first_word);
@@ -333,7 +334,7 @@ static madrip_status patch_file(const struct cue_file *cf, const char *path,
     if (fclose(f) != 0)
         ok = false;
     return ok ? MADRIP_OK
-              : madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot write",
+              : madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write",
                                  path);
 }
 
@@ -412,7 +413,7 @@ static madrip_status reencode_flac(const madrip_repair_options *o,
     if (!r)
         st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     else if (!out)
-        st = madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot write", path);
+        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot create");
     if (st == MADRIP_OK) {
         r->enc = FLAC__stream_encoder_new();
         r->o = o;
@@ -431,8 +432,8 @@ static madrip_status reencode_flac(const madrip_repair_options *o,
              !FLAC__stream_encoder_set_metadata(e, blocks, nblocks)) ||
             FLAC__stream_encoder_init_FILE(e, out, NULL, NULL) !=
                 FLAC__STREAM_ENCODER_INIT_STATUS_OK) {
-            st = madrip_set_error(err, MADRIP_ERR_SINK,
-                                  "%s: cannot encode", path);
+            st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot encode",
+                                  path);
             if (e)
                 FLAC__stream_encoder_delete(e);
             r->enc = NULL;
@@ -443,11 +444,10 @@ static madrip_status reencode_flac(const madrip_repair_options *o,
     if (st == MADRIP_OK) {
         st = ripfiles_read_file(cf, reencode_feed, r, err);
         bool finished = FLAC__stream_encoder_finish(r->enc); /* closes */
-        if (st == MADRIP_OK && (r->failed || !finished))
-            st = madrip_set_error(err, MADRIP_ERR_SINK,
-                                  "%s: cannot encode (%s)", path,
-                                  FLAC__stream_encoder_get_resolved_state_string(
-                                      r->enc));
+        if (r->failed || (st == MADRIP_OK && !finished))
+            st = madrip_set_error(
+                err, MADRIP_ERR_WRITE, "%s: cannot encode (%s)", path,
+                FLAC__stream_encoder_get_resolved_state_string(r->enc));
         FLAC__stream_encoder_delete(r->enc);
     }
     if (out)
@@ -526,9 +526,10 @@ static madrip_status write_rip(const madrip_repair_options *o,
         if (!p)
             st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
         else if (exists(p))
-            st = madrip_set_error(err, MADRIP_ERR_SINK,
+            st = madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                   "%s is there already: the repaired rip "
-                                  "needs a directory of its own", p);
+                                  "needs a directory of its own",
+                                  p);
         free(p);
     }
     if (st == MADRIP_OK &&
@@ -598,7 +599,7 @@ static madrip_status write_rip(const madrip_repair_options *o,
             st = walk_files(&out, &w, err);
             ripfiles_free(&out);
             if (st == MADRIP_OK && k.crc != want_crc)
-                st = madrip_set_error(err, MADRIP_ERR_SINK,
+                st = madrip_set_error(err, MADRIP_ERR_WRITE,
                                       "the repaired rip, read back, is not "
                                       "the entry's (CRC %08lx, not %08lx)",
                                       (unsigned long)k.crc,

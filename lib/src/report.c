@@ -477,12 +477,11 @@ madrip_status madrip_cue_write(const char *path, const madrip_toc *toc,
     FILE *out = madrip_fopen(path, "wb");
     st = MADRIP_OK;
     if (!out)
-        st = madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot create",
-                              path);
+        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot create");
     if (st == MADRIP_OK && fwrite(b.s, 1, b.len, out) != b.len)
-        st = madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot write", path);
+        st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write", path);
     if (out && fclose(out) != 0 && st == MADRIP_OK)
-        st = madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot write", path);
+        st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write", path);
     madrip_strbuf_free(&b);
     if (st == MADRIP_OK)
         madrip_clear_error(err);
@@ -549,12 +548,11 @@ madrip_status madrip_cue_write_image(const char *path, const madrip_toc *toc,
     FILE *out = madrip_fopen(path, "wb");
     st = MADRIP_OK;
     if (!out)
-        st = madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot create",
-                              path);
+        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot create");
     if (st == MADRIP_OK && fwrite(b.s, 1, b.len, out) != b.len)
-        st = madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot write", path);
+        st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write", path);
     if (out && fclose(out) != 0 && st == MADRIP_OK)
-        st = madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot write", path);
+        st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write", path);
     madrip_strbuf_free(&b);
     if (st == MADRIP_OK)
         madrip_clear_error(err);

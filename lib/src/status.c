@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+#include <errno.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,8 +27,42 @@ const char *madrip_status_string(madrip_status status)
     case MADRIP_ERR_NETWORK:           return "network error";
     case MADRIP_ERR_PARSE:             return "unexpected answer";
     case MADRIP_ERR_UNSUPPORTED:       return "not supported by this build";
+    case MADRIP_ERR_PERMISSION:
+        return "permission denied";
+    case MADRIP_ERR_NOT_FOUND:
+        return "no such file, directory or drive";
+    case MADRIP_ERR_WRITE:
+        return "cannot write";
     }
     return "unknown error";
+}
+
+madrip_status madrip_errno_status(int error, madrip_status otherwise)
+{
+    switch (error) {
+    case ENOENT:
+    case ENOTDIR:
+        return MADRIP_ERR_NOT_FOUND;
+    case EACCES:
+    case EPERM:
+#ifdef EROFS
+    case EROFS:
+#endif
+        return MADRIP_ERR_PERMISSION;
+    default:
+        return otherwise;
+    }
+}
+
+madrip_status madrip_file_error(madrip_error *err, madrip_status otherwise,
+                                const char *path, const char *what)
+{
+    int error = errno;
+    madrip_status st = madrip_errno_status(error, otherwise);
+    if (error)
+        return madrip_set_error(err, st, "%s: %s: %s", path, what,
+                                strerror(error));
+    return madrip_set_error(err, st, "%s: %s", path, what);
 }
 
 const char *madrip_version(void)

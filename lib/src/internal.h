@@ -88,6 +88,17 @@ void madrip_clear_error(madrip_error *err);
  * it failed, into @err (which may be NULL); returns its status. */
 madrip_status madrip_error_forward(madrip_error *err, const madrip_error *from);
 
+/* What the error number @error (errno) says of a drive, file or
+ * directory that could not be opened or made: MADRIP_ERR_NOT_FOUND,
+ * MADRIP_ERR_PERMISSION, or else @otherwise. */
+madrip_status madrip_errno_status(int error, madrip_status otherwise);
+
+/* Report that @path could not be opened, made or written, @what ("cannot
+ * create") saying which, with errno's status (madrip_errno_status() with
+ * @otherwise) and reason.  Call it right after the call that failed. */
+madrip_status madrip_file_error(madrip_error *err, madrip_status otherwise,
+                                const char *path, const char *what);
+
 /* Whether the data track from LSN @start begins with an Apple partition
  * map: a hybrid disc's HFS side, which madrip can only keep raw. */
 bool madrip_data_track_has_hfs(madrip_drive *drive, int32_t start);

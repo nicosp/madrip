@@ -67,7 +67,7 @@ static madrip_status open_common(pcm_stream *s, FILE *file, uint64_t frames,
     s->wav = wav;
     s->frames_expected = frames;
     if (wav && !write_wav_header(file, frames))
-        return madrip_set_error(err, MADRIP_ERR_SINK,
+        return madrip_set_error(err, MADRIP_ERR_WRITE,
                                 "cannot write the WAV header");
     return MADRIP_OK;
 }
@@ -102,7 +102,7 @@ static madrip_status pcm_write(void *stream, const int16_t *samples,
         size_t n = frames < CHUNK_FRAMES ? frames : CHUNK_FRAMES;
         madrip_samples_to_le(samples, n * MADRIP_CHANNELS, s->buf);
         if (fwrite(s->buf, 4, n, s->file) != n)
-            return madrip_set_error(err, MADRIP_ERR_SINK, "cannot write");
+            return madrip_set_error(err, MADRIP_ERR_WRITE, "cannot write");
         s->frames_written += n;
         samples += n * MADRIP_CHANNELS;
         frames -= n;
@@ -126,12 +126,12 @@ static madrip_status wav_finish(void *stream, madrip_error *err)
         return MADRIP_OK;
     int64_t end = madrip_ftell64(s->file);
     if (end < 0 || madrip_fseek64(s->file, 0, SEEK_SET) != 0)
-        return madrip_set_error(err, MADRIP_ERR_SINK,
+        return madrip_set_error(err, MADRIP_ERR_WRITE,
                                 "the WAV header gives the wrong length, and "
                                 "the output cannot be rewound to fix it");
     if (!write_wav_header(s->file, s->frames_written) ||
         madrip_fseek64(s->file, end, SEEK_SET) != 0)
-        return madrip_set_error(err, MADRIP_ERR_SINK,
+        return madrip_set_error(err, MADRIP_ERR_WRITE,
                                 "cannot rewrite the WAV header");
     return MADRIP_OK;
 }

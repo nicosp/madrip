@@ -4,6 +4,7 @@
  */
 
 #include <ctype.h>
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -97,13 +98,23 @@ madrip_drive *madrip_drive_open(madrip_ctx *ctx, const char *device,
     if (device && !*device)
         device = NULL; /* the default drive, named as libcdio names it */
 
+    /* libcdio does not say why it failed, but leaves errno (or on
+     * Windows, for a drive, GetLastError()) as the call that did. */
+    errno = 0;
+#ifdef _WIN32
+    SetLastError(ERROR_SUCCESS);
+#endif
     CdIo_t *cdio = open_cdio(device);
     if (!cdio) {
-        if (device)
+        int error = madrip_system_error();
+        if (!device)
+            madrip_set_error(err, MADRIP_ERR_OPEN, "no CD drive found");
+        else if (error)
+            madrip_set_error(err, madrip_errno_status(error, MADRIP_ERR_OPEN),
+                             "cannot open \"%s\": %s", device, strerror(error));
+        else
             madrip_set_error(err, MADRIP_ERR_OPEN, "cannot open \"%s\"",
                              device);
-        else
-            madrip_set_error(err, MADRIP_ERR_OPEN, "no CD drive found");
         return NULL;
     }
 

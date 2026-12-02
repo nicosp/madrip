@@ -1048,13 +1048,19 @@ static madrip_status save_cover(madrip_rip *r, const char *dir, bool partial,
         return MADRIP_OK;
     }
     FILE *f = madrip_fopen(path, "wb");
-    bool ok = f && fwrite(r->cover, 1, r->cover_picture.size, f) ==
-                       r->cover_picture.size;
-    if (f && fclose(f) != 0)
+    if (!f) {
+        madrip_status st =
+            madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot create");
+        free(path);
+        return st;
+    }
+    bool ok =
+        fwrite(r->cover, 1, r->cover_picture.size, f) == r->cover_picture.size;
+    if (fclose(f) != 0)
         ok = false;
-    madrip_status st = ok ? MADRIP_OK
-                          : madrip_set_error(err, MADRIP_ERR_SINK,
-                                             "%s: cannot write", path);
+    madrip_status st =
+        ok ? MADRIP_OK
+           : madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write", path);
     free(path);
     return st;
 }
@@ -1413,8 +1419,8 @@ static madrip_status read_once(madrip_rip *r, int n, const madrip_track *t,
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     snprintf(tr->path, len, "%s" READ_SUFFIX "%d", beside, which);
     if (!(tr->f = madrip_fopen(tr->path, "w+b")))
-        return madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot create",
-                                tr->path);
+        return madrip_file_error(err, MADRIP_ERR_WRITE, tr->path,
+                                 "cannot create");
 
     madrip_checksum checksum;
     checksum_start(r, n, frames, &checksum);
@@ -1478,8 +1484,9 @@ static madrip_status read_once(madrip_rip *r, int n, const madrip_track *t,
     madrip_status st = n ? madrip_read_track(r->drive, &r->toc, n, &ro, &e)
                          : madrip_read_audio(r->drive, 0, t->length, &ro, &e);
     tr->seconds = (double)(madrip_monotonic_ms() - began) / 1000.0;
-    if (st == MADRIP_ERR_SINK)
-        return madrip_set_error(err, st, "%s: cannot write", tr->path);
+    if (st == MADRIP_ERR_SINK) /* the temporary file's */
+        return madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write",
+                                tr->path);
     if (st != MADRIP_OK)
         return madrip_set_error(err, st, "track %d: %s", n, e.message);
     madrip_checksum_result(&checksum, &tr->sums);
@@ -1654,17 +1661,18 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
     if (!buf)
         st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     else if (fflush(use->f) != 0 || fseek(use->f, 0, SEEK_SET) != 0)
-        st = madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot read back",
+        st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot read back",
                               use->path);
     for (uint64_t left = frames; st == MADRIP_OK && left;) {
         size_t want = left < CHUNK ? (size_t)left : CHUNK;
         if (fread(buf, 4, want, use->f) != want)
-            st = madrip_set_error(err, MADRIP_ERR_SINK, "%s: cut short",
+            st = madrip_set_error(err, MADRIP_ERR_READ, "%s: cut short",
                                   use->path);
         else if (to(to_opaque, buf, want) != 0) {
-            madrip_writer_error(writer, &e);
-            st = madrip_set_error(err, MADRIP_ERR_SINK, "track %d: %s", n,
-                                  e.message);
+            /* The files' writer's error, or ReplayGain's. */
+            if (madrip_writer_error(writer, &e) == MADRIP_OK)
+                madrip_set_error(&e, MADRIP_ERR_SINK, "cannot measure");
+            st = madrip_set_error(err, e.status, "track %d: %s", n, e.message);
         }
         left -= want;
         if (st == MADRIP_OK &&
@@ -1853,7 +1861,7 @@ static madrip_status rip_image(madrip_rip *r, madrip_error *err)
         ro.offset = r->offset;
         st = madrip_read_audio(r->drive, 0, first->start, &ro, &e);
         if (st == MADRIP_ERR_SINK)
-            madrip_writer_error(r->image, &e);
+            st = madrip_writer_error(r->image, &e);
         if (st != MADRIP_OK)
             return madrip_set_error(err, st, "before track 1: %s",
                                     e.message);
@@ -2341,25 +2349,27 @@ static madrip_status write_data(void *opaque, const void *data, size_t size,
 {
     return fwrite(data, 1, size, opaque) == size
                ? MADRIP_OK
-               : madrip_set_error(err, MADRIP_ERR_SINK, "cannot write");
+               : madrip_set_error(err, MADRIP_ERR_WRITE, "cannot write");
 }
 
 static madrip_status file_crc32(const char *path, uint32_t *crc,
                                 madrip_error *err)
 {
     FILE *f = madrip_fopen(path, "rb");
+    if (!f)
+        return madrip_file_error(err, MADRIP_ERR_OPEN, path, "cannot open");
     unsigned char *buf = malloc(1 << 16);
     *crc = 0;
     size_t n;
-    while (f && buf && (n = fread(buf, 1, 1 << 16, f)) > 0)
+    while (buf && (n = fread(buf, 1, 1 << 16, f)) > 0)
         *crc = madrip_crc32(*crc, buf, n);
-    bool ok = f && buf && !ferror(f);
-    if (f)
-        fclose(f);
+    bool ok = buf && !ferror(f);
+    fclose(f);
     free(buf);
     return ok ? MADRIP_OK
-              : madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot read",
-                                 path);
+           : buf
+               ? madrip_set_error(err, MADRIP_ERR_READ, "%s: cannot read", path)
+               : madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
 }
 
 /* The files of the ISO at @*path into a directory of the same name, the
@@ -2399,9 +2409,10 @@ static madrip_status extract_data(madrip_rip *r, int n, char **path,
         n, e.message);
     free(target);
     if (madrip_rename(*path, iso) != 0) {
-        madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot write", iso);
+        madrip_status st =
+            madrip_file_error(err, MADRIP_ERR_WRITE, iso, "cannot write");
         free(iso);
-        return MADRIP_ERR_SINK;
+        return st;
     }
     free(*path);
     *path = iso;
@@ -2494,24 +2505,25 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
 
     memset(d, 0, sizeof(*d));
     d->paths[0] = path;
-    FILE *f = madrip_path_make_parents(path, err) == MADRIP_OK
-                  ? madrip_fopen(path, "wb")
-                  : NULL;
+    st = madrip_path_make_parents(path, err);
+    FILE *f = st == MADRIP_OK ? madrip_fopen(path, "wb") : NULL;
     if (!f) {
-        madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot write", path);
+        if (st == MADRIP_OK)
+            st =
+                madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot create");
         free(path);
         d->paths[0] = NULL;
-        return MADRIP_ERR_SINK;
+        return st;
     }
     struct progress p = {r, n, 0, 1, false};
     st = madrip_read_data_track(r->drive, &r->toc, n, mode,
                                 r->o.max_retries, write_data, f, on_progress,
                                 &p, &d->pub.data, err);
     if (fclose(f) != 0 && st == MADRIP_OK)
-        st = madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot write", path);
+        st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write", path);
     if (st != MADRIP_OK) {
-        if (err && err->status == MADRIP_ERR_SINK)
-            madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot write", path);
+        if (st == MADRIP_ERR_WRITE)
+            madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write", path);
         madrip_remove(path);
         free(path);
         d->paths[0] = NULL;
@@ -2672,17 +2684,19 @@ static madrip_status write_reports(madrip_rip *r, bool whole,
         }
 
         snprintf(path, n, "%s/%s.log", dir, log_name ? log_name : name);
-        FILE *f = madrip_path_make_parents(path, err) == MADRIP_OK
-                      ? madrip_fopen(path, "wb")
-                      : NULL;
+        st = madrip_path_make_parents(path, err);
+        FILE *f = st == MADRIP_OK ? madrip_fopen(path, "wb") : NULL;
+        if (!f && st == MADRIP_OK)
+            st =
+                madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot create");
         bool ok = f && fwrite(log.s, 1, log.len, f) == log.len &&
                   fprintf(f, "%s\n", sum) >= 0;
         if (f && fclose(f) != 0)
             ok = false;
-        if (!ok)
-            st = madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot write",
+        if (st == MADRIP_OK && !ok)
+            st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write",
                                   path);
-        else if (k == 0 && !(r->log_path = madrip_strdup(path)))
+        if (st == MADRIP_OK && k == 0 && !(r->log_path = madrip_strdup(path)))
             st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
         if (st == MADRIP_OK)
             st = save_cover(r, dir, !whole, err);

@@ -16,7 +16,8 @@
 bool madrip_parse_bool(const char *value, bool *out);
 bool madrip_parse_int(const char *value, long min, long max, long *out);
 
-/* Files, with UTF-8 names on Windows too. */
+/* Files, with UTF-8 names on Windows too.  What fails sets errno, from
+ * GetLastError() where Windows' call is not the C library's. */
 FILE *madrip_fopen(const char *path, const char *mode);
 int madrip_remove(const char *path);
 /* Rename @from to @to, replacing @to. */
@@ -27,6 +28,9 @@ int madrip_mkdir(const char *path);
  * -1 if it cannot be listed. */
 int madrip_dir_each(const char *dir, void (*fn)(void *opaque, const char *name),
                     void *opaque);
+/* errno after a call that failed, or on Windows, if it is 0, what
+ * GetLastError() says, as an errno: for libraries that use either. */
+int madrip_system_error(void);
 /* Seconds since @path was last changed; false if it cannot be told. */
 bool madrip_file_age(const char *path, int64_t *seconds);
 int madrip_fseek64(FILE *f, int64_t offset, int whence);

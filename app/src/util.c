@@ -39,6 +39,23 @@ madrip_status app_error_forward(madrip_error *err, const madrip_error *from)
     return from->status;
 }
 
+madrip_status app_errno_status(int error, madrip_status otherwise)
+{
+    switch (error) {
+    case ENOENT:
+    case ENOTDIR:
+        return MADRIP_ERR_NOT_FOUND;
+    case EACCES:
+    case EPERM:
+#ifdef EROFS
+    case EROFS:
+#endif
+        return MADRIP_ERR_PERMISSION;
+    default:
+        return otherwise;
+    }
+}
+
 char *app_strdup(const char *s)
 {
     size_t n = strlen(s) + 1;
@@ -94,9 +111,12 @@ static wchar_t *widen(const char *s)
 FILE *app_fopen(const char *path, const char *mode)
 {
     wchar_t *wpath = widen(path), *wmode = widen(mode);
+    errno = EINVAL; /* not UTF-8, unless _wfopen() says otherwise */
     FILE *f = wpath && wmode ? _wfopen(wpath, wmode) : NULL;
+    int error = errno;
     free(wpath);
     free(wmode);
+    errno = error;
     return f;
 }
 

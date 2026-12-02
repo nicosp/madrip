@@ -381,7 +381,8 @@ madrip_config *madrip_config_load(const char *path, bool missing_ok,
             }
             return c;
         }
-        app_error(err, MADRIP_ERR_OPEN, "%s: %s", path, strerror(errno));
+        app_error(err, app_errno_status(errno, MADRIP_ERR_OPEN), "%s: %s", path,
+                  strerror(errno));
         return NULL;
     }
 
@@ -408,7 +409,7 @@ madrip_config *madrip_config_load(const char *path, bool missing_ok,
     if (failed || read_error) {
         free(text);
         if (read_error)
-            app_error(err, MADRIP_ERR_OPEN, "%s: cannot read", path);
+            app_error(err, MADRIP_ERR_READ, "%s: cannot read", path);
         else
             app_error(err,
                       cap > MAX_FILE_SIZE ? MADRIP_ERR_PARSE
@@ -686,8 +687,8 @@ madrip_status madrip_config_save(const madrip_config *c, const char *path,
     errno = 0;
     FILE *f = app_fopen(tmp, "wb");
     if (!f) {
-        st = app_error(err, MADRIP_ERR_OPEN, "%s: %s", tmp,
-                              strerror(errno));
+        st = app_error(err, app_errno_status(errno, MADRIP_ERR_WRITE), "%s: %s",
+                       tmp, strerror(errno));
         free(tmp);
         return st;
     }
@@ -698,8 +699,7 @@ madrip_status madrip_config_save(const madrip_config *c, const char *path,
     ok = fclose(f) == 0 && ok;
     if (!ok || app_rename(tmp, path) != 0) {
         app_remove(tmp);
-        st = app_error(err, MADRIP_ERR_OPEN, "%s: cannot write",
-                              path);
+        st = app_error(err, MADRIP_ERR_WRITE, "%s: cannot write", path);
         free(tmp);
         return st;
     }

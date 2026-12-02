@@ -210,7 +210,7 @@ static madrip_status flac_open(void *stream, const void *settings,
         s->encoder, write_cb, seekable ? seek_cb : NULL,
         seekable ? tell_cb : NULL, NULL, s);
     if (init != FLAC__STREAM_ENCODER_INIT_STATUS_OK)
-        return madrip_set_error(err, MADRIP_ERR_SINK, "flac: %s",
+        return madrip_set_error(err, MADRIP_ERR_WRITE, "flac: %s",
                                 FLAC__StreamEncoderInitStatusString[init]);
     return MADRIP_OK;
 }
@@ -225,7 +225,7 @@ static madrip_status flac_write(void *stream, const int16_t *samples,
             s->buf[i] = samples[i];
         if (!FLAC__stream_encoder_process_interleaved(s->encoder, s->buf,
                                                       (uint32_t)n))
-            return madrip_set_error(err, MADRIP_ERR_SINK, "flac: %s",
+            return madrip_set_error(err, MADRIP_ERR_WRITE, "flac: %s",
                                     encoder_state(s));
         samples += n * MADRIP_CHANNELS;
         frames -= n;
@@ -237,7 +237,7 @@ static madrip_status flac_finish(void *stream, madrip_error *err)
 {
     flac_stream *s = stream;
     if (!FLAC__stream_encoder_finish(s->encoder))
-        return madrip_set_error(err, MADRIP_ERR_SINK, "flac: %s",
+        return madrip_set_error(err, MADRIP_ERR_WRITE, "flac: %s",
                                 encoder_state(s));
     return MADRIP_OK;
 }
@@ -302,12 +302,12 @@ static madrip_status flac_update_tags(const void *settings, const char *path,
         goto out;
     }
     if (!(f = madrip_fopen(path, "r+b"))) {
-        st = madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot open", path);
+        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot open");
         goto out;
     }
     if (!FLAC__metadata_chain_read_with_callbacks(chain, f, io)) {
         st = madrip_set_error(
-            err, MADRIP_ERR_SINK, "%s: %s", path,
+            err, MADRIP_ERR_READ, "%s: %s", path,
             FLAC__Metadata_ChainStatusString[FLAC__metadata_chain_status(
                 chain)]);
         goto out;
@@ -353,8 +353,8 @@ static madrip_status flac_update_tags(const void *settings, const char *path,
         memcpy(tmp_path, path, n);
         memcpy(tmp_path + n, ".tmp", 5);
         if (!(tmp = madrip_fopen(tmp_path, "w+b"))) {
-            st = madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot create",
-                                  tmp_path);
+            st = madrip_file_error(err, MADRIP_ERR_WRITE, tmp_path,
+                                   "cannot create");
             goto out;
         }
         ok = FLAC__metadata_chain_write_with_callbacks_and_tempfile(
@@ -362,7 +362,7 @@ static madrip_status flac_update_tags(const void *settings, const char *path,
     }
     if (!ok) {
         st = madrip_set_error(
-            err, MADRIP_ERR_SINK, "%s: %s", path,
+            err, MADRIP_ERR_WRITE, "%s: %s", path,
             FLAC__Metadata_ChainStatusString[FLAC__metadata_chain_status(
                 chain)]);
         goto out;
@@ -370,16 +370,14 @@ static madrip_status flac_update_tags(const void *settings, const char *path,
 
 out:
     if (f && fclose(f) != 0 && st == MADRIP_OK)
-        st = madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot write",
-                              path);
+        st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write", path);
     if (tmp) {
         if (fclose(tmp) != 0 && st == MADRIP_OK)
-            st = madrip_set_error(err, MADRIP_ERR_SINK, "%s: cannot write",
+            st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write",
                                   tmp_path);
         if (st == MADRIP_OK && madrip_rename(tmp_path, path) != 0)
-            st = madrip_set_error(err, MADRIP_ERR_SINK,
-                                  "%s: cannot replace it with %s", path,
-                                  tmp_path);
+            st = madrip_file_error(err, MADRIP_ERR_WRITE, path,
+                                   "cannot replace it");
         if (st != MADRIP_OK)
             madrip_remove(tmp_path);
     }
