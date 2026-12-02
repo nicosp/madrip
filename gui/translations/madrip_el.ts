@@ -136,6 +136,26 @@ Settings, Output, Directory changes it</source>
 Αλλάζει από Ρυθμίσεις, Έξοδος, Κατάλογος</translation>
         </message>
         <message>
+            <source>Tick all</source>
+            <translation type="unfinished">Επιλογή όλων</translation>
+        </message>
+        <message>
+            <source>Untick all</source>
+            <translation type="unfinished">Αποεπιλογή όλων</translation>
+        </message>
+        <message>
+            <source>Tick only track %1</source>
+            <translation type="unfinished">Επιλογή μόνο του κομματιού %1</translation>
+        </message>
+        <message>
+            <source>Tick every track</source>
+            <translation type="unfinished">Επιλογή κάθε κομματιού</translation>
+        </message>
+        <message>
+            <source>Untick every track</source>
+            <translation type="unfinished">Αποεπιλογή κάθε κομματιού</translation>
+        </message>
+        <message>
             <source>Menu</source>
             <translation type="unfinished">Μενού</translation>
         </message>

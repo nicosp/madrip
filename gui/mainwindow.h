@@ -8,6 +8,8 @@
 
 #include <QElapsedTimer>
 #include <QMainWindow>
+
+#include <functional>
 #include <QThread>
 #include <QVector>
 
@@ -117,6 +119,10 @@ private:
     void togglePlay(int row);
     /* The play buttons as the player is: ■ on the one playing. */
     void showPlaying();
+    /* Tick the tracks that @tick says to, of those the user may tick. */
+    void setTicks(const std::function<bool(int row)> &tick);
+    /* The tick column's header as the ticks are: all, none, some. */
+    void showTickHeader();
     /* What the empty track list says, as the disc is. */
     void showPlaceholder(const QString &text);
     /* Where rips go, as the settings say now, in the status bar. */

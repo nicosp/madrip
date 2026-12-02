@@ -373,6 +373,48 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
                     hidden->setCheckState(item->checkState());
                 }
             });
+    connect(table_, &QTableWidget::itemChanged, this,
+            [this](QTableWidgetItem *item) {
+                if (item->column() == Rip)
+                    showTickHeader();
+            });
+    /* Every track at once: the tick column's header ticks them all, or,
+       all ticked, none; the list's menu, all, none, or only one. */
+    table_->horizontalHeader()->setSectionsClickable(true);
+    connect(table_->horizontalHeader(), &QHeaderView::sectionClicked, this,
+            [this](int column) {
+                if (column != Rip || busy_)
+                    return;
+                bool all = true;
+                for (int row = 0; row < table_->rowCount(); row++) {
+                    QTableWidgetItem *t = table_->item(row, Rip);
+                    if (t && t->data(TickableRole).toBool() &&
+                        t->checkState() != Qt::Checked)
+                        all = false;
+                }
+                setTicks([all](int) { return !all; });
+            });
+    table_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(table_, &QWidget::customContextMenuRequested, this,
+            [this](const QPoint &at) {
+                if (busy_ || table_->rowCount() == 0)
+                    return;
+                QMenu ticks(this);
+                ticks.addAction(tr("Tick all"), this,
+                               [this] { setTicks([](int) { return true; }); });
+                ticks.addAction(tr("Untick all"), this,
+                               [this] { setTicks([](int) { return false; }); });
+                int row = table_->rowAt(at.y());
+                QTableWidgetItem *t = row >= 0 ? table_->item(row, Rip) : nullptr;
+                if (t && t->data(TickableRole).toBool()) {
+                    int number = disc_.tracks[row].number;
+                    ticks.addAction(tr("Tick only track %1").arg(number), this,
+                                   [this, row] {
+                                       setTicks([row](int r) { return r == row; });
+                                   });
+                }
+                ticks.exec(table_->viewport()->mapToGlobal(at));
+            });
 
     /* The worker, on its thread. */
     qRegisterMetaType<DiscInfo>();
@@ -1030,6 +1072,43 @@ void MainWindow::showTracks()
         }
     }
     showPlaying();
+    showTickHeader();
+}
+
+void MainWindow::setTicks(const std::function<bool(int row)> &tick)
+{
+    for (int row = 0; row < table_->rowCount(); row++) {
+        QTableWidgetItem *t = table_->item(row, Rip);
+        /* The hidden track's follows track 1's (itemChanged). */
+        if (t && t->data(TickableRole).toBool())
+            t->setCheckState(tick(row) ? Qt::Checked : Qt::Unchecked);
+    }
+    showTickHeader();
+}
+
+void MainWindow::showTickHeader()
+{
+    int ticked = 0, tickable = 0;
+    for (int row = 0; row < table_->rowCount(); row++) {
+        QTableWidgetItem *t = table_->item(row, Rip);
+        if (t && t->data(TickableRole).toBool()) {
+            tickable++;
+            ticked += t->checkState() == Qt::Checked;
+        }
+    }
+    QTableWidgetItem *header = table_->horizontalHeaderItem(Rip);
+    if (!header) {
+        header = new QTableWidgetItem;
+        table_->setHorizontalHeaderItem(Rip, header);
+    }
+    /* All, none, some: as a box would show them. */
+    header->setText(!tickable           ? QString()
+                    : ticked == tickable ? QStringLiteral("\u2611")  /* ☑ */
+                    : ticked == 0        ? QStringLiteral("\u2610")  /* ☐ */
+                                         : QStringLiteral("\u229f")); /* ⊟ */
+    header->setToolTip(ticked == tickable && tickable
+                           ? tr("Untick every track")
+                           : tr("Tick every track"));
 }
 
 void MainWindow::togglePlay(int row)

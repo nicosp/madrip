@@ -14,6 +14,7 @@
 #include <QFile>
 #include <QVector>
 #include <QLabel>
+#include <QHeaderView>
 #include <QKeySequence>
 #include <QFileInfo>
 #include <QLineEdit>
@@ -144,6 +145,29 @@ void TestGui::readAndRip()
     QCOMPARE(table->item(0, 3)->text(), QString());
     release->setCurrentIndex(1);
     QCOMPARE(table->item(0, 3)->text(), QStringLiteral("First"));
+
+    /* The tick column's header: all ticked, a click unticks them all,
+     * another ticks them all; one unticked, it says some. */
+    {
+        QHeaderView *header = table->horizontalHeader();
+        auto ticked = [table] {
+            int n = 0;
+            for (int row = 0; row < table->rowCount(); row++)
+                n += table->item(row, 0)->checkState() == Qt::Checked;
+            return n;
+        };
+        QCOMPARE(ticked(), 3);
+        QCOMPARE(table->horizontalHeaderItem(0)->text(), QStringLiteral("\u2611"));
+        emit header->sectionClicked(0);
+        QCOMPARE(ticked(), 0);
+        QCOMPARE(table->horizontalHeaderItem(0)->text(), QStringLiteral("\u2610"));
+        emit header->sectionClicked(0);
+        QCOMPARE(ticked(), 3);
+        table->item(1, 0)->setCheckState(Qt::Unchecked);
+        QCOMPARE(table->horizontalHeaderItem(0)->text(), QStringLiteral("\u229f"));
+        emit header->sectionClicked(0); /* some: all */
+        QCOMPARE(ticked(), 3);
+    }
 
     /* Tracks 1 and 2. */
     table->item(2, 0)->setCheckState(Qt::Unchecked);
