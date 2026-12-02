@@ -180,6 +180,33 @@ void TestGui::settingsKeepTheFile()
     /* Nothing changed, so nothing was rewritten. */
     QCOMPARE(readFile(conf), text);
 
+    /* An empty field, clicked into, gets its default; left unchanged, it
+     * is empty again; changed, it keeps the change. */
+    {
+        SettingsDialog d(ctx, conf, conf);
+        d.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&d));
+        QLineEdit *retries = nullptr;
+        for (auto *e : d.findChildren<QLineEdit *>())
+            if (e->placeholderText() == QLatin1String("20"))
+                retries = e;
+        QVERIFY(retries && retries->text().isEmpty());
+        auto *tabs = d.findChild<QTabWidget *>();
+        for (int i = 0; i < tabs->count(); i++)
+            if (tabs->tabText(i) == QLatin1String("Drive"))
+                tabs->setCurrentIndex(i);
+        retries->setFocus();
+        QTRY_COMPARE(retries->text(), QStringLiteral("20"));
+        tabs->setFocus();
+        QTRY_VERIFY(retries->text().isEmpty());
+        retries->setFocus();
+        QTRY_COMPARE(retries->text(), QStringLiteral("20"));
+        retries->setText(QStringLiteral("30"));
+        tabs->setFocus();
+        QTRY_VERIFY(!retries->hasFocus());
+        QCOMPARE(retries->text(), QStringLiteral("30"));
+    }
+
     /* The Output and Metadata tabs, as they look. */
     {
         SettingsDialog d(ctx, conf, conf);

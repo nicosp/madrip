@@ -404,6 +404,19 @@ bool SettingsDialog::eventFilter(QObject *watched, QEvent *event)
             text->moveCursor(QTextCursor::End);
         }
     }
+    /* Left as the default: empty again, the default shown greyed, the
+     * setting unset. */
+    if (event->type() == QEvent::FocusOut) {
+        QString fallback = watched->property("fallback").toString();
+        if (auto *line = qobject_cast<QLineEdit *>(watched);
+            line && !fallback.isEmpty() && line->text() == fallback)
+            line->clear();
+        if (auto *text = qobject_cast<QPlainTextEdit *>(watched);
+            text && !fallback.isEmpty() &&
+            text->toPlainText().remove(QLatin1Char('\n')).trimmed() ==
+                fallback)
+            text->clear();
+    }
     return QDialog::eventFilter(watched, event);
 }
 

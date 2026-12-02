@@ -42,7 +42,8 @@ public:
     ~SettingsDialog() override;
 
 protected:
-    /* An empty field, focused, gets its default to edit. */
+    /* An empty field, focused, gets its default to edit; left unchanged,
+     * it is empty again. */
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private slots:
