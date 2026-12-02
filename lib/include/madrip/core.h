@@ -210,7 +210,9 @@ MADRIP_API madrip_status madrip_drive_set_speed(madrip_drive *drive,
                                                 int speed,
                                                 madrip_error *err);
 
-/** What the drive reports about itself.  Empty strings for an image. */
+/** What the drive reports about itself (SCSI's INQUIRY: 8, 16 and 4
+ * characters, which the fields hold whole).  Empty strings for an
+ * image. */
 typedef struct madrip_drive_info {
     char vendor[9];   /**< Its maker, trailing spaces taken off. */
     char model[17];   /**< Its product name, likewise. */

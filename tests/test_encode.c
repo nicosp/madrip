@@ -384,7 +384,8 @@ static void test_encoders(madrip_drive *drive, const madrip_toc *toc)
     madrip_writer *w = NULL;
     CHECK_OK(madrip_writer_open(&w, 3, out, paths, tags, frames, &err), err);
     uint64_t counted = 0;
-    madrip_tee tee = {0};
+    madrip_tee tee;
+    madrip_tee_init(&tee);
     CHECK(madrip_tee_add(&tee, madrip_writer_sink, w));
     CHECK(madrip_tee_add(&tee, count_sink, &counted));
     madrip_read_options o;

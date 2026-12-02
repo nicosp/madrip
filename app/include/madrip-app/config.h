@@ -194,7 +194,8 @@ typedef struct madrip_config_key {
     /** What applies when it is not set, as text; NULL where there is no
      * one value (the default drive, say): description says. */
     const char *fallback;
-    /** The command line's option for it: "--paranoia". */
+    /** The command line's option for it: "--paranoia"; NULL for one it
+     * has none for (the window's, [gui]). */
     const char *option;
     const char *description; /**< what it does, for help */
 } madrip_config_key;

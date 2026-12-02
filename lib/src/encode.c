@@ -368,6 +368,12 @@ void madrip_writer_abort(madrip_writer *writer)
 
 /* --------------------------------------------------------------------- */
 
+void madrip_tee_init(madrip_tee *tee)
+{
+    if (tee)
+        memset(tee, 0, sizeof(*tee));
+}
+
 bool madrip_tee_add(madrip_tee *tee, madrip_pcm_sink sink, void *opaque)
 {
     if (!tee || !sink || tee->count >= MADRIP_TEE_MAX)

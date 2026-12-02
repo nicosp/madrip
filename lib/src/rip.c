@@ -1431,7 +1431,8 @@ static madrip_status read_once(madrip_rip *r, int n, const madrip_track *t,
 
     madrip_checksum checksum;
     checksum_start(r, n, frames, &checksum);
-    madrip_tee tee = {0};
+    madrip_tee tee;
+    madrip_tee_init(&tee);
     madrip_tee_add(&tee, madrip_checksum_sink, &checksum);
     /* For other pressings: the samples at its ends, kept. */
     r->cap_track = -1;
@@ -1641,7 +1642,8 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
         st = madrip_set_error(err, st, "track %d: %s", n, e.message);
         goto out;
     }
-    madrip_tee written = {0};
+    madrip_tee written;
+    madrip_tee_init(&written);
     madrip_tee_add(&written, madrip_writer_sink, writer);
     if (r->rg) {
         if ((st = madrip_replaygain_start_track(r->rg, err)) != MADRIP_OK) {

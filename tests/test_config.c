@@ -316,7 +316,10 @@ static void test_schema(madrip_ctx *ctx)
     size_t count = 0;
     for (const madrip_config_key *k; (k = madrip_config_schema(count));
          count++) {
-        CHECK(k->section && k->key && k->option && k->description);
+        CHECK(k->section && k->key && k->description);
+        /* A command-line option for each, but the window's own. */
+        CHECK(k->option ? strcmp(k->section, "gui") != 0
+                        : strcmp(k->section, "gui") == 0);
         CHECK(madrip_config_schema_find(k->section, k->key) == k);
         /* Each default is a value of its own type. */
         if (k->fallback &&

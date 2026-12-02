@@ -164,7 +164,7 @@ MADRIP_API void madrip_writer_abort(madrip_writer *writer);
 /** Several sinks fed the same audio, in order.  The first to fail stops
  * the read. */
 typedef struct madrip_tee {
-    size_t count; /**< Sinks added; 0 in a zeroed tee, to start with. */
+    size_t count; /**< Sinks added. */
     /** The sinks, in order, each with its opaque pointer. */
     struct {
         madrip_pcm_sink sink;
@@ -172,6 +172,8 @@ typedef struct madrip_tee {
     } sinks[MADRIP_TEE_MAX];
 } madrip_tee;
 
+/** An empty tee, to add sinks to (as one zeroed, `= {0}`, is). */
+MADRIP_API void madrip_tee_init(madrip_tee *tee);
 /** Add a sink; false when the tee is full. */
 MADRIP_API bool madrip_tee_add(madrip_tee *tee, madrip_pcm_sink sink,
                                void *opaque);

@@ -1398,7 +1398,7 @@ static bool override(struct options *o, const char *section, const char *key,
         return true;
     /* Named as it was given: the option, not the setting. */
     const madrip_config_key *k = madrip_config_schema_find(section, key);
-    if (k)
+    if (k && k->option)
         fprintf(stderr, "madrip: %.*s: %s\n",
                 (int)strcspn(k->option, ","), k->option, err.message);
     else
@@ -1596,7 +1596,9 @@ static void print_config(const madrip_config *c, const char *path,
         else
             printf("  (not set)\n");
         char about[512];
-        snprintf(about, sizeof(about), "%s: %s", k->option, k->description);
+        /* No option on the command line: the window's. */
+        snprintf(about, sizeof(about), "%s: %s",
+                 k->option ? k->option : "the window's", k->description);
         print_wrapped(about, 4);
     }
     /* Formats' and providers' options, tags, and what madrip does not

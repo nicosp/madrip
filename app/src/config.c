@@ -815,11 +815,11 @@ static const madrip_config_key schema[] = {
                "peak."},
 
     {"gui", "theme", MADRIP_CONFIG_CHOICE, "auto|light|dark", 0, 0, "auto",
-     "madrip-gui",
+     NULL,
      "The window's colours: the system's (auto, following it as it "
      "changes), light or dark."},
     {"gui", "language", MADRIP_CONFIG_STRING, NULL, 0, 0, "auto",
-     "madrip-gui",
+     NULL,
      "The window's language: the system's (auto), or one such as en or el; "
      "English where there is no translation."},
 

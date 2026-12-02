@@ -243,8 +243,9 @@ QWidget *SettingsDialog::schemaTab(const QStringList &sections,
         f.section = str(k->section);
         f.key = str(k->key);
         QString current = str(madrip_config_get(config_, k->section, k->key));
-        QString tip = str(k->description) + QStringLiteral("\n(") +
-                      str(k->option) + QLatin1Char(')');
+        QString tip = str(k->description);
+        if (k->option) /* the command line's, where it has one */
+            tip += QStringLiteral("\n(") + str(k->option) + QLatin1Char(')');
         QString fallback = k->fallback ? str(k->fallback) : tr("not set");
         QWidget *field;
 
