@@ -66,12 +66,17 @@ typedef struct madrip_cue_file {
  * format names no encoding, and readers such as libcdio's take a BOM for
  * part of the first keyword.  A '"' in a name becomes '\''.
  *
+ * @param path the cue sheet's, written over.
+ * @param toc the disc's.
+ * @param album the album's tags (MADRIP_CUE_ALBUM_TAGS), or NULL.
  * @param files every audio track of the disc's audio session, in order:
  *   a cue sheet of some tracks only would misplace the pregaps.  Before
  *   them may come number 0's: the audio before track 1's INDEX 01 (a
  *   hidden track), ripped; track 1 then begins in it, at INDEX 00, as EAC
  *   writes it.  Without it, that audio is a PREGAP: silence.
+ * @param count how many @p files there are.
  * @param comment for REM COMMENT, or NULL: "madrip 0.1.0" say.
+ * @param err where an error is reported, or NULL.
  */
 MADRIP_API madrip_status madrip_cue_write(const char *path,
                                           const madrip_toc *toc,
@@ -88,8 +93,16 @@ MADRIP_API madrip_status madrip_cue_write(const char *path,
  * 01 are where they are in it; track 1's INDEX 00 is at its start when
  * the file begins before track 1's INDEX 01.
  *
+ * @param path the cue sheet's, written over.
+ * @param toc the disc's.
+ * @param album the album's tags (MADRIP_CUE_ALBUM_TAGS), or NULL.
+ * @param file the audio's file, for its FILE line.
+ * @param start the sector it starts at.
  * @param tracks each audio track's tags (TITLE, ARTIST, ISRC), in order,
  *   as for madrip_cue_write(), their paths not used; or NULL, @p count 0.
+ * @param count how many @p tracks there are.
+ * @param comment as for madrip_cue_write().
+ * @param err where an error is reported, or NULL.
  */
 MADRIP_API madrip_status madrip_cue_write_image(const char *path,
                                                 const madrip_toc *toc,
@@ -119,6 +132,7 @@ MADRIP_API madrip_status madrip_log_checksum(
     const char *text, size_t size, char line[MADRIP_LOG_CHECKSUM_SIZE],
     madrip_error *err);
 
+/** What madrip_log_verify() found. */
 typedef enum madrip_log_check {
     MADRIP_LOG_CHECK_OK,       /**< The checksum matches. */
     MADRIP_LOG_CHECK_CHANGED,  /**< It does not: the log was changed. */

@@ -70,12 +70,14 @@ extern "C" {
 #define MADRIP_TEMPLATE_ALBUM_DEFAULT                                       \
     "$if2(%album artist%,Unknown Artist) - $if2(%album%,Unknown Album)"
 
+/** A parsed template. */
 typedef struct madrip_template madrip_template;
 
 /** Parse @p text; a syntax error says where. */
 MADRIP_API madrip_status madrip_template_parse(const char *text,
                                                madrip_template **tmpl,
                                                madrip_error *err);
+/** Free @p tmpl; NULL does nothing. */
 MADRIP_API void madrip_template_free(madrip_template *tmpl);
 
 /** The text the template gives for @p tags (malloc'd; free it). */
@@ -88,7 +90,7 @@ MADRIP_API madrip_status madrip_template_format(const madrip_template *tmpl,
  * A relative file path for @p tags, without an extension: '/' (or '\')
  * in the template separates directories, but in a tag's value is only a
  * character.  What file systems refuse becomes '_' (in values and in the
- * template's own text): <tt>/ \ : * ? " < > |</tt> and control
+ * template's own text): <tt>/ \\ : * ? \" \< \> |</tt> and control
  * characters, a leading or trailing space, a trailing dot, "." and "..",
  * and Windows' reserved names (CON, NUL, COM1, ...).  Each part is cut
  * to 200 bytes, at a character boundary.

@@ -33,11 +33,12 @@
 extern "C" {
 #endif
 
+/** An encoder: a format madrip writes. */
 typedef struct madrip_encoder_info {
     const char *name;        /**< "flac" */
     const char *description; /**< "FLAC (Free Lossless Audio Codec)" */
     const char *extension;   /**< "flac", without the dot */
-    bool lossless;
+    bool lossless;           /**< It keeps the audio exactly. */
     bool tags;               /**< The format stores tags. */
     /** The options madrip_output_set_option() takes, one per line, as
      * "name=default: description"; what an option takes may follow its
@@ -58,12 +59,18 @@ MADRIP_API const madrip_encoder_info *madrip_encoder_get(size_t index);
 /** The encoder named @p name, built in or not, or NULL. */
 MADRIP_API const madrip_encoder_info *madrip_encoder_find(const char *name);
 
+/** An output format, an encoder with its options and picture, which
+ * writes files: madrip_writer_open(). */
 typedef struct madrip_output madrip_output;
 
+/** A new output, with its defaults, for the encoder named @p encoder;
+ * MADRIP_ERR_UNSUPPORTED if this build left it out. */
 MADRIP_API madrip_status madrip_output_new(const char *encoder,
                                            madrip_output **output,
                                            madrip_error *err);
+/** Free @p output; NULL does nothing. */
 MADRIP_API void madrip_output_free(madrip_output *output);
+/** The output's encoder, or NULL for a NULL @p output. */
 MADRIP_API const madrip_encoder_info *
 madrip_output_encoder(const madrip_output *output);
 
@@ -85,10 +92,11 @@ MADRIP_API madrip_status madrip_output_update_tags(const madrip_output *output,
 
 /** A picture to embed: the front cover. */
 typedef struct madrip_picture {
-    const unsigned char *data;
-    size_t size;
+    const unsigned char *data; /**< the image file's bytes */
+    size_t size;       /**< bytes at data */
     const char *mime;  /**< "image/jpeg" or "image/png" */
-    int width, height; /**< in pixels, 0 if not known */
+    /** width in pixels, 0 if not known */
+    int width, height; /**< height in pixels, 0 if not known */
     int depth;         /**< bits per pixel, 0 if not known */
 } madrip_picture;
 
@@ -106,6 +114,7 @@ MADRIP_API bool madrip_picture_probe(const unsigned char *data, size_t size,
 MADRIP_API madrip_status madrip_output_set_picture(
     madrip_output *output, const madrip_picture *picture, madrip_error *err);
 
+/** Files of one track being written, one for each output. */
 typedef struct madrip_writer madrip_writer;
 
 /**
@@ -115,6 +124,12 @@ typedef struct madrip_writer madrip_writer;
  * @param tags the track's tags, or NULL.
  * @param frames the track's length in stereo frames, if known (0 if not),
  *   which some formats record up front.
+ * @param writer set to the writer, for madrip_writer_finish() or
+ *   madrip_writer_abort(); NULL on failure.
+ * @param count how many outputs and paths.
+ * @param outputs the outputs, which must outlive the writer.
+ * @param paths the files to write.
+ * @param err where an error is reported, or NULL.
  */
 MADRIP_API madrip_status madrip_writer_open(madrip_writer **writer,
                                             size_t count,
@@ -143,12 +158,14 @@ MADRIP_API void madrip_writer_abort(madrip_writer *writer);
 /* Sending the audio to several sinks                                  */
 /* ------------------------------------------------------------------ */
 
+/** The most sinks a tee holds. */
 #define MADRIP_TEE_MAX 8
 
 /** Several sinks fed the same audio, in order.  The first to fail stops
  * the read. */
 typedef struct madrip_tee {
-    size_t count;
+    size_t count; /**< Sinks added; 0 in a zeroed tee, to start with. */
+    /** The sinks, in order, each with its opaque pointer. */
     struct {
         madrip_pcm_sink sink;
         void *opaque;

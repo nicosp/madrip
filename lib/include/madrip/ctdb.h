@@ -66,7 +66,13 @@ typedef struct madrip_ctdb madrip_ctdb;
 /**
  * Fetch the disc's entries.  A disc the database does not know is not an
  * error: it has no entries.
+ * @param ctx whose HTTP connections are used.
+ * @param toc the disc's.
  * @param server NULL for MADRIP_CTDB_SERVER.
+ * @param cancel polled to cancel, or NULL.
+ * @param opaque for @p cancel.
+ * @param db the entries, which madrip_ctdb_free() frees.
+ * @param err where an error is reported, or NULL.
  */
 MADRIP_API madrip_status madrip_ctdb_fetch(madrip_ctx *ctx,
                                            const madrip_toc *toc,
@@ -80,11 +86,13 @@ MADRIP_API madrip_status madrip_ctdb_parse(const char *xml, size_t size,
                                            madrip_ctdb **db,
                                            madrip_error *err);
 
+/** Free @p db; NULL does nothing. */
 MADRIP_API void madrip_ctdb_free(madrip_ctdb *db);
 
 /** How many entries (pressings, or rips that differ) the database has. */
 MADRIP_API size_t madrip_ctdb_entries(const madrip_ctdb *db);
 
+/** What madrip_ctdb_verify() found of a track's rip. */
 typedef struct madrip_ctdb_result {
     /** Some entry has a CRC for this track. */
     bool in_database;

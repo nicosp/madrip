@@ -39,19 +39,24 @@ extern "C" {
 
 /** CD-DA: 44.1 kHz, 16-bit signed, two channels. */
 #define MADRIP_SAMPLE_RATE 44100
+/** Channels of CD-DA audio: two, left then right. */
 #define MADRIP_CHANNELS 2
+/** Bits in a CD-DA sample, signed. */
 #define MADRIP_BITS_PER_SAMPLE 16
 /** Bytes in an audio sector. */
 #define MADRIP_SECTOR_BYTES 2352
 /** Stereo frames (one sample per channel) in an audio sector. */
 #define MADRIP_FRAMES_PER_SECTOR 588
+/** Sectors a second at a CD's own speed (1x). */
 #define MADRIP_SECTORS_PER_SECOND 75
+/** The most tracks a disc has, numbered 1 to 99. */
 #define MADRIP_MAX_TRACKS 99
 
+/** What a call came to: MADRIP_OK, or why it failed. */
 typedef enum madrip_status {
-    MADRIP_OK = 0,
+    MADRIP_OK = 0,               /**< It succeeded. */
     MADRIP_ERR_INVALID_ARGUMENT, /**< A NULL handle, or a value out of range. */
-    MADRIP_ERR_NO_MEMORY,
+    MADRIP_ERR_NO_MEMORY,        /**< Memory ran out. */
     MADRIP_ERR_OPEN,      /**< The drive or disc image would not open. */
     MADRIP_ERR_NO_DISC,   /**< No disc, or no readable table of contents. */
     MADRIP_ERR_NOT_AUDIO, /**< The track holds data, not audio. */
@@ -65,8 +70,8 @@ typedef enum madrip_status {
 
 /** Where an error is reported.  Optional: pass NULL to ignore details. */
 typedef struct madrip_error {
-    madrip_status status;
-    char message[256];
+    madrip_status status; /**< MADRIP_OK, or the error. */
+    char message[256];    /**< What went wrong, in English; "" if OK. */
 } madrip_error;
 
 /** A short English description of @p status. */
@@ -96,17 +101,21 @@ MADRIP_API bool madrip_component_get(size_t index,
 /* The context                                                         */
 /* ------------------------------------------------------------------ */
 
+/** A library context: where its messages go, and what the calls made
+ * with it share (the network's connections and settings). */
 typedef struct madrip_ctx madrip_ctx;
 
 /** A new context.  Free it after everything made from it. */
 MADRIP_API madrip_status madrip_ctx_new(madrip_ctx **ctx, madrip_error *err);
+/** Free @p ctx; NULL does nothing. */
 MADRIP_API void madrip_ctx_free(madrip_ctx *ctx);
 
+/** How much a message matters. */
 typedef enum madrip_log_level {
-    MADRIP_LOG_DEBUG,
-    MADRIP_LOG_INFO,
-    MADRIP_LOG_WARNING,
-    MADRIP_LOG_ERROR,
+    MADRIP_LOG_DEBUG,   /**< Detail, such as each network request. */
+    MADRIP_LOG_INFO,    /**< Worth knowing, not a problem. */
+    MADRIP_LOG_WARNING, /**< Something went wrong, and was got past. */
+    MADRIP_LOG_ERROR,   /**< Something failed. */
 } madrip_log_level;
 
 /** Receives libmadrip's messages, and libcdio's.  It is called from the
@@ -131,6 +140,7 @@ MADRIP_API void madrip_ctx_set_log_handler(madrip_ctx *ctx,
 /* Drives and disc images                                              */
 /* ------------------------------------------------------------------ */
 
+/** An open CD drive or disc image. */
 typedef struct madrip_drive madrip_drive;
 
 /**
@@ -140,6 +150,7 @@ typedef struct madrip_drive madrip_drive;
 MADRIP_API madrip_status madrip_list_devices(madrip_ctx *ctx,
                                              char ***devices,
                                              madrip_error *err);
+/** Free a list of madrip_list_devices(); NULL does nothing. */
 MADRIP_API void madrip_device_list_free(char **devices);
 
 /**
@@ -148,11 +159,16 @@ MADRIP_API void madrip_device_list_free(char **devices);
  * @param device a device name as madrip_list_devices() gives them, an
  *   image's path, or NULL (or "") for the default drive, as libcdio
  *   finds it.
+ * @param ctx the context, which must outlive the drive.
+ * @param drive set to the drive, which madrip_drive_close() closes; NULL
+ *   on failure.
+ * @param err where an error is reported, or NULL.
  */
 MADRIP_API madrip_status madrip_drive_open(madrip_ctx *ctx,
                                            const char *device,
                                            madrip_drive **drive,
                                            madrip_error *err);
+/** Close @p drive; NULL does nothing. */
 MADRIP_API void madrip_drive_close(madrip_drive *drive);
 
 /**
@@ -186,11 +202,12 @@ MADRIP_API madrip_status madrip_drive_set_speed(madrip_drive *drive,
 
 /** What the drive reports about itself.  Empty strings for an image. */
 typedef struct madrip_drive_info {
-    char vendor[9];
-    char model[17];
-    char revision[5];
+    char vendor[9];   /**< Its maker, trailing spaces taken off. */
+    char model[17];   /**< Its product name, likewise. */
+    char revision[5]; /**< Its firmware revision, likewise. */
 } madrip_drive_info;
 
+/** Fill @p info with what the drive says about itself. */
 MADRIP_API madrip_status madrip_drive_get_info(madrip_drive *drive,
                                                madrip_drive_info *info,
                                                madrip_error *err);
@@ -199,6 +216,7 @@ MADRIP_API madrip_status madrip_drive_get_info(madrip_drive *drive,
 /* Table of contents                                                   */
 /* ------------------------------------------------------------------ */
 
+/** A track, as the table of contents gives it. */
 typedef struct madrip_track {
     int number;          /**< 1 to 99. */
     int32_t start;       /**< LSN of index 1. */
@@ -220,9 +238,10 @@ typedef struct madrip_track {
     int32_t pregap;
 } madrip_track;
 
+/** A disc's table of contents. */
 typedef struct madrip_toc {
     int first_track;     /**< Number of the first track, usually 1. */
-    int track_count;
+    int track_count;     /**< Tracks in tracks[], audio and data. */
     int32_t leadout;     /**< LSN of the lead-out: the end of the disc. */
     char mcn[14];        /**< Media Catalog Number (the UPC/EAN), or "". */
     madrip_track tracks[MADRIP_MAX_TRACKS]; /**< tracks[0] is first_track. */
@@ -250,6 +269,8 @@ typedef enum madrip_subchannel {
     MADRIP_SUBCHANNEL_Q,           /**< Q, formatted by the drive. */
 } madrip_subchannel;
 
+struct madrip_read_options; /* below */
+
 /**
  * Find where each track's pregap starts, from the Q sub-channel read with
  * the audio: raw P-W if the drive gives it, else formatted Q.  Each Q
@@ -262,8 +283,10 @@ typedef enum madrip_subchannel {
  *
  * @param options its retries (for a damaged Q frame) and progress (over
  *   the tracks) are used; the rest is not.
+ * @param drive the drive @p toc was read from.
+ * @param toc its tracks' pregap is set.
+ * @param err where an error is reported, or NULL.
  */
-struct madrip_read_options; /* below */
 MADRIP_API madrip_status madrip_read_pregaps(
     madrip_drive *drive, madrip_toc *toc,
     const struct madrip_read_options *options, madrip_error *err);
@@ -304,6 +327,8 @@ typedef bool (*madrip_progress_cb)(void *opaque, int32_t done, int32_t total);
  * lookup, a repair); return true to cancel it. */
 typedef bool (*madrip_cancel_cb)(void *opaque);
 
+/** How madrip_read_options.paranoia reads: how hard it checks, and
+ * retries, with libcdio-paranoia. */
 typedef enum madrip_paranoia {
     /** Read once, correct nothing.  The default for disc images, which read
      * back the same every time. */
@@ -340,18 +365,19 @@ typedef struct madrip_read_stats {
      * them).  A flag says an error occurred; no flag does not say the
      * sector is right. */
     bool c2;
-    uint32_t c2_sectors;
+    uint32_t c2_sectors; /**< Sectors the C2 pointers flagged. */
 } madrip_read_stats;
 
+/** How to read audio, and where it goes: madrip_read_options_init(). */
 typedef struct madrip_read_options {
     /** -1 (the default) picks FULL for drives and OFF for images. */
     int paranoia;
     /** Retries of a sector before paranoia skips it; 0 for the default. */
     int max_retries;
-    madrip_pcm_sink sink;
-    void *sink_opaque;
+    madrip_pcm_sink sink;        /**< Where the audio goes. */
+    void *sink_opaque;           /**< The sink's opaque pointer. */
     madrip_progress_cb progress; /**< Optional. */
-    void *progress_opaque;
+    void *progress_opaque;       /**< The progress callback's. */
     /** Optional: zeroed, then filled in during the read. */
     madrip_read_stats *stats;
     /**
@@ -416,23 +442,28 @@ typedef enum madrip_data_mode {
     MADRIP_DATA_DIRECTORY,
 } madrip_data_mode;
 
+/** What madrip_read_data_track() read. */
 typedef struct madrip_data_result {
     int mode;              /**< 1, or 2 (CD-ROM XA); 0 if not known */
-    int32_t start, length; /**< LSN and sectors of the track's data */
+    /** LSN of the track's data: its INDEX 01 */
+    int32_t start, length; /**< Sectors of the track's data */
     int32_t sectors;       /**< Sectors written. */
     /** Sectors at the end left out of an ISO: run-out, not user data. */
     int32_t left_out;
-    uint32_t read_errors;  /**< Reads that failed and were retried. */
+    /** Reads retried: those that failed, and sectors not as their EDC
+     * says. */
+    uint32_t read_errors;
     uint32_t crc32;        /**< Of every byte written. */
     /** The raw sectors could not be read (an image keeping only the user
      * data, or a drive refusing): the ISO is of the drive's own reads. */
     bool cooked;
     /** Raw sectors whose EDC, the error-detecting code each data sector
      * carries (Mode 1 and Mode 2 Form 1; Form 2 when it has one), was
-     * checked; and those of them whose bytes it never matched, read again
-     * as many times as a read error is.  Such a sector was misread: the
-     * track is not exact. */
+     * checked. */
     int32_t edc_checked, edc_errors;
+    /**< Those of them whose bytes it never matched, read again as many
+     * times as a read error is.  Such a sector was misread: the track is
+     * not exact. */
 } madrip_data_result;
 
 /** Takes @p size bytes of a data track; MADRIP_OK, or an error to stop. */
@@ -470,8 +501,9 @@ MADRIP_API madrip_status madrip_iso_relocate(const char *path, int32_t start,
 
 /** What madrip_iso_extract() made. */
 typedef struct madrip_iso_extraction {
-    uint32_t files, directories;
-    uint64_t bytes;
+    /** Files made, in the directory and below it. */
+    uint32_t files, directories; /**< Directories made in it */
+    uint64_t bytes;              /**< In the files made. */
     /** Not made: symbolic links, and names that came out the same as
      * another's once made safe. */
     uint32_t skipped;

@@ -40,7 +40,7 @@ extern "C" {
 typedef struct madrip_rip_log {
     /** The disc's TOC, if the log has it. */
     bool has_toc;
-    madrip_toc toc;
+    madrip_toc toc;      /**< if @c has_toc */
     /** By track number: the CRC32 the ripper gave the track as it read it
      * ("CRC32"), and whether it was written de-emphasised. */
     struct {
@@ -73,6 +73,7 @@ MADRIP_API madrip_status madrip_rip_log_parse(const void *data, size_t size,
 /* Verifying files                                                     */
 /* ------------------------------------------------------------------ */
 
+/** What madrip_verify_files() verifies, and how. */
 typedef struct madrip_files_options {
     const char *cue;     /**< the cue sheet; its files beside it */
     const char *log;     /**< the rip log, or NULL */
@@ -83,14 +84,14 @@ typedef struct madrip_files_options {
     /** AccurateRip and the CTDB, in order, until one vouches for a
      * track. */
     madrip_verify_method verify[MADRIP_VERIFY_METHODS];
-    int verify_count;
+    int verify_count;    /**< of @c verify; 0: none asked */
     const char *accuraterip_server; /**< NULL: the real one */
     const char *ctdb_server;        /**< NULL: the real one */
-    madrip_cancel_cb cancel;
-    void *cancel_opaque;
+    madrip_cancel_cb cancel; /**< true to stop; NULL: never */
+    void *cancel_opaque;     /**< for @c cancel */
     /** Frames read, of all; false to stop.  NULL: none. */
     bool (*progress)(void *opaque, uint64_t done, uint64_t total);
-    void *progress_opaque;
+    void *progress_opaque;   /**< for @c progress */
 } madrip_files_options;
 
 /** The defaults: AccurateRip, then the CTDB; the log found beside the
@@ -99,69 +100,76 @@ MADRIP_API void madrip_files_options_init(madrip_files_options *options);
 
 /** How a database answered. */
 typedef enum madrip_db_state {
-    MADRIP_DB_NOT_ASKED = 0,
+    MADRIP_DB_NOT_ASKED = 0, /**< not one of the methods */
     MADRIP_DB_UNREACHABLE, /**< no answer: see the problem */
     MADRIP_DB_UNKNOWN,     /**< it does not know the disc */
-    MADRIP_DB_KNOWN
+    MADRIP_DB_KNOWN        /**< it knows the disc */
 } madrip_db_state;
 
+/** An audio track, verified from its files. */
 typedef struct madrip_file_track {
-    int number;
+    int number;          /**< its number on the disc */
     char *path;          /**< the file its INDEX 01 is in */
-    madrip_checksums sums;
-    /** The log has its CRC32: whether the files' is the same. */
-    bool in_log, log_matches;
-    uint32_t log_crc32;
+    madrip_checksums sums; /**< the files' audio's */
+    /** The log has its CRC32. */
+    bool in_log, log_matches; /**< and the files' is the same */
+    uint32_t log_crc32;  /**< the log's */
     /** Written de-emphasised (the log says): not the disc's audio, so not
      * checked. */
     bool deemphasized;
-    bool ar_checked;
-    madrip_ar_result ar;
-    bool ctdb_checked;
-    madrip_ctdb_result ctdb;
-    bool verified;
-    madrip_verify_method verified_by;
+    bool ar_checked;     /**< checked by AccurateRip: @c ar says */
+    madrip_ar_result ar; /**< what AccurateRip says of it */
+    bool ctdb_checked;   /**< checked by the CTDB: @c ctdb says */
+    madrip_ctdb_result ctdb; /**< what the CTDB says of it */
+    bool verified;       /**< a method of @c verify vouched for it */
+    madrip_verify_method verified_by; /**< the first that did */
     /** Verified by another pressing's rips, its samples @c shift from
      * these (see madrip_rip_track.shifted). */
     bool shifted;
-    int32_t shift;
-    uint32_t shift_confidence, shift_total;
+    int32_t shift;       /**< in samples */
+    /** The database's rips of the track that matched so shifted. */
+    uint32_t shift_confidence, shift_total; /**< all its rips of it */
 } madrip_file_track;
 
 /** A data track's file, checked: a raw one's every sector against its
  * EDC, and any against the log's CRC32. */
 typedef struct madrip_file_data_track {
-    int number;
+    int number;          /**< its number on the disc */
     char *path;          /**< where it was looked for */
     int mode;            /**< 1 or 2; 0 not known */
-    bool raw;
+    bool raw;            /**< 2352-byte sectors, each with its EDC */
     /** Kept as a directory of its files: nothing to check. */
     bool extracted;
-    bool found;
+    bool found;          /**< its file could be opened */
     uint32_t sectors;    /**< raw: whole sectors; else 2048-byte ones */
     bool whole;          /**< raw: a whole number of sectors */
-    uint32_t edc_checked, edc_errors;
-    uint32_t crc32;
-    bool in_log, log_matches;
-    uint32_t log_crc32;
+    /** Raw: sectors that have an EDC, checked against it. */
+    uint32_t edc_checked, edc_errors; /**< sectors not as their EDC says */
+    uint32_t crc32;      /**< the file's, all of it */
+    /** The log has its CRC32. */
+    bool in_log, log_matches; /**< and the file's is the same */
+    uint32_t log_crc32;  /**< the log's */
 } madrip_file_data_track;
 
+/** What madrip_verify_files() found. */
 typedef struct madrip_files_report {
-    madrip_toc toc;
+    madrip_toc toc;      /**< the disc's, as read */
     bool toc_from_log;   /**< else from the cue sheet */
     char *log_path;      /**< the log read, or NULL */
-    madrip_db_state accuraterip, ctdb;
-    char accuraterip_problem[256], ctdb_problem[256];
+    /** How AccurateRip answered. */
+    madrip_db_state accuraterip, ctdb; /**< how the CTDB did */
+    /** Why AccurateRip could not be asked (MADRIP_DB_UNREACHABLE). */
+    char accuraterip_problem[256], ctdb_problem[256]; /**< the CTDB's */
     /** The audio tracks found in the files, in order (not track 0). */
     size_t count;
-    madrip_file_track tracks[MADRIP_MAX_TRACKS];
-    int verified;
+    madrip_file_track tracks[MADRIP_MAX_TRACKS]; /**< @c count of them */
+    int verified;        /**< tracks a method vouched for */
     int deemphasized;    /**< not checked */
     int log_mismatches;  /**< tracks whose CRC32 is not the log's */
     /** The data tracks: the log's kept ones, and the cue sheet's raw ones
      * (a mixed-mode disc's). */
     size_t data_count;
-    madrip_file_data_track data[MADRIP_MAX_TRACKS];
+    madrip_file_data_track data[MADRIP_MAX_TRACKS]; /**< @c data_count */
     /** Data tracks not found, not whole sectors, with sectors not as
      * their EDC says, or not the log's. */
     int data_problems;
@@ -177,6 +185,7 @@ MADRIP_API madrip_status madrip_verify_files(madrip_ctx *ctx,
                                              madrip_files_report **report,
                                              madrip_error *err);
 
+/** Free a report of madrip_verify_files(); NULL does nothing. */
 MADRIP_API void madrip_files_report_free(madrip_files_report *report);
 
 #ifdef __cplusplus

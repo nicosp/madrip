@@ -32,6 +32,7 @@
 extern "C" {
 #endif
 
+/** What madrip_repair_files() repairs, and where to. */
 typedef struct madrip_repair_options {
     const char *cue;     /**< the rip's cue sheet; its files beside it */
     const char *log;     /**< its log, or NULL */
@@ -42,16 +43,19 @@ typedef struct madrip_repair_options {
      * it is written over. */
     const char *out_dir;
     const char *ctdb_server; /**< NULL: the real one */
-    madrip_cancel_cb cancel;
-    void *cancel_opaque;
+    madrip_cancel_cb cancel; /**< true to stop; NULL: never */
+    void *cancel_opaque;     /**< for @c cancel */
     /** Frames read, of all (the rip is read twice, and what was written
      * once); false to stop.  NULL: none. */
     bool (*progress)(void *opaque, uint64_t done, uint64_t total);
-    void *progress_opaque;
+    void *progress_opaque;   /**< for @c progress */
 } madrip_repair_options;
 
+/** The defaults: the log found beside the cue sheet.  Then set @c cue and
+ * @c out_dir. */
 MADRIP_API void madrip_repair_options_init(madrip_repair_options *options);
 
+/** What came of a repair. */
 typedef enum madrip_repair_outcome {
     /** An entry's rips are this rip already: nothing to repair. */
     MADRIP_REPAIR_NOT_NEEDED = 0,
@@ -67,17 +71,19 @@ typedef enum madrip_repair_outcome {
     MADRIP_REPAIR_FAILED
 } madrip_repair_outcome;
 
+/** An audio track of the rip, as repaired. */
 typedef struct madrip_repair_track {
-    int number;
+    int number;          /**< its number on the disc */
     /** Samples changed in it. */
     uint64_t samples_fixed;
 } madrip_repair_track;
 
+/** What madrip_repair_files() found, and did. */
 typedef struct madrip_repair_report {
-    madrip_repair_outcome outcome;
+    madrip_repair_outcome outcome; /**< what came of it */
     char why[256];             /**< for the outcomes but the first two */
     madrip_toc toc;            /**< the disc's, as read */
-    bool toc_from_log;
+    bool toc_from_log;         /**< else from the cue sheet */
     char *log_path;            /**< the log read, or NULL */
     size_t entries;            /**< the CTDB's for the disc's own TOC */
     /** The entry the rip is, or was repaired to be. */
@@ -93,11 +99,11 @@ typedef struct madrip_repair_report {
      * the drive read at another offset). */
     int32_t offset;
     uint64_t words_fixed;      /**< 16-bit words: a sample is two */
-    madrip_repair_track tracks[MADRIP_MAX_TRACKS];
+    madrip_repair_track tracks[MADRIP_MAX_TRACKS]; /**< @c track_count */
     size_t track_count;        /**< audio tracks */
     /** What was written into out_dir: the cue sheet and its files. */
     char **written;
-    size_t written_count;
+    size_t written_count;      /**< of @c written */
 } madrip_repair_report;
 
 /**
@@ -106,11 +112,11 @@ typedef struct madrip_repair_report {
  * cannot be asked, or the repaired rip cannot be written (nothing is
  * left in out_dir then).
  */
-MADRIP_API madrip_status madrip_repair_files(madrip_ctx *ctx,
-                                             const madrip_repair_options *options,
-                                             madrip_repair_report **report,
-                                             madrip_error *err);
+MADRIP_API madrip_status madrip_repair_files(
+    madrip_ctx *ctx, const madrip_repair_options *options,
+    madrip_repair_report **report, madrip_error *err);
 
+/** Free a report of madrip_repair_files(); NULL does nothing. */
 MADRIP_API void madrip_repair_report_free(madrip_repair_report *report);
 
 #ifdef __cplusplus

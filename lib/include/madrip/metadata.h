@@ -36,6 +36,7 @@ extern "C" {
 /* Disc identifiers                                                    */
 /* ------------------------------------------------------------------ */
 
+/** A disc's identifiers, from madrip_disc_ids_compute(). */
 typedef struct madrip_disc_ids {
     /** The MusicBrainz disc ID: 28 characters of SHA-1 in base64. */
     char musicbrainz[29];
@@ -44,15 +45,18 @@ typedef struct madrip_disc_ids {
     char musicbrainz_toc[1024];
     /** The freedb/CDDB disc ID, 8 hex digits. */
     char freedb[9];
-    /** AccurateRip's two disc IDs, and the CDDB ID it files them under,
+    /* AccurateRip's two disc IDs, and the CDDB ID it files them under,
      * from the audio tracks and the disc's lead-out. */
-    uint32_t accuraterip_id1, accuraterip_id2, accuraterip_cddb;
-    /** The same, as some rippers submit an Enhanced CD: from its audio
+    uint32_t accuraterip_id1;  /**< AccurateRip's first disc ID */
+    uint32_t accuraterip_id2;  /**< its second */
+    uint32_t accuraterip_cddb; /**< the CDDB ID it files them under */
+    /* The same, as some rippers submit an Enhanced CD: from its audio
      * session alone, up to the session's end, the CDDB ID over the audio
      * tracks.  Most submissions use the IDs above; for other discs the two
      * are the same. */
-    uint32_t accuraterip_session_id1, accuraterip_session_id2,
-        accuraterip_session_cddb;
+    uint32_t accuraterip_session_id1;  /**< the first, of the audio session */
+    uint32_t accuraterip_session_id2;  /**< the second, of it */
+    uint32_t accuraterip_session_cddb; /**< the CDDB ID, of the audio tracks */
     /** The audio tracks counted, as MusicBrainz and AccurateRip do. */
     int audio_tracks;
 } madrip_disc_ids;
@@ -71,12 +75,18 @@ MADRIP_API madrip_status madrip_disc_ids_compute(const madrip_toc *toc,
 /* Releases                                                            */
 /* ------------------------------------------------------------------ */
 
+/** A release a provider found: its tags, and whether it matched exactly. */
 typedef struct madrip_release madrip_release;
+/** The releases a lookup or search found, which it owns. */
 typedef struct madrip_releases madrip_releases;
 
+/** How many there are; 0 for NULL. */
 MADRIP_API size_t madrip_releases_count(const madrip_releases *releases);
+/** The @p index th, from 0, NULL past the last: it lasts as long as
+ * @p releases. */
 MADRIP_API const madrip_release *
 madrip_releases_at(const madrip_releases *releases, size_t index);
+/** Free @p releases and every release in it; NULL does nothing. */
 MADRIP_API void madrip_releases_free(madrip_releases *releases);
 
 /** The provider it came from: "musicbrainz". */
@@ -98,9 +108,10 @@ madrip_release_track_tags(const madrip_release *release, int number);
 /* Providers                                                           */
 /* ------------------------------------------------------------------ */
 
+/** A provider built in, as madrip_provider_get() lists them. */
 typedef struct madrip_provider_info {
     const char *name;        /**< "musicbrainz" */
-    const char *description;
+    const char *description; /**< one line: what it asks, and for what */
     bool network;            /**< It asks a server. */
     /** Its options, one per line, as "name=default: description", or
      * with what it takes after the default: "name=default (MIN to MAX):
@@ -116,8 +127,10 @@ typedef struct madrip_provider_info {
 
 /** The providers built in, @p index from 0 until NULL. */
 MADRIP_API const madrip_provider_info *madrip_provider_get(size_t index);
+/** The provider built in named @p name, or NULL. */
 MADRIP_API const madrip_provider_info *madrip_provider_find(const char *name);
 
+/** A provider to ask, made by madrip_provider_new(). */
 typedef struct madrip_provider madrip_provider;
 
 /** A provider using @p ctx, which must outlive it. */
@@ -125,7 +138,9 @@ MADRIP_API madrip_status madrip_provider_new(madrip_ctx *ctx,
                                              const char *name,
                                              madrip_provider **provider,
                                              madrip_error *err);
+/** Free @p provider; NULL does nothing. */
 MADRIP_API void madrip_provider_free(madrip_provider *provider);
+/** What @p provider is; NULL for NULL. */
 MADRIP_API const madrip_provider_info *
 madrip_provider_info_of(const madrip_provider *provider);
 
@@ -135,6 +150,8 @@ MADRIP_API madrip_status madrip_provider_set_option(madrip_provider *provider,
                                                     const char *value,
                                                     madrip_error *err);
 
+/** What its lookups and searches poll to be cancelled, with @p opaque;
+ * NULL, the default, for never. */
 MADRIP_API void madrip_provider_set_cancel(madrip_provider *provider,
                                            madrip_cancel_cb cancel,
                                            void *opaque);

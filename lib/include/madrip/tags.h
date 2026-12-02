@@ -28,10 +28,13 @@
 extern "C" {
 #endif
 
+/** A list of tags: key and value pairs, in order, a key possibly more
+ * than once. */
 typedef struct madrip_tags madrip_tags;
 
 /** A new, empty list, or NULL when out of memory. */
 MADRIP_API madrip_tags *madrip_tags_new(void);
+/** Free @p tags; NULL does nothing. */
 MADRIP_API void madrip_tags_free(madrip_tags *tags);
 /** A copy, or NULL when out of memory. */
 MADRIP_API madrip_tags *madrip_tags_copy(const madrip_tags *tags);
@@ -52,6 +55,7 @@ MADRIP_API bool madrip_tags_merge(madrip_tags *tags, const madrip_tags *src);
 /** The first value of @p key, or NULL. */
 MADRIP_API const char *madrip_tags_get(const madrip_tags *tags,
                                        const char *key);
+/** The number of pairs (0 for NULL). */
 MADRIP_API size_t madrip_tags_count(const madrip_tags *tags);
 /** The @p index th pair, in order; false past the end. */
 MADRIP_API bool madrip_tags_at(const madrip_tags *tags, size_t index,

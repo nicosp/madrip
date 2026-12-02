@@ -53,6 +53,7 @@
 extern "C" {
 #endif
 
+/** A configuration, as read from its file and changed since. */
 typedef struct madrip_config madrip_config;
 
 /** An empty configuration. */
@@ -89,6 +90,7 @@ MADRIP_APP_API madrip_status madrip_config_save(const madrip_config *config,
                                             const char *path,
                                             madrip_error *err);
 
+/** Free @p config; NULL does nothing. */
 MADRIP_APP_API void madrip_config_free(madrip_config *config);
 
 /** The value of @p key in @p section, its last; NULL if it is not set. */
@@ -156,8 +158,9 @@ MADRIP_APP_API madrip_status madrip_config_add(madrip_config *config,
 /* The schema                                                          */
 /* ------------------------------------------------------------------ */
 
+/** What a key's value is, and how it is checked. */
 typedef enum madrip_config_type {
-    MADRIP_CONFIG_STRING,
+    MADRIP_CONFIG_STRING,   /**< any text */
     /** A file or directory; "~/" at its start is the home directory
      * (madrip_config_expand_path()). */
     MADRIP_CONFIG_PATH,
@@ -178,20 +181,22 @@ typedef enum madrip_config_type {
     MADRIP_CONFIG_LIST,
 } madrip_config_type;
 
+/** A key of the schema. */
 typedef struct madrip_config_key {
     const char *section;     /**< "drive" */
     const char *key;         /**< "paranoia" */
-    madrip_config_type type;
+    madrip_config_type type; /**< what its value is */
     /** CHOICE: the words, '|' between them ("off|overlap|full"); INT:
      * words taken besides numbers ("auto"), or NULL. */
     const char *values;
-    long min, max;           /**< INT */
+    /** INT: the smallest number taken. */
+    long min, max;           /**< INT: the largest */
     /** What applies when it is not set, as text; NULL where there is no
      * one value (the default drive, say): description says. */
     const char *fallback;
     /** The command line's option for it: "--paranoia". */
     const char *option;
-    const char *description;
+    const char *description; /**< what it does, for help */
 } madrip_config_key;
 
 /** The @p index th key of the schema; NULL past the last. */

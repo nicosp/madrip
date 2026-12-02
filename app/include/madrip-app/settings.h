@@ -35,6 +35,7 @@
 extern "C" {
 #endif
 
+/** The settings in effect: the overrides, the file and the defaults. */
 typedef struct madrip_settings madrip_settings;
 
 /** Where a setting's value came from. */
@@ -47,6 +48,7 @@ typedef enum madrip_setting_source {
 /** Settings with the defaults alone. */
 MADRIP_APP_API madrip_status madrip_settings_new(madrip_settings **out,
                                                  madrip_error *err);
+/** Free @p settings; NULL does nothing. */
 MADRIP_APP_API void madrip_settings_free(madrip_settings *settings);
 
 /**

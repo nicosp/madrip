@@ -164,6 +164,19 @@ jobs:
           path: build/meson-logs/testlog.txt
           if-no-files-found: ignore
 
+  # The libraries' reference: every public name documented, Doxygen's
+  # warnings errors (docs/Doxyfile.in).
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Meson and Doxygen
+        run: sudo apt-get update && sudo apt-get install -y meson ninja-build doxygen
+      - name: Make the reference
+        run: |
+          meson setup build --wrap-mode=forcefallback -Dgui=disabled -Dtests=false -Ddocs=enabled -Ddocs-werror=true
+          meson compile -C build api-docs
+
   # Pull requests: the lines they change are formatted as .clang-format
   # says (the rest of the code is left as it was written).
   format:

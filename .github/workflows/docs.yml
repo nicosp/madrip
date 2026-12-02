@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The libraries' reference (Doxygen, docs/Doxyfile.in), published to
+# GitHub Pages with each release (a tag vX.Y.Z), or when run by hand.
+# Every warning is an error: a public name not documented stops it, as CI
+# does on every push.
+name: Docs
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time; a newer one waits rather than cancels.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Meson and Doxygen
+        run: sudo apt-get update && sudo apt-get install -y meson ninja-build doxygen
+      - name: Make the reference
+        run: |
+          meson setup build --wrap-mode=forcefallback -Dgui=disabled -Dtests=false -Ddocs=enabled -Ddocs-werror=true
+          meson compile -C build api-docs
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/docs/api/html
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

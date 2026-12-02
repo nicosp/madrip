@@ -36,6 +36,7 @@ extern "C" {
  */
 typedef struct madrip_replaygain madrip_replaygain;
 
+/** A track's or an album's ReplayGain. */
 typedef struct madrip_gain {
     bool valid;        /**< False for silence, which has no loudness. */
     double loudness;   /**< Integrated loudness, LUFS. */
@@ -44,13 +45,17 @@ typedef struct madrip_gain {
     double true_peak;  /**< Highest inter-sample peak (4x oversampled). */
 } madrip_gain;
 
+/** A new measurement, of no tracks yet. */
 MADRIP_API madrip_status madrip_replaygain_new(madrip_replaygain **rg,
                                                madrip_error *err);
+/** Free @p rg; NULL does nothing. */
 MADRIP_API void madrip_replaygain_free(madrip_replaygain *rg);
 
 /** Start measuring a track; its audio goes to madrip_replaygain_sink(). */
 MADRIP_API madrip_status madrip_replaygain_start_track(madrip_replaygain *rg,
                                                        madrip_error *err);
+/** A madrip_pcm_sink: pass it with the measurement as its opaque pointer.
+ * It fails if no track was started. */
 MADRIP_API int madrip_replaygain_sink(void *rg, const int16_t *samples,
                                       size_t frames);
 /** The track's gain.  It then counts towards the album's. */
@@ -85,19 +90,25 @@ MADRIP_API bool madrip_gain_to_tags(const madrip_gain *gain, bool album,
  */
 typedef struct madrip_checksum {
     /* Internal state: use the functions. */
-    uint64_t frame;      /* frames seen, counting from 1 */
-    uint64_t check_from, check_to;
-    uint32_t v1, v2_high, crc;
-    uint32_t any;        /* every sample ORed: 0 while all are */
-    uint64_t frames_total;
-    uint64_t ctdb_from, ctdb_to; /* frames CTDB's CRC covers, from 1 */
-    uint32_t ctdb_crc;
-    bool ctdb_trimmed;   /* else ctdb_crc32 is crc32 */
+    uint64_t frame;      /**< frames seen, counting from 1 */
+    /** first frame AccurateRip counts, from 1 */
+    uint64_t check_from, check_to; /**< and the last */
+    uint32_t v1;      /**< AccurateRip v1: the products' low halves summed */
+    uint32_t v2_high; /**< their high halves summed: v2 is v1 plus this */
+    uint32_t crc;     /**< CRC32 so far, before its final XOR */
+    uint32_t any;        /**< every sample ORed: 0 while all are */
+    uint64_t frames_total; /**< the track's length in frames */
+    /** first frame CTDB's CRC covers, from 1 */
+    uint64_t ctdb_from, ctdb_to; /**< and the last */
+    uint32_t ctdb_crc;   /**< its CRC32 so far, before its final XOR */
+    /** frames are left out of ctdb_crc; else ctdb_crc32 is crc32 */
+    bool ctdb_trimmed;
 } madrip_checksum;
 
+/** A track's checksums: madrip_checksum_result(). */
 typedef struct madrip_checksums {
-    uint32_t accuraterip_v1;
-    uint32_t accuraterip_v2;
+    uint32_t accuraterip_v1; /**< AccurateRip v1 checksum. */
+    uint32_t accuraterip_v2; /**< AccurateRip v2 checksum. */
     uint32_t crc32;      /**< Of every sample, as EAC's copy CRC. */
     /** Every sample is 0: the track is digital silence.  (Unlike
      * AccurateRip's checksums of 0, this counts the first and last
@@ -125,8 +136,12 @@ MADRIP_API void madrip_checksum_init(madrip_checksum *c, uint64_t frames,
 MADRIP_API void madrip_checksum_set_ctdb(madrip_checksum *c,
                                          uint64_t skip_start,
                                          uint64_t skip_end);
+/** A madrip_pcm_sink: pass it with the madrip_checksum as its opaque
+ * pointer.  It never fails. */
 MADRIP_API int madrip_checksum_sink(void *c, const int16_t *samples,
                                     size_t frames);
+/** The track's checksums, once all its audio has been passed to
+ * madrip_checksum_sink(). */
 MADRIP_API void madrip_checksum_result(const madrip_checksum *c,
                                        madrip_checksums *out);
 
@@ -146,14 +161,19 @@ MADRIP_API void madrip_checksum_result(const madrip_checksum *c,
  */
 typedef struct madrip_deemphasis {
     /* Internal state: use the functions. */
-    double x[2][2], y[2][2]; /* each channel's last two inputs and outputs */
-    madrip_pcm_sink next;
-    void *opaque;
+    /** each channel's last two inputs */
+    double x[2][2], y[2][2]; /**< and its last two outputs */
+    madrip_pcm_sink next;    /**< where the filtered samples go */
+    void *opaque;            /**< next's opaque pointer */
+    /** the filtered samples, passed to next */
     int16_t out[MADRIP_DEEMPHASIS_CHUNK * MADRIP_CHANNELS];
 } madrip_deemphasis;
 
+/** Start a filter, which passes its samples to @p next with @p opaque. */
 MADRIP_API void madrip_deemphasis_init(madrip_deemphasis *d,
                                        madrip_pcm_sink next, void *opaque);
+/** A madrip_pcm_sink: pass it with the filter as its opaque pointer.
+ * It returns what @c next returns, when not 0. */
 MADRIP_API int madrip_deemphasis_sink(void *d, const int16_t *samples,
                                       size_t frames);
 
