@@ -29,6 +29,8 @@ struct TrackInfo {
     /* Number 0: what is before track 1's INDEX 01, ripped with track 1 as
      * track 0 if it is audio, the cue sheet's PREGAP if silence. */
     bool hidden = false;
+    /* Where it starts: the sector (LSN) to play it from. */
+    int start = 0;
 };
 
 struct ReleaseInfo {

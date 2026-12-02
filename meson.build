@@ -183,6 +183,7 @@ endif
 
 # The window: C++ and Qt 6 Widgets, when both are there (or asked for).
 gui_enabled = false
+gui_playback = false
 if get_option('gui').allowed() and add_languages('cpp', native: false,
                                                  required: get_option('gui'))
   cxx = meson.get_compiler('cpp')
@@ -262,5 +263,6 @@ summary({
   'Network (libcurl)': curl_dep.found(),
   'CLI': get_option('cli').allowed(),
   'GUI (Qt 6)': gui_enabled,
+  'Playback (Qt 6 Multimedia)': gui_playback,
   'Tests': get_option('tests'),
 }, section: 'madrip')

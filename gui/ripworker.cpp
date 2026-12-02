@@ -214,7 +214,8 @@ void RipWorker::readDisc(const QString &device)
         disc.tracks.push_back({0, toc->tracks[0].start, true, true});
     for (int i = 0; i < toc->track_count; i++)
         disc.tracks.push_back({toc->tracks[i].number, toc->tracks[i].length,
-                               toc->tracks[i].audio, false});
+                               toc->tracks[i].audio, false,
+                               static_cast<int>(toc->tracks[i].start)});
     lookedUp_ = madrip_rip_release_count(rip_);
     describeReleases(disc);
     emit discRead(disc);

@@ -17,8 +17,18 @@ if portal
   gui_cpp_args += '-DMADRIP_GUI_PORTAL'
 endif
 
+# Playing tracks before ripping: Qt 6 Multimedia's QAudioSink (player.cpp).
+qt6_multimedia = dependency('qt6', modules: ['Multimedia'],
+                            include_type: 'system',
+                            required: get_option('playback'))
+gui_playback = qt6_multimedia.found()
+if gui_playback
+  gui_deps += qt6_multimedia
+  gui_cpp_args += '-DMADRIP_GUI_PLAYBACK'
+endif
+
 moc = qt6.compile_moc(
-  headers: files('aboutdialog.h', 'mainwindow.h', 'ripworker.h',
+  headers: files('aboutdialog.h', 'mainwindow.h', 'player.h', 'ripworker.h',
                  'settingsdialog.h'),
   sources: portal ? files('theme.cpp') : [],
   extra_args: portal ? ['-DMADRIP_GUI_PORTAL'] : [],
@@ -93,7 +103,8 @@ if not is_disabler(lupdate)
 endif
 
 madrip_gui_core = static_library('madrip-gui-core',
-  'aboutdialog.cpp', 'mainwindow.cpp', 'ripworker.cpp', 'settingsdialog.cpp',
+  'aboutdialog.cpp', 'mainwindow.cpp', 'player.cpp', 'ripworker.cpp',
+  'settingsdialog.cpp',
   'theme.cpp', 'translations.cpp', moc,
   icons, translations,
   dependencies: gui_deps,

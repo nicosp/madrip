@@ -2,6 +2,8 @@ option('cli', type: 'feature', value: 'enabled',
        description: 'Build the madrip command-line ripper')
 option('gui', type: 'feature', value: 'auto',
        description: 'Build madrip-gui, the window, with Qt 6 Widgets')
+option('playback', type: 'feature', value: 'auto',
+       description: 'The window plays tracks before ripping, with Qt 6 Multimedia')
 option('translations', type: 'feature', value: 'auto',
        description: 'The window in other languages, with Qt 6 lrelease')
 option('flac', type: 'feature', value: 'auto',

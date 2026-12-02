@@ -6,6 +6,7 @@
 #include "mainwindow.h"
 
 #include "aboutdialog.h"
+#include "player.h"
 #include "settingsdialog.h"
 #include "theme.h"
 
@@ -43,7 +44,7 @@
 
 namespace {
 
-enum Column { Rip, Number, Title, Artist, Length, Status, Columns };
+enum Column { Rip, Play, Number, Title, Artist, Length, Status, Columns };
 
 /* libmadrip's and libcdio's messages, from whichever thread logs. */
 void logHandler(void *opaque, madrip_log_level level, const char *message)
@@ -308,8 +309,9 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     for (QLineEdit *e : {albumArtist_, albumTitle_, date_, genre_})
         connect(e, &QLineEdit::textChanged, this, [this] { checkAlbum(); });
     table_->setHorizontalHeaderLabels(
-        {QString(), tr("#"), tr("Title"), tr("Artist"), tr("Length"),
-         tr("Status")});
+        {QString(), QString(), tr("#"), tr("Title"), tr("Artist"),
+         tr("Length"), tr("Status")});
+    table_->setColumnHidden(Play, !Player::available());
     table_->verticalHeader()->hide();
     table_->setSelectionMode(QAbstractItemView::NoSelection);
     table_->setEditTriggers(QAbstractItemView::DoubleClicked |
@@ -356,6 +358,29 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     qRegisterMetaType<TrackResult>();
     qRegisterMetaType<TagEdits>();
     qRegisterMetaType<QVector<int>>();
+    /* Playing a track: started, where it is, stopped or failed. */
+    player_ = new Player(ctx_, this);
+    connect(player_, &Player::started, this, [this](int track) {
+        showPlaying();
+        statusBar()->showMessage(tr("Playing track %1").arg(track));
+    });
+    connect(player_, &Player::position, this, [this](int track, int seconds) {
+        statusBar()->showMessage(tr("Playing track %1: %2")
+                                     .arg(track)
+                                     .arg(duration(seconds * 75)));
+    });
+    connect(player_, &Player::stopped, this, [this] {
+        showPlaying();
+        statusBar()->clearMessage();
+    });
+    connect(player_, &Player::failed, this,
+            [this](int track, const QString &error) {
+                showPlaying();
+                onMessage(MADRIP_LOG_WARNING,
+                          tr("Track %1 cannot be played: %2")
+                              .arg(track)
+                              .arg(error));
+            });
     worker_ = new RipWorker(ctx_, settings_);
     worker_->moveToThread(&thread_);
     connect(this, &MainWindow::requestRead, worker_, &RipWorker::readDisc);
@@ -494,7 +519,7 @@ void MainWindow::restoreWindowState()
     restoreState(s.value(QStringLiteral("window/state")).toByteArray());
     split_->restoreState(s.value(QStringLiteral("window/split")).toByteArray());
     table_->horizontalHeader()->restoreState(
-        s.value(QStringLiteral("window/columns")).toByteArray());
+        s.value(QStringLiteral("window/track-columns")).toByteArray());
     lastDrive_ = s.value(QStringLiteral("disc/drive")).toString();
 }
 
@@ -508,7 +533,8 @@ void MainWindow::saveWindowState()
     s.setValue(QStringLiteral("window/geometry"), saveGeometry());
     s.setValue(QStringLiteral("window/state"), saveState());
     s.setValue(QStringLiteral("window/split"), split_->saveState());
-    s.setValue(QStringLiteral("window/columns"),
+    /* Not window/columns, which had no Play column. */
+    s.setValue(QStringLiteral("window/track-columns"),
                table_->horizontalHeader()->saveState());
     s.setValue(QStringLiteral("disc/drive"), drives_->currentData());
     s.sync();
@@ -516,12 +542,16 @@ void MainWindow::saveWindowState()
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
+    player_->stopAndWait();
     saveWindowState();
     QMainWindow::closeEvent(event);
 }
 
 void MainWindow::setBusy(bool busy)
 {
+    /* Whatever made it busy may read the drive, or open its tray. */
+    if (busy)
+        player_->stopAndWait();
     busy_ = busy;
     for (QAction *a : {refreshAct_, openAct_, readAct_, settingsAct_,
                        verifyAct_, repairAct_})
@@ -536,6 +566,7 @@ void MainWindow::setBusy(bool busy)
     ripAct_->setEnabled(!busy && canRip_);
     stopAct_->setEnabled(busy);
     table_->setEnabled(!busy);
+    showPlaying(); /* the play buttons, enabled as the rest */
     for (QLineEdit *e : {albumArtist_, albumTitle_, date_, genre_})
         e->setEnabled(!busy && canRip_);
     if (busy)
@@ -789,6 +820,7 @@ void MainWindow::showTracks()
         a.first->setText(a.second);
         a.first->setProperty("original", a.second);
     }
+    player_->stopAndWait();
     table_->setRowCount(static_cast<int>(disc_.tracks.size()));
     for (int row = 0; row < disc_.tracks.size(); row++) {
         const TrackInfo &t = disc_.tracks[row];
@@ -837,6 +869,61 @@ void MainWindow::showTracks()
         table_->setItem(row, Length, new QTableWidgetItem(duration(t.sectors)));
         if (!table_->item(row, Status))
             table_->setItem(row, Status, new QTableWidgetItem);
+        /* Audio tracks: a button to listen to it. */
+        if (t.audio && Player::available()) {
+            auto *play = new QToolButton;
+            play->setObjectName(QStringLiteral("play%1").arg(t.number));
+            play->setAutoRaise(true);
+            connect(play, &QToolButton::clicked, this,
+                    [this, row] { togglePlay(row); });
+            table_->setCellWidget(row, Play, play);
+        } else {
+            table_->removeCellWidget(row, Play);
+        }
+    }
+    showPlaying();
+}
+
+void MainWindow::togglePlay(int row)
+{
+    const TrackInfo &t = disc_.tracks[row];
+    if (player_->track() == t.number) {
+        player_->stop();
+        return;
+    }
+    /* The hidden track: from the disc's start to track 1's. */
+    player_->play(disc_.device, t.number, t.hidden ? 0 : t.start, t.sectors);
+}
+
+void MainWindow::showPlaying()
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
+    static const QIcon playIcon =
+        QIcon::fromTheme(QIcon::ThemeIcon::MediaPlaybackStart);
+    static const QIcon stopIcon =
+        QIcon::fromTheme(QIcon::ThemeIcon::MediaPlaybackStop);
+#else
+    static const QIcon playIcon =
+        QIcon::fromTheme(QStringLiteral("media-playback-start"));
+    static const QIcon stopIcon =
+        QIcon::fromTheme(QStringLiteral("media-playback-stop"));
+#endif
+    for (int row = 0; row < table_->rowCount(); row++) {
+        auto *b = qobject_cast<QToolButton *>(table_->cellWidget(row, Play));
+        if (!b)
+            continue;
+        int number = disc_.tracks[row].number;
+        bool playing = player_->track() == number;
+        const QIcon &icon = playing ? stopIcon : playIcon;
+        b->setIcon(icon);
+        b->setText(icon.isNull() ? QString(playing ? QStringLiteral("\u25a0")
+                                                   : QStringLiteral("\u25b6"))
+                                 : QString());
+        QString tip = playing ? tr("Stop playing track %1").arg(number)
+                              : tr("Play track %1").arg(number);
+        b->setToolTip(tip);
+        b->setAccessibleName(tip);
+        b->setEnabled(!busy_);
     }
 }
 

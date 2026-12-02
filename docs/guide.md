@@ -387,7 +387,9 @@ settings and configuration file as the command line. Choose a drive, or
 open a disc image; **Read disc** reads its table of contents and looks
 it up, and the release found by disc ID is chosen (another, or none, can
 be). Tick the tracks and **Rip**: each track's row shows how its reading
-goes, then what AccurateRip says of it; **Stop** stops. **Settings**
+goes, then what AccurateRip says of it; **Stop** stops. Before ripping,
+a track's ▶ plays it, as read from the disc, until it ends or its ■ is
+pressed; reading the disc, ripping or ejecting stops it. **Settings**
 edits the configuration file, a field for each setting and each format's
 and provider's options, keeping the rest of the file as it was. Like the
 command line, it takes `--config FILE` and `--no-config`.

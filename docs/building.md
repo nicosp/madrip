@@ -4,7 +4,8 @@ madrip builds on Linux, Windows (MSVC or MinGW) and macOS. It needs
 Meson 1.3 or newer and a C11 compiler: GCC, Clang or MSVC.
 The window needs a C++17 compiler and Qt 6 (Core, Gui, Widgets; Test for
 its test), and is built when they are there (`-Dgui=enabled` to insist,
-`disabled` to leave it out).
+`disabled` to leave it out). With Qt 6 Multimedia too, it plays tracks
+before ripping them (`-Dplayback`, likewise).
 
 ```sh
 meson setup build
@@ -36,7 +37,7 @@ On Debian and Ubuntu:
 sudo apt install meson ninja-build libflac-dev libmp3lame-dev libopusenc-dev \
   libebur128-dev libcjson-dev libcurl4-openssl-dev
 # The window, and its translations:
-sudo apt install qt6-base-dev qt6-base-dev-tools qt6-l10n-tools
+sudo apt install qt6-base-dev qt6-base-dev-tools qt6-l10n-tools qt6-multimedia-dev
 ```
 
 libcdio and libcdio-paranoia come from the wraps there: the
@@ -157,6 +158,6 @@ flatpak run --command=madrip io.github.nicosp.madrip rip   # the command line
 file, `madrip-VERSION-ARCH.flatpak`, that `flatpak install --user` takes.
 
 It may use the CD drive (`--device=all`), the network (MusicBrainz,
-AccurateRip, the CTDB, the Cover Art Archive) and `~/Music`, where rips go
-by default; another output directory needs `flatpak override --user
+AccurateRip, the CTDB, the Cover Art Archive), the sound (PulseAudio or
+PipeWire's, to play a track) and `~/Music`, where rips go by default; another output directory needs `flatpak override --user
 --filesystem=PATH io.github.nicosp.madrip`.

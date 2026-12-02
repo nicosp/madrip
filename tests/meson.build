@@ -82,10 +82,14 @@ test_metadata = executable('test_metadata', 'test_metadata.c',
 # test gives one.  (The build's SYSCONFDIR cannot be moved: test_cli.py
 # stops if a file there would be read.)
 config_home = meson.current_build_dir() / 'no-config-home'
+# Nor its sound: these name a sound server that is not there, so the
+# window's player finds no output (and says so) rather than playing.
 config_env = environment({'XDG_CONFIG_HOME': config_home,
                           'APPDATA': config_home,
                           'XDG_CONFIG_DIRS': config_home,
-                          'PROGRAMDATA': config_home})
+                          'PROGRAMDATA': config_home,
+                          'PULSE_SERVER': 'unix:' + config_home / 'pulse',
+                          'PIPEWIRE_REMOTE': config_home / 'pipewire'})
 
 if get_option('cli').allowed() and curl_dep.found()
   # Against a fake MusicBrainz that test_metadata.py runs on localhost.

@@ -24,6 +24,8 @@ finish-args:
   - --share=ipc
   - --socket=wayland
   - --socket=fallback-x11
+  # Playing a track before ripping it.
+  - --socket=pulseaudio
   # Where rips go by default (~/Music).
   - --filesystem=xdg-music
 cleanup:
@@ -108,6 +110,7 @@ modules:
       # Everything from the runtime and the modules above, nothing fetched.
       - --wrap-mode=nofallback
       - -Dgui=enabled
+      - -Dplayback=enabled
       - -Dtranslations=enabled
       - -Dnetwork=enabled
       - -Dflac=enabled

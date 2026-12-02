@@ -8,8 +8,8 @@
             <translation type="unfinished">Σχετικά με το madrip</translation>
         </message>
         <message>
-            <source>&lt;h2&gt;madrip %1&lt;/h2&gt;&lt;p&gt;Reads audio CDs exactly: every track checked against AccurateRip, tagged from MusicBrainz, written to FLAC, MP3, WAV or raw PCM with a cue sheet and a checksummed log.&lt;/p&gt;&lt;p&gt;%2&lt;/p&gt;&lt;p&gt;Free software, under the &lt;a href="https://www.gnu.org/licenses/gpl-3.0.html"&gt;GNU General Public License&lt;/a&gt;, version 3 or later.&lt;/p&gt;&lt;p&gt;It uses libraries by others, each under its own license: %3. The Libraries tab has their copyright notices and licenses.&lt;/p&gt;&lt;p&gt;&lt;a href="https://github.com/nicosp/madrip"&gt;github.com/nicosp/madrip&lt;/a&gt;&lt;/p&gt;</source>
-            <translation type="unfinished">&lt;h2&gt;madrip %1&lt;/h2&gt;&lt;p&gt;Διαβάζει CD ήχου με ακρίβεια: κάθε κομμάτι ελέγχεται με το AccurateRip, παίρνει ετικέτες από το MusicBrainz και γράφεται σε FLAC, MP3, WAV ή ακατέργαστο PCM, με cue sheet και αρχείο καταγραφής με άθροισμα ελέγχου.&lt;/p&gt;&lt;p&gt;%2&lt;/p&gt;&lt;p&gt;Ελεύθερο λογισμικό, υπό την &lt;a href="https://www.gnu.org/licenses/gpl-3.0.html"&gt;Άδεια Δημόσιας Χρήσης GNU&lt;/a&gt;, έκδοση 3 ή νεότερη.&lt;/p&gt;&lt;p&gt;Χρησιμοποιεί βιβλιοθήκες άλλων, την καθεμία υπό τη δική της άδεια: %3. Η καρτέλα Βιβλιοθήκες έχει τις σημειώσεις πνευματικών δικαιωμάτων και τις άδειές τους.&lt;/p&gt;&lt;p&gt;&lt;a href="https://github.com/nicosp/madrip"&gt;github.com/nicosp/madrip&lt;/a&gt;&lt;/p&gt;</translation>
+            <source>&lt;h2&gt;madrip %1&lt;/h2&gt;&lt;p&gt;Reads audio CDs exactly: every track checked against AccurateRip, tagged from MusicBrainz, written to FLAC, MP3, WAV or raw PCM with a cue sheet and a checksummed log.&lt;/p&gt;&lt;p&gt;%2&lt;/p&gt;&lt;p&gt;Free software, under the &lt;a href="https://www.gnu.org/licenses/gpl-3.0.html"&gt;GNU General Public License&lt;/a&gt;, version 3 or later.&lt;/p&gt;&lt;p&gt;madrip would not have been possible without the work of the people behind the libraries it is built on: %3. Thank you. The Libraries tab has their copyright notices and licenses.&lt;/p&gt;&lt;p&gt;&lt;a href="https://github.com/nicosp/madrip"&gt;github.com/nicosp/madrip&lt;/a&gt;&lt;/p&gt;</source>
+            <translation type="unfinished">&lt;h2&gt;madrip %1&lt;/h2&gt;&lt;p&gt;Διαβάζει CD ήχου με ακρίβεια: κάθε κομμάτι ελέγχεται με το AccurateRip, παίρνει ετικέτες από το MusicBrainz και γράφεται σε FLAC, MP3, WAV ή ακατέργαστο PCM, με cue sheet και αρχείο καταγραφής με άθροισμα ελέγχου.&lt;/p&gt;&lt;p&gt;%2&lt;/p&gt;&lt;p&gt;Ελεύθερο λογισμικό, υπό την &lt;a href="https://www.gnu.org/licenses/gpl-3.0.html"&gt;Άδεια Δημόσιας Χρήσης GNU&lt;/a&gt;, έκδοση 3 ή νεότερη.&lt;/p&gt;&lt;p&gt;Το madrip δεν θα ήταν δυνατό χωρίς τη δουλειά των ανθρώπων πίσω από τις βιβλιοθήκες πάνω στις οποίες είναι χτισμένο: %3. Σας ευχαριστούμε. Η καρτέλα Βιβλιοθήκες έχει τις σημειώσεις πνευματικών δικαιωμάτων και τις άδειές τους.&lt;/p&gt;&lt;p&gt;&lt;a href="https://github.com/nicosp/madrip"&gt;github.com/nicosp/madrip&lt;/a&gt;&lt;/p&gt;</translation>
         </message>
         <message>
             <source>About</source>
@@ -121,6 +121,26 @@
         <message>
             <source>Menu</source>
             <translation type="unfinished">Μενού</translation>
+        </message>
+        <message>
+            <source>Playing track %1</source>
+            <translation type="unfinished">Αναπαραγωγή κομματιού %1</translation>
+        </message>
+        <message>
+            <source>Playing track %1: %2</source>
+            <translation type="unfinished">Αναπαραγωγή κομματιού %1: %2</translation>
+        </message>
+        <message>
+            <source>Track %1 cannot be played: %2</source>
+            <translation type="unfinished">Το κομμάτι %1 δεν μπορεί να αναπαραχθεί: %2</translation>
+        </message>
+        <message>
+            <source>Play track %1</source>
+            <translation type="unfinished">Αναπαραγωγή κομματιού %1</translation>
+        </message>
+        <message>
+            <source>Stop playing track %1</source>
+            <translation type="unfinished">Διακοπή αναπαραγωγής κομματιού %1</translation>
         </message>
         <message>
             <source>File</source>
@@ -760,6 +780,21 @@
         <message>
             <source>Read no configuration file.</source>
             <translation type="unfinished">Χωρίς ανάγνωση αρχείου ρυθμίσεων.</translation>
+        </message>
+    </context>
+    <context>
+        <name>Player</name>
+        <message>
+            <source>There is no sound output to play to.</source>
+            <translation type="unfinished">Δεν υπάρχει έξοδος ήχου για αναπαραγωγή.</translation>
+        </message>
+        <message>
+            <source>The sound output cannot play CD audio (44.1 kHz, 16-bit stereo).</source>
+            <translation type="unfinished">Η έξοδος ήχου δεν μπορεί να αναπαράγει ήχο CD (44,1 kHz, στερεοφωνικό 16 bit).</translation>
+        </message>
+        <message>
+            <source>madrip was built without playback.</source>
+            <translation type="unfinished">Το madrip χτίστηκε χωρίς αναπαραγωγή.</translation>
         </message>
     </context>
 </TS>

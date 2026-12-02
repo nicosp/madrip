@@ -78,6 +78,7 @@ jobs:
         with:
           version: '6.8.*'
           arch: win64_msvc2022_64
+          modules: qtmultimedia
           cache: true
       - uses: ilammy/msvc-dev-cmd@v1
       # WiX 5: WiX 6 and later ask for an agreement to a maintenance fee.
@@ -89,7 +90,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dbuildtype=release -Dgui=enabled
+          meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dbuildtype=release -Dgui=enabled -Dplayback=enabled
           meson compile -C build
           meson test -C build --print-errorlogs
       # The zip and the MSI (data/windows/package.ps1): both programs, Qt's
@@ -170,7 +171,7 @@ jobs:
         run: brew install meson ninja qt
       - name: Build and test
         run: |
-          meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dbuildtype=release -Dgui=enabled
+          meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dbuildtype=release -Dgui=enabled -Dplayback=enabled
           meson compile -C build
           meson test -C build --print-errorlogs
       - name: Make the app

@@ -23,6 +23,8 @@ class QPlainTextEdit;
 class QProgressBar;
 class QTableWidget;
 
+class Player;
+
 class MainWindow : public QMainWindow
 {
     Q_OBJECT
@@ -101,6 +103,10 @@ private:
     void readSettings();
     void setBusy(bool busy);
     void showTracks();
+    /* Play the track in @row, or stop it if it is playing. */
+    void togglePlay(int row);
+    /* The play buttons as the player is: ■ on the one playing. */
+    void showPlaying();
     int rowOf(int track) const;
     TagEdits edits() const;
     /* Why a value of the album's is not one MusicBrainz takes; marks it. */
@@ -126,6 +132,7 @@ private:
     QSplitter *split_ = nullptr;
     QLabel *cover_ = nullptr;      /* the release's front cover, small */
     QToolButton *search_ = nullptr;
+    Player *player_ = nullptr;     /* a track played before ripping */
     QString lastDrive_;            /* from window.ini */
 
     DiscInfo disc_;

@@ -44,14 +44,14 @@ jobs:
           # older than the 2.3 madrip needs.
           sudo apt-get install -y meson ninja-build libflac-dev libmp3lame-dev \
             libebur128-dev libcjson-dev libcurl4-openssl-dev libopusenc-dev \
-            qt6-base-dev qt6-base-dev-tools \
+            qt6-base-dev qt6-base-dev-tools qt6-multimedia-dev \
             flac python3-mutagen ffmpeg
       - name: Build and test
         env:
           CC: ${{ matrix.cc || 'cc' }}
         run: |
           # The window too: its test runs on Qt's offscreen platform.
-          meson setup build ${{ matrix.setup }} ${{ matrix.werror }} -Dgui=enabled
+          meson setup build ${{ matrix.setup }} ${{ matrix.werror }} -Dgui=enabled -Dplayback=enabled
           meson compile -C build
           meson test -C build --print-errorlogs
 
@@ -64,7 +64,7 @@ jobs:
         run: brew install meson ninja qt
       - name: Build and test
         run: |
-          meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled
+          meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled -Dplayback=enabled
           meson compile -C build
           meson test -C build --print-errorlogs
       # The app and its disk image, checked to start.
@@ -89,6 +89,7 @@ jobs:
         with:
           version: '6.8.*'
           arch: win64_msvc2022_64
+          modules: qtmultimedia
           cache: true
       - uses: ilammy/msvc-dev-cmd@v1
       - name: Build and test
@@ -97,7 +98,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled
+          meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled -Dplayback=enabled
           meson compile -C build
           meson test -C build --print-errorlogs
 
@@ -117,13 +118,13 @@ jobs:
           msystem: ${{ matrix.sys }}
           update: true
           pacboy: >-
-            cc:p meson:p ninja:p pkgconf:p python:p qt6-base:p
+            cc:p meson:p ninja:p pkgconf:p python:p qt6-base:p qt6-multimedia:p
           install: git
       - name: Build and test
         run: |
           # Qt from MSYS2: --wrap-mode=forcefallback is for madrip's own
           # libraries, which have wraps; Qt has none.
-          meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled
+          meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled -Dplayback=enabled
           meson compile -C build
           meson test -C build --print-errorlogs
 

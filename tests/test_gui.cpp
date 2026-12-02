@@ -24,10 +24,12 @@
 #include <QStatusBar>
 #include <QTableWidget>
 #include <QToolButton>
+#include <QSignalSpy>
 #include <QTest>
 
 #include "aboutdialog.h"
 #include "mainwindow.h"
+#include "player.h"
 #include "translations.h"
 #include "settingsdialog.h"
 #include "theme.h"
@@ -103,25 +105,40 @@ void TestGui::readAndRip()
     QCOMPARE(table->rowCount(), 3);
     QCOMPARE(release->count(), 2);
     QCOMPARE(release->currentIndex(), 1);
-    QCOMPARE(table->item(0, 2)->text(), QStringLiteral("First"));
-    QCOMPARE(table->item(0, 3)->text(), QStringLiteral("A. Singer"));
-    QCOMPARE(table->item(1, 4)->text(), QStringLiteral("0:14"));
+    QCOMPARE(table->item(0, 3)->text(), QStringLiteral("First"));
+    QCOMPARE(table->item(0, 4)->text(), QStringLiteral("A. Singer"));
+    /* Each audio track can be played; a second click stops it. */
+    if (Player::available()) {
+        auto *player = w.findChild<Player *>();
+        auto *play = w.findChild<QToolButton *>(QStringLiteral("play1"));
+        QVERIFY(player && play);
+        QSignalSpy failed(player, &Player::failed);
+        play->click();
+        if (failed.isEmpty()) { /* no sound output here: it says so */
+            QCOMPARE(player->track(), 1);
+            QVERIFY(play->toolTip().startsWith(QStringLiteral("Stop")));
+            play->click();
+        }
+        QCOMPARE(player->track(), -1);
+        QVERIFY(play->toolTip().startsWith(QStringLiteral("Play track 1")));
+    }
+    QCOMPARE(table->item(1, 5)->text(), QStringLiteral("0:14"));
     /* None: the titles go. */
     release->setCurrentIndex(0);
-    QCOMPARE(table->item(0, 2)->text(), QString());
+    QCOMPARE(table->item(0, 3)->text(), QString());
     release->setCurrentIndex(1);
-    QCOMPARE(table->item(0, 2)->text(), QStringLiteral("First"));
+    QCOMPARE(table->item(0, 3)->text(), QStringLiteral("First"));
 
     /* Tracks 1 and 2. */
     table->item(2, 0)->setCheckState(Qt::Unchecked);
     rip->trigger();
     QVERIFY(!rip->isEnabled());
     QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
-    QCOMPARE(table->item(0, 5)->text(), QStringLiteral("Not verified"));
+    QCOMPARE(table->item(0, 6)->text(), QStringLiteral("Not verified"));
     /* Track 2 is flagged pre-emphasised: de-emphasised, by default. */
-    QCOMPARE(table->item(1, 5)->text(),
+    QCOMPARE(table->item(1, 6)->text(),
              QStringLiteral("Not verified, de-emphasised"));
-    QCOMPARE(table->item(2, 5)->text(), QString());
+    QCOMPARE(table->item(2, 6)->text(), QString());
     QVERIFY(QFile::exists(QStringLiteral("gui-work/rips/01.pcm")));
     QVERIFY(QFile::exists(QStringLiteral("gui-work/rips/02.pcm")));
     QVERIFY(!QFile::exists(QStringLiteral("gui-work/rips/03.pcm")));
@@ -334,10 +351,10 @@ void TestGui::hiddenTrack()
         read->trigger();
         QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
         QCOMPARE(table->rowCount(), 4);
-        QCOMPARE(table->item(0, 1)->text(), QStringLiteral("0"));
-        QCOMPARE(table->item(0, 2)->text(),
+        QCOMPARE(table->item(0, 2)->text(), QStringLiteral("0"));
+        QCOMPARE(table->item(0, 3)->text(),
                  QStringLiteral("Hidden track (before track 1)"));
-        QCOMPARE(table->item(0, 4)->text(), QStringLiteral("0:01"));
+        QCOMPARE(table->item(0, 5)->text(), QStringLiteral("0:01"));
         /* Its tick follows track 1's. */
         table->item(1, 0)->setCheckState(Qt::Unchecked);
         QCOMPARE(table->item(0, 0)->checkState(), Qt::Unchecked);
@@ -345,7 +362,7 @@ void TestGui::hiddenTrack()
         QCOMPARE(table->item(0, 0)->checkState(), Qt::Checked);
         rip->trigger();
         QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
-        QCOMPARE(table->item(0, 5)->text(), QString::fromLatin1(d.status));
+        QCOMPARE(table->item(0, 6)->text(), QString::fromLatin1(d.status));
         QCOMPARE(QFile::exists(out + QStringLiteral("/00.pcm")), d.file);
         QVERIFY(QFile::exists(out + QStringLiteral("/01.pcm")));
     }
@@ -376,7 +393,7 @@ void TestGui::editMetadata()
     QVERIFY(album->isEnabled());
     QCOMPARE(album->text(), QStringLiteral("Noise Café"));
     QCOMPARE(artist->text(), QStringLiteral("The Testers"));
-    QVERIFY(table->item(1, 2)->flags() & Qt::ItemIsEditable);
+    QVERIFY(table->item(1, 3)->flags() & Qt::ItemIsEditable);
 
     /* Typed over, then a release chosen again: the release's once more. */
     album->setText(QStringLiteral("Lost"));
@@ -385,7 +402,7 @@ void TestGui::editMetadata()
     QCOMPARE(album->text(), QStringLiteral("Noise Café"));
 
     album->setText(QStringLiteral("Edited Album"));
-    table->item(1, 2)->setText(QStringLiteral("Edited Two"));
+    table->item(1, 3)->setText(QStringLiteral("Edited Two"));
     /* A genre and a date MusicBrainz would not take: no rip. */
     auto *genre = w.findChild<QLineEdit *>(QStringLiteral("genre"));
     auto *date = w.findChild<QLineEdit *>(QStringLiteral("date"));
@@ -439,7 +456,7 @@ void TestGui::dataTrack()
         read->trigger();
         QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
         QCOMPARE(table->rowCount(), 4);
-        QCOMPARE(table->item(3, 2)->text(), QStringLiteral("(data)"));
+        QCOMPARE(table->item(3, 3)->text(), QStringLiteral("(data)"));
         QCOMPARE(bool(table->item(3, 0)->flags() & Qt::ItemIsUserCheckable),
                  keep);
         if (!keep)
@@ -447,7 +464,7 @@ void TestGui::dataTrack()
         QCOMPARE(table->item(3, 0)->checkState(), Qt::Checked);
         rip->trigger();
         QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
-        QCOMPARE(table->item(3, 5)->text(),
+        QCOMPARE(table->item(3, 6)->text(),
                  QStringLiteral("Kept as an ISO, 298 sectors (run-out left "
                                 "out)"));
         QCOMPARE(QFileInfo(QStringLiteral("gui-work/data/Unknown Artist - "
@@ -571,7 +588,7 @@ void TestGui::searchRelease()
     QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
     QCOMPARE(release->currentIndex(), 1);
     QVERIFY(release->currentText().contains(QStringLiteral(", search")));
-    QCOMPARE(table->item(0, 2)->text(), QStringLiteral("First Track"));
+    QCOMPARE(table->item(0, 3)->text(), QStringLiteral("First Track"));
 }
 
 /* [gui] language: the window in Greek, from its resources, plural forms

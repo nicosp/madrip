@@ -144,8 +144,9 @@ AboutDialog::AboutDialog(QWidget *parent) : QDialog(parent)
            "<p>Free software, under the "
            "<a href=\"https://www.gnu.org/licenses/gpl-3.0.html\">GNU "
            "General Public License</a>, version 3 or later.</p>"
-           "<p>It uses libraries by others, each under its own license: "
-           "%3. The Libraries tab has their copyright notices and "
+           "<p>madrip would not have been possible without the work of "
+           "the people behind the libraries it is built on: %3. Thank "
+           "you. The Libraries tab has their copyright notices and "
            "licenses.</p>"
            "<p><a href=\"https://github.com/nicosp/madrip\">"
            "github.com/nicosp/madrip</a></p>")
