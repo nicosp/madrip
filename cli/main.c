@@ -1116,93 +1116,10 @@ static void rip_track_done(void *opaque, const madrip_rip_track *t)
     p->last_percent = -1;
     if (o->quiet)
         return;
-    const madrip_read_stats *stats = &t->stats;
-    if (t->is_data) {
-        fprintf(stderr, "Track %02d: data, Mode %d, %d sectors kept",
-                t->number, t->data.mode, t->data.sectors);
-        if (t->data.left_out)
-            fprintf(stderr, " (%d of run-out left out)",
-                    (int)t->data.left_out);
-        if (t->iso.shift)
-            fprintf(stderr, ", %u addresses counted from the track",
-                    t->iso.addresses);
-        if (t->extracted)
-            fprintf(stderr, ", %u files copied out", t->files.files);
-        fprintf(stderr, "\n          %s  CRC32 %08X\n", t->paths[0],
-                t->data.crc32);
-        if (t->data.edc_checked)
-            fprintf(stderr, "          EDC: %s\n",
-                    t->data.edc_errors ? "sectors NOT as it says: misread"
-                                       : "every sector as it says");
-        return;
-    }
-    fprintf(stderr, "Track %02d: %d sectors", t->number, stats->sectors);
-    if (stats->read_errors || stats->fixups || stats->drift)
-        fprintf(stderr, ", %u read errors, %u fixups, %u drift",
-                stats->read_errors, stats->fixups, stats->drift);
-    fprintf(stderr, "%s\n", stats->skips ? "" : ", ok");
-    if (stats->cache_errors)
-        fprintf(stderr, "          Paranoia: the drive answered from its "
-                        "cache (%u times)\n",
-                stats->cache_errors);
-    fprintf(stderr, "          AccurateRip v1 %08X  v2 %08X  CRC32 %08X\n",
-            t->sums.accuraterip_v1, t->sums.accuraterip_v2, t->sums.crc32);
-    if (t->plain && !t->plain_failed)
-        fprintf(stderr, "          Read plainly%s: the databases vouch for "
-                        "it\n",
-                stats->c2 ? " (C2: no sector flagged)" : "");
-    else if (t->plain_failed && t->plain_c2_sectors)
-        fprintf(stderr, "          Read plainly (CRC32 %08X), C2 flagging %u "
-                        "sectors: read again with paranoia, %s\n",
-                t->plain_crc32, t->plain_c2_sectors,
-                t->plain_crc32 == t->sums.crc32 ? "the same audio"
-                                                : "other audio");
-    else if (t->plain_failed)
-        fprintf(stderr, "          Read plainly (CRC32 %08X), not vouched for: "
-                        "read again with paranoia, %s\n",
-                t->plain_crc32,
-                t->plain_crc32 == t->sums.crc32 ? "the same audio"
-                                                : "other audio");
-    if (t->deemphasized)
-        fprintf(stderr, "          De-emphasised\n");
-    if (o->replaygain && t->gain.valid)
-        fprintf(stderr, "          ReplayGain %+.2f dB, peak %.6f "
-                        "(true peak %.6f), %.2f LUFS\n",
-                t->gain.gain, t->gain.peak, t->gain.true_peak,
-                t->gain.loudness);
-    else if (o->replaygain)
-        fprintf(stderr, "          ReplayGain: silence, no gain\n");
-    if (t->ar_checked) {
-        const madrip_ar_result *ar = &t->ar;
-        if (ar->accurate)
-            fprintf(stderr, "          AccurateRip: accurate, confidence %u (v2) "
-                            "+ %u (v1) of %u\n",
-                    ar->confidence_v2, ar->confidence_v1, ar->total);
-        else if (ar->silent)
-            fprintf(stderr, "          AccurateRip: digital silence, which it "
-                            "does not check\n");
-        else if (ar->in_database)
-            fprintf(stderr, "          AccurateRip: no match among %u rips\n",
-                    ar->total);
-        else
-            fprintf(stderr, "          AccurateRip: not in the database\n");
-    }
-    print_ctdb_result(t->ctdb_checked, &t->ctdb);
-    if (t->verified && t->shifted)
-        fprintf(stderr, "          Verified by %s, by another pressing's "
-                        "rips (%u of %u), %+d samples apart\n",
-                t->verified_by == MADRIP_VERIFY_ACCURATERIP ? "AccurateRip"
-                                                            : "the CTDB",
-                t->shift_confidence, t->shift_total, (int)t->shift);
-    else if (t->verified)
-        fprintf(stderr, "          Verified by %s\n",
-                t->verified_by == MADRIP_VERIFY_ACCURATERIP ? "AccurateRip"
-                                                            : "the CTDB");
-    else
-        fprintf(stderr, "          Not verified%s\n",
-                t->contradicted ? ": a database knows it, and none of its "
-                                  "rips matches"
-                                : "");
+    char *report = madrip_report_track(t, o->replaygain);
+    if (report)
+        fputs(report, stderr);
+    free(report);
 }
 
 /* -O must name a format that is written: it would do nothing else. */

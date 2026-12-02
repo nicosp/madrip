@@ -129,6 +129,28 @@
             <source>Menu</source>
             <translation type="unfinished">Μενού</translation>
         </message>
+        <message numerus="yes">
+            <source>Ripping %n tracks…</source>
+            <translation type="unfinished">
+                <numerusform>Rip %n κομματιού…</numerusform>
+                <numerusform>Rip %n κομματιών…</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Ripping track %1 (%2 of %3): %4% of the rip</source>
+            <translation type="unfinished">Rip κομματιού %1 (%2 από %3): %4% του rip</translation>
+        </message>
+        <message numerus="yes">
+            <source>, about %n min left</source>
+            <translation type="unfinished">
+                <numerusform>, περίπου %n λεπτό ακόμα</numerusform>
+                <numerusform>, περίπου %n λεπτά ακόμα</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>, under a minute left</source>
+            <translation type="unfinished">, λιγότερο από ένα λεπτό ακόμα</translation>
+        </message>
         <message>
             <source>Settings saved.</source>
             <translation type="unfinished">Οι ρυθμίσεις αποθηκεύτηκαν.</translation>

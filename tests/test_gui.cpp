@@ -154,6 +154,18 @@ void TestGui::readAndRip()
     QVERIFY(!QFile::exists(QStringLiteral("gui-work/rips/03.pcm")));
     QVERIFY(table->item(0, 0)->flags() & Qt::ItemIsUserCheckable);
     QVERIFY(table->editTriggers() & QAbstractItemView::DoubleClicked);
+    /* The log: each track's report, as the command line prints it. */
+    {
+        auto *log = w.findChild<QPlainTextEdit *>(QStringLiteral("log"));
+        QVERIFY(log);
+        QString text = log->toPlainText();
+        QVERIFY2(text.contains(QStringLiteral("Ripping 2 tracks")),
+                 qPrintable(text));
+        QVERIFY(text.contains(QStringLiteral("Track 01: ")));
+        QVERIFY(text.contains(QStringLiteral("Track 02: ")));
+        QVERIFY(!text.contains(QStringLiteral("Track 03: ")));
+        QVERIFY(text.contains(QStringLiteral("CRC32 ")));
+    }
     QCOMPARE(QFile(QStringLiteral("gui-work/rips/02.pcm")).size(),
              qint64(1050) * 2352);
     /* A session rips once: read again to rip again. */

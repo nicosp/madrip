@@ -24,6 +24,7 @@
 #include <QFileInfo>
 #include <QToolButton>
 #include <QPushButton>
+#include <QFontDatabase>
 #include <QFormLayout>
 #include <QDialogButtonBox>
 #include <QDialog>
@@ -342,11 +343,15 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
 
     log_->setReadOnly(true);
     log_->setMaximumBlockCount(5000);
+    /* The track reports' columns line up, as in a terminal. */
+    log_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     split_ = new QSplitter(Qt::Vertical);
     split_->setObjectName(QStringLiteral("split"));
     split_->addWidget(top);
     split_->addWidget(log_);
-    split_->setStretchFactor(0, 4);
+    /* The log a third of the height, to follow a rip in (unless
+       window.ini says otherwise). */
+    split_->setStretchFactor(0, 2);
     split_->setStretchFactor(1, 1);
     setCentralWidget(split_);
 
@@ -1132,7 +1137,11 @@ void MainWindow::rip()
     canRip_ = false; /* a session rips once */
     progress_->setValue(0);
     setBusy(true);
+    ripTracks_ = tracks;
+    ripClock_.start();
     statusBar()->showMessage(tr("Ripping…"));
+    onMessage(MADRIP_LOG_INFO, tr("Ripping %n tracks…", nullptr,
+                                  int(tracks.size())));
     emit requestRip(tracks, edits());
 }
 
@@ -1208,10 +1217,27 @@ void MainWindow::onProgress(int track, int done, int total)
     /* Its reads, then writing its files: each its share of total. */
     table_->item(row, Status)->setText(
         tr("Ripping %1%").arg(static_cast<int>(qint64(done) * 100 / total)));
-    if (ripSectors_ > 0)
-        progress_->setValue(static_cast<int>(
-            (doneSectors_ + qint64(done) * disc_.tracks[row].sectors / total) *
-            1000 / ripSectors_));
+    if (ripSectors_ <= 0)
+        return;
+    qint64 sectors = doneSectors_ + qint64(done) * disc_.tracks[row].sectors /
+                                        total;
+    progress_->setValue(static_cast<int>(sectors * 1000 / ripSectors_));
+    /* The status bar: which track, how far the whole rip is, and, once
+       there is enough to go on, about how long it has left. */
+    int at = int(ripTracks_.indexOf(track)) + 1;
+    QString text = tr("Ripping track %1 (%2 of %3): %4% of the rip")
+                       .arg(track)
+                       .arg(qMax(at, 1))
+                       .arg(ripTracks_.size())
+                       .arg(sectors * 100 / ripSectors_);
+    qint64 elapsed = ripClock_.elapsed();
+    if (sectors * 20 >= ripSectors_ && elapsed > 5000) {
+        qint64 left = elapsed * (ripSectors_ - sectors) / qMax<qint64>(sectors, 1);
+        int minutes = int((left + 30000) / 60000);
+        text += minutes >= 1 ? tr(", about %n min left", nullptr, minutes)
+                             : tr(", under a minute left");
+    }
+    statusBar()->showMessage(text);
 }
 
 void MainWindow::onMessage(int level, const QString &text)

@@ -21,7 +21,8 @@ if host_machine.system() != 'windows'
 endif
 
 libmadrip_app = library('madrip-app',
-  files('src/config.c', 'src/progdir.c', 'src/settings.c', 'src/util.c'),
+  files('src/config.c', 'src/progdir.c', 'src/report.c', 'src/settings.c',
+        'src/util.c'),
   include_directories: madrip_app_inc,
   c_args: app_args,
   dependencies: madrip_dep,

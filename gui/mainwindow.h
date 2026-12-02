@@ -6,6 +6,7 @@
 #ifndef MADRIP_GUI_MAINWINDOW_H
 #define MADRIP_GUI_MAINWINDOW_H
 
+#include <QElapsedTimer>
 #include <QMainWindow>
 #include <QThread>
 #include <QVector>
@@ -153,6 +154,8 @@ private:
     bool canRip_ = false;          /* a session is open, not yet run */
     qint64 ripSectors_ = 0;        /* of the tracks being ripped */
     qint64 doneSectors_ = 0;       /* of the tracks done */
+    QVector<int> ripTracks_;       /* the tracks being ripped, in order */
+    QElapsedTimer ripClock_;       /* since the rip started */
     QString lastRipDir_;           /* where Verify and Repair looked last */
 };
 

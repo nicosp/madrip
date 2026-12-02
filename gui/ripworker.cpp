@@ -5,6 +5,8 @@
 
 #include "ripworker.h"
 
+#include <cstdlib>
+
 #include <cstdint>
 
 RipWorker::RipWorker(madrip_ctx *ctx, madrip_settings *settings)
@@ -147,7 +149,14 @@ void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
         r.status += RipWorker::tr(", de-emphasised");
     for (size_t i = 0; i < t->path_count; i++)
         r.paths << QString::fromUtf8(t->paths[i]);
-    emit static_cast<RipWorker *>(opaque)->trackDone(r);
+    auto *self = static_cast<RipWorker *>(opaque);
+    /* The track's report, as the command line prints it, for the log. */
+    if (char *report = madrip_report_track(t, self->options_.replaygain)) {
+        emit self->message(MADRIP_LOG_INFO,
+                           QString::fromUtf8(report).trimmed());
+        free(report);
+    }
+    emit self->trackDone(r);
 }
 
 static ReleaseInfo describe(const madrip_release *rel)
