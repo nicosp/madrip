@@ -128,6 +128,10 @@ if gui_enabled
                       dependencies: qt6_test_dep),
       dependencies: [madrip_gui_core_dep, qt6_test_dep],
       cpp_args: test_gui_args,
+      # A console program on Windows too (Qt's entry point, which the
+      # window needs, would make it a GUI one): QtTest's output, where a
+      # test fails, is seen.
+      win_subsystem: 'console',
       override_options: strict_options)
     test('gui', test_gui, args: [image[0]],
       workdir: meson.current_build_dir(), env: config_env, timeout: 120)

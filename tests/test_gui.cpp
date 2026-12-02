@@ -483,7 +483,15 @@ void TestGui::readmeScreenshot()
     w.findChild<QAction *>(QStringLiteral("read"))->trigger();
     QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
     auto *where = w.findChild<QLabel *>(QStringLiteral("destination"));
-    QVERIFY(where && where->text().contains(QStringLiteral("~/Music")));
+    /* ~ for the home folder, but on Windows, which shows the path. */
+    QVERIFY(where);
+#ifdef Q_OS_WIN
+    QVERIFY2(where->toolTip().contains(QStringLiteral("Music")),
+             qPrintable(where->toolTip()));
+#else
+    QVERIFY2(where->text().contains(QStringLiteral("~/Music")),
+             qPrintable(where->text()));
+#endif
     QVERIFY(w.grab().save(QStringLiteral("gui-work/readme.png")));
 }
 
