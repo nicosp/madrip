@@ -442,10 +442,13 @@ madrip_status madrip_offset_detect(madrip_drive *drive,
         used++;
 
         madrip_read_options o;
-        if (options)
-            o = *options;
-        else
+        if (!options)
             madrip_read_options_init(&o);
+        else if (!madrip_read_options_in(options, &o)) {
+            st = madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                  "options of a size madrip does not know");
+            break;
+        }
         o.offset = 0;
         o.stats = NULL;
         o.sink = collect_sink;

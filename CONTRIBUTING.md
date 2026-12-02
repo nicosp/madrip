@@ -119,7 +119,8 @@ The tests follow a few rules, and new tests must too:
   - types `madrip_<thing>`, opaque where they can be: `madrip_rip`,
     `madrip_verify_report`; macros and enum values `MADRIP_<THING>`;
   - `_new` and `_free` make and free an object (`_free` takes NULL);
-    `_init` fills an options struct with the defaults, to change after;
+    `_init` fills an options struct with the defaults, to change after
+    (a macro: see the structs below);
   - a function that makes an object (a handle with a `_free`, `_close`
     or the like) returns it, or NULL if it fails, with why in an
     optional `madrip_error *err`, its last parameter:
@@ -130,6 +131,28 @@ The tests follow a few rules, and new tests must too:
   - libmadrip-app's are `madrip_config_`, `madrip_settings_` or, for the
     rest, `madrip_app_`;
   - `madrip_version()` alone stands outside a subsystem.
+- **Structs** in the libraries' API, once released:
+  - those a caller allocates and the library reads or fills, which may
+    gain fields, have their size: `madrip_read_options`,
+    `madrip_rip_options`, `madrip_verify_options`,
+    `madrip_repair_options`, `madrip_rip_callbacks` and
+    `madrip_rip_summary`. `size_t size` is their first field, the size
+    the caller was built with, which their `_init` macro (and
+    `madrip_rip_summary_get()`'s) passes to a `_sized` function. The
+    library touches only that many bytes: a field the caller's struct
+    does not have whole (`MADRIP_HAS_FIELD`, in `lib/src/internal.h`)
+    takes its default, and a size smaller than the first version's is
+    `MADRIP_ERR_INVALID_ARGUMENT`. A caller starts one with its `_init`,
+    never `= {...}` or `memset`;
+  - a new field of one of them goes at the end, never between, and has
+    a default for callers built without it: its `_init_sized` sets it
+    with `MADRIP_SET_DEFAULT`, and where the struct is taken it is
+    copied only `if (MADRIP_HAS_FIELD(caller, field))`. Nothing is
+    removed or moved;
+  - the rest are frozen: what they hold is fixed by what they describe
+    (`madrip_toc`, `madrip_track`, `madrip_drive_info`, `madrip_error`,
+    `madrip_checksums` and the like). Something new for them is a new
+    struct, or a new function;
 - **Headers include what they use, never an umbrella.** `madrip/madrip.h`
   and `madrip-app/madrip-app.h` gather the libraries for programs; no
   other header includes them, but `madrip/core.h` (the context, errors,

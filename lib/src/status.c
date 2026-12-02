@@ -98,6 +98,26 @@ madrip_status madrip_error_forward(madrip_error *err, const madrip_error *from)
     return from->status;
 }
 
+bool madrip_sized_in(void *out, size_t size, const void *in, size_t first)
+{
+    size_t in_size;
+    if (!in)
+        return false;
+    memcpy(&in_size, in, sizeof(in_size));
+    if (in_size < first)
+        return false;
+    memcpy(out, in, first);
+    memcpy(out, &size, sizeof(size));
+    return true;
+}
+
+void madrip_sized_out(void *out, size_t size, const void *full,
+                      size_t full_size)
+{
+    memcpy(out, full, size < full_size ? size : full_size);
+    memcpy(out, &size, sizeof(size));
+}
+
 char *madrip_strdup(const char *s)
 {
     size_t n = strlen(s) + 1;

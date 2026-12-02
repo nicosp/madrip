@@ -183,12 +183,16 @@ madrip_subchannel madrip_drive_subchannel(const madrip_drive *drive)
 }
 
 madrip_status madrip_read_pregaps(madrip_drive *drive, madrip_toc *toc,
-                                  const struct madrip_read_options *options,
+                                  const struct madrip_read_options *caller,
                                   madrip_error *err)
 {
-    if (!drive || !toc)
+    madrip_read_options own;
+    const madrip_read_options *options =
+        caller && madrip_read_options_in(caller, &own) ? &own : NULL;
+    if (!drive || !toc || (caller && !options))
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no drive or TOC");
+                                "no drive or TOC, or options of a size "
+                                "madrip does not know");
     madrip_use_ctx(drive->ctx);
     int retries = options && options->max_retries > 0 ? options->max_retries
                                                        : 5;

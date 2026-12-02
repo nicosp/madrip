@@ -490,7 +490,11 @@ static int cmd_lookup(struct options *o)
     /* Nothing is written: no format to set up. */
     ro.formats = "pcm";
     ro.configure_output = NULL;
-    madrip_rip_callbacks cb = {o, NULL, rip_cancelled, rip_message, NULL};
+    madrip_rip_callbacks cb;
+    madrip_rip_callbacks_init(&cb);
+    cb.opaque = o;
+    cb.cancelled = rip_cancelled;
+    cb.message = rip_message;
     madrip_disc_ids ids;
     madrip_rip *rip = madrip_rip_new(o->ctx, &ro, &cb, &err);
     st = rip ? madrip_rip_open(rip, &err) : err.status;
@@ -1196,8 +1200,13 @@ static int cmd_rip(struct options *o)
         return EXIT_USAGE;
 
     struct report report = {o, !o->quiet && isatty(fileno(stderr)), 0, -1};
-    madrip_rip_callbacks cb = {&report, rip_progress, rip_cancelled,
-                               rip_message, rip_track_done};
+    madrip_rip_callbacks cb;
+    madrip_rip_callbacks_init(&cb);
+    cb.opaque = &report;
+    cb.progress = rip_progress;
+    cb.cancelled = rip_cancelled;
+    cb.message = rip_message;
+    cb.track_done = rip_track_done;
     madrip_rip *rip = madrip_rip_new(o->ctx, &ro, &cb, &err);
     st = rip ? madrip_rip_open(rip, &err) : err.status;
     if (st != MADRIP_OK) {
@@ -1266,7 +1275,7 @@ static int cmd_rip(struct options *o)
     }
 
     madrip_rip_summary sum;
-    madrip_rip_summary_get(rip, &sum);
+    madrip_rip_summary_get(rip, &sum, NULL);
     if (!o->quiet && sum.album_gain && sum.album.valid)
         fprintf(stderr, "Album: ReplayGain %+.2f dB, peak %.6f (true peak "
                         "%.6f), %.2f LUFS\n",

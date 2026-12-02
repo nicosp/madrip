@@ -10,6 +10,7 @@
 #define _POSIX_C_SOURCE 200809L /* chmod, geteuid */
 #endif
 
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -294,6 +295,71 @@ static void check_contexts(void)
     madrip_ctx_free(NULL);
 }
 
+static int count_sink(void *opaque, const int16_t *s, size_t frames)
+{
+    (void)s;
+    *(size_t *)opaque += frames;
+    return 0;
+}
+
+/* Options of another version than this test's: what a caller built
+ * against another libmadrip has, its size set by the _init it was built
+ * with.  Every field there is now is the first version's, so the oldest
+ * is as long as its last field's end: shorter than sizeof, which pads
+ * it.  A size short of that, or 0, is refused. */
+static void check_sizes(madrip_drive *drive, const madrip_toc *toc)
+{
+    madrip_error err;
+    size_t first = offsetof(madrip_read_options, c2) + sizeof(bool);
+    CHECK(first < sizeof(madrip_read_options));
+    /* Allocated as long as that version's, no more: the sanitizers say
+     * if the library goes past it.  The compiler is not told how long, or
+     * it would warn of it. */
+    volatile size_t length = first;
+    madrip_read_options *o = malloc(length);
+    size_t frames = 0;
+    if (o) {
+        madrip_read_options_init_sized(o, first);
+        CHECK(o->size == first && o->paranoia == -1 && !o->c2);
+        o->sink = count_sink;
+        o->sink_opaque = &frames;
+        CHECK_OK(madrip_read_track(drive, toc, 1, o, &err), err);
+        CHECK(frames ==
+              (size_t)toc->tracks[0].length * MADRIP_FRAMES_PER_SECTOR);
+        free(o);
+    }
+
+    /* Defaults only for the fields there; nothing past the size. */
+    madrip_read_options big;
+    unsigned char *bytes = (unsigned char *)&big;
+    size_t part = offsetof(madrip_read_options, max_retries);
+    memset(&big, 0xAA, sizeof(big));
+    madrip_read_options_init_sized(&big, part);
+    CHECK(big.size == part && big.paranoia == -1);
+    bool kept = true;
+    for (size_t i = part; i < sizeof(big); i++)
+        kept = kept && bytes[i] == 0xAA;
+    CHECK(kept);
+    part = offsetof(madrip_read_options, paranoia);
+    memset(&big, 0xAA, sizeof(big));
+    madrip_read_options_init_sized(&big, part);
+    CHECK(big.size == part && bytes[part] == 0xAA);
+
+    /* Too short to be any version's. */
+    madrip_read_options_init(&big);
+    big.sink = count_sink;
+    big.sink_opaque = &frames;
+    big.size = first - 1;
+    CHECK(madrip_read_track(drive, toc, 1, &big, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    big.size = 0;
+    CHECK(madrip_read_track(drive, toc, 1, &big, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    madrip_toc copy = *toc;
+    CHECK(madrip_read_pregaps(drive, &copy, &big, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+}
+
 static void check_errors(madrip_drive *drive, const madrip_toc *toc)
 {
     madrip_error err;
@@ -472,6 +538,7 @@ int main(int argc, char **argv)
     check_track(drive, &toc, 2, MADRIP_PARANOIA_OVERLAP);
     check_offsets(drive, &toc);
     check_errors(drive, &toc);
+    check_sizes(drive, &toc);
     check_contexts();
     check_open_errors(argv[1]);
 

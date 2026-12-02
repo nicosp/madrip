@@ -380,13 +380,11 @@ static char *describe_formats(const madrip_settings *s, const char *formats)
     return out;
 }
 
-madrip_status madrip_settings_rip_options(madrip_settings *s,
-                                          madrip_rip_options *o,
-                                          madrip_error *err)
+/* The settings' options, as this library has them: the caller's may be
+ * of another version (madrip_settings_rip_options_sized()). */
+static madrip_status rip_options(madrip_settings *s, madrip_rip_options *o,
+                                 madrip_error *err)
 {
-    if (!s || !o)
-        return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                         "no settings or options");
     madrip_rip_options_init(o);
     madrip_status st;
 
@@ -488,6 +486,27 @@ madrip_status madrip_settings_rip_options(madrip_settings *s,
     o->cover_file = madrip_settings_get(s, "cover", "file", NULL);
     v = madrip_settings_get(s, "cover", "server", NULL);
     o->cover_art_server = v && *v ? v : NULL;
+    return MADRIP_OK;
+}
+
+madrip_status madrip_settings_rip_options_sized(madrip_settings *s,
+                                                madrip_rip_options *o,
+                                                size_t size, madrip_error *err)
+{
+    /* The first version's fields: up to cover_art_server. */
+    if (!s || !o ||
+        size < offsetof(madrip_rip_options, cover_art_server) +
+                   sizeof(o->cover_art_server))
+        return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                         "no settings, or no options of a size madrip "
+                         "knows");
+    madrip_rip_options full;
+    madrip_status st = rip_options(s, &full, err);
+    if (st != MADRIP_OK)
+        return st;
+    /* What fits of them, and the caller's size. */
+    full.size = size;
+    memcpy(o, &full, size < sizeof(full) ? size : sizeof(full));
     app_clear_error(err);
     return MADRIP_OK;
 }

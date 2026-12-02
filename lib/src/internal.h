@@ -99,6 +99,46 @@ madrip_status madrip_errno_status(int error, madrip_status otherwise);
 madrip_status madrip_file_error(madrip_error *err, madrip_status otherwise,
                                 const char *path, const char *what);
 
+/* Structs the caller allocates, which may grow (CONTRIBUTING.md): their
+ * first field is their size as the caller was built with.  A caller
+ * built against an older libmadrip has a smaller one, without the fields
+ * added since, which this library touches only if they are there. */
+
+/* Whether the caller's struct @o has @field whole. */
+#define MADRIP_HAS_FIELD(o, field)                                             \
+    ((size_t)((const char *)&(o)->field - (const char *)(o)) +                 \
+         sizeof((o)->field) <=                                                 \
+     (o)->size)
+
+/* Set @field of @o to @value, a default, if @o has it. */
+#define MADRIP_SET_DEFAULT(o, field, value)                                    \
+    do {                                                                       \
+        if (MADRIP_HAS_FIELD(o, field))                                        \
+            (o)->field = (value);                                              \
+    } while (0)
+
+/* Where @field of @type ends: the first version of a struct ended with
+ * its last field then, and a smaller size is none of its versions. */
+#define MADRIP_FIELD_END(type, field)                                          \
+    (offsetof(type, field) + sizeof(((type *)0)->field))
+
+/* The caller's struct @in in @out, this library's, of @size, which holds
+ * the defaults: the first @first bytes, the first version's fields, which
+ * every version has; a field added since is the caller of this one's to
+ * copy, if MADRIP_HAS_FIELD(in, field).  False, @out as it was, for no
+ * @in or one smaller than @first. */
+bool madrip_sized_in(void *out, size_t size, const void *in, size_t first);
+
+/* Copy @full, of @full_size, into the caller's struct @out, of @size:
+ * what fits of it, and @size as its size. */
+void madrip_sized_out(void *out, size_t size, const void *full,
+                      size_t full_size);
+
+/* @options as this library has them, in @out; false for no options, or
+ * ones of a size no version has. */
+bool madrip_read_options_in(const madrip_read_options *options,
+                            madrip_read_options *out);
+
 /* Whether the data track from LSN @start begins with an Apple partition
  * map: a hybrid disc's HFS side, which madrip can only keep raw. */
 bool madrip_data_track_has_hfs(madrip_drive *drive, int32_t start);

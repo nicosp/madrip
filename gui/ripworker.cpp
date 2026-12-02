@@ -204,8 +204,13 @@ void RipWorker::readDisc(const QString &device)
     device_ = device.toUtf8();
     if (!device.isEmpty())
         options_.device = device_.constData();
-    madrip_rip_callbacks cb = {this, onProgress, onCancelled, onMessage,
-                               onTrackDone};
+    madrip_rip_callbacks cb;
+    madrip_rip_callbacks_init(&cb);
+    cb.opaque = this;
+    cb.progress = onProgress;
+    cb.cancelled = onCancelled;
+    cb.message = onMessage;
+    cb.track_done = onTrackDone;
     if (st == MADRIP_OK)
         st = (rip_ = madrip_rip_new(ctx_, &options_, &cb, &err)) ? MADRIP_OK
                                                                  : err.status;
@@ -413,7 +418,7 @@ void RipWorker::rip(const QVector<int> &tracks, const TagEdits &edits)
         return;
     }
     madrip_rip_summary s;
-    madrip_rip_summary_get(rip_, &s);
+    madrip_rip_summary_get(rip_, &s, nullptr);
     /* Data tracks alone: kept, and whether their sectors are as their
      * EDC says. */
     QString summary =

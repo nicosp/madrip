@@ -17,6 +17,10 @@ drives, the TOC and reading. See `lib/include/madrip/madrip.h`. In short:
   context's handler;
 - blocking calls, with a progress callback that can cancel; a GUI runs them
   on a worker thread;
+- the options, callbacks and summary a caller allocates start with their
+  size, set by their `_init` macro, so that a later library with more
+  fields still reads a program built against an older one; the rest of
+  the structs are fixed;
 - a rip from start to end is one session (`madrip/rip.h`): the formats
   and names, the disc, the metadata lookup (the caller may choose another
   release), AccurateRip and the read offset, every track to every format,

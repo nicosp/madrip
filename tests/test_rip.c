@@ -10,6 +10,7 @@
 #define _POSIX_C_SOURCE 200809L /* mkdir, chmod, geteuid */
 #endif
 
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -235,7 +236,12 @@ static void test_some(madrip_ctx *ctx)
     madrip_rip_options o;
     struct seen s = {0};
     options(&o, &s, "rip-work/some");
-    madrip_rip_callbacks cb = {&s, on_progress, NULL, on_message, on_done};
+    madrip_rip_callbacks cb;
+    madrip_rip_callbacks_init(&cb);
+    cb.opaque = &s;
+    cb.progress = on_progress;
+    cb.message = on_message;
+    cb.track_done = on_done;
     madrip_rip *rip = NULL;
     CHECK_NEW(rip, madrip_rip_new(ctx, &o, &cb, &err), err);
     if (!rip)
@@ -279,7 +285,7 @@ static void test_some(madrip_ctx *ctx)
         free(pcm);
     }
     madrip_rip_summary sum;
-    madrip_rip_summary_get(rip, &sum);
+    madrip_rip_summary_get(rip, &sum, NULL);
     CHECK(sum.tracks == 1 && sum.exact == 1 && sum.checked == 0);
     CHECK(sum.offset == 0 && strcmp(sum.offset_source,
                                     "a disc image needs none") == 0);
@@ -304,7 +310,10 @@ static void test_whole(madrip_ctx *ctx)
     madrip_tags *tags = madrip_tags_new();
     madrip_tags_set(tags, "ALBUM", "Given");
     o.tags = tags;
-    madrip_rip_callbacks cb = {&s, NULL, NULL, on_message, NULL};
+    madrip_rip_callbacks cb;
+    madrip_rip_callbacks_init(&cb);
+    cb.opaque = &s;
+    cb.message = on_message;
     madrip_rip *rip = NULL;
     CHECK_NEW(rip, madrip_rip_new(ctx, &o, &cb, &err), err);
     if (rip) {
@@ -323,7 +332,7 @@ static void test_whole(madrip_ctx *ctx)
         CHECK_OK(madrip_rip_open(rip, &err), err);
         CHECK_OK(madrip_rip_run(rip, NULL, &err), err);
         madrip_rip_summary sum;
-        madrip_rip_summary_get(rip, &sum);
+        madrip_rip_summary_get(rip, &sum, NULL);
         CHECK(sum.tracks == 3 && sum.exact == 3);
         CHECK(sum.cue_sheet && !sum.album_gain);
         CHECK(strcmp(sum.offset_source, "given") == 0);
@@ -345,7 +354,12 @@ static void test_cancel(madrip_ctx *ctx)
     options(&o, &s, "rip-work/cancel");
     o.providers = "none";
     s.stop_after = 3;
-    madrip_rip_callbacks cb = {&s, on_progress, NULL, on_message, on_done};
+    madrip_rip_callbacks cb;
+    madrip_rip_callbacks_init(&cb);
+    cb.opaque = &s;
+    cb.progress = on_progress;
+    cb.message = on_message;
+    cb.track_done = on_done;
     madrip_rip *rip = NULL;
     CHECK_NEW(rip, madrip_rip_new(ctx, &o, &cb, &err), err);
     if (!rip)
@@ -369,6 +383,98 @@ static char *slurp_text(const char *path)
     else
         free(data);
     return text;
+}
+
+/* Structs of another version than this test's (see test_lib.c's
+ * check_sizes()): every field is the first version's, so the oldest is
+ * as long as its last field's end; 0 is refused, and so is a size short
+ * of that. */
+static void test_sizes(madrip_ctx *ctx)
+{
+    madrip_error err;
+    madrip_rip_options o;
+    struct seen s = {0};
+    options(&o, &s, "rip-work/sizes");
+    o.formats = "pcm";
+    madrip_rip_callbacks cb;
+    madrip_rip_callbacks_init(&cb);
+    CHECK(cb.size == sizeof(cb) && !cb.opaque && !cb.track_done);
+
+    o.size = 0;
+    CHECK(!madrip_rip_new(ctx, &o, &cb, &err) &&
+          err.status == MADRIP_ERR_INVALID_ARGUMENT);
+    o.size = offsetof(madrip_rip_options, cover_art_server);
+    CHECK(!madrip_rip_new(ctx, &o, &cb, &err) &&
+          err.status == MADRIP_ERR_INVALID_ARGUMENT);
+    o.size = sizeof(o);
+    cb.size = 0;
+    CHECK(!madrip_rip_new(ctx, &o, &cb, &err) &&
+          err.status == MADRIP_ERR_INVALID_ARGUMENT);
+    cb.size = sizeof(cb);
+
+    /* The first version's, allocated as long as it is (the compiler not
+     * told how long, or it would warn of it). */
+    size_t first = offsetof(madrip_rip_options, cover_art_server) +
+                   sizeof(o.cover_art_server);
+    volatile size_t length = first;
+    madrip_rip_options *old = malloc(length);
+    madrip_rip *rip = NULL;
+    if (old) {
+        madrip_rip_options_init_sized(old, first);
+        CHECK(old->size == first && old->paranoia == -1 &&
+              old->cover_size == 500 && !old->cover_art_server);
+        memcpy((char *)old + sizeof(old->size), (char *)&o + sizeof(o.size),
+               first - sizeof(o.size));
+        CHECK_NEW(rip, madrip_rip_new(ctx, old, &cb, &err), err);
+        free(old);
+    }
+    if (!rip)
+        return;
+    CHECK_OK(madrip_rip_open(rip, &err), err);
+    CHECK(madrip_rip_set_options(rip, &o, &err) == MADRIP_OK);
+    o.size = 0;
+    CHECK(madrip_rip_set_options(rip, &o, &err) == MADRIP_ERR_INVALID_ARGUMENT);
+    bool one[MADRIP_MAX_TRACKS + 1] = {false};
+    one[1] = true;
+    CHECK_OK(madrip_rip_run(rip, one, &err), err);
+
+    /* The summary: the first version's, as long as it is, and the
+     * whole. */
+    madrip_rip_summary whole;
+    CHECK_OK(madrip_rip_summary_get(rip, &whole, &err), err);
+    CHECK(whole.size == sizeof(whole) && whole.tracks == 1);
+    size_t sum_first =
+        offsetof(madrip_rip_summary, log_path) + sizeof(whole.log_path);
+    length = sum_first;
+    madrip_rip_summary *sum = malloc(length);
+    if (sum) {
+        CHECK_OK(madrip_rip_summary_get_sized(rip, sum, sum_first, &err), err);
+        CHECK(sum->size == sum_first && sum->tracks == 1 &&
+              sum->log_path == whole.log_path);
+        free(sum);
+    }
+    CHECK(madrip_rip_summary_get_sized(rip, &whole, 0, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_rip_summary_get_sized(rip, &whole, sum_first - 1, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    madrip_rip_free(rip);
+
+    /* Verifying and repairing. */
+    madrip_verify_options vo;
+    madrip_verify_options_init(&vo);
+    CHECK(vo.size == sizeof(vo) && vo.verify_count == 2 && vo.find_log);
+    vo.cue = cue;
+    vo.size = 0;
+    CHECK(!madrip_verify_files(ctx, &vo, &err) &&
+          err.status == MADRIP_ERR_INVALID_ARGUMENT);
+    madrip_repair_options ro;
+    madrip_repair_options_init(&ro);
+    CHECK(ro.size == sizeof(ro) && ro.find_log);
+    ro.cue = cue;
+    ro.out_dir = "rip-work/sizes-repaired";
+    ro.size = 0;
+    CHECK(!madrip_repair_files(ctx, &ro, &err) &&
+          err.status == MADRIP_ERR_INVALID_ARGUMENT);
 }
 
 /* A directory to rip into that cannot be made: the rip says why. */
@@ -444,7 +550,7 @@ static void test_edits(madrip_ctx *ctx)
     CHECK(exists("rip-work/edited/02 - Edited Two.pcm"));
     CHECK(exists("rip-work/edited/03.pcm"));
     madrip_rip_summary sum;
-    madrip_rip_summary_get(rip, &sum);
+    madrip_rip_summary_get(rip, &sum, NULL);
     CHECK(sum.log_path && strcmp(sum.log_path, "rip-work/edited/The Testers "
                                                "- Edited Album.log") == 0);
     char *sheet = slurp_text("rip-work/edited/The Testers - Edited Album.cue");
@@ -528,7 +634,11 @@ static void test_verify_methods(madrip_ctx *ctx)
     o.formats = "pcm";
     o.providers = "none";
     s.progress_track = -1;
-    madrip_rip_callbacks cb = {&s, on_progress, NULL, on_message, NULL};
+    madrip_rip_callbacks cb;
+    madrip_rip_callbacks_init(&cb);
+    cb.opaque = &s;
+    cb.progress = on_progress;
+    cb.message = on_message;
     madrip_rip *rip = NULL;
     CHECK_NEW(rip, madrip_rip_new(ctx, &o, &cb, &err), err);
     if (!rip)
@@ -536,7 +646,7 @@ static void test_verify_methods(madrip_ctx *ctx)
     CHECK_OK(madrip_rip_open(rip, &err), err);
     CHECK_OK(madrip_rip_run(rip, NULL, &err), err);
     madrip_rip_summary sum;
-    madrip_rip_summary_get(rip, &sum);
+    madrip_rip_summary_get(rip, &sum, NULL);
     CHECK(sum.tracks == 3 && sum.exact == 3 && sum.verified == 0 &&
           sum.unverified == 0 && sum.contradicted == 0);
     CHECK(s.backwards == 0);
@@ -569,6 +679,7 @@ int main(int argc, char **argv)
     test_cancel(ctx);
     test_edits(ctx);
     test_unwritable(ctx);
+    test_sizes(ctx);
     test_set_options(ctx);
     test_verify_methods(ctx);
     madrip_ctx_free(ctx);

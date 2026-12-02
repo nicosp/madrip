@@ -21,12 +21,23 @@
 
 #define SAMPLES_PER_SECTOR (MADRIP_FRAMES_PER_SECTOR * MADRIP_CHANNELS)
 
-void madrip_read_options_init(madrip_read_options *options)
+void madrip_read_options_init_sized(madrip_read_options *options, size_t size)
 {
-    if (!options)
+    if (!options || size < sizeof(options->size))
         return;
-    memset(options, 0, sizeof(*options));
-    options->paranoia = -1;
+    memset(options, 0, size);
+    options->size = size;
+    MADRIP_SET_DEFAULT(options, paranoia, -1);
+}
+
+/* The first version's fields: up to c2. */
+#define READ_OPTIONS_FIRST MADRIP_FIELD_END(madrip_read_options, c2)
+
+bool madrip_read_options_in(const madrip_read_options *options,
+                            madrip_read_options *out)
+{
+    madrip_read_options_init(out);
+    return madrip_sized_in(out, sizeof(*out), options, READ_OPTIONS_FIRST);
 }
 
 static bool host_is_big_endian(void)
@@ -336,12 +347,16 @@ static madrip_status read_paranoia(madrip_drive *drive, int32_t start,
  * reading at most up to @readable_end. */
 static madrip_status read_range(madrip_drive *drive, int32_t start,
                                 int32_t length, int32_t readable_end,
-                                const madrip_read_options *options,
+                                const madrip_read_options *caller,
                                 madrip_error *err)
 {
+    madrip_read_options own;
+    const madrip_read_options *options =
+        madrip_read_options_in(caller, &own) ? &own : NULL;
     if (!drive || !options || !options->sink)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no drive, options or sink");
+                                "no drive, options (of a size madrip "
+                                "knows) or sink");
     madrip_use_ctx(drive->ctx);
     if (options->stats)
         memset(options->stats, 0, sizeof(*options->stats));

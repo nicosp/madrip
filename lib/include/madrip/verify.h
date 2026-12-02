@@ -73,8 +73,13 @@ MADRIP_API madrip_status madrip_log_parse(const void *data, size_t size,
 /* Verifying files                                                     */
 /* ------------------------------------------------------------------ */
 
-/** What madrip_verify_files() verifies, and how. */
+/** What madrip_verify_files() verifies, and how: madrip_verify_options_init().
+ * It may grow in later versions, which is why it has its size. */
 typedef struct madrip_verify_options {
+    /** Its size as the caller's header has it, which
+     * madrip_verify_options_init() sets: a later libmadrip, with fields
+     * added, takes their defaults for what it does not cover. */
+    size_t size;
     const char *cue;     /**< the cue sheet; its files beside it */
     const char *log;     /**< the rip log, or NULL */
     /** Without @c log: the one beside the cue sheet, named alike
@@ -94,9 +99,18 @@ typedef struct madrip_verify_options {
     void *progress_opaque;   /**< for @c progress */
 } madrip_verify_options;
 
+/**
+ * Fill the first @p size bytes of @p options with the defaults, and its
+ * size with @p size: what madrip_verify_options_init() calls, with the
+ * size the caller's header gives.  A size smaller than the first
+ * version's is refused by madrip_verify_files().
+ */
+MADRIP_API void madrip_verify_options_init_sized(madrip_verify_options *options,
+                                                 size_t size);
 /** The defaults: AccurateRip, then the CTDB; the log found beside the
  * cue sheet. */
-MADRIP_API void madrip_verify_options_init(madrip_verify_options *options);
+#define madrip_verify_options_init(options)                                    \
+    madrip_verify_options_init_sized((options), sizeof *(options))
 
 /** How a database answered. */
 typedef enum madrip_db_state {

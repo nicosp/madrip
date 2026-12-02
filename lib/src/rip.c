@@ -178,23 +178,52 @@ madrip_status madrip_verify_parse(const char *list,
     return MADRIP_OK;
 }
 
-void madrip_rip_options_init(madrip_rip_options *o)
+void madrip_rip_options_init_sized(madrip_rip_options *o, size_t size)
 {
-    memset(o, 0, sizeof(*o));
-    o->offset_auto = true;
-    o->paranoia = -1;
-    o->replaygain = true;
-    o->true_peak = true;
-    o->skip_unbuilt_providers = true;
-    o->verify[0] = MADRIP_VERIFY_ACCURATERIP;
-    o->verify[1] = MADRIP_VERIFY_CTDB;
-    o->verify_count = 2;
-    o->plain_first = true;
-    o->speed = o->paranoia_speed = -1;
-    o->cover_art = true;
-    o->cover_size = 500;
-    o->cover_embed = true;
-    o->cover_file = "cover";
+    if (!o || size < sizeof(o->size))
+        return;
+    memset(o, 0, size);
+    o->size = size;
+    MADRIP_SET_DEFAULT(o, offset_auto, true);
+    MADRIP_SET_DEFAULT(o, paranoia, -1);
+    MADRIP_SET_DEFAULT(o, replaygain, true);
+    MADRIP_SET_DEFAULT(o, true_peak, true);
+    MADRIP_SET_DEFAULT(o, skip_unbuilt_providers, true);
+    if (MADRIP_HAS_FIELD(o, verify)) {
+        o->verify[0] = MADRIP_VERIFY_ACCURATERIP;
+        o->verify[1] = MADRIP_VERIFY_CTDB;
+    }
+    MADRIP_SET_DEFAULT(o, verify_count, 2);
+    MADRIP_SET_DEFAULT(o, plain_first, true);
+    MADRIP_SET_DEFAULT(o, speed, -1);
+    MADRIP_SET_DEFAULT(o, paranoia_speed, -1);
+    MADRIP_SET_DEFAULT(o, cover_art, true);
+    MADRIP_SET_DEFAULT(o, cover_size, 500);
+    MADRIP_SET_DEFAULT(o, cover_embed, true);
+    MADRIP_SET_DEFAULT(o, cover_file, "cover");
+}
+
+void madrip_rip_callbacks_init_sized(madrip_rip_callbacks *cb, size_t size)
+{
+    if (!cb || size < sizeof(cb->size))
+        return;
+    memset(cb, 0, size);
+    cb->size = size;
+}
+
+/* The first versions' fields: up to cover_art_server, track_done and
+ * log_path. */
+#define RIP_OPTIONS_FIRST MADRIP_FIELD_END(madrip_rip_options, cover_art_server)
+#define RIP_CALLBACKS_FIRST MADRIP_FIELD_END(madrip_rip_callbacks, track_done)
+#define RIP_SUMMARY_FIRST MADRIP_FIELD_END(madrip_rip_summary, log_path)
+
+/* The caller's options as this library has them; false for options of a
+ * size no version has. */
+static bool rip_options_in(const madrip_rip_options *in,
+                           madrip_rip_options *out)
+{
+    madrip_rip_options_init(out);
+    return madrip_sized_in(out, sizeof(*out), in, RIP_OPTIONS_FIRST);
 }
 
 /* Does the naming template use %codec% or %format%? */
@@ -291,13 +320,21 @@ static madrip_status setup_outputs(madrip_rip *r, madrip_error *err)
     return MADRIP_OK;
 }
 
-madrip_rip *madrip_rip_new(madrip_ctx *ctx, const madrip_rip_options *options,
+madrip_rip *madrip_rip_new(madrip_ctx *ctx, const madrip_rip_options *caller,
                            const madrip_rip_callbacks *callbacks,
                            madrip_error *err)
 {
-    if (!ctx || !options) {
+    madrip_rip_options own;
+    const madrip_rip_options *options =
+        rip_options_in(caller, &own) ? &own : NULL;
+    madrip_rip_callbacks cb;
+    madrip_rip_callbacks_init(&cb);
+    if (!ctx || !options ||
+        (callbacks &&
+         !madrip_sized_in(&cb, sizeof(cb), callbacks, RIP_CALLBACKS_FIRST))) {
         madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                         "no context or options");
+                         "no context or options, or options or callbacks of "
+                         "a size madrip does not know");
         return NULL;
     }
     madrip_rip *r = calloc(1, sizeof(*r));
@@ -309,8 +346,7 @@ madrip_rip *madrip_rip_new(madrip_ctx *ctx, const madrip_rip_options *options,
     r->o = *options;
     r->cap_track = -1;
     r->speed_set = -1;
-    if (callbacks)
-        r->cb = *callbacks;
+    r->cb = cb;
     if (options->tags) {
         if (checked_copy(options->tags, &r->option_tags, err) != MADRIP_OK) {
             madrip_rip_free(r);
@@ -345,12 +381,16 @@ madrip_rip *madrip_rip_new(madrip_ctx *ctx, const madrip_rip_options *options,
 }
 
 madrip_status madrip_rip_set_options(madrip_rip *r,
-                                     const madrip_rip_options *options,
+                                     const madrip_rip_options *caller,
                                      madrip_error *err)
 {
+    madrip_rip_options own;
+    const madrip_rip_options *options =
+        rip_options_in(caller, &own) ? &own : NULL;
     if (!r || !options)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no rip or options");
+                                "no rip, or no options of a size madrip "
+                                "knows");
     if (r->ran)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "the disc is ripped already: its options "
@@ -2944,11 +2984,17 @@ madrip_status madrip_rip_run(madrip_rip *r, const bool *selected,
     return MADRIP_OK;
 }
 
-void madrip_rip_summary_get(const madrip_rip *r, madrip_rip_summary *s)
+madrip_status madrip_rip_summary_get_sized(const madrip_rip *r,
+                                           madrip_rip_summary *summary,
+                                           size_t size, madrip_error *err)
 {
+    if (!r || !summary || size < RIP_SUMMARY_FIRST)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no rip, or no summary of a size madrip "
+                                "knows");
+    madrip_rip_summary full;
+    madrip_rip_summary *s = &full;
     memset(s, 0, sizeof(*s));
-    if (!r)
-        return;
     s->tracks = r->ripped_count;
     for (int i = 0; i < r->ripped_count; i++)
         s->exact += track_exact(&r->ripped[i].pub);
@@ -2971,6 +3017,9 @@ void madrip_rip_summary_get(const madrip_rip *r, madrip_rip_summary *s)
         s->verified_by[i] = r->verified_by[i];
     s->unverified = r->unverified;
     s->contradicted = r->contradicted;
+    madrip_sized_out(summary, size, s, sizeof(*s));
+    madrip_clear_error(err);
+    return MADRIP_OK;
 }
 
 const madrip_rip_track *madrip_rip_track_at(const madrip_rip *r,

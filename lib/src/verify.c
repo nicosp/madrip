@@ -26,14 +26,23 @@
 /* Verifying                                                           */
 /* ------------------------------------------------------------------ */
 
-void madrip_verify_options_init(madrip_verify_options *o)
+void madrip_verify_options_init_sized(madrip_verify_options *o, size_t size)
 {
-    memset(o, 0, sizeof(*o));
-    o->verify[0] = MADRIP_VERIFY_ACCURATERIP;
-    o->verify[1] = MADRIP_VERIFY_CTDB;
-    o->verify_count = 2;
-    o->find_log = true;
+    if (!o || size < sizeof(o->size))
+        return;
+    memset(o, 0, size);
+    o->size = size;
+    if (MADRIP_HAS_FIELD(o, verify)) {
+        o->verify[0] = MADRIP_VERIFY_ACCURATERIP;
+        o->verify[1] = MADRIP_VERIFY_CTDB;
+    }
+    MADRIP_SET_DEFAULT(o, verify_count, 2);
+    MADRIP_SET_DEFAULT(o, find_log, true);
 }
+
+/* The first version's fields: up to progress_opaque. */
+#define VERIFY_OPTIONS_FIRST                                                   \
+    MADRIP_FIELD_END(madrip_verify_options, progress_opaque)
 
 void madrip_verify_report_free(madrip_verify_report *r)
 {
@@ -325,12 +334,18 @@ static void judge(const madrip_verify_options *o, const madrip_toc *toc,
 }
 
 madrip_verify_report *madrip_verify_files(madrip_ctx *ctx,
-                                          const madrip_verify_options *o,
+                                          const madrip_verify_options *caller,
                                           madrip_error *err)
 {
+    madrip_verify_options own;
+    madrip_verify_options_init(&own);
+    const madrip_verify_options *o =
+        madrip_sized_in(&own, sizeof(own), caller, VERIFY_OPTIONS_FIRST) ? &own
+                                                                         : NULL;
     if (!ctx || !o || !o->cue) {
         madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                         "no context or cue sheet");
+                         "no context, options (of a size madrip knows) or "
+                         "cue sheet");
         return NULL;
     }
     madrip_verify_report *report = NULL;

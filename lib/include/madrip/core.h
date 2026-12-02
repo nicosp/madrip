@@ -389,8 +389,13 @@ typedef struct madrip_read_stats {
     uint32_t c2_sectors; /**< Sectors the C2 pointers flagged. */
 } madrip_read_stats;
 
-/** How to read audio, and where it goes: madrip_read_options_init(). */
+/** How to read audio, and where it goes: madrip_read_options_init().  It
+ * may grow in later versions, which is why it has its size. */
 typedef struct madrip_read_options {
+    /** Its size as the caller's header has it, which
+     * madrip_read_options_init() sets: a later libmadrip, with fields
+     * added, takes their defaults for what it does not cover. */
+    size_t size;
     /** -1 (the default) picks FULL for drives and OFF for images. */
     int paranoia;
     /** Retries of a sector before paranoia skips it; 0 for the default. */
@@ -418,8 +423,17 @@ typedef struct madrip_read_options {
 /** The largest read offset taken, in samples: ten sectors. */
 #define MADRIP_MAX_OFFSET (10 * MADRIP_FRAMES_PER_SECTOR)
 
+/**
+ * Fill the first @p size bytes of @p options with the defaults, and its
+ * size with @p size: what madrip_read_options_init() calls, with the size
+ * the caller's header gives.  A size smaller than the first version's is
+ * refused where the options are taken (MADRIP_ERR_INVALID_ARGUMENT).
+ */
+MADRIP_API void madrip_read_options_init_sized(madrip_read_options *options,
+                                               size_t size);
 /** Fill @p options with the defaults.  Then set at least the sink. */
-MADRIP_API void madrip_read_options_init(madrip_read_options *options);
+#define madrip_read_options_init(options)                                      \
+    madrip_read_options_init_sized((options), sizeof *(options))
 
 /**
  * Read the sectors [@p start, @p start + @p length) and pass their audio

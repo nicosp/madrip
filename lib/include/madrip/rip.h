@@ -153,8 +153,14 @@ typedef struct madrip_rip_track {
     float speed;
 } madrip_rip_track;
 
-/** What a session tells its caller as it goes, for madrip_rip_new(). */
+/** What a session tells its caller as it goes, for madrip_rip_new():
+ * madrip_rip_callbacks_init(), then the callbacks wanted.  It may grow in
+ * later versions, which is why it has its size. */
 typedef struct madrip_rip_callbacks {
+    /** Its size as the caller's header has it, which
+     * madrip_rip_callbacks_init() sets: a later libmadrip, with callbacks
+     * added, takes none for those it does not cover. */
+    size_t size;
     void *opaque; /**< passed to each callback */
     /** How far @p track is: its reads, then writing its files; false
      * stops the rip (MADRIP_ERR_CANCELLED).  NULL for none. */
@@ -170,9 +176,27 @@ typedef struct madrip_rip_callbacks {
     void (*track_done)(void *opaque, const madrip_rip_track *track);
 } madrip_rip_callbacks;
 
+/**
+ * Fill the first @p size bytes of @p callbacks with none, and its size
+ * with @p size: what madrip_rip_callbacks_init() calls, with the size the
+ * caller's header gives.  A size smaller than the first version's is
+ * refused by madrip_rip_new().
+ */
+MADRIP_API void madrip_rip_callbacks_init_sized(madrip_rip_callbacks *callbacks,
+                                                size_t size);
+/** No callbacks, the opaque pointer NULL: then set those wanted. */
+#define madrip_rip_callbacks_init(callbacks)                                   \
+    madrip_rip_callbacks_init_sized((callbacks), sizeof *(callbacks))
+
 /** A session's options, for madrip_rip_new(); madrip_rip_options_init()
- * sets the defaults. */
+ * sets the defaults.  It may grow in later versions, which is why it has
+ * its size. */
 typedef struct madrip_rip_options {
+    /** Its size as the caller's header has it, which
+     * madrip_rip_options_init() sets: a later libmadrip, with fields
+     * added, takes their defaults for what it does not cover. */
+    size_t size;
+
     /* The drive. */
     const char *device;  /**< NULL or "": the default drive */
     bool offset_auto;    /**< AccurateRip's list of drives, else found
@@ -269,11 +293,20 @@ typedef struct madrip_rip_options {
     const char *cover_art_server; /**< NULL: the real one */
 } madrip_rip_options;
 
+/**
+ * Fill the first @p size bytes of @p options with the defaults, and its
+ * size with @p size: what madrip_rip_options_init() calls, with the size
+ * the caller's header gives.  A size smaller than the first version's is
+ * refused by madrip_rip_new() and madrip_rip_set_options().
+ */
+MADRIP_API void madrip_rip_options_init_sized(madrip_rip_options *options,
+                                              size_t size);
 /** The defaults: the default drive, auto offset, flac, ReplayGain with
  * true peaks, MusicBrainz and CD-Text, verification by
  * MADRIP_VERIFY_DEFAULT, cover art of 500 pixels embedded and saved as
  * "cover". */
-MADRIP_API void madrip_rip_options_init(madrip_rip_options *options);
+#define madrip_rip_options_init(options)                                       \
+    madrip_rip_options_init_sized((options), sizeof *(options))
 
 /**
  * A session.  @p options and what it points to must stay as they are
@@ -379,8 +412,13 @@ MADRIP_API madrip_status madrip_rip_set_track_tags(madrip_rip *rip,
 MADRIP_API madrip_status madrip_rip_run(madrip_rip *rip, const bool *selected,
                                         madrip_error *err);
 
-/** What a rip came to, for madrip_rip_summary_get(). */
+/** What a rip came to, for madrip_rip_summary_get().  It may grow in
+ * later versions, which is why it has its size. */
 typedef struct madrip_rip_summary {
+    /** Its size as the caller's header has it, which
+     * madrip_rip_summary_get() sets: a later libmadrip, with fields
+     * added, fills only what it covers. */
+    size_t size;
     int tracks;             /**< ripped */
     int exact;              /**< of them, read without sectors skipped */
     int checked;            /**< by AccurateRip */
@@ -407,9 +445,18 @@ typedef struct madrip_rip_summary {
     const char *log_path;
 } madrip_rip_summary;
 
-/** What the rip came to, after madrip_rip_run(). */
-MADRIP_API void madrip_rip_summary_get(const madrip_rip *rip,
-                                       madrip_rip_summary *summary);
+/**
+ * Fill the first @p size bytes of @p summary with what the rip came to,
+ * and its size with @p size: what madrip_rip_summary_get() calls, with
+ * the size the caller's header gives.  MADRIP_ERR_INVALID_ARGUMENT for no
+ * rip, or a size smaller than the first version's.
+ */
+MADRIP_API madrip_status
+madrip_rip_summary_get_sized(const madrip_rip *rip, madrip_rip_summary *summary,
+                             size_t size, madrip_error *err);
+/** What the rip came to, after madrip_rip_run(), in @p summary. */
+#define madrip_rip_summary_get(rip, summary, err)                              \
+    madrip_rip_summary_get_sized((rip), (summary), sizeof *(summary), (err))
 /** The @p index th track ripped, in order; NULL past the last. */
 MADRIP_API const madrip_rip_track *madrip_rip_track_at(const madrip_rip *rip,
                                                        size_t index);

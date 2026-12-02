@@ -32,8 +32,14 @@
 extern "C" {
 #endif
 
-/** What madrip_repair_files() repairs, and where to. */
+/** What madrip_repair_files() repairs, and where to:
+ * madrip_repair_options_init().  It may grow in later versions, which is
+ * why it has its size. */
 typedef struct madrip_repair_options {
+    /** Its size as the caller's header has it, which
+     * madrip_repair_options_init() sets: a later libmadrip, with fields
+     * added, takes their defaults for what it does not cover. */
+    size_t size;
     const char *cue;     /**< the rip's cue sheet; its files beside it */
     const char *log;     /**< its log, or NULL */
     /** Without @c log: the one beside the cue sheet, named alike, if
@@ -51,9 +57,18 @@ typedef struct madrip_repair_options {
     void *progress_opaque;   /**< for @c progress */
 } madrip_repair_options;
 
+/**
+ * Fill the first @p size bytes of @p options with the defaults, and its
+ * size with @p size: what madrip_repair_options_init() calls, with the
+ * size the caller's header gives.  A size smaller than the first
+ * version's is refused by madrip_repair_files().
+ */
+MADRIP_API void madrip_repair_options_init_sized(madrip_repair_options *options,
+                                                 size_t size);
 /** The defaults: the log found beside the cue sheet.  Then set @c cue and
  * @c out_dir. */
-MADRIP_API void madrip_repair_options_init(madrip_repair_options *options);
+#define madrip_repair_options_init(options)                                    \
+    madrip_repair_options_init_sized((options), sizeof *(options))
 
 /** What came of a repair. */
 typedef enum madrip_repair_outcome {

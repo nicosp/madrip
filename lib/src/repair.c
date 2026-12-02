@@ -30,11 +30,18 @@
 #include "ctdb_private.h"
 #include <madrip/core.h>
 
-void madrip_repair_options_init(madrip_repair_options *o)
+void madrip_repair_options_init_sized(madrip_repair_options *o, size_t size)
 {
-    memset(o, 0, sizeof(*o));
-    o->find_log = true;
+    if (!o || size < sizeof(o->size))
+        return;
+    memset(o, 0, size);
+    o->size = size;
+    MADRIP_SET_DEFAULT(o, find_log, true);
 }
+
+/* The first version's fields: up to progress_opaque. */
+#define REPAIR_OPTIONS_FIRST                                                   \
+    MADRIP_FIELD_END(madrip_repair_options, progress_opaque)
 
 void madrip_repair_report_free(madrip_repair_report *r)
 {
@@ -612,12 +619,18 @@ static madrip_status write_rip(const madrip_repair_options *o,
 }
 
 madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
-                                          const madrip_repair_options *o,
+                                          const madrip_repair_options *caller,
                                           madrip_error *err)
 {
+    madrip_repair_options own;
+    madrip_repair_options_init(&own);
+    const madrip_repair_options *o =
+        madrip_sized_in(&own, sizeof(own), caller, REPAIR_OPTIONS_FIRST) ? &own
+                                                                         : NULL;
     if (!ctx || !o || !o->cue || !o->out_dir) {
         madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                         "no context, cue sheet or directory");
+                         "no context, options (of a size madrip knows), "
+                         "cue sheet or directory");
         return NULL;
     }
     madrip_repair_report *report = NULL;
