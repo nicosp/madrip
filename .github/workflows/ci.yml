@@ -124,6 +124,8 @@ jobs:
           if-no-files-found: ignore
 
   mingw:
+    # Named by its system alone: branch protection requires these names.
+    name: mingw (${{ matrix.sys }})
     runs-on: windows-latest
     strategy:
       fail-fast: false
