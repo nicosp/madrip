@@ -8,7 +8,9 @@ image = custom_target('test-image',
            'enhanced.cue', 'enhanced.bin', 'mixed.cue', 'mixed.bin',
            'plain.iso', 'absolute.iso', 'evil.iso', 'broken.iso',
            'hybrid.cue', 'hybrid.bin', 'subchannel.toc', 'subchannel.bin',
-           'misread.cue', 'misread.bin'],
+           'misread.cue', 'misread.bin',
+           # Taken by place in this list: new ones go last.
+           'hybrid-hfs.cue', 'hybrid-hfs.bin'],
   command: [python, files('make_image.py'), '@OUTDIR@'],
 )
 
@@ -157,5 +159,7 @@ if get_option('cli').allowed()
            metaflac_prog.found() ? metaflac_prog.full_path() : ''],
     depends: [madrip_exe, image],
     env: config_env,
+    # Many rips of the images: past the default 30 s under the sanitizers.
+    timeout: 120,
   )
 endif

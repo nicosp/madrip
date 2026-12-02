@@ -147,9 +147,12 @@ track after it has its pregap as a `PREGAP`. An Enhanced CD's data track
 is in a session of its own, which a cue sheet cannot describe, so it is
 left out of it.
 
-A Mac hybrid's data track has an HFS side beside the ISO 9660 one. madrip
-can neither move HFS's addresses nor read its files, so such a track is
-kept raw, whole, whichever mode was asked for, and the log says so. A track ends where the next
+A Mac hybrid's data track has an HFS side beside the ISO 9660 one.
+Where its HFS volume counts from the track, as Toast made them, an ISO of
+the track keeps both sides, and mounts as either (`mount -t hfs` on
+Linux, or a Mac): asked for an ISO or a directory, madrip makes that ISO,
+as it cannot copy HFS's files out. A hybrid whose HFS volume is not where
+its partition map says is kept raw, whole. The log says which. A track ends where the next
 one's pregap starts, so a mixed-mode disc's audio pregap is not taken as
 data. Both are read as raw sectors (an ISO is their user data); where
 the drive or image cannot give them, the ISO comes from plain reads.

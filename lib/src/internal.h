@@ -85,6 +85,11 @@ void madrip_clear_error(madrip_error *err);
 /* Whether the data track from LSN @start begins with an Apple partition
  * map: a hybrid disc's HFS side, which madrip can only keep raw. */
 bool madrip_data_track_has_hfs(madrip_drive *drive, int32_t start);
+/* Its HFS volume is where its partition map says, counting from the
+ * track (as Toast made them): an ISO of the track's user data, its ISO
+ * 9660 addresses moved, mounts as either side. */
+bool madrip_data_track_hfs_in_track(madrip_drive *drive, int32_t start,
+                                    int32_t length);
 
 /* @n bytes of @name as one safe component of a path (no separators, no
  * "." or "..", nothing Windows refuses), allocated; NULL without memory. */

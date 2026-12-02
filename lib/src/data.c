@@ -128,6 +128,62 @@ static int sector_kind(const unsigned char *s)
     }
 }
 
+/* A sector's user data, from its raw bytes or as the drive reads it. */
+static bool user_data(madrip_drive *d, int32_t lsn, unsigned char *out)
+{
+    unsigned char raw[RAW];
+    if (read_raw(d, raw, lsn, 1)) {
+        int kind = sector_kind(raw);
+        if (kind == 1 || kind == 2) {
+            memcpy(out, raw + (kind == 1 ? 16 : 24), USER);
+            return true;
+        }
+    }
+    return read_user(d, out, lsn, 1);
+}
+
+static uint32_t be32_at(const unsigned char *p)
+{
+    return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 |
+           (uint32_t)p[2] << 8 | p[3];
+}
+
+bool madrip_data_track_hfs_in_track(madrip_drive *d, int32_t start,
+                                    int32_t length)
+{
+    /* The map: 512-byte blocks from 1, as many as its first entry says;
+     * an Apple_HFS partition's volume header 1024 bytes into it, "BD"
+     * (or HFS+'s "H+", "HX"). */
+    unsigned char sector[USER];
+    int32_t have = -1;
+    uint32_t blocks = 1;
+    for (uint32_t b = 1; b <= blocks && b < 64; b++) {
+        int32_t s = (int32_t)(b / 4);
+        if (s != have) {
+            if (s >= length || !user_data(d, start + s, sector))
+                return false;
+            have = s;
+        }
+        const unsigned char *e = sector + (b % 4) * 512;
+        if (e[0] != 'P' || e[1] != 'M')
+            return false;
+        if (b == 1)
+            blocks = be32_at(e + 4);
+        if (memcmp(e + 48, "Apple_HFS", 10) != 0)
+            continue;
+        uint64_t at = (uint64_t)be32_at(e + 8) * 512 + 1024;
+        if (at / USER >= (uint64_t)length)
+            return false;
+        unsigned char v[USER];
+        if (!user_data(d, start + (int32_t)(at / USER), v))
+            return false;
+        const unsigned char *m = v + at % USER;
+        return (m[0] == 'B' && m[1] == 'D') ||
+               (m[0] == 'H' && (m[1] == '+' || m[1] == 'X'));
+    }
+    return false;
+}
+
 bool madrip_data_track_has_hfs(madrip_drive *d, int32_t start)
 {
     /* An Apple driver descriptor ("ER") in its first sector, a partition

@@ -288,6 +288,24 @@ def check_data_tracks(madrip, cue, work):
         assert not [f for f in os.listdir(out)
                     if f.endswith(('.iso', '.part')) or 'Track 04' in f and
                     not f.endswith('.bin')], os.listdir(out)
+    # A Mac hybrid as Toast made them, its HFS volume where its map says:
+    # an ISO in either mode, which mounts as either side.
+    for kind in ('iso', 'directory'):
+        out = os.path.join(work, f'data-hybrid-hfs-{kind}')
+        run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none',
+            '-f', 'pcm', '-n', '%tracknumber%', '--data-tracks', kind,
+            '-d', os.path.join(os.path.dirname(cue), 'hybrid-hfs.cue'),
+            '-o', out)
+        iso = read_file(out, 'Unknown Artist - Unknown Album - '
+                             'Track 04.iso')
+        assert iso[0:2] == b'ER' and iso[512:514] == b'PM', iso[:16]
+        assert iso[16 * 2048 + 1:16 * 2048 + 6] == b'CD001'
+        at = image.HFS_SECTOR * 2048 + 1024
+        assert iso[at:at + 2] == b'BD', iso[at:at + 2]
+        log = read_file(out, 'Unknown Artist - Unknown Album.log').decode()
+        assert 'HFS:          a Mac hybrid: kept as an ISO' in log, log
+        assert not [f for f in os.listdir(out)
+                    if f.endswith(('.bin', '.part'))], os.listdir(out)
     # A data sector misread (its EDC does not match, read after read):
     # kept as read, but not exact.
     out = os.path.join(work, 'data-misread')

@@ -2167,13 +2167,18 @@ static void build_log(const madrip_rip *r, text *t)
               : x->mode == 2 ? "Mode 2, CD-ROM XA"
                              : "mode not known");
         textf(t, "  File:         %s\n", d->paths[0]);
-        if (d->hfs)
+        if (d->hfs && d->kept_as == MADRIP_DATA_ISO)
+            textf(t, "  HFS:          a Mac hybrid: kept as an ISO, which "
+                     "mounts as its ISO 9660 side or its HFS side%s\n",
+                  o->data_tracks == MADRIP_DATA_DIRECTORY
+                      ? " (madrip cannot copy out HFS's files)"
+                      : "");
+        else if (d->hfs)
             textf(t, "  HFS:          a Mac hybrid: kept raw, whole%s\n",
-                  o->data_tracks == MADRIP_DATA_RAW ? ""
-                                                    : ", as madrip cannot "
-                                                      "make an ISO or "
-                                                      "directory of its HFS "
-                                                      "side");
+                  o->data_tracks == MADRIP_DATA_RAW
+                      ? ""
+                      : ", as its HFS side is not where its partition map "
+                        "says");
         textf(t, "  Read:         %d of %d sectors (%s), %u read errors\n",
               x->sectors, x->length,
               d->kept_as == MADRIP_DATA_RAW ? "raw"
@@ -2403,15 +2408,25 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
         free(name);
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     }
-    /* A hybrid's HFS side: madrip can neither move its addresses nor read
-     * its files, so it is kept raw, whole. */
+    /* A hybrid's HFS side: madrip cannot read its files.  Where its
+     * volume counts from the track, as Toast made them, an ISO keeps
+     * both sides (it mounts as either), so ISO and directory both make
+     * one; else it is kept raw, whole. */
     madrip_data_mode mode = r->o.data_tracks;
     const madrip_track *track = madrip_toc_track(&r->toc, n);
     bool hfs = madrip_data_track_has_hfs(r->drive, track->start);
-    if (hfs && mode != MADRIP_DATA_RAW) {
-        say(r, MADRIP_LOG_WARNING, "track %d has an HFS side (a Mac hybrid), "
-                                   "which madrip cannot make an ISO or "
-                                   "directory of: it is kept raw", n);
+    bool hfs_whole = hfs && madrip_data_track_hfs_in_track(
+                                r->drive, track->start, track->length);
+    if (hfs && mode != MADRIP_DATA_RAW && hfs_whole) {
+        say(r, MADRIP_LOG_INFO, "track %d has an HFS side (a Mac hybrid): "
+                                "kept as an ISO, which mounts as either "
+                                "side",
+            n);
+        mode = MADRIP_DATA_ISO;
+    } else if (hfs && mode != MADRIP_DATA_RAW) {
+        say(r, MADRIP_LOG_WARNING, "track %d has an HFS side (a Mac hybrid) "
+                                   "that is not where its partition map "
+                                   "says: it is kept raw", n);
         mode = MADRIP_DATA_RAW;
     }
     bool to_dir = mode == MADRIP_DATA_DIRECTORY;

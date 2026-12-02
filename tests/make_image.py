@@ -202,15 +202,40 @@ def with_edc(sector):
     return bytes(s)
 
 
+HFS_SECTOR = 200  # hybrid-hfs.cue's HFS volume header, in its data track
+
+
 def data_track(mode, start, base=None, hfs=False):
     """The data track's raw sectors and its user data (Form 1 only), as
     at LSN @start, its file system's addresses counting from @base (by
     default @start, as on a disc); with @hfs, an Apple partition map in
-    its first sector, as a Mac hybrid's."""
+    its first sector, as a Mac hybrid's: True, its signatures alone;
+    'volume', a map whose Apple_HFS partition has its volume header
+    (HFS's "BD") where the map says, counting from the track, as Toast
+    made them."""
     fs = iso9660(start if base is None else base)
     if hfs:
         first = bytearray(noise(2048, seed=0x1000))
         first[0:2], first[512:514] = b'ER', b'PM'
+        if hfs == 'volume':
+            # 512-byte blocks: the map itself (1 and 2), then HFS.
+            part = HFS_SECTOR * 4  # its volume header 1024 bytes in
+            for block, (kind, at, size) in enumerate(
+                    ((b'Apple_partition_map', 1, 2),
+                     (b'Apple_HFS', part, 40 * 4)), 1):
+                e = bytearray(512)
+                e[0:2] = b'PM'
+                e[4:8] = (2).to_bytes(4, 'big')
+                e[8:12] = at.to_bytes(4, 'big')
+                e[12:16] = size.to_bytes(4, 'big')
+                e[16:16 + 7] = b'Testers'
+                e[48:48 + len(kind)] = kind
+                first[512 * block:512 * (block + 1)] = e
+            header = bytearray(noise(2048, seed=0x2000))
+            header[1024:1026] = b'BD'
+            header[1024 + 36] = 7
+            header[1024 + 37:1024 + 44] = b'Testers'
+            fs[HFS_SECTOR] = bytes(header)
         fs[0] = bytes(first)
     raw, user = bytearray(), bytearray()
     for i in range(DATA):
@@ -392,6 +417,14 @@ FILE "disc.bin" BINARY
     with open(os.path.join(outdir, 'hybrid.cue'), 'w', newline='\n',
               encoding='utf-8') as f:
         f.write(cue.replace('FILE "disc.bin"', 'FILE "hybrid.bin"') +
+                f'  TRACK 04 MODE2/2352\n    INDEX 01 {msf(total)}\n')
+    # A Mac hybrid as Toast made them: its HFS volume where its map says.
+    raw, _ = data_track(2, total, hfs='volume')
+    with open(os.path.join(outdir, 'hybrid-hfs.bin'), 'wb') as f:
+        f.write(audio + raw)
+    with open(os.path.join(outdir, 'hybrid-hfs.cue'), 'w', newline='\n',
+              encoding='utf-8') as f:
+        f.write(cue.replace('FILE "disc.bin"', 'FILE "hybrid-hfs.bin"') +
                 f'  TRACK 04 MODE2/2352\n    INDEX 01 {msf(total)}\n')
     # Mixed mode: Mode 1 data first, then audio after a pregap.
     raw, _ = data_track(1, 0)
