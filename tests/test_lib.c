@@ -287,9 +287,8 @@ static void check_contexts(void)
     /* Without a context, nothing opens. */
     CHECK(!(d = madrip_drive_open(NULL, "x.cue", &err)) &&
           err.status == MADRIP_ERR_INVALID_ARGUMENT);
-    char **devices = NULL;
-    CHECK(madrip_drive_list(NULL, &devices, &err) ==
-          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(!madrip_drive_list(NULL, &err) &&
+          err.status == MADRIP_ERR_INVALID_ARGUMENT);
     madrip_ctx_free(a);
     madrip_ctx_free(b);
     madrip_ctx_free(NULL);

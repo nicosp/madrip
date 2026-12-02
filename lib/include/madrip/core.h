@@ -166,11 +166,13 @@ MADRIP_API madrip_status madrip_ctx_set_user_agent(madrip_ctx *ctx,
 typedef struct madrip_drive madrip_drive;
 
 /**
- * List the CD drives found.  @p *devices is set to a NULL-terminated array
- * of device names (possibly empty), which madrip_drive_list_free() frees.
+ * List the CD drives found.
+ * @param ctx the context.
+ * @param err where an error is reported, or NULL.
+ * @return a NULL-terminated array of device names, empty where there is
+ *   none, which madrip_drive_list_free() frees; or NULL: why in @p err.
  */
-MADRIP_API madrip_status madrip_drive_list(madrip_ctx *ctx, char ***devices,
-                                           madrip_error *err);
+MADRIP_API char **madrip_drive_list(madrip_ctx *ctx, madrip_error *err);
 /** Free a list of madrip_drive_list(); NULL does nothing. */
 MADRIP_API void madrip_drive_list_free(char **devices);
 

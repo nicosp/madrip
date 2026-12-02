@@ -761,8 +761,7 @@ void MainWindow::refreshDrives()
     drives_->clear();
     drives_->addItem(tr("Default drive"), QString());
     madrip_error err;
-    char **devices = nullptr;
-    if (madrip_drive_list(ctx_, &devices, &err) == MADRIP_OK) {
+    if (char **devices = madrip_drive_list(ctx_, &err)) {
         /* Each drive by its model, its device in brackets:
          * "Optiarc DVD RW AD-7740H (/dev/sr0)"; its firmware in its tool
          * tip.  Only the device where the drive will not say. */

@@ -13,16 +13,12 @@
 #include "internal.h"
 #include <madrip/core.h>
 
-madrip_status madrip_drive_list(madrip_ctx *ctx, char ***devices,
-                                madrip_error *err)
+char **madrip_drive_list(madrip_ctx *ctx, madrip_error *err)
 {
-    if (!devices)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no place for the device list");
-    *devices = NULL;
-    if (!ctx)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no context");
+    if (!ctx) {
+        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no context");
+        return NULL;
+    }
     madrip_use_ctx(ctx);
 
     char **found = cdio_get_devices(DRIVER_DEVICE);
@@ -33,21 +29,20 @@ madrip_status madrip_drive_list(madrip_ctx *ctx, char ***devices,
     char **list = calloc(n + 1, sizeof(*list));
     if (!list) {
         cdio_free_device_list(found);
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return NULL;
     }
     for (size_t i = 0; i < n; i++) {
         if (!(list[i] = madrip_strdup(found[i]))) {
             madrip_drive_list_free(list);
             cdio_free_device_list(found);
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                    "out of memory");
+            madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            return NULL;
         }
     }
     cdio_free_device_list(found);
-
-    *devices = list;
     madrip_clear_error(err);
-    return MADRIP_OK;
+    return list;
 }
 
 void madrip_drive_list_free(char **devices)

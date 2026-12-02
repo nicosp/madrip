@@ -293,9 +293,9 @@ static int open_drive(const struct options *o, madrip_drive **drive)
 
 static int cmd_drives(const struct options *o)
 {
-    char **devices;
     madrip_error err;
-    if (madrip_drive_list(o->ctx, &devices, &err) != MADRIP_OK) {
+    char **devices = madrip_drive_list(o->ctx, &err);
+    if (!devices) {
         fprintf(stderr, "madrip: %s\n", err.message);
         return EXIT_FAILURE;
     }
