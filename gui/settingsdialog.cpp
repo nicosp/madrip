@@ -128,7 +128,17 @@ SettingsDialog::SettingsDialog(madrip_ctx *ctx, const QString &readPath,
                      "first track.</p>")),
         tr("Naming"));
     tabs_->addTab(schemaTab({QStringLiteral("drive")}), tr("Drive"));
-    tabs_->addTab(schemaTab({QStringLiteral("metadata")}), tr("Metadata"));
+    /* Metadata: which providers, in what order; then each one's options. */
+    {
+        auto *metadata = new QWidget;
+        auto *v = new QVBoxLayout(metadata);
+        v->setContentsMargins(0, 0, 0, 0);
+        QWidget *which = schemaTab({QStringLiteral("metadata")});
+        which->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+        v->addWidget(which);
+        v->addWidget(optionsTab(false), 1);
+        tabs_->addTab(metadata, tr("Metadata"));
+    }
     tabs_->addTab(schemaTab({QStringLiteral("verify"),
                              QStringLiteral("accuraterip"),
                              QStringLiteral("ctdb")}),
@@ -137,7 +147,6 @@ SettingsDialog::SettingsDialog(madrip_ctx *ctx, const QString &readPath,
     tabs_->addTab(schemaTab({QStringLiteral("replaygain")}), tr("ReplayGain"));
     tabs_->addTab(schemaTab({QStringLiteral("gui")}), tr("Window"));
     tabs_->addTab(optionsTab(true), tr("Formats"));
-    tabs_->addTab(optionsTab(false), tr("Providers"));
 
     /* Tags: KEY=VALUE, one a line. */
     QWidget *tagsTab = new QWidget;
@@ -521,6 +530,7 @@ QWidget *SettingsDialog::optionsTab(bool formats)
     }
     v->addStretch();
     auto *scroll = new QScrollArea;
+    scroll->setFrameShape(QFrame::NoFrame); /* the tab's own is enough */
     scroll->setWidget(inner);
     scroll->setWidgetResizable(true);
     return scroll;
