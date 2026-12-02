@@ -24,7 +24,7 @@ madrip is young: its first release is on its way ([NEWS.md](NEWS.md)).
 `libmadrip`'s API may change before 1.0, and on Windows and macOS madrip
 has been built and tested, but not yet used with a real drive.
 
-![madrip-gui with a disc read and its CD-Text release chosen](docs/images/window.png)
+![madrip-gui with a disc read, its CD-Text release chosen, ready to rip into ~/Music](docs/images/window.png)
 
 *The window, with the test suite's disc image.*
 

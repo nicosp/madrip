@@ -298,9 +298,16 @@ QString RipWorker::ripDirectory(const madrip_settings *settings)
             QStandardPaths::writableLocation(QStandardPaths::MusicLocation);
         return music.isEmpty() ? QDir::homePath() : music;
     }
-    /* Relative: to the directory the window was started in, as the
-     * command line's. */
-    return QDir(QString::fromUtf8(set)).absolutePath();
+    /* As the command line takes it: "~/" the home directory; relative,
+     * to the directory the window was started in. */
+    char *path = nullptr;
+    madrip_error err;
+    QString dir = madrip_settings_get_path(settings, "output", "directory",
+                                           &path, &err) == MADRIP_OK && path
+                      ? QString::fromUtf8(path)
+                      : QString::fromUtf8(set);
+    free(path);
+    return QDir(dir).absolutePath();
 }
 
 void RipWorker::reconfigure()

@@ -36,6 +36,7 @@
 #include "icons.h"
 #include "mainwindow.h"
 #include "player.h"
+#include "ripworker.h"
 #include "translations.h"
 #include "settingsdialog.h"
 #include "theme.h"
@@ -51,6 +52,7 @@ private slots:
     void readAndRip();
     void settingsKeepTheFile();
     void themes();
+    void readmeScreenshot();
     void icons();
     void about();
     void hiddenTrack();
@@ -458,6 +460,33 @@ void TestGui::themes()
     madrip_ctx_free(ctx);
 }
 
+/* The README's picture (docs/images/window.png): the test disc read, its
+ * CD-Text release chosen, ready to rip into ~/Music (nothing is ripped). */
+void TestGui::readmeScreenshot()
+{
+    QString conf = QStringLiteral("gui-work/readme.conf");
+    writeFile(conf, "[output]\n"
+                    "directory = ~/Music\n"
+                    "[metadata]\n"
+                    "providers = cdtext\n"
+                    "[verify]\n"
+                    "methods = none\n");
+    MainWindow w(conf);
+    auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
+    auto *rip = w.findChild<QAction *>(QStringLiteral("rip"));
+    QVERIFY(drives && rip);
+    w.show();
+    w.resize(qMax(860, w.minimumWidth()), 600);
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    drives->addItem(QStringLiteral("disc.cue"), image);
+    drives->setCurrentIndex(drives->count() - 1);
+    w.findChild<QAction *>(QStringLiteral("read"))->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
+    auto *where = w.findChild<QLabel *>(QStringLiteral("destination"));
+    QVERIFY(where && where->text().contains(QStringLiteral("~/Music")));
+    QVERIFY(w.grab().save(QStringLiteral("gui-work/readme.png")));
+}
+
 void TestGui::icons()
 {
     /* madrip's own: each SVG there, read and recoloured, where Qt can
@@ -772,6 +801,19 @@ void TestGui::windowState()
     QFile::remove(ini);
     {
         MainWindow w(QString(), true);
+        /* "~/" the home directory, as the command line takes it. */
+        madrip_settings *home = nullptr;
+        madrip_error herr;
+        QCOMPARE(madrip_settings_new(&home, &herr), MADRIP_OK);
+        madrip_ctx *hctx = nullptr;
+        QCOMPARE(madrip_ctx_new(&hctx, &herr), MADRIP_OK);
+        QCOMPARE(madrip_settings_override(home, hctx, "output", "directory",
+                                          "~/Rips", &herr),
+                 MADRIP_OK);
+        QCOMPARE(RipWorker::ripDirectory(home),
+                 QDir::homePath() + QStringLiteral("/Rips"));
+        madrip_settings_free(home);
+        madrip_ctx_free(hctx);
         /* No directory set: the Music folder. */
         auto *where = w.findChild<QLabel *>(QStringLiteral("destination"));
         QVERIFY(where && where->toolTip().startsWith(QDir::toNativeSeparators(
