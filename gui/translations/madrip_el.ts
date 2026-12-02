@@ -678,6 +678,14 @@
     <context>
         <name>SettingsDialog</name>
         <message>
+            <source>Naming</source>
+            <translation type="unfinished">Ονομασία</translation>
+        </message>
+        <message>
+            <source>&lt;p&gt;Files are named by a template, in foobar2000&apos;s title formatting; &lt;b&gt;/&lt;/b&gt; between directories. Line breaks are only for reading: they are left out.&lt;/p&gt;&lt;p&gt;&lt;b&gt;%field%&lt;/b&gt;: a tag&apos;s value, such as %title%, %artist%, %album%, %album artist% (the album&apos;s artist, else the track&apos;s), %tracknumber% (two digits), %totaltracks%, %discnumber%, %totaldiscs%, %date%, %originaldate%, %genre%, %label%, %catalognumber%, %barcode%, %isrc%, %releasecountry%, %media%, or any other, by name, as %musicbrainz_albumid%. A tag that is not there gives ?.&lt;br&gt;&lt;b&gt;[...]&lt;/b&gt;: kept only if a field in it is there: [%discnumber%-]%tracknumber% gives 1-07, or 07.&lt;br&gt;&lt;b&gt;$function(...)&lt;/b&gt;: $if(c,then,else), $if2(a,else), $greater(n,m), $num(n,digits), $left(s,n), $replace(s,a,b), $lower(s), $upper(s), $caps(s) and more, as foobar2000 has them.&lt;br&gt;&lt;b&gt;&apos;text&apos;&lt;/b&gt;: as it is, for % $ [ ] ( ) , &apos;.&lt;/p&gt;&lt;p&gt;What a file system refuses becomes _. Album naming names the cue sheet and the log, beside the first track.&lt;/p&gt;</source>
+            <translation type="unfinished">&lt;p&gt;Τα αρχεία ονομάζονται από ένα πρότυπο, με τη μορφοποίηση τίτλων του foobar2000· &lt;b&gt;/&lt;/b&gt; ανάμεσα σε φακέλους. Οι αλλαγές γραμμής είναι μόνο για την ανάγνωση: παραλείπονται.&lt;/p&gt;&lt;p&gt;&lt;b&gt;%field%&lt;/b&gt;: η τιμή μιας ετικέτας, όπως %title%, %artist%, %album%, %album artist% (ο καλλιτέχνης του άλμπουμ, αλλιώς του κομματιού), %tracknumber% (δύο ψηφία), %totaltracks%, %discnumber%, %totaldiscs%, %date%, %originaldate%, %genre%, %label%, %catalognumber%, %barcode%, %isrc%, %releasecountry%, %media%, ή οποιαδήποτε άλλη, με το όνομά της, όπως %musicbrainz_albumid%. Μια ετικέτα που λείπει δίνει ?.&lt;br&gt;&lt;b&gt;[...]&lt;/b&gt;: κρατιέται μόνο αν υπάρχει ένα πεδίο μέσα του: το [%discnumber%-]%tracknumber% δίνει 1-07 ή 07.&lt;br&gt;&lt;b&gt;$function(...)&lt;/b&gt;: $if(c,then,else), $if2(a,else), $greater(n,m), $num(n,digits), $left(s,n), $replace(s,a,b), $lower(s), $upper(s), $caps(s) και άλλες, όπως τις έχει το foobar2000.&lt;br&gt;&lt;b&gt;&apos;text&apos;&lt;/b&gt;: όπως είναι, για τα % $ [ ] ( ) , &apos;.&lt;/p&gt;&lt;p&gt;Ό,τι δεν δέχεται ένα σύστημα αρχείων γίνεται _. Η ονομασία άλμπουμ ονομάζει το cue sheet και το αρχείο καταγραφής, δίπλα στο πρώτο κομμάτι.&lt;/p&gt;</translation>
+        </message>
+        <message>
             <source>Tried in this order: drag them, or use the arrows.</source>
             <translation type="unfinished">Δοκιμάζονται με αυτή τη σειρά: σύρετέ τα ή χρησιμοποιήστε τα βέλη.</translation>
         </message>

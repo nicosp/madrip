@@ -12,6 +12,7 @@
 
 #include <errno.h>
 #include <math.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -679,13 +680,26 @@ static void test_mp3(madrip_drive *drive, const madrip_toc *toc)
           MADRIP_ERR_INVALID_ARGUMENT);
     CHECK(madrip_output_set_option(mp3, "bitrate", "100", &err) ==
           MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_output_set_option(mp3, "mode", "abr", &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
 
-    for (int cbr = 0; cbr <= 1; cbr++) {
-        if (cbr)
+    /* VBR by default; CBR by a bitrate alone (as before there was a
+     * mode); VBR by mode=vbr, the bitrate given notwithstanding; CBR by
+     * mode=cbr. */
+    for (int c = 0; c <= 3; c++) {
+        static const char *const names[] = {"t2-vbr.mp3", "t2-cbr.mp3",
+                                            "t2-mode-vbr.mp3",
+                                            "t2-mode-cbr.mp3"};
+        bool cbr = c == 1 || c == 3;
+        if (c == 1)
             CHECK_OK(madrip_output_set_option(mp3, "bitrate", "320", &err),
                      err);
+        if (c == 2)
+            CHECK_OK(madrip_output_set_option(mp3, "mode", "vbr", &err), err);
+        if (c == 3)
+            CHECK_OK(madrip_output_set_option(mp3, "mode", "CBR", &err), err);
         char path[1024];
-        path_of(path, sizeof(path), cbr ? "t2-cbr.mp3" : "t2-vbr.mp3");
+        path_of(path, sizeof(path), names[c]);
         const char *paths[] = {path};
         madrip_tags *tags = madrip_tags_new();
         CHECK(madrip_tags_set(tags, "TITLE", "Caf\xc3\xa9"));

@@ -17,15 +17,21 @@
 #include "encoder.h"
 #include "id3.h"
 
+typedef enum { MP3_MODE_UNSET, MP3_MODE_VBR, MP3_MODE_CBR } mp3_mode;
+
 typedef struct mp3_settings {
+    mp3_mode mode;
     long vbr_quality;
-    long bitrate; /* 0: VBR */
+    /* CBR's; 0 unset.  Without a mode, a bitrate given says CBR (and 0,
+     * VBR), as before there was a mode. */
+    long bitrate;
     long padding;
 } mp3_settings;
 
 static void mp3_init(void *settings)
 {
     mp3_settings *s = settings;
+    s->mode = MP3_MODE_UNSET;
     s->vbr_quality = 2;
     s->bitrate = 0;
     s->padding = 4096;
@@ -35,6 +41,17 @@ static madrip_status mp3_set_option(void *settings, const char *name,
                                     const char *value, madrip_error *err)
 {
     mp3_settings *s = settings;
+    if (strcmp(name, "mode") == 0) {
+        if (strcmp(value, "vbr") == 0 || strcmp(value, "VBR") == 0)
+            s->mode = MP3_MODE_VBR;
+        else if (strcmp(value, "cbr") == 0 || strcmp(value, "CBR") == 0)
+            s->mode = MP3_MODE_CBR;
+        else
+            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                    "mp3: mode is vbr or cbr, not \"%s\"",
+                                    value);
+        return MADRIP_OK;
+    }
     if (strcmp(name, "vbr-quality") == 0) {
         if (madrip_parse_int(value, 0, 9, &s->vbr_quality))
             return MADRIP_OK;
@@ -53,8 +70,8 @@ static madrip_status mp3_set_option(void *settings, const char *name,
                     return MADRIP_OK;
                 }
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "mp3: bitrate is 0 (VBR) or an MP3 bitrate "
-                                "from 32 to 320 kbit/s, not \"%s\"", value);
+                                "mp3: bitrate is an MP3 bitrate from 32 to "
+                                "320 kbit/s, not \"%s\"", value);
     }
     if (strcmp(name, "padding") == 0) {
         if (madrip_parse_int(value, 0, 1 << 20, &s->padding))
@@ -119,9 +136,11 @@ static madrip_status mp3_open(void *stream, const void *settings, FILE *file,
     lame_set_mode(s->lame, JOINT_STEREO);
     if (frames && frames <= 0xFFFFFFFFu)
         lame_set_num_samples(s->lame, (unsigned long)frames);
-    if (cfg->bitrate) {
+    bool cbr = cfg->mode == MP3_MODE_CBR ||
+               (cfg->mode == MP3_MODE_UNSET && cfg->bitrate > 0);
+    if (cbr) {
         lame_set_VBR(s->lame, vbr_off);
-        lame_set_brate(s->lame, (int)cfg->bitrate);
+        lame_set_brate(s->lame, cfg->bitrate > 0 ? (int)cfg->bitrate : 320);
     } else {
         lame_set_VBR(s->lame, vbr_default);
         lame_set_VBR_quality(s->lame, (float)cfg->vbr_quality);

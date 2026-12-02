@@ -12,6 +12,7 @@
 
 #include <madrip-app/madrip-app.h>
 
+class QCheckBox;
 class QComboBox;
 class QFormLayout;
 class QLineEdit;
@@ -23,9 +24,11 @@ class QWidget;
 /*
  * The configuration file, as a dialog: a field for each setting of the
  * schema (but the command line's own), each format's and metadata
- * provider's options, and the tags for every rip.  An empty field, or
- * "Default", leaves the setting out of the file.  Saving goes through
- * madrip_config, so the file keeps its comments and order.
+ * provider's options, and the tags for every rip.  An empty field,
+ * "Default", or a field left at its default, leaves the setting out of
+ * the file; an empty field, clicked into, starts from the default.
+ * Saving goes through madrip_config, so the file keeps its comments and
+ * order.
  */
 class SettingsDialog : public QDialog
 {
@@ -38,21 +41,32 @@ public:
                    const QString &writePath, QWidget *parent = nullptr);
     ~SettingsDialog() override;
 
+protected:
+    /* An empty field, focused, gets its default to edit. */
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 private slots:
     void save();
 
 private:
     struct Field {
         QString section, key;
-        QComboBox *combo = nullptr; /* BOOL and CHOICE: item data is the value */
+        QComboBox *combo = nullptr; /* CHOICE: item data is the value */
+        QCheckBox *check = nullptr; /* BOOL: ticked, as it is now */
+        QPlainTextEdit *text = nullptr; /* TEMPLATE: its lines are one */
         QLineEdit *line = nullptr;  /* the others */
         /* LIST: an item per word, checked if listed, in the list's order */
         QListWidget *list = nullptr;
-        QString fallback;           /* LIST: the default, as the file has it */
+        QString fallback;           /* the default, as the file has it */
         QString none;               /* LIST: the value with none checked */
     };
 
-    QWidget *schemaTab(const char *section);
+    /* The settings of @sections (but those in @skip; only those in @only,
+     * if given, as "section/key"), above them @intro if given. */
+    QWidget *schemaTab(const QStringList &sections,
+                       const QStringList &only = {},
+                       const QStringList &skip = {},
+                       const QString &intro = {});
     QWidget *optionsTab(bool formats);
     void addOptionRows(QFormLayout *form, const QString &section,
                        const char *options);

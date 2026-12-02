@@ -187,7 +187,7 @@ void TestGui::settingsKeepTheFile()
         QVERIFY(tabs);
         d.show();
         QVERIFY(QTest::qWaitForWindowExposed(&d));
-        for (const char *tab : {"Output", "Metadata"})
+        for (const char *tab : {"Output", "Naming", "Metadata", "Verification"})
             for (int i = 0; i < tabs->count(); i++)
                 if (tabs->tabText(i) == QLatin1String(tab)) {
                     tabs->setCurrentIndex(i);
@@ -207,7 +207,7 @@ void TestGui::settingsKeepTheFile()
         QCOMPARE(list->count(), 2);
         QStringList order;
         for (int i = 0; i < list->count(); i++)
-            order << list->item(i)->text() +
+            order << list->item(i)->data(Qt::UserRole).toString() +
                          (list->item(i)->checkState() == Qt::Checked
                               ? QStringLiteral("+")
                               : QStringLiteral("-"));
@@ -324,12 +324,12 @@ void TestGui::icons()
         QSKIP("no SVG plugin");
     for (Glyph g : {Glyph::Refresh, Glyph::Open, Glyph::Stop, Glyph::Eject,
                     Glyph::Play, Glyph::PlaybackStop, Glyph::Menu, Glyph::Rip}) {
-        QImage image = drawnIcon(g).pixmap(QSize(24, 24)).toImage();
-        QVERIFY(!image.isNull());
+        QImage drawn = drawnIcon(g).pixmap(QSize(24, 24)).toImage();
+        QVERIFY(!drawn.isNull());
         bool inked = false;
-        for (int y = 0; y < image.height() && !inked; y++)
-            for (int x = 0; x < image.width() && !inked; x++)
-                inked = qAlpha(image.pixel(x, y)) > 128;
+        for (int y = 0; y < drawn.height() && !inked; y++)
+            for (int x = 0; x < drawn.width() && !inked; x++)
+                inked = qAlpha(drawn.pixel(x, y)) > 128;
         QVERIFY2(inked, qPrintable(QString::number(static_cast<int>(g))));
     }
 }

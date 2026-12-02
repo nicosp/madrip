@@ -62,9 +62,10 @@ typedef struct madrip_encoder {
     .name = "mp3", .description = "MP3, with LAME, tagged with ID3v2.4",   \
     .extension = "mp3", .lossless = false, .tags = true,                   \
     .library = "LAME",                                                     \
-    .options = "vbr-quality=2: VBR from 0 (best) to 9 (smallest)\n"        \
-               "bitrate=0: a constant bitrate in kbit/s instead, 32 to "  \
-               "320\n"                                                     \
+    .options = "mode=vbr (vbr|cbr): VBR, a variable bitrate (vbr-quality), " \
+               "or CBR, a constant one (bitrate)\n"                       \
+               "vbr-quality=2: VBR from 0 (best) to 9 (smallest)\n"        \
+               "bitrate=320: CBR's bitrate in kbit/s, 32 to 320\n"         \
                "padding=4096: bytes left in the ID3 tag for tags added "  \
                "later\n"
 #define MADRIP_INFO_OPUS                                                    \
