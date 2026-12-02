@@ -145,8 +145,8 @@ typedef struct madrip_offset_candidate {
  * @param drive the drive to read.
  * @param toc the disc's.
  * @param db the disc's entries.
- * @param options paranoia, retries, progress (over the sectors read); its
- *   sink and offset are not used.
+ * @param options paranoia, retries, progress (over the sectors read), or
+ *   NULL for the defaults; its sink, offset and stats are not used.
  * @param candidates room for @p max, the likeliest first.
  * @param max how many @p candidates has room for.
  * @param count how many were found, up to @p max.

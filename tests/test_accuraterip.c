@@ -215,6 +215,11 @@ static void test_detect(madrip_drive *drive, const madrip_toc *toc)
     CHECK_OK(madrip_offset_detect(drive, toc, empty, &o, c, 1, &count, &err),
              err);
     CHECK(count == 0);
+    /* No options: the defaults. */
+    count = 9;
+    CHECK_OK(madrip_offset_detect(drive, toc, empty, NULL, c, 1, &count, &err),
+             err);
+    CHECK(count == 0);
     madrip_accuraterip_free(empty);
 }
 

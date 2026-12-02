@@ -130,6 +130,7 @@ static madrip_status check_data(const struct ripfiles *rf,
             d->path = beside_file(rf->log_path, log->data[n].file);
         } else {
             d->raw = true;
+            d->mode = t->mode;
             d->path = madrip_strdup(c->files[t->file1].path);
         }
         if (!d->path)

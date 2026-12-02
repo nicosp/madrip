@@ -413,6 +413,9 @@ static madrip_status cue_parse(const char *path, char *text, struct cue *c,
             t->number = n;
             t->file0 = t->file1 = -1;
             t->audio = strcmp(kind, "AUDIO") == 0;
+            t->mode = strncmp(kind, "MODE1", 5) == 0   ? 1
+                      : strncmp(kind, "MODE2", 5) == 0 ? 2
+                                                       : 0;
             const char *slash = strchr(kind, '/');
             t->sector_bytes = t->audio ? 2352 : slash ? atoi(slash + 1) : 0;
             if (t->sector_bytes != 2352 && t->sector_bytes != 2048)

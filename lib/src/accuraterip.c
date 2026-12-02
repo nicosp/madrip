@@ -443,7 +443,11 @@ madrip_status madrip_offset_detect(madrip_drive *drive,
             continue;
         used++;
 
-        madrip_read_options o = *options;
+        madrip_read_options o;
+        if (options)
+            o = *options;
+        else
+            madrip_read_options_init(&o);
         o.offset = 0;
         o.stats = NULL;
         o.sink = collect_sink;
