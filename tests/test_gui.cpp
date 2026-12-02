@@ -20,6 +20,7 @@
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QSpinBox>
 #include <QTabWidget>
 #include <QStatusBar>
 #include <QTableWidget>
@@ -186,25 +187,60 @@ void TestGui::settingsKeepTheFile()
         SettingsDialog d(ctx, conf, conf);
         d.show();
         QVERIFY(QTest::qWaitForWindowExposed(&d));
-        QLineEdit *retries = nullptr;
-        for (auto *e : d.findChildren<QLineEdit *>())
-            if (e->placeholderText() == QLatin1String("20"))
-                retries = e;
-        QVERIFY(retries && retries->text().isEmpty());
+        auto *file = d.findChild<QLineEdit *>(QStringLiteral("cover/file"));
+        QVERIFY(file && file->text().isEmpty());
         auto *tabs = d.findChild<QTabWidget *>();
         for (int i = 0; i < tabs->count(); i++)
-            if (tabs->tabText(i) == QLatin1String("Drive"))
+            if (tabs->tabText(i) == QLatin1String("Cover art"))
                 tabs->setCurrentIndex(i);
-        retries->setFocus();
-        QTRY_COMPARE(retries->text(), QStringLiteral("20"));
+        file->setFocus();
+        QTRY_COMPARE(file->text(), QStringLiteral("cover"));
         tabs->setFocus();
-        QTRY_VERIFY(retries->text().isEmpty());
-        retries->setFocus();
-        QTRY_COMPARE(retries->text(), QStringLiteral("20"));
-        retries->setText(QStringLiteral("30"));
+        QTRY_VERIFY(file->text().isEmpty());
+        file->setFocus();
+        QTRY_COMPARE(file->text(), QStringLiteral("cover"));
+        file->setText(QStringLiteral("folder"));
         tabs->setFocus();
-        QTRY_VERIFY(!retries->hasFocus());
-        QCOMPARE(retries->text(), QStringLiteral("30"));
+        QTRY_VERIFY(!file->hasFocus());
+        QCOMPARE(file->text(), QStringLiteral("folder"));
+    }
+
+    /* Whole numbers: boxes kept to their range, their least value
+     * "Default"; with words beside them where they take words. */
+    {
+        SettingsDialog d(ctx, conf, conf);
+        auto *retries = d.findChild<QSpinBox *>(QStringLiteral("drive/retries"));
+        QVERIFY(retries);
+        QCOMPARE(retries->value(), retries->minimum());
+        QCOMPARE(retries->specialValueText(), QStringLiteral("Default (20)"));
+        QCOMPARE(retries->maximum(), 1000);
+        retries->setValue(5000); /* past its range: its most */
+        QCOMPARE(retries->value(), 1000);
+        retries->setValue(30);
+        auto *level = d.findChild<QSpinBox *>(
+            QStringLiteral("format.flac/compression-level"));
+        QVERIFY(level);
+        QCOMPARE(level->maximum(), 8);
+        QCOMPARE(level->minimum(), -1); /* 0 less one: Default (8) */
+        level->setValue(5);
+        auto *speed = d.findChild<QWidget *>(QStringLiteral("drive/speed"));
+        QVERIFY(speed);
+        auto *words = speed->findChild<QComboBox *>();
+        auto *number = speed->findChild<QSpinBox *>();
+        QVERIFY(words && number && !number->isEnabled());
+        words->setCurrentIndex(words->findData(QStringLiteral("#")));
+        QVERIFY(number->isEnabled());
+        number->setValue(8);
+        d.findChild<QDialogButtonBox *>()
+            ->button(QDialogButtonBox::Save)
+            ->click();
+        QCOMPARE(d.result(), int(QDialog::Accepted));
+    }
+    {
+        QByteArray saved = readFile(conf);
+        QVERIFY(saved.contains("retries = 30\n"));
+        QVERIFY(saved.contains("speed = 8\n"));
+        QVERIFY(saved.contains("compression-level = 5\n"));
     }
 
     /* The Output and Metadata tabs, as they look. */
@@ -214,7 +250,8 @@ void TestGui::settingsKeepTheFile()
         QVERIFY(tabs);
         d.show();
         QVERIFY(QTest::qWaitForWindowExposed(&d));
-        for (const char *tab : {"Output", "Naming", "Metadata", "Verification"})
+        for (const char *tab :
+             {"Output", "Naming", "Drive", "Metadata", "Verification"})
             for (int i = 0; i < tabs->count(); i++)
                 if (tabs->tabText(i) == QLatin1String(tab)) {
                     tabs->setCurrentIndex(i);

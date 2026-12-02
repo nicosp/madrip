@@ -678,6 +678,10 @@
     <context>
         <name>SettingsDialog</name>
         <message>
+            <source>A number:</source>
+            <translation type="unfinished">Ένας αριθμός:</translation>
+        </message>
+        <message>
             <source>Naming</source>
             <translation type="unfinished">Ονομασία</translation>
         </message>

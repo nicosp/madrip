@@ -18,6 +18,7 @@ class QFormLayout;
 class QLineEdit;
 class QListWidget;
 class QPlainTextEdit;
+class QSpinBox;
 class QTabWidget;
 class QWidget;
 
@@ -53,6 +54,9 @@ private:
     struct Field {
         QString section, key;
         QComboBox *combo = nullptr; /* CHOICE: item data is the value */
+        /* INT: its range, its least value less one "Default"; with words
+         * (auto, max), beside a combo of them and "A number" ("#"). */
+        QSpinBox *spin = nullptr;
         QCheckBox *check = nullptr; /* BOOL: ticked, as it is now */
         QPlainTextEdit *text = nullptr; /* TEMPLATE: its lines are one */
         QLineEdit *line = nullptr;  /* the others */

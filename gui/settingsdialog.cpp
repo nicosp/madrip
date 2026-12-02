@@ -9,6 +9,7 @@
 #include <madrip/metadata.h>
 
 #include <QCheckBox>
+#include <QCoreApplication>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QEvent>
@@ -24,6 +25,7 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QScrollArea>
+#include <QSpinBox>
 #include <QSet>
 #include <QTabWidget>
 #include <QToolButton>
@@ -64,6 +66,27 @@ QString sectionName(const QString &section)
     if (section == QLatin1String("ctdb"))
         return QStringLiteral("CTDB");
     return section;
+}
+
+/* A whole number in [@min, @max], or its least value less one, shown as
+ * "Default (@fallback)", for none. */
+QSpinBox *numberBox(long min, long max, const QString &fallback,
+                    const QString &current)
+{
+    auto *spin = new QSpinBox;
+    spin->setRange(int(min) - 1, int(max));
+    spin->setSpecialValueText(
+        QCoreApplication::translate("SettingsDialog", "Default (%1)")
+            .arg(fallback));
+    bool ok;
+    int n = current.toInt(&ok);
+    spin->setValue(ok && n >= min && n <= max ? n : spin->minimum());
+    /* The wheel scrolls the tab, unless the box was clicked into. */
+    spin->setFocusPolicy(Qt::StrongFocus);
+    spin->setAlignment(Qt::AlignRight);
+    /* As wide as its longest text, not the row. */
+    spin->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    return spin;
 }
 
 /* A field as tall as @lines lines of its text. */
@@ -340,6 +363,45 @@ QWidget *SettingsDialog::schemaTab(const QStringList &sections,
                     ? b
                     : f.fallback == QLatin1String("true"));
             field = f.check;
+        } else if (k->type == MADRIP_CONFIG_INT && !k->values) {
+            f.fallback = k->fallback ? str(k->fallback) : QString();
+            f.spin = numberBox(k->min, k->max, fallback, current);
+            field = f.spin;
+        } else if (k->type == MADRIP_CONFIG_INT) {
+            /* Its words (auto, max), or a number in its range. */
+            f.fallback = k->fallback ? str(k->fallback) : QString();
+            f.combo = new QComboBox;
+            f.combo->addItem(tr("Default (%1)").arg(word(fallback)), QString());
+            for (const QString &w : str(k->values).split(QLatin1Char('|')))
+                f.combo->addItem(word(w), w);
+            f.combo->addItem(tr("A number:"), QStringLiteral("#"));
+            f.spin = new QSpinBox;
+            f.spin->setRange(int(k->min), int(k->max));
+            f.spin->setFocusPolicy(Qt::StrongFocus);
+            f.spin->setAlignment(Qt::AlignRight);
+            bool ok;
+            int n = current.toInt(&ok);
+            int at = current.isEmpty() ? 0 : f.combo->findData(current.toLower());
+            if (ok) {
+                at = f.combo->count() - 1;
+                f.spin->setValue(n);
+            } else {
+                f.spin->setValue(qBound(int(k->min), 0, int(k->max)));
+            }
+            f.combo->setCurrentIndex(at < 0 ? 0 : at);
+            QSpinBox *spin = f.spin;
+            QComboBox *combo = f.combo;
+            auto follow = [spin, combo] {
+                spin->setEnabled(combo->currentData() == QLatin1String("#"));
+            };
+            connect(f.combo, &QComboBox::currentIndexChanged, this, follow);
+            follow();
+            auto *row = new QWidget;
+            auto *h = new QHBoxLayout(row);
+            h->setContentsMargins(0, 0, 0, 0);
+            h->addWidget(f.combo, 1);
+            h->addWidget(f.spin);
+            field = row;
         } else if (k->type == MADRIP_CONFIG_CHOICE) {
             f.combo = new QComboBox;
             f.combo->addItem(tr("Default (%1)").arg(word(fallback)), QString());
@@ -394,6 +456,8 @@ QWidget *SettingsDialog::schemaTab(const QStringList &sections,
             }
         }
         field->setToolTip(tip);
+        if (field->objectName().isEmpty())
+            field->setObjectName(id);
         form->addRow(labelOf(k->key, prefix), field);
         fields_.push_back(f);
     }
@@ -445,6 +509,15 @@ void SettingsDialog::addOptionRows(QFormLayout *form, const QString &section,
                                      : line.mid(eq + 1, colon - eq - 1);
         /* "vbr (vbr|cbr)": the default, then the choices. */
         QStringList choices;
+        /* "8 (0 to 8)": the default, then the range. */
+        long min = 0, max = -1;
+        static const QRegularExpression range(
+            QStringLiteral("^(\\S+) \\((-?\\d+) to (-?\\d+)\\)$"));
+        if (auto m = range.match(fallback); m.hasMatch()) {
+            fallback = m.captured(1);
+            min = m.captured(2).toLong();
+            max = m.captured(3).toLong();
+        }
         static const QRegularExpression choice(
             QStringLiteral("^(\\S+) \\(([^)]*\\|[^)]*)\\)$"));
         if (auto m = choice.match(fallback); m.hasMatch()) {
@@ -468,6 +541,9 @@ void SettingsDialog::addOptionRows(QFormLayout *form, const QString &section,
                                     ? b
                                     : fallback == QLatin1String("true"));
             field = f.check;
+        } else if (max >= min) {
+            f.spin = numberBox(min, max, fallback, current);
+            field = f.spin;
         } else if (!choices.isEmpty()) {
             f.combo = new QComboBox;
             f.combo->addItem(tr("Default (%1)").arg(word(fallback)), QString());
@@ -486,6 +562,7 @@ void SettingsDialog::addOptionRows(QFormLayout *form, const QString &section,
         }
         if (colon >= 0)
             field->setToolTip(line.mid(colon + 2));
+        field->setObjectName(section + QLatin1Char('/') + name);
         form->addRow(labelOf(key.constData()), field);
         fields_.push_back(f);
     }
@@ -538,6 +615,14 @@ QWidget *SettingsDialog::optionsTab(bool formats)
 
 QString SettingsDialog::value(const Field &f) const
 {
+    if (f.combo && f.spin) /* a word, or a number */
+        return f.combo->currentData() == QLatin1String("#")
+                   ? QString::number(f.spin->value())
+                   : f.combo->currentData().toString();
+    if (f.spin)
+        return f.spin->value() == f.spin->minimum()
+                   ? QString()
+                   : QString::number(f.spin->value());
     if (f.combo)
         return f.combo->currentData().toString();
     if (f.check)
@@ -573,7 +658,8 @@ void SettingsDialog::save()
             QMessageBox::warning(this, tr("Settings"),
                                  tr("%1: %2").arg(f.key,
                                                   QString::fromUtf8(err.message)));
-            QWidget *w = f.combo   ? static_cast<QWidget *>(f.combo)
+            QWidget *w = f.spin    ? static_cast<QWidget *>(f.spin)
+                         : f.combo ? static_cast<QWidget *>(f.combo)
                          : f.list  ? static_cast<QWidget *>(f.list)
                          : f.check ? static_cast<QWidget *>(f.check)
                          : f.text  ? static_cast<QWidget *>(f.text)

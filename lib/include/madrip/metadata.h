@@ -101,7 +101,10 @@ typedef struct madrip_provider_info {
     const char *name;        /**< "musicbrainz" */
     const char *description;
     bool network;            /**< It asks a server. */
-    /** Its options, one per line, as "name=default: description". */
+    /** Its options, one per line, as "name=default: description", or
+     * with what it takes after the default: "name=default (MIN to MAX):
+     * ..." for a number, "name=default (a|b|c): ..." for one of words
+     * (see madrip_encoder_info's options). */
     const char *options;
     /** False if this build left it out (MusicBrainz without libcurl):
      * madrip_provider_new() then fails with MADRIP_ERR_UNSUPPORTED. */

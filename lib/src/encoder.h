@@ -55,28 +55,32 @@ typedef struct madrip_encoder {
     .name = "flac", .description = "FLAC (Free Lossless Audio Codec)",     \
     .extension = "flac", .lossless = true, .tags = true,                   \
     .library = "libFLAC",                                                  \
-    .options = "compression-level=8: 0 (fastest) to 8 (smallest)\n"        \
+    .options = "compression-level=8 (0 to 8): 0 the fastest, 8 the "      \
+               "smallest\n"                                                \
                "verify=true: decode what is written and compare\n"         \
-               "padding=8192: bytes left for tags added later\n"
+               "padding=8192 (0 to 16777216): bytes left for tags added " \
+               "later\n"
 #define MADRIP_INFO_MP3                                                     \
     .name = "mp3", .description = "MP3, with LAME, tagged with ID3v2.4",   \
     .extension = "mp3", .lossless = false, .tags = true,                   \
     .library = "LAME",                                                     \
     .options = "mode=vbr (vbr|cbr): VBR, a variable bitrate (vbr-quality), " \
                "or CBR, a constant one (bitrate)\n"                       \
-               "vbr-quality=2: VBR from 0 (best) to 9 (smallest)\n"        \
-               "bitrate=320: CBR's bitrate in kbit/s, 32 to 320\n"         \
-               "padding=4096: bytes left in the ID3 tag for tags added "  \
-               "later\n"
+               "vbr-quality=2 (0 to 9): VBR's, 0 the best, 9 the "         \
+               "smallest\n"                                                \
+               "bitrate=320 (32|40|48|56|64|80|96|112|128|160|192|224|"     \
+               "256|320): CBR's bitrate in kbit/s\n"                       \
+               "padding=4096 (0 to 1048576): bytes left in the ID3 tag "  \
+               "for tags added later\n"
 #define MADRIP_INFO_OPUS                                                    \
     .name = "opus", .description = "Opus, in Ogg, with libopusenc",        \
     .extension = "opus", .lossless = false, .tags = true,                  \
     .library = "libopusenc",                                               \
-    .options = "bitrate=160: kbit/s, 6 to 510\n"                           \
-               "complexity=10: 0 (fastest) to 10 (best)\n"                 \
+    .options = "bitrate=160 (6 to 510): in kbit/s\n"                      \
+               "complexity=10 (0 to 10): 0 the fastest, 10 the best\n"     \
                "vbr=true: a variable bitrate, else constant\n"             \
-               "padding=4096: bytes left in the comment header for tags "  \
-               "added later\n"
+               "padding=4096 (0 to 1048576): bytes left in the comment "  \
+               "header for tags added later\n"
 
 #define MADRIP_INFO_WAV                                                     \
     .name = "wav", .description = "WAV: PCM with a RIFF header",           \

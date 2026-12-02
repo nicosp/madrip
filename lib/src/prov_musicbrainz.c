@@ -671,7 +671,8 @@ const madrip_provider_class madrip_provider_musicbrainz = {
         .options =
             "server=https://musicbrainz.org: the MusicBrainz server\n"
             "fuzzy=true: also find releases with a close TOC\n"
-            "interval=1000: least milliseconds between requests\n",
+            "interval=1000 (0 to 60000): least milliseconds between "
+            "requests\n",
 #ifdef MADRIP_HAVE_CURL
         .available = true,
 #endif

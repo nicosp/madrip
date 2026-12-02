@@ -39,7 +39,9 @@ typedef struct madrip_encoder_info {
     bool lossless;
     bool tags;               /**< The format stores tags. */
     /** The options madrip_output_set_option() takes, one per line, as
-     * "name=default: description". */
+     * "name=default: description"; what an option takes may follow its
+     * default in brackets: "name=8 (0 to 8): ..." a whole number in that
+     * range, "name=vbr (vbr|cbr): ..." one of the words. */
     const char *options;
     /** False if this build of libmadrip left the format out (it needs a
      * library it was built without): madrip_output_new() then fails with
