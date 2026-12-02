@@ -306,6 +306,21 @@ def check_data_tracks(madrip, cue, work):
         assert 'HFS:          a Mac hybrid: kept as an ISO' in log, log
         assert not [f for f in os.listdir(out)
                     if f.endswith(('.bin', '.part'))], os.listdir(out)
+    # The data track alone: in the album's directory, where the audio
+    # would go by the naming (the default's), not the base directory.
+    out = os.path.join(work, 'data-alone')
+    run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none',
+        '--data-tracks', 'iso', '-t', '4',
+        '-d', os.path.join(here, 'enhanced.cue'), '-o', out)
+    album = os.path.join(out, 'Unknown Artist', 'Unknown Album')
+    assert os.listdir(out) == ['Unknown Artist'], os.listdir(out)
+    assert os.path.exists(os.path.join(
+        album, 'Unknown Artist - Unknown Album - Track 04.iso')), \
+        os.listdir(album)
+    log = read_file(album, 'Unknown Artist - Unknown Album.log').decode()
+    assert 'Result:       1 data track kept, every sector as its EDC says' \
+        in log, log
+    assert 'Verified:' not in log.split('Track 04')[-1], log
     # A data sector misread (its EDC does not match, read after read):
     # kept as read, but not exact.
     out = os.path.join(work, 'data-misread')
@@ -313,7 +328,8 @@ def check_data_tracks(madrip, cue, work):
             '--data-tracks', 'raw', '-t', '4',
             '-d', os.path.join(here, 'misread.cue'), '-o', out, expect=3)
     assert b'1 sectors are not as their EDC says' in p.stderr, p.stderr
-    log = read_file(out, 'Unknown Artist - Unknown Album.log').decode()
+    log = read_file(out, 'Unknown Artist', 'Unknown Album',
+                    'Unknown Artist - Unknown Album.log').decode()
     assert 'EDC:          1 of ' in log and 'NOT as their EDC says' in log, log
     for name, mode, start, number in (('enhanced', 2, 2200, 4),
                                       ('mixed', 1, 0, 1)):
@@ -395,6 +411,8 @@ def check_data_tracks(madrip, cue, work):
         run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none',
             '--data-tracks', 'directory', '-t', str(number),
             '-d', os.path.join(here, name + '.cue'), '-o', out)
+        # In the album's directory, as the audio would be named.
+        out = os.path.join(out, 'Unknown Artist', 'Unknown Album')
         files = os.path.join(out, f'Unknown Artist - Unknown Album - '
                                   f'Track {number:02d}')
         assert read_file(files, 'a.text') == user[29 * 2048:30 * 2048]
@@ -407,9 +425,10 @@ def check_data_tracks(madrip, cue, work):
         run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none',
             '--data-tracks', 'iso', '-t', str(number),
             '-d', os.path.join(here, name + '.cue'), '-o', out)
-        assert sorted(os.listdir(out)) == [
+        album = os.path.join(out, 'Unknown Artist', 'Unknown Album')
+        assert sorted(os.listdir(album)) == [
             f'Unknown Artist - Unknown Album - Track {number:02d}.iso',
-            'Unknown Artist - Unknown Album.log'], os.listdir(out)
+            'Unknown Artist - Unknown Album.log'], os.listdir(album)
         run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none',
             '-t', str(number), '-d', os.path.join(here, name + '.cue'),
             '-o', out, expect=2)

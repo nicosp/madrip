@@ -398,12 +398,21 @@ void RipWorker::rip(const QVector<int> &tracks, const TagEdits &edits)
     }
     madrip_rip_summary s;
     madrip_rip_summary_get(rip_, &s);
-    QString summary = tr("%1 of %2 tracks read exactly").arg(s.exact).arg(s.tracks);
+    /* Data tracks alone: kept, and whether their sectors are as their
+     * EDC says. */
+    QString summary =
+        s.tracks || !s.data_tracks
+            ? tr("%1 of %2 tracks read exactly").arg(s.exact).arg(s.tracks)
+        : s.data_misread
+            ? tr("%n data tracks kept, some sectors misread", nullptr,
+                 s.data_tracks)
+            : tr("%n data tracks kept, every sector as its EDC says", nullptr,
+                 s.data_tracks);
     if (s.checked || s.silent)
         summary += tr("; AccurateRip: %1 of %2 accurate").arg(s.accurate).arg(s.checked);
     if (s.log_path)
         summary += tr("; log: %1").arg(QString::fromUtf8(s.log_path));
-    bool exact = s.exact == s.tracks;
+    bool exact = s.exact == s.tracks && !s.data_misread;
     closeSession();
     emit ripped(summary, exact);
 }

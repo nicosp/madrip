@@ -2243,7 +2243,7 @@ static void build_log(const madrip_rip *r, text *t)
     if (r->ctdb_checked)
         textf(t, "CTDB:         %d of %d tracks accurate\n", r->ctdb_accurate,
               r->ctdb_checked);
-    if (o->verify_count) {
+    if (o->verify_count && r->ripped_count) {
         textf(t, "Verified:     %d of %d tracks: %d by AccurateRip, %d by the "
                  "CTDB\n",
               r->verified, r->ripped_count,
@@ -2254,10 +2254,17 @@ static void build_log(const madrip_rip *r, text *t)
                      "whose rips match\n",
                   r->contradicted);
     }
-    textf(t, "Result:       %d of %d tracks read exactly%s\n", exact,
-          r->ripped_count,
-          exact == r->ripped_count ? ""
-                                   : "; the others had sectors skipped");
+    if (r->ripped_count || !r->data_count)
+        textf(t, "Result:       %d of %d tracks read exactly%s\n", exact,
+              r->ripped_count,
+              exact == r->ripped_count ? ""
+                                       : "; the others had sectors skipped");
+    else /* data tracks alone */
+        textf(t, "Result:       %d data track%s kept, %s\n", r->data_count,
+              r->data_count == 1 ? "" : "s",
+              r->data_misread ? "some sectors not as their EDC says: "
+                                "misread"
+                              : "every sector as its EDC says");
 }
 
 /* @file's path relative to @dir, both with '/'. */
@@ -2390,6 +2397,41 @@ static madrip_status extract_data(madrip_rip *r, int n, char **path,
     return MADRIP_OK;
 }
 
+/* The album's directory, as its first audio track's file would be named
+ * (the first format's): where a rip of data tracks alone goes, beside
+ * where the audio would.  The base directory if the disc has no audio. */
+static char *album_dir(const madrip_rip *r)
+{
+    const madrip_track *t =
+        r->first_audio ? madrip_toc_track(&r->toc, r->first_audio) : NULL;
+    madrip_tags *tags = t ? track_tags(r, t) : NULL;
+    if (!tags)
+        return madrip_strdup(r->dirs[0]);
+    const madrip_encoder_info *enc = madrip_output_encoder(r->outputs[0]);
+    char codec[16];
+    size_t k = 0;
+    for (; enc->name[k] && k < sizeof(codec) - 1; k++)
+        codec[k] = (char)toupper((unsigned char)enc->name[k]);
+    codec[k] = '\0';
+    char *name = NULL;
+    madrip_error e;
+    if (!madrip_tags_set(tags, "CODEC", codec) ||
+        !madrip_tags_set(tags, "FORMAT", codec) ||
+        madrip_template_path(r->naming, tags, &name, &e) != MADRIP_OK) {
+        madrip_tags_free(tags);
+        return madrip_strdup(r->dirs[0]);
+    }
+    madrip_tags_free(tags);
+    size_t n = strlen(r->dirs[0]) + strlen(name) + 2;
+    char *path = malloc(n);
+    if (path)
+        snprintf(path, n, "%s/%s", r->dirs[0], name);
+    free(name);
+    char *dir = path ? dir_of(path) : NULL;
+    free(path);
+    return dir;
+}
+
 /* Data track @n to one file, beside the first format's log. */
 static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
 {
@@ -2399,7 +2441,7 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
         return st;
     char *dir = r->ripped_count  ? dir_of(r->ripped[0].paths[0])
                 : r->image_paths[0] ? dir_of(r->image_paths[0])
-                                    : madrip_strdup(r->dirs[0]);
+                                    : album_dir(r);
     size_t size = dir ? strlen(dir) + strlen(name) + 32 : 0;
     char *path = dir ? malloc(size) : NULL;
     struct ripped *d = &r->data[r->data_count];

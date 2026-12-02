@@ -534,6 +534,20 @@ Settings, Output, Directory changes it</source>
     </context>
     <context>
         <name>RipWorker</name>
+        <message numerus="yes">
+            <source>%n data tracks kept, some sectors misread</source>
+            <translation type="unfinished">
+                <numerusform>%n κομμάτι δεδομένων κρατήθηκε, κάποιοι τομείς διαβάστηκαν λάθος</numerusform>
+                <numerusform>%n κομμάτια δεδομένων κρατήθηκαν, κάποιοι τομείς διαβάστηκαν λάθος</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>%n data tracks kept, every sector as its EDC says</source>
+            <translation type="unfinished">
+                <numerusform>%n κομμάτι δεδομένων κρατήθηκε, κάθε τομέας όπως λέει το EDC του</numerusform>
+                <numerusform>%n κομμάτια δεδομένων κρατήθηκαν, κάθε τομέας όπως λέει το EDC του</numerusform>
+            </translation>
+        </message>
         <message>
             <source>Reading the disc's table of contents…</source>
             <translation type="unfinished">Ανάγνωση του πίνακα περιεχομένων του δίσκου…</translation>
