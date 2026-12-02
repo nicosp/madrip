@@ -36,7 +36,7 @@ jobs:
             werror: -Dstrict=true
     name: linux (${{ matrix.name }})
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install the dependencies
         run: |
           sudo apt-get update
@@ -55,7 +55,7 @@ jobs:
           meson compile -C build
           meson test -C build --print-errorlogs
       # What the tests said, kept when one fails.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: testlog-${{ github.job }}-${{ strategy.job-index }}
@@ -65,7 +65,7 @@ jobs:
   macos:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Qt for the window: Homebrew's.
       - name: Install Meson and Qt
         run: brew install meson ninja qt
@@ -75,7 +75,7 @@ jobs:
           meson compile -C build
           meson test -C build --print-errorlogs
       # What the tests said, kept when one fails.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: testlog-${{ github.job }}-${{ strategy.job-index }}
@@ -84,7 +84,7 @@ jobs:
       # The app and its disk image, checked to start.
       - name: Make the app
         run: data/macos/make-app.sh build dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: madrip-macos
           path: dist/*.dmg
@@ -92,8 +92,8 @@ jobs:
   msvc:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.x'
       - name: Install Meson
@@ -116,7 +116,7 @@ jobs:
           meson compile -C build
           meson test -C build --print-errorlogs
       # What the tests said, kept when one fails.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: testlog-${{ github.job }}-${{ strategy.job-index }}
@@ -141,7 +141,7 @@ jobs:
       run:
         shell: msys2 {0}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: msys2/setup-msys2@v2
         with:
           msystem: ${{ matrix.sys }}
@@ -157,7 +157,7 @@ jobs:
           meson compile -C build
           meson test -C build --print-errorlogs
       # What the tests said, kept when one fails.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: testlog-${{ github.job }}-${{ strategy.job-index }}
@@ -170,7 +170,7 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Install clang-format
@@ -187,7 +187,7 @@ jobs:
       image: ghcr.io/flathub-infra/flatpak-github-actions:kde-6.10
       options: --privileged
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
           bundle: madrip.flatpak

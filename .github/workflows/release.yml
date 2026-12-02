@@ -22,7 +22,7 @@ jobs:
     outputs:
       version: ${{ steps.v.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: v
         run: |
           version=$(sed -n "s/^  version: '\(.*\)',$/\1/p" meson.build)
@@ -47,7 +47,7 @@ jobs:
     needs: version
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Meson
         run: sudo apt-get update && sudo apt-get install -y meson ninja-build
       # With the subprojects: libcdio's and libcdio-paranoia's Meson builds
@@ -59,7 +59,7 @@ jobs:
           meson dist -C build --no-tests --include-subprojects --formats xztar
           mkdir dist
           mv build/meson-dist/madrip-*.tar.xz dist/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-source
           path: dist/
@@ -68,8 +68,8 @@ jobs:
     needs: version
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.x'
       - name: Install Meson
@@ -157,7 +157,7 @@ jobs:
             exit 1
           }
           Write-Output 'installed, then uninstalled leaving nothing behind'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-windows
           path: dist/
@@ -166,7 +166,7 @@ jobs:
     needs: version
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Meson and Qt
         run: brew install meson ninja qt
       - name: Build and test
@@ -179,7 +179,7 @@ jobs:
           data/macos/make-app.sh build out
           mkdir dist
           mv out/madrip-*.dmg "dist/madrip-${{ needs.version.outputs.version }}-macos-arm64.dmg"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-macos
           path: dist/
@@ -191,7 +191,7 @@ jobs:
       image: ghcr.io/flathub-infra/flatpak-github-actions:kde-6.10
       options: --privileged
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
           bundle: madrip-${{ needs.version.outputs.version }}-x86_64.flatpak
@@ -204,7 +204,7 @@ jobs:
           flatpak install --user -y --noninteractive madrip-*.flatpak
           flatpak run --command=madrip io.github.nicosp.madrip --version
           flatpak run --command=madrip io.github.nicosp.madrip formats > /dev/null
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-flatpak
           path: madrip-*.flatpak
@@ -217,8 +217,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           pattern: release-*
           path: dist
