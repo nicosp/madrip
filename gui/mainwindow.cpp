@@ -20,6 +20,8 @@
 #include <QFileDialog>
 #include <QCloseEvent>
 #include <QDir>
+#include <QUrl>
+#include <QDesktopServices>
 #include <QEvent>
 #include <QFileInfo>
 #include <QToolButton>
@@ -472,6 +474,48 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
 
 bool MainWindow::readsByItself_ = true;
 
+void MainWindow::showDestination()
+{
+    if (!destination_) {
+        /* At the status bar's right, always: a link that opens it. */
+        destination_ = new QLabel;
+        destination_->setObjectName(QStringLiteral("destination"));
+        destination_->setTextFormat(Qt::RichText);
+        destination_->setOpenExternalLinks(false);
+        connect(destination_, &QLabel::linkActivated, this,
+                [](const QString &link) {
+                    /* Not made yet (the first rip makes it): the nearest
+                     * folder that is there. */
+                    QString path = QUrl(link).toLocalFile();
+                    while (!QFileInfo(path).isDir() &&
+                           QFileInfo(path).path() != path)
+                        path = QFileInfo(path).path();
+                    QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+                });
+        statusBar()->addPermanentWidget(destination_);
+    }
+    QString dir = RipWorker::ripDirectory(settings_);
+    QString shown = QDir::toNativeSeparators(dir);
+    /* ~ for the home folder where that is how it is written; Windows
+     * gives the whole path. */
+    QString home = QDir::homePath();
+#ifdef Q_OS_WIN
+    const bool tilde = false;
+#else
+    const bool tilde = true;
+#endif
+    if (tilde && (dir == home || dir.startsWith(home + QLatin1Char('/'))))
+        shown = QStringLiteral("~") +
+                QDir::toNativeSeparators(dir.mid(home.size()));
+    destination_->setText(
+        tr("Rips go to <a href=\"%1\">%2</a>")
+            .arg(QUrl::fromLocalFile(dir).toString().toHtmlEscaped(),
+                 shown.toHtmlEscaped()));
+    destination_->setToolTip(
+        tr("%1\nSettings, Output, Directory changes it").arg(
+            QDir::toNativeSeparators(dir)));
+}
+
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 {
     if (watched == table_->viewport() && event->type() == QEvent::Resize)
@@ -538,6 +582,7 @@ void MainWindow::loadSettings()
 {
     if (!noConfig_)
         readSettings();
+    showDestination();
     /* The window's colours, as they say (or the system's). */
     applyTheme(themeFromName(QString::fromUtf8(
         madrip_settings_get(settings_, "gui", "theme", nullptr))));

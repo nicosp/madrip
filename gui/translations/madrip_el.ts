@@ -126,6 +126,16 @@
             </translation>
         </message>
         <message>
+            <source>Rips go to &lt;a href=&quot;%1&quot;&gt;%2&lt;/a&gt;</source>
+            <translation type="unfinished">Τα rip πηγαίνουν στο &lt;a href=&quot;%1&quot;&gt;%2&lt;/a&gt;</translation>
+        </message>
+        <message>
+            <source>%1
+Settings, Output, Directory changes it</source>
+            <translation type="unfinished">%1
+Αλλάζει από Ρυθμίσεις, Έξοδος, Κατάλογος</translation>
+        </message>
+        <message>
             <source>Menu</source>
             <translation type="unfinished">Μενού</translation>
         </message>

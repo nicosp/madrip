@@ -28,6 +28,7 @@
 #include <QSignalSpy>
 #include <QTimer>
 #include <QApplication>
+#include <QStandardPaths>
 #include <QTest>
 
 #include "aboutdialog.h"
@@ -99,6 +100,16 @@ void TestGui::readAndRip()
     auto *read = w.findChild<QAction *>(QStringLiteral("read"));
     auto *rip = w.findChild<QAction *>(QStringLiteral("rip"));
     QVERIFY(drives && release && table && read && rip);
+    /* Where rips go, as the settings say, in the status bar. */
+    {
+        auto *where = w.findChild<QLabel *>(QStringLiteral("destination"));
+        QVERIFY(where);
+        QVERIFY2(where->text().contains(QStringLiteral("rips")),
+                 qPrintable(where->text()));
+        QVERIFY(where->toolTip().contains(
+            QDir::toNativeSeparators(QDir(QStringLiteral("gui-work/rips"))
+                                         .absolutePath())));
+    }
     QVERIFY(!rip->isEnabled());
 
     drives->addItem(QStringLiteral("disc.cue"), image);
@@ -715,6 +726,11 @@ void TestGui::windowState()
     QFile::remove(ini);
     {
         MainWindow w(QString(), true);
+        /* No directory set: the Music folder. */
+        auto *where = w.findChild<QLabel *>(QStringLiteral("destination"));
+        QVERIFY(where && where->toolTip().startsWith(QDir::toNativeSeparators(
+                             QStandardPaths::writableLocation(
+                                 QStandardPaths::MusicLocation))));
         w.show();
         w.close();
     }

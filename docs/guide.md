@@ -383,7 +383,10 @@ file's setting.
 ## The window
 
 `madrip-gui` is madrip in a window (Qt 6 Widgets), over the same library,
-settings and configuration file as the command line. Choose a drive, or
+settings and configuration file as the command line. Where no output
+directory is set, the window rips into the Music folder (Windows', macOS's,
+or the desktop's on Linux), not the directory it was started in as the
+command line does; the status bar says where, a link to open it. Choose a drive, or
 open a disc image; **Read disc** reads its table of contents and looks
 it up, and the release found by disc ID is chosen (another, or none, can
 be). Tick the tracks and **Rip**: each track's row shows how its reading

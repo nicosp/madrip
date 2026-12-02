@@ -119,6 +119,8 @@ private:
     void showPlaying();
     /* What the empty track list says, as the disc is. */
     void showPlaceholder(const QString &text);
+    /* Where rips go, as the settings say now, in the status bar. */
+    void showDestination();
     int rowOf(int track) const;
     TagEdits edits() const;
     /* Why a value of the album's is not one MusicBrainz takes; marks it. */
@@ -146,6 +148,7 @@ private:
     QToolButton *search_ = nullptr;
     Player *player_ = nullptr;     /* a track played before ripping */
     QLabel *placeholder_ = nullptr; /* over the track list while empty */
+    QLabel *destination_ = nullptr; /* where rips go, in the status bar */
     static bool readsByItself_;
     QString lastDrive_;            /* from window.ini */
 

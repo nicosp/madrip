@@ -9,6 +9,9 @@
 
 #include <cstdint>
 
+#include <QDir>
+#include <QStandardPaths>
+
 RipWorker::RipWorker(madrip_ctx *ctx, madrip_settings *settings)
     : ctx_(ctx), settings_(settings)
 {
@@ -186,6 +189,8 @@ void RipWorker::readDisc(const QString &device)
     stop_ = false;
     madrip_error err;
     madrip_status st = madrip_settings_rip_options(settings_, &options_, &err);
+    directory_ = ripDirectory(settings_).toUtf8();
+    options_.directory = directory_.constData();
     /* The window's choice of drive over the settings'; kept as long as
      * the session, which holds the options. */
     device_ = device.toUtf8();
@@ -275,6 +280,21 @@ void RipWorker::search(const QString &artist, const QString &title)
                                                  : QString::fromUtf8(err.message));
 }
 
+QString RipWorker::ripDirectory(const madrip_settings *settings)
+{
+    madrip_setting_source source;
+    const char *set = madrip_settings_get(settings, "output", "directory",
+                                          &source);
+    if (source == MADRIP_SETTING_DEFAULT || !set) {
+        QString music =
+            QStandardPaths::writableLocation(QStandardPaths::MusicLocation);
+        return music.isEmpty() ? QDir::homePath() : music;
+    }
+    /* Relative: to the directory the window was started in, as the
+     * command line's. */
+    return QDir(QString::fromUtf8(set)).absolutePath();
+}
+
 void RipWorker::reconfigure()
 {
     if (!rip_)
@@ -284,6 +304,8 @@ void RipWorker::reconfigure()
     madrip_status st = madrip_settings_rip_options(settings_, &o, &err);
     if (!device_.isEmpty())
         o.device = device_.constData();
+    QByteArray directory = ripDirectory(settings_).toUtf8();
+    o.directory = directory.constData();
     if (st == MADRIP_OK)
         st = madrip_rip_set_options(rip_, &o, &err);
     if (st != MADRIP_OK) {
@@ -293,6 +315,8 @@ void RipWorker::reconfigure()
         return;
     }
     options_ = o;
+    directory_ = directory; /* the session's, now */
+    options_.directory = directory_.constData();
     emit reconfigured(true, QString());
 }
 

@@ -76,6 +76,11 @@ class RipWorker : public QObject
     Q_OBJECT
 
 public:
+    /* Where rips go: the settings' output.directory, or, where they leave
+     * it at its default (the current directory, which means nothing to a
+     * window opened from a menu), the user's Music folder. */
+    static QString ripDirectory(const madrip_settings *settings);
+
     RipWorker(madrip_ctx *ctx, madrip_settings *settings);
     ~RipWorker() override;
 
@@ -146,6 +151,7 @@ private:
     madrip_rip *rip_ = nullptr;
     madrip_rip_options options_; /* points into settings_ and device_ */
     QByteArray device_;
+    QByteArray directory_; /* ripDirectory()'s, while the options use it */
     std::atomic<bool> stop_{false};
     /* Covers fetched for this session's releases. */
     QHash<const madrip_release *, QByteArray> covers_;
