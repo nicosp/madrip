@@ -46,9 +46,26 @@ Copy-Item (Join-Path $Build 'cli\madrip.exe') $d
 $gui = Join-Path $Build 'gui\madrip-gui.exe'
 if (Test-Path $gui) {
     Copy-Item $gui $d
-    Invoke-Checked windeployqt --release --no-compiler-runtime `
-        --no-system-d3d-compiler --no-system-dxc-compiler --no-opengl-sw `
-        (Join-Path $d 'madrip-gui.exe')
+    # Qt's own translations for the languages the window speaks alone
+    # (gui\translations\madrip_LANG.ts), not Qt's thirty.
+    $languages = (Get-ChildItem (Join-Path $top 'gui\translations') `
+                      -Filter 'madrip_*.ts' |
+                  ForEach-Object { $_.BaseName.Substring(7) }) -join ','
+    $only = if ($languages) { @('--translations', $languages) }
+            else { @('--no-translations') }
+    # No FFmpeg: madrip plays CD audio, which Windows' own media plugin
+    # sends to the sound card; FFmpeg's is for decoding media files.
+    $deploy = @('--release', '--no-compiler-runtime',
+                '--no-system-d3d-compiler', '--no-system-dxc-compiler',
+                '--no-opengl-sw', '--no-ffmpeg',
+                '--exclude-plugins', 'ffmpegmediaplugin') + $only +
+              @((Join-Path $d 'madrip-gui.exe'))
+    Invoke-Checked windeployqt @deploy
+    # Playing tracks needs Qt Multimedia's Windows plugin, if it is there.
+    if ((Test-Path (Join-Path $d 'Qt6Multimedia.dll')) -and
+        -not (Test-Path (Join-Path $d 'multimedia\windowsmediaplugin.dll'))) {
+        throw 'Qt Multimedia without its Windows plugin: no playback'
+    }
 }
 if (-not $env:VCToolsRedistDir) {
     throw 'VCToolsRedistDir is not set: run this from a Visual Studio developer prompt'
