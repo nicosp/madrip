@@ -16,16 +16,39 @@ Windows and macOS.
 - **Repairing:** `madrip repair` fixes a damaged rip from the CTDB's
   parity data, other pressings' and other TOCs' entries included, into a
   directory of its own.
-- **Writing:** FLAC, Opus, MP3, WAV and raw PCM, several at once;
-  ReplayGain 2.0; tags as MusicBrainz Picard writes them, from
+- **Writing:** FLAC, Opus, MP3 (VBR or CBR), WAV and raw PCM, several at
+  once; ReplayGain 2.0; tags as MusicBrainz Picard writes them, from
   MusicBrainz or CD-Text; cover art from the Cover Art Archive; file
   names from templates.
 - **The whole disc:** a cue sheet with the pregaps, hidden tracks before
   track 1, pre-emphasis, Enhanced and mixed-mode CDs' data tracks (raw,
-  ISO or their files), and a checksummed log.
-- **The window:** reading, choosing a release, editing the tags, ripping,
-  verifying and repairing; light and dark; a draft Greek translation.
+  ISO or their files; a Mac hybrid an ISO that mounts as either side),
+  and a checksummed log.  A rip of some tracks names its log for them,
+  leaving a whole rip's be.
+- **The window:**
+  - it reads the disc by itself when it opens and another drive is
+    chosen, and says what it is doing; Refresh reads it again;
+  - choosing a release, editing the tags, ticking all or some tracks,
+    ripping, verifying and repairing;
+  - playing a track before ripping it;
+  - following a rip in its log and status bar, track by track, with an
+    estimate of the time left;
+  - rips go to the Music folder unless the settings say otherwise, and
+    the status bar says where;
+  - Settings for every option, by tab, which apply without reading the
+    disc again;
+  - light and dark, its own icons (Lucide's) where the desktop has none;
+    a draft Greek translation.
+- **Packages:** for Windows a zip and an installer (MSI), for macOS an
+  app on a disk image, for Linux a Flatpak; and the source with the
+  libraries it needs that are not released yet.
+- **The libraries:** `libmadrip`, and `libmadrip-app` for the settings
+  madrip's programs share; each header can be included alone; a
+  reference made with Doxygen
+  ([nicosp.github.io/madrip](https://nicosp.github.io/madrip/)).
 
 Not yet stable: `libmadrip`'s API and ABI may change before 1.0.  On
-Windows and macOS madrip has been built and tested in CI, but not yet
-used with a real drive.
+Linux madrip has ripped real discs, verified track by track; the Windows
+build has read and played a real drive under Wine, not yet on Windows
+itself; on macOS it has been built and tested in CI, but not yet used
+with a drive.
