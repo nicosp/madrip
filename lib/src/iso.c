@@ -11,6 +11,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <madrip/core.h>
+#include <madrip/template.h>
+
 #define BLOCK 2048
 #define MAX_PATCHES (1u << 24)
 #define MAX_CE_DEPTH 16
@@ -451,8 +454,6 @@ done:
 
 #ifdef MADRIP_HAVE_ISO9660
 #include <cdio/iso9660.h>
-#include <madrip/core.h>
-#include <madrip/template.h>
 
 #define MAX_DEPTH 64
 #define MAX_ENTRIES 1000000u
@@ -657,7 +658,7 @@ madrip_status madrip_iso_extract(const char *iso_path, const char *directory,
     struct extract x = {iso, &res, malloc((size_t)READ_BLOCKS * ISO_BLOCKSIZE),
                         0};
     madrip_status st =
-        x.buf ? madrip_make_parent_dirs(directory, err) : MADRIP_ERR_NO_MEMORY;
+        x.buf ? madrip_path_make_parents(directory, err) : MADRIP_ERR_NO_MEMORY;
     if (!x.buf)
         madrip_set_error(err, st, "out of memory");
     if (st == MADRIP_OK)

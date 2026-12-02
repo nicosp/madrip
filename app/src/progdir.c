@@ -17,6 +17,9 @@
 
 #include "app_internal.h"
 
+#include <madrip/core.h>
+#include <madrip-app/config.h>
+
 #if defined(_WIN32)
 /* windows.h, from app_internal.h */
 #elif defined(__APPLE__)
@@ -27,8 +30,6 @@
 #include <sys/sysctl.h>
 #else
 #include <unistd.h>
-#include <madrip/core.h>
-#include <madrip-app/config.h>
 #endif
 
 /* The executable's path (malloc'd), or NULL. */
@@ -108,7 +109,7 @@ static char *program_path(void)
 #endif
 }
 
-madrip_status madrip_program_dir(char **dir, madrip_error *err)
+madrip_status madrip_app_program_dir(char **dir, madrip_error *err)
 {
     if (!dir)
         return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,

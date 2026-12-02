@@ -292,6 +292,15 @@ QWidget *SettingsDialog::schemaTab(const QStringList &sections,
             }
             if (ordered)
                 f.list->setDragDropMode(QAbstractItemView::InternalMove);
+            /* The default as this build can show it (MusicBrainz is not
+             * in one without libcurl): what the list gives unchanged. */
+            QStringList shownDefault;
+            for (const QString &w : fallback.split(QLatin1Char(',')))
+                if (words.contains(w.trimmed().toLower()))
+                    shownDefault << w.trimmed().toLower();
+            f.fallback = shownDefault.isEmpty()
+                             ? f.none
+                             : shownDefault.join(QLatin1Char(','));
             QString listed = current.isEmpty() ? fallback : current;
             QStringList on;
             if (listed.compare(QLatin1String("none"), Qt::CaseInsensitive))

@@ -273,7 +273,7 @@ static void print_duration(int32_t sectors)
 static int cmd_eject(const struct options *o)
 {
     madrip_error err;
-    madrip_status st = madrip_eject(o->ctx, o->device, &err);
+    madrip_status st = madrip_drive_eject(o->ctx, o->device, &err);
     if (st != MADRIP_OK) {
         fprintf(stderr, "madrip: %s\n", err.message);
         return st == MADRIP_ERR_UNSUPPORTED ? EXIT_USAGE : EXIT_FAILURE;
@@ -295,7 +295,7 @@ static int cmd_drives(const struct options *o)
 {
     char **devices;
     madrip_error err;
-    if (madrip_list_devices(o->ctx, &devices, &err) != MADRIP_OK) {
+    if (madrip_drive_list(o->ctx, &devices, &err) != MADRIP_OK) {
         fprintf(stderr, "madrip: %s\n", err.message);
         return EXIT_FAILURE;
     }
@@ -313,7 +313,7 @@ static int cmd_drives(const struct options *o)
         }
         printf("\n");
     }
-    madrip_device_list_free(devices);
+    madrip_drive_list_free(devices);
     return EXIT_SUCCESS;
 }
 
@@ -608,9 +608,9 @@ static int cmd_offset(const struct options *o)
         int32_t offset = 0;
         uint32_t submissions = 0;
         printf("Drive: %s %s %s\n", info.vendor, info.model, info.revision);
-        if (madrip_drive_offset_lookup(o->ctx, &info, o->accuraterip_server,
-                                       cancel_lookup, NULL, &found, &offset,
-                                       &submissions, &err) != MADRIP_OK)
+        if (madrip_offset_lookup(o->ctx, &info, o->accuraterip_server,
+                                 cancel_lookup, NULL, &found, &offset,
+                                 &submissions, &err) != MADRIP_OK)
             fprintf(stderr, "madrip: %s\n", err.message);
         else if (found)
             printf("AccurateRip's list: %+d samples (%u submissions)\n",
@@ -716,8 +716,8 @@ static int cmd_verify(struct options *o)
         fprintf(stderr, "madrip: verify takes the rip's cue sheet\n");
         return EXIT_USAGE;
     }
-    madrip_files_options fo;
-    madrip_files_options_init(&fo);
+    madrip_verify_options fo;
+    madrip_verify_options_init(&fo);
     fo.cue = o->verify_cue;
     fo.accuraterip_server = o->accuraterip_server;
     fo.ctdb_server = o->ctdb_server && *o->ctdb_server ? o->ctdb_server
@@ -748,7 +748,7 @@ static int cmd_verify(struct options *o)
 
     fo.log = o->verify_log;
 
-    madrip_files_report *r = NULL;
+    madrip_verify_report *r = NULL;
     madrip_status st = madrip_verify_files(o->ctx, &fo, &r, &err);
     if (!o->quiet)
         fprintf(stderr, "\r%-30s\r", "");
@@ -765,7 +765,7 @@ static int cmd_verify(struct options *o)
     print_db("AccurateRip:", r->accuraterip, r->accuraterip_problem);
     print_db("CTDB:", r->ctdb, r->ctdb_problem);
     for (size_t i = 0; i < r->count; i++) {
-        const madrip_file_track *t = &r->tracks[i];
+        const madrip_verify_track *t = &r->tracks[i];
         fprintf(stderr, "Track %02d: %s\n          CRC32 %08X", t->number,
                 t->path, t->sums.crc32);
         if (t->in_log && !t->deemphasized)
@@ -810,7 +810,7 @@ static int cmd_verify(struct options *o)
             fprintf(stderr, "          Not verified\n");
     }
     for (size_t i = 0; i < r->data_count; i++) {
-        const madrip_file_data_track *d = &r->data[i];
+        const madrip_verify_data_track *d = &r->data[i];
         fprintf(stderr, "Track %02d: data%s, %s: %s\n", d->number,
                 d->mode == 1   ? ", Mode 1"
                 : d->mode == 2 ? ", Mode 2"
@@ -864,7 +864,7 @@ static int cmd_verify(struct options *o)
                        !r->log_mismatches && !r->data_problems
                    ? EXIT_SUCCESS
                    : EXIT_INEXACT;
-    madrip_files_report_free(r);
+    madrip_verify_report_free(r);
     return code;
 }
 
@@ -1116,7 +1116,7 @@ static void rip_track_done(void *opaque, const madrip_rip_track *t)
     p->last_percent = -1;
     if (o->quiet)
         return;
-    char *report = madrip_report_track(t, o->replaygain);
+    char *report = madrip_app_report_track(t, o->replaygain);
     if (report)
         fputs(report, stderr);
     free(report);
@@ -1364,7 +1364,7 @@ static char *config_to_read(const struct options *o,
     }
     madrip_error err;
     char *dir = NULL, *path = NULL;
-    if (madrip_program_dir(&dir, &err) != MADRIP_OK)
+    if (madrip_app_program_dir(&dir, &err) != MADRIP_OK)
         dir = NULL; /* then not next to the program */
     if (madrip_config_find(dir, &path, place, &err) != MADRIP_OK)
         fprintf(stderr, "madrip: %s\n", err.message);

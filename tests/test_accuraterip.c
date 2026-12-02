@@ -237,21 +237,17 @@ static void test_drive_offsets(void)
     strcpy(info.model, "DVD RW AD-7740H");
     int32_t offset = 0;
     uint32_t submissions = 0;
-    CHECK(madrip_drive_offset_find(data, sizeof(data), &info, &offset,
-                                   &submissions));
+    CHECK(madrip_offset_find(data, sizeof(data), &info, &offset, &submissions));
     CHECK(offset == 48 && submissions == 255);
     /* Spacing and case do not matter. */
     strcpy(info.vendor, "PLEXTOR");
     strcpy(info.model, "dvdr px-716a");
-    CHECK(madrip_drive_offset_find(data, sizeof(data), &info, &offset,
-                                   &submissions));
+    CHECK(madrip_offset_find(data, sizeof(data), &info, &offset, &submissions));
     CHECK(offset == -1164 && submissions == 300);
     strcpy(info.model, "DVDR PX-712A");
-    CHECK(!madrip_drive_offset_find(data, sizeof(data), &info, &offset,
-                                    NULL));
+    CHECK(!madrip_offset_find(data, sizeof(data), &info, &offset, NULL));
     info.vendor[0] = '\0';
-    CHECK(!madrip_drive_offset_find(data, sizeof(data), &info, &offset,
-                                    NULL));
+    CHECK(!madrip_offset_find(data, sizeof(data), &info, &offset, NULL));
 }
 
 /* The CTDB: its TOC, the frames its CRCs leave out, and its answers. */
@@ -389,7 +385,7 @@ static void test_rip_logs(void)
     madrip_error err;
     if (!log)
         return;
-    CHECK_OK(madrip_rip_log_parse(text, strlen(text), log, &err), err);
+    CHECK_OK(madrip_log_parse(text, strlen(text), log, &err), err);
     CHECK(log->has_toc && log->toc.track_count == 4 &&
           log->toc.first_track == 1 && log->toc.leadout == 327374);
     CHECK(log->toc.tracks[1].pregap == 13530 - 150);
@@ -408,8 +404,7 @@ static void test_rip_logs(void)
     CHECK(strcmp(toc, "0:13530:242671:-266726:327374") == 0);
 
     const char *eac = "Exact Audio Copy V1.6 from 23. October 2020\r\n";
-    CHECK(madrip_rip_log_parse(eac, strlen(eac), log, &err) ==
-          MADRIP_ERR_PARSE);
+    CHECK(madrip_log_parse(eac, strlen(eac), log, &err) == MADRIP_ERR_PARSE);
     free(log);
 }
 

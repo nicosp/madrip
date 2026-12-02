@@ -910,6 +910,18 @@ Settings, Output, Directory changes it</source>
     <context>
         <name>Player</name>
         <message>
+            <source>%1 Hz, %2 channels</source>
+            <translation type="unfinished">%1 Hz, %2 κανάλια</translation>
+        </message>
+        <message>
+            <source>The sound output would not play CD audio (44.1 kHz, 16-bit stereo); it plays %1.</source>
+            <translation type="unfinished">Η έξοδος ήχου δεν δέχτηκε ήχο CD (44,1 kHz, στερεοφωνικό 16 bit)· παίζει %1.</translation>
+        </message>
+        <message>
+            <source>The sound output would not play CD audio (44.1 kHz, 16-bit stereo); it plays %1 Hz, %2 channels.</source>
+            <translation type="unfinished">Η έξοδος ήχου δεν δέχτηκε ήχο CD (44,1 kHz, στερεοφωνικό 16 bit)· παίζει %1 Hz, %2 κανάλια.</translation>
+        </message>
+        <message>
             <source>There is no sound output to play to.</source>
             <translation type="unfinished">Δεν υπάρχει έξοδος ήχου για αναπαραγωγή.</translation>
         </message>

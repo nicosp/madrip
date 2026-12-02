@@ -175,7 +175,7 @@ int madrip_mkdir(const char *path)
 #endif
 }
 
-madrip_status madrip_make_parent_dirs(const char *file, madrip_error *err)
+madrip_status madrip_path_make_parents(const char *file, madrip_error *err)
 {
     if (!file)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no path");

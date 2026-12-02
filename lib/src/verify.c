@@ -26,7 +26,7 @@
 /* Verifying                                                           */
 /* ------------------------------------------------------------------ */
 
-void madrip_files_options_init(madrip_files_options *o)
+void madrip_verify_options_init(madrip_verify_options *o)
 {
     memset(o, 0, sizeof(*o));
     o->verify[0] = MADRIP_VERIFY_ACCURATERIP;
@@ -35,7 +35,7 @@ void madrip_files_options_init(madrip_files_options *o)
     o->find_log = true;
 }
 
-void madrip_files_report_free(madrip_files_report *r)
+void madrip_verify_report_free(madrip_verify_report *r)
 {
     if (!r)
         return;
@@ -71,7 +71,7 @@ static char *beside_file(const char *beside_path, const char *file)
 }
 
 /* Read @d's file: its CRC32, and a raw one's sectors against their EDC. */
-static void check_data_file(madrip_file_data_track *d)
+static void check_data_file(madrip_verify_data_track *d)
 {
     FILE *f = madrip_fopen(d->path, "rb");
     if (!f)
@@ -106,7 +106,7 @@ static void check_data_file(madrip_file_data_track *d)
 /* The data tracks: the log's kept ones, beside it, and the cue sheet's
  * raw ones (a mixed-mode disc's, which it has as BINARY MODEn/2352). */
 static madrip_status check_data(const struct ripfiles *rf,
-                                madrip_files_report *r, madrip_error *err)
+                                madrip_verify_report *r, madrip_error *err)
 {
     const madrip_rip_log *log = rf->log;
     const struct cue *c = rf->cue;
@@ -119,7 +119,7 @@ static madrip_status check_data(const struct ripfiles *rf,
                 t = &c->tracks[i];
         if (!logged && !t)
             continue;
-        madrip_file_data_track *d = &r->data[r->data_count++];
+        madrip_verify_data_track *d = &r->data[r->data_count++];
         d->number = n;
         if (logged) {
             d->mode = log->data[n].mode;
@@ -151,7 +151,7 @@ struct span {
     madrip_checksum sum;
     shift_capture cap;  /* for other pressings */
     int nth;            /* among the audio tracks, from 1 */
-    madrip_file_track *track;
+    madrip_verify_track *track;
 };
 
 struct pass {
@@ -159,7 +159,7 @@ struct pass {
     int count, at;
     uint64_t pos;          /* frames into the timeline */
     uint64_t total;
-    const madrip_files_options *o;
+    const madrip_verify_options *o;
 };
 
 static int feed(void *opaque, const int16_t *samples, size_t frames)
@@ -204,10 +204,9 @@ static madrip_status feed_silence(struct pass *p, uint64_t frames,
     return MADRIP_OK;
 }
 
-
 static madrip_status ask_databases(madrip_ctx *ctx,
-                                   const madrip_files_options *o,
-                                   madrip_files_report *r,
+                                   const madrip_verify_options *o,
+                                   madrip_verify_report *r,
                                    madrip_accuraterip **ar, madrip_ctdb **ctdb,
                                    madrip_error *err)
 {
@@ -268,7 +267,7 @@ static void neighbours(struct span *spans, int count, int i)
 
 static bool other_pressing(const struct span *s, madrip_verify_method m,
                            const madrip_accuraterip *ar,
-                           const madrip_ctdb *ctdb, madrip_file_track *t)
+                           const madrip_ctdb *ctdb, madrip_verify_track *t)
 {
     shift_result found;
     if (m == MADRIP_VERIFY_ACCURATERIP)
@@ -284,11 +283,11 @@ static bool other_pressing(const struct span *s, madrip_verify_method m,
     return true;
 }
 
-static void judge(const madrip_files_options *o, const madrip_toc *toc,
+static void judge(const madrip_verify_options *o, const madrip_toc *toc,
                   const madrip_accuraterip *ar, const madrip_ctdb *ctdb,
-                  madrip_files_report *r, const struct span *s)
+                  madrip_verify_report *r, const struct span *s)
 {
-    madrip_file_track *t = s->track;
+    madrip_verify_track *t = s->track;
     int nth = 0;
     ripfiles_audio_track(toc, t->number, &nth);
     if (t->in_log && !t->deemphasized) {
@@ -323,8 +322,8 @@ static void judge(const madrip_files_options *o, const madrip_toc *toc,
 }
 
 madrip_status madrip_verify_files(madrip_ctx *ctx,
-                                  const madrip_files_options *o,
-                                  madrip_files_report **report,
+                                  const madrip_verify_options *o,
+                                  madrip_verify_report **report,
                                   madrip_error *err)
 {
     if (!ctx || !o || !o->cue || !report)
@@ -332,7 +331,7 @@ madrip_status madrip_verify_files(madrip_ctx *ctx,
                                 "no context, cue sheet or place for the "
                                 "report");
     *report = NULL;
-    madrip_files_report *r = calloc(1, sizeof(*r));
+    madrip_verify_report *r = calloc(1, sizeof(*r));
     struct ripfiles rf = {0};
     struct cue *c = NULL;
     madrip_rip_log *log = NULL;
@@ -382,7 +381,7 @@ madrip_status madrip_verify_files(madrip_ctx *ctx,
                                   t->number);
             goto done;
         }
-        madrip_file_track *ft = &r->tracks[count];
+        madrip_verify_track *ft = &r->tracks[count];
         ft->number = t->number;
         ft->path = madrip_strdup(c->files[t->file1].path);
         if (!ft->path) {
@@ -453,7 +452,7 @@ madrip_status madrip_verify_files(madrip_ctx *ctx,
     madrip_clear_error(err);
 
 done:
-    madrip_files_report_free(r);
+    madrip_verify_report_free(r);
     ripfiles_free(&rf);
     for (int i = 0; spans && i < MADRIP_MAX_TRACKS; i++)
         shift_capture_free(&spans[i].cap);

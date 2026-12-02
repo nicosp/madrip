@@ -676,7 +676,7 @@ madrip_status madrip_config_save(const madrip_config *c, const char *path,
     if (!c || !path)
         return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no configuration or file");
-    madrip_status st = madrip_make_parent_dirs(path, err);
+    madrip_status st = madrip_path_make_parents(path, err);
     if (st != MADRIP_OK)
         return st;
     size_t n = strlen(path) + 5;
@@ -1064,7 +1064,7 @@ madrip_status madrip_config_check_value(madrip_ctx *ctx, const char *section,
                                     "\"%s\" is not a tag's name", key);
         /* MusicBrainz's vocabulary, for the tags that have one. */
         madrip_error e;
-        if (madrip_tag_check(key, value, NULL, 0, &e) != MADRIP_OK) {
+        if (madrip_vocab_check(key, value, NULL, 0, &e) != MADRIP_OK) {
             /* Its "KEY: " the caller says already. */
             const char *why = strchr(e.message, ':');
             return app_error(err, e.status, "%s",

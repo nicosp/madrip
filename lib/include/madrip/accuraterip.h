@@ -115,17 +115,15 @@ MADRIP_API void madrip_accuraterip_verify(const madrip_accuraterip *db,
  * @param submissions if not NULL, how many submitted that offset.
  * @param err where an error is reported, or NULL.
  */
-MADRIP_API madrip_status madrip_drive_offset_lookup(
+MADRIP_API madrip_status madrip_offset_lookup(
     madrip_ctx *ctx, const madrip_drive_info *info, const char *server,
-    madrip_cancel_cb cancel,
-    void *opaque, bool *found, int32_t *offset, uint32_t *submissions,
-    madrip_error *err);
+    madrip_cancel_cb cancel, void *opaque, bool *found, int32_t *offset,
+    uint32_t *submissions, madrip_error *err);
 
 /** The same, in a DriveOffsets.bin file's contents. */
-MADRIP_API bool madrip_drive_offset_find(const void *data, size_t size,
-                                         const madrip_drive_info *info,
-                                         int32_t *offset,
-                                         uint32_t *submissions);
+MADRIP_API bool madrip_offset_find(const void *data, size_t size,
+                                   const madrip_drive_info *info,
+                                   int32_t *offset, uint32_t *submissions);
 
 /** A read offset madrip_offset_detect() found. */
 typedef struct madrip_offset_candidate {

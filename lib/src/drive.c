@@ -12,8 +12,8 @@
 #include "internal.h"
 #include <madrip/core.h>
 
-madrip_status madrip_list_devices(madrip_ctx *ctx, char ***devices,
-                                  madrip_error *err)
+madrip_status madrip_drive_list(madrip_ctx *ctx, char ***devices,
+                                madrip_error *err)
 {
     if (!devices)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
@@ -36,7 +36,7 @@ madrip_status madrip_list_devices(madrip_ctx *ctx, char ***devices,
     }
     for (size_t i = 0; i < n; i++) {
         if (!(list[i] = madrip_strdup(found[i]))) {
-            madrip_device_list_free(list);
+            madrip_drive_list_free(list);
             cdio_free_device_list(found);
             return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
                                     "out of memory");
@@ -49,7 +49,7 @@ madrip_status madrip_list_devices(madrip_ctx *ctx, char ***devices,
     return MADRIP_OK;
 }
 
-void madrip_device_list_free(char **devices)
+void madrip_drive_list_free(char **devices)
 {
     if (!devices)
         return;
@@ -154,8 +154,8 @@ void madrip_drive_close(madrip_drive *drive)
     free(drive);
 }
 
-madrip_status madrip_eject(madrip_ctx *ctx, const char *device,
-                           madrip_error *err)
+madrip_status madrip_drive_eject(madrip_ctx *ctx, const char *device,
+                                 madrip_error *err)
 {
     madrip_drive *d = NULL;
     madrip_status st = madrip_drive_open(ctx, device, &d, err);

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Make lib/src/vocab_data.h: the values MusicBrainz takes for the tags
-that have a vocabulary of its, for madrip_tag_check().  Kept as made, so
+that have a vocabulary of its, for madrip_vocab_check().  Kept as made, so
 that a build needs neither the network nor iso-codes: run this to bring
 them up to date.
 

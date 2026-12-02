@@ -639,7 +639,7 @@ static void test_search(const char *program)
 
     /* This program's own directory. */
     char *dir = NULL;
-    CHECK_OK(madrip_program_dir(&dir, &err), err);
+    CHECK_OK(madrip_app_program_dir(&dir, &err), err);
     if (dir) {
         const char *base = strrchr(program, '/');
 #ifdef _WIN32

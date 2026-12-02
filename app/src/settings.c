@@ -113,7 +113,7 @@ madrip_status madrip_settings_load(madrip_settings *s, const char *path,
     } else {
         char *dir = NULL;
         madrip_error ignored;
-        if (madrip_program_dir(&dir, &ignored) != MADRIP_OK)
+        if (madrip_app_program_dir(&dir, &ignored) != MADRIP_OK)
             dir = NULL; /* then not next to the program */
         st = madrip_config_find(dir, &found, &place, err);
         free(dir);

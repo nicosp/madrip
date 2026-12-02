@@ -8,6 +8,8 @@
 #include <QCoreApplication>
 #include <QSignalBlocker>
 
+#include <madrip/core.h>
+
 #ifdef MADRIP_GUI_PLAYBACK
 
 #include <QAudioDevice>
@@ -24,7 +26,6 @@
 #include <cstring>
 #include <mutex>
 #include <vector>
-#include <madrip/core.h>
 
 namespace {
 
@@ -167,13 +168,17 @@ void Player::play(const QString &device, int track, int start, int sectors)
     format.setChannelCount(2);
     format.setSampleFormat(QAudioFormat::Int16);
     QAudioDevice out = QMediaDevices::defaultAudioOutput();
-    if (out.isNull() || !out.isFormatSupported(format)) {
-        emit failed(track, out.isNull()
-                               ? tr("There is no sound output to play to.")
-                               : tr("The sound output cannot play CD "
-                                    "audio (44.1 kHz, 16-bit stereo)."));
+    if (out.isNull()) {
+        emit failed(track, tr("There is no sound output to play to."));
         return;
     }
+    /* Not asked first whether it takes CD audio: on Windows the answer
+     * is the mixer's own format alone (48 kHz, often), though the output
+     * converts what it is given.  Tried; if it will not open, failed. */
+    QAudioFormat wants = out.preferredFormat();
+    QString mixer = tr("%1 Hz, %2 channels")
+                        .arg(wants.sampleRate())
+                        .arg(wants.channelCount());
 
     s_ = std::make_unique<State>();
     State *s = s_.get();
@@ -182,10 +187,27 @@ void Player::play(const QString &device, int track, int start, int sectors)
     s->sink = std::make_unique<QAudioSink>(out, format);
     s->sink->setBufferSize(bytesPerSecond / 4);
     connect(s->sink.get(), &QAudioSink::stateChanged, this,
-            [this, id](QAudio::State state) {
-                if (current(id) && state == QAudio::IdleState &&
-                    s_->buffer.drained())
+            [this, id, track, mixer](QAudio::State state) {
+                if (!current(id))
+                    return;
+                if (state == QAudio::IdleState && s_->buffer.drained()) {
                     finish(true);
+                    return;
+                }
+                /* The output would not take it: say so, and what it
+                 * plays. */
+                QAudio::Error error = s_->sink->error();
+                if (state == QAudio::StoppedState &&
+                    (error == QAudio::OpenError ||
+                     error == QAudio::FatalError ||
+                     error == QAudio::IOError)) {
+                    finish(false);
+                    emit failed(track,
+                                tr("The sound output would not play CD "
+                                   "audio (44.1 kHz, 16-bit stereo); it "
+                                   "plays %1.")
+                                    .arg(mixer));
+                }
             });
     s->timer.setInterval(250);
     connect(&s->timer, &QTimer::timeout, this, [this, id] {
@@ -269,6 +291,19 @@ void Player::startOutput(quint64 id)
 {
     if (current(id) && s_->sink->state() == QAudio::StoppedState) {
         s_->sink->start(&s_->buffer);
+        /* Not opened: it stays stopped, so no state changes to say so. */
+        if (s_->sink->error() != QAudio::NoError) {
+            QAudioFormat wants = QMediaDevices::defaultAudioOutput()
+                                     .preferredFormat();
+            int track = track_;
+            finish(false);
+            emit failed(track, tr("The sound output would not play CD "
+                                  "audio (44.1 kHz, 16-bit stereo); it "
+                                  "plays %1 Hz, %2 channels.")
+                                   .arg(wants.sampleRate())
+                                   .arg(wants.channelCount()));
+            return;
+        }
         s_->timer.start();
     }
 }

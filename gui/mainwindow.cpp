@@ -306,7 +306,7 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
      * is typed against what MusicBrainz takes. */
     {
         const char *const *values = nullptr;
-        size_t n = madrip_tag_vocabulary("GENRE", &values);
+        size_t n = madrip_vocab_get("GENRE", &values);
         QStringList genres;
         for (size_t i = 0; i < n; i++)
             genres << QString::fromUtf8(values[i]);
@@ -762,7 +762,7 @@ void MainWindow::refreshDrives()
     drives_->addItem(tr("Default drive"), QString());
     madrip_error err;
     char **devices = nullptr;
-    if (madrip_list_devices(ctx_, &devices, &err) == MADRIP_OK) {
+    if (madrip_drive_list(ctx_, &devices, &err) == MADRIP_OK) {
         /* Each drive by its model, its device in brackets:
          * "Optiarc DVD RW AD-7740H (/dev/sr0)"; its firmware in its tool
          * tip.  Only the device where the drive will not say. */
@@ -791,7 +791,7 @@ void MainWindow::refreshDrives()
                 drives_->setItemData(drives_->count() - 1, tip.trimmed(),
                                      Qt::ToolTipRole);
         }
-        madrip_device_list_free(devices);
+        madrip_drive_list_free(devices);
     } else {
         onMessage(MADRIP_LOG_WARNING, QString::fromUtf8(err.message));
     }
@@ -1164,7 +1164,7 @@ QString MainWindow::checkAlbum()
         for (const QString &value : values) {
             QByteArray v = value.trimmed().toUtf8();
             madrip_error e;
-            if (madrip_tag_check(f.second, v.constData(), nullptr, 0, &e) !=
+            if (madrip_vocab_check(f.second, v.constData(), nullptr, 0, &e) !=
                 MADRIP_OK) {
                 why = QString::fromUtf8(e.message);
                 break;

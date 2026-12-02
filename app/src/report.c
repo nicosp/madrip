@@ -71,7 +71,7 @@ static void data_track(text *b, const madrip_rip_track *t)
                                : "every sector as it says");
 }
 
-char *madrip_report_track(const madrip_rip_track *t, bool replaygain)
+char *madrip_app_report_track(const madrip_rip_track *t, bool replaygain)
 {
     text b = {0};
     if (!t)

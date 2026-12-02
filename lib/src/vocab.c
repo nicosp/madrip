@@ -74,7 +74,7 @@ static const struct vocabulary *find(const char *key)
     return NULL;
 }
 
-size_t madrip_tag_vocabulary(const char *key, const char *const **values)
+size_t madrip_vocab_get(const char *key, const char *const **values)
 {
     const struct vocabulary *v = find(key);
     if (values)
@@ -197,8 +197,8 @@ static bool mbid(const char *s, char *buf)
     return i == 36;
 }
 
-madrip_status madrip_tag_check(const char *key, const char *value, char *out,
-                               size_t size, madrip_error *err)
+madrip_status madrip_vocab_check(const char *key, const char *value, char *out,
+                                 size_t size, madrip_error *err)
 {
     if (!key || !value)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
