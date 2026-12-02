@@ -21,8 +21,10 @@ built on, `libmadrip`.
   `madrip repair` to fix a damaged rip from the CTDB's parity data.
 
 madrip is young: its first release is on its way ([NEWS.md](NEWS.md)).
-`libmadrip`'s API may change before 1.0, and on Windows and macOS madrip
-has been built and tested, but not yet used with a real drive.
+`libmadrip`'s API may change before 1.0. On Linux it has ripped real
+discs, verified track by track; the Windows build has read and played a
+real drive only under Wine, and on macOS it has been built and tested
+but not yet used with a drive.
 
 ![madrip-gui with a disc read, its CD-Text release chosen, ready to rip into ~/Music](docs/images/window.png)
 
