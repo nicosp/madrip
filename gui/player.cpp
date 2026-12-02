@@ -8,6 +8,8 @@
 #include <QCoreApplication>
 #include <QSignalBlocker>
 
+#include <madrip/core.h>
+
 #ifdef MADRIP_GUI_PLAYBACK
 
 #include <QAudioDevice>
@@ -24,7 +26,6 @@
 #include <cstring>
 #include <mutex>
 #include <vector>
-#include <madrip/core.h>
 
 namespace {
 

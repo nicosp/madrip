@@ -9,6 +9,8 @@
 #include "compat.h"
 #include "http.h"
 
+#include <madrip/core.h>
+
 void madrip_http_response_free(madrip_http_response *response)
 {
     if (response) {
@@ -73,7 +75,6 @@ madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
 #else
 
 #include <curl/curl.h>
-#include <madrip/core.h>
 
 /* A context's share handle and its locks, one per kind of data shared. */
 struct madrip_http {

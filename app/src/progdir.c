@@ -17,6 +17,9 @@
 
 #include "app_internal.h"
 
+#include <madrip/core.h>
+#include <madrip-app/config.h>
+
 #if defined(_WIN32)
 /* windows.h, from app_internal.h */
 #elif defined(__APPLE__)
@@ -27,8 +30,6 @@
 #include <sys/sysctl.h>
 #else
 #include <unistd.h>
-#include <madrip/core.h>
-#include <madrip-app/config.h>
 #endif
 
 /* The executable's path (malloc'd), or NULL. */
