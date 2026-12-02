@@ -14,7 +14,8 @@
  * About madrip, in tabs: what it is, whose and under what; its authors,
  * from AUTHORS; the libraries it uses with their versions and licenses
  * (libmadrip's madrip_component_get(), libmadrip-app's and Qt's), which
- * Copy versions puts on the clipboard for a bug report; the GPL in full,
+ * Copy versions puts on the clipboard for a bug report, and the one
+ * chosen's copyright notice and license (data/notices); the GPL in full,
  * from COPYING.  And Qt's own About.
  */
 class AboutDialog : public QDialog
@@ -28,6 +29,9 @@ public:
     static QString versions();
     /* The authors' names, as AUTHORS lists them. */
     static QStringList authors();
+    /* A library's copyright notice and license, as its makers publish
+       them, or where to find them. */
+    static QString notice(const QString &library);
 };
 
 #endif

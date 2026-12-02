@@ -13,4 +13,17 @@
     <file alias="AUTHORS">../AUTHORS</file>
     <file alias="COPYING">../COPYING</file>
   </qresource>
+  <!-- The libraries' copyright notices and licences: data/notices. -->
+  <qresource prefix="/notices">
+    <file alias="libFLAC">../data/notices/libFLAC.txt</file>
+    <file alias="libogg">../data/notices/libogg.txt</file>
+    <file alias="libopus">../data/notices/libopus.txt</file>
+    <file alias="libopusenc">../data/notices/libopusenc.txt</file>
+    <file alias="LAME">../data/notices/LAME.txt</file>
+    <file alias="libebur128">../data/notices/libebur128.txt</file>
+    <file alias="cJSON">../data/notices/cJSON.txt</file>
+    <file alias="libcurl">../data/notices/libcurl.txt</file>
+    <file alias="Qt">../data/licences/Qt.txt</file>
+    <file alias="LGPL-3.0">../data/licences/LGPL-3.0.txt</file>
+  </qresource>
 </RCC>

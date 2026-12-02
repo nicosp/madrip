@@ -19,6 +19,7 @@
 #include <QIcon>
 #include <QLabel>
 #include <QPushButton>
+#include <QSplitter>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
@@ -47,6 +48,16 @@ QVector<Row> rows()
     return r;
 }
 
+/* The libraries by others, by name: "libcdio, ..., Qt". */
+QString others()
+{
+    QStringList names;
+    for (const Row &row : rows())
+        if (!row.name.startsWith(QLatin1String("libmadrip")))
+            names << row.name;
+    return names.join(QStringLiteral(", "));
+}
+
 } // namespace
 
 /* "Copyright © 2026 ...": a wide literal, so the © is right whatever
@@ -68,6 +79,34 @@ QString AboutDialog::versions()
                     .arg(row.version, -28)
                     .arg(row.license);
     return text + QLatin1Char('\n') + copyright() + QLatin1Char('\n');
+}
+
+static QString resource(const QString &path)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+        return QString();
+    return QString::fromUtf8(f.readAll());
+}
+
+QString AboutDialog::notice(const QString &library)
+{
+    /* madrip's own, and libcdio's: the GPL, as madrip is. */
+    if (library.startsWith(QLatin1String("libmadrip")) ||
+        library.startsWith(QLatin1String("libcdio")))
+        return tr("%1 is free software under the GNU General Public "
+                  "License, version 3 or later: the License tab has it.")
+            .arg(library);
+    if (library == QLatin1String("Qt"))
+        return resource(QStringLiteral(":/notices/Qt")) +
+               QLatin1Char('\n') + resource(QStringLiteral(":/notices/LGPL-3.0"));
+    QString text = resource(QStringLiteral(":/notices/") + library);
+    if (library == QLatin1String("libFLAC"))
+        text += QLatin1Char('\n') +
+                tr("libFLAC reads and writes Ogg FLAC with libogg:") +
+                QStringLiteral("\n\n") +
+                resource(QStringLiteral(":/notices/libogg"));
+    return text;
 }
 
 /* The names in AUTHORS, from the program's resources. */
@@ -105,10 +144,13 @@ AboutDialog::AboutDialog(QWidget *parent) : QDialog(parent)
            "<p>Free software, under the "
            "<a href=\"https://www.gnu.org/licenses/gpl-3.0.html\">GNU "
            "General Public License</a>, version 3 or later.</p>"
+           "<p>It uses libraries by others, each under its own license: "
+           "%3. The Libraries tab has their copyright notices and "
+           "licenses.</p>"
            "<p><a href=\"https://github.com/nicosp/madrip\">"
            "github.com/nicosp/madrip</a></p>")
             .arg(QString::fromUtf8(madrip_version()).toHtmlEscaped(),
-                 copyright().toHtmlEscaped()));
+                 copyright().toHtmlEscaped(), others().toHtmlEscaped()));
     text->setWordWrap(true);
     text->setOpenExternalLinks(true);
     text->setTextInteractionFlags(Qt::TextBrowserInteraction);
@@ -142,8 +184,8 @@ AboutDialog::AboutDialog(QWidget *parent) : QDialog(parent)
         {tr("Library"), tr("Version"), tr("License")});
     table->verticalHeader()->hide();
     table->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    table->setSelectionMode(QAbstractItemView::NoSelection);
-    table->setFocusPolicy(Qt::NoFocus);
+    table->setSelectionMode(QAbstractItemView::SingleSelection);
+    table->setSelectionBehavior(QAbstractItemView::SelectRows);
     table->horizontalHeader()->setSectionResizeMode(
         QHeaderView::ResizeToContents);
     table->horizontalHeader()->setStretchLastSection(true);
@@ -152,7 +194,23 @@ AboutDialog::AboutDialog(QWidget *parent) : QDialog(parent)
         table->setItem(i, 1, new QTableWidgetItem(list[i].version));
         table->setItem(i, 2, new QTableWidgetItem(list[i].license));
     }
-    tabs->addTab(table, tr("Libraries"));
+    /* Below it, the one chosen's copyright notice and license. */
+    auto *notice = new QPlainTextEdit;
+    notice->setObjectName(QStringLiteral("notice"));
+    notice->setReadOnly(true);
+    notice->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    connect(table, &QTableWidget::currentCellChanged, notice,
+            [table, notice](int row) {
+                if (row >= 0)
+                    notice->setPlainText(
+                        AboutDialog::notice(table->item(row, 0)->text()));
+            });
+    auto *libraries = new QSplitter(Qt::Vertical);
+    libraries->addWidget(table);
+    libraries->addWidget(notice);
+    libraries->setStretchFactor(1, 1);
+    table->setCurrentCell(0, 0);
+    tabs->addTab(libraries, tr("Libraries"));
 
     /* License: COPYING, the GPL in full. */
     auto *license = new QPlainTextEdit;

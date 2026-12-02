@@ -29,6 +29,8 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
+#include <QMenuBar>
 #include <QMessageBox>
 #include <QPixmap>
 #include <QPlainTextEdit>
@@ -107,19 +109,25 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     stopAct_ = bar->addAction(tr("Stop"), this, &MainWindow::stop);
     ejectAct_ = bar->addAction(tr("Eject"), this, &MainWindow::eject);
     ejectAct_->setToolTip(tr("Open the drive's tray"));
-    bar->addSeparator();
-    verifyAct_ = bar->addAction(tr("Verify…"), this, &MainWindow::askVerify);
+
+    /* The rest in a menu, at the tool bar's end: never pushed out of
+       sight when the window is narrow, as the window is no narrower
+       than the tool bar (below). */
+    auto *menu = new QMenu(this);
+    menu->setObjectName(QStringLiteral("menu"));
+    verifyAct_ = menu->addAction(tr("Verify…"), this, &MainWindow::askVerify);
     verifyAct_->setToolTip(tr("Check a finished rip, from its cue sheet's "
                               "files, against AccurateRip and the CTDB"));
     verifyAct_->setObjectName(QStringLiteral("verify"));
-    repairAct_ = bar->addAction(tr("Repair…"), this, &MainWindow::askRepair);
+    repairAct_ = menu->addAction(tr("Repair…"), this, &MainWindow::askRepair);
     repairAct_->setToolTip(tr("Repair a damaged rip from the CTDB's parity "
                               "data, into a directory of its own"));
     repairAct_->setObjectName(QStringLiteral("repair"));
-    bar->addSeparator();
-    settingsAct_ = bar->addAction(tr("Settings…"), this,
-                                  &MainWindow::editSettings);
-    aboutAct_ = bar->addAction(tr("About"), this, &MainWindow::showAbout);
+    menu->addSeparator();
+    settingsAct_ = menu->addAction(tr("Settings…"), this,
+                                   &MainWindow::editSettings);
+    aboutAct_ = menu->addAction(tr("About madrip"), this,
+                                &MainWindow::showAbout);
     aboutAct_->setObjectName(QStringLiteral("about"));
     refreshAct_->setObjectName(QStringLiteral("refresh"));
     openAct_->setObjectName(QStringLiteral("open"));
@@ -128,11 +136,76 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     stopAct_->setObjectName(QStringLiteral("stop"));
     settingsAct_->setObjectName(QStringLiteral("settings"));
     ejectAct_->setObjectName(QStringLiteral("eject"));
-    /* Not on the tool bar: quitting. */
-    quitAct_ = new QAction(tr("Quit"), this);
+    menu->addSeparator();
+    quitAct_ = menu->addAction(tr("Quit"), this, &QWidget::close);
     quitAct_->setObjectName(QStringLiteral("quit"));
-    connect(quitAct_, &QAction::triggered, this, &QWidget::close);
-    addAction(quitAct_);
+    /* Their shortcuts work with the menu closed. */
+    addActions(menu->actions());
+
+    /* Refresh, Open image, Stop and Eject as icons, their names in their
+       tool tips: the desktop's icons (Qt 6.7 and later have them on
+       Windows and macOS too), or their names where it has none. */
+    bar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    struct {
+        QAction *action;
+        const char *name;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
+        QIcon::ThemeIcon icon;
+#endif
+    } icons[] = {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
+        {refreshAct_, "view-refresh", QIcon::ThemeIcon::ViewRefresh},
+        {openAct_, "document-open", QIcon::ThemeIcon::DocumentOpen},
+        {stopAct_, "process-stop", QIcon::ThemeIcon::ProcessStop},
+        {ejectAct_, "media-eject", QIcon::ThemeIcon::MediaEject},
+#else
+        {refreshAct_, "view-refresh"},
+        {openAct_, "document-open"},
+        {stopAct_, "process-stop"},
+        {ejectAct_, "media-eject"},
+#endif
+    };
+    for (const auto &i : icons) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
+        QIcon icon = QIcon::fromTheme(i.icon);
+#else
+        QIcon icon = QIcon::fromTheme(QLatin1String(i.name));
+#endif
+        if (icon.isNull())
+            continue;
+        i.action->setIcon(icon);
+        if (i.action->toolTip() == i.action->text())
+            i.action->setToolTip(i.action->text().remove(QLatin1Char('&')));
+        if (auto *b = qobject_cast<QToolButton *>(bar->widgetForAction(i.action)))
+            b->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    }
+
+    auto *spacer = new QWidget;
+    spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    bar->addWidget(spacer);
+    auto *menuButton = new QToolButton;
+    menuButton->setObjectName(QStringLiteral("menuButton"));
+    menuButton->setIcon(QIcon::fromTheme(
+        QStringLiteral("application-menu"),
+        QIcon::fromTheme(QStringLiteral("open-menu-symbolic"))));
+    if (menuButton->icon().isNull())
+        menuButton->setText(QStringLiteral("\u2630")); /* ☰ */
+    menuButton->setToolTip(tr("Menu"));
+    menuButton->setAccessibleName(tr("Menu"));
+    menuButton->setPopupMode(QToolButton::InstantPopup);
+    menuButton->setMenu(menu);
+    bar->addWidget(menuButton);
+
+    /* macOS: Settings, About and Quit in the application menu, where Qt
+       moves them from a menu bar; Verify and Repair in File. */
+    settingsAct_->setMenuRole(QAction::PreferencesRole);
+    aboutAct_->setMenuRole(QAction::AboutRole);
+    quitAct_->setMenuRole(QAction::QuitRole);
+#ifdef Q_OS_MACOS
+    QMenu *file = menuBar()->addMenu(tr("File"));
+    file->addActions({verifyAct_, repairAct_, settingsAct_, aboutAct_,
+                      quitAct_});
+#endif
 
     /* Shortcuts: the platform's where it has one. */
     struct {
@@ -306,6 +379,8 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     thread_.start();
 
     loadSettings();
+    /* No narrower than the tool bar, which then never hides any of it. */
+    setMinimumWidth(bar->sizeHint().width());
     resize(860, 640);      /* unless window.ini says otherwise */
     restoreWindowState();
     refreshDrives();
@@ -478,8 +553,34 @@ void MainWindow::refreshDrives()
     madrip_error err;
     char **devices = nullptr;
     if (madrip_list_devices(ctx_, &devices, &err) == MADRIP_OK) {
-        for (char **d = devices; *d; d++)
-            drives_->addItem(QString::fromUtf8(*d), QString::fromUtf8(*d));
+        /* Each drive by its model, its device in brackets:
+         * "Optiarc DVD RW AD-7740H (/dev/sr0)"; its firmware in its tool
+         * tip.  Only the device where the drive will not say. */
+        for (char **d = devices; *d; d++) {
+            QString device = QString::fromUtf8(*d), label = device, tip;
+            madrip_drive *drive;
+            madrip_drive_info info;
+            if (madrip_drive_open(ctx_, *d, &drive, nullptr) == MADRIP_OK) {
+                if (madrip_drive_get_info(drive, &info, nullptr) ==
+                        MADRIP_OK &&
+                    (info.vendor[0] || info.model[0])) {
+                    QString model = QStringLiteral("%1 %2")
+                                        .arg(QString::fromUtf8(info.vendor)
+                                                 .trimmed(),
+                                             QString::fromUtf8(info.model)
+                                                 .trimmed())
+                                        .trimmed();
+                    label = QStringLiteral("%1 (%2)").arg(model, device);
+                    tip = QStringLiteral("%1 %2").arg(
+                        model, QString::fromUtf8(info.revision).trimmed());
+                }
+                madrip_drive_close(drive);
+            }
+            drives_->addItem(label, device);
+            if (!tip.isEmpty())
+                drives_->setItemData(drives_->count() - 1, tip.trimmed(),
+                                     Qt::ToolTipRole);
+        }
         madrip_device_list_free(devices);
     } else {
         onMessage(MADRIP_LOG_WARNING, QString::fromUtf8(err.message));

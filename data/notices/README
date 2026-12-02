@@ -1,0 +1,6 @@
+The copyright notices and licences of the libraries madrip's programs
+may carry, as their makers publish them, for the About box's Libraries
+tab (gui/madrip.qrc): libFLAC's COPYING.Xiph, libogg's (libFLAC's Ogg
+FLAC), libopus's, libopusenc's, libebur128's, cJSON's, libcurl's and
+LAME's (the GNU Library General Public License, version 2) COPYING or
+LICENSE.  Update them with the wraps; Qt's is data/licences.

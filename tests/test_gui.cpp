@@ -255,6 +255,17 @@ void TestGui::about()
     for (const char *name : {"libmadrip", "libmadrip-app", "libcdio",
                              "libcdio-paranoia", "libebur128", "cJSON", "Qt"})
         QVERIFY2(names.contains(QLatin1String(name)), name);
+    /* Each one's copyright notice and license. */
+    for (const QString &name : names)
+        QVERIFY2(AboutDialog::notice(name).length() > 100, qPrintable(name));
+    QVERIFY(AboutDialog::notice(QStringLiteral("libFLAC"))
+                .contains(QStringLiteral("Xiph.Org Foundation")));
+    QVERIFY(AboutDialog::notice(QStringLiteral("libFLAC"))
+                .contains(QStringLiteral("Copyright (c) 2002, Xiph.org")));
+    QVERIFY(AboutDialog::notice(QStringLiteral("Qt"))
+                .contains(QStringLiteral("GNU LESSER GENERAL PUBLIC LICENSE")));
+    QVERIFY(AboutDialog::notice(QStringLiteral("libcurl"))
+                .contains(QStringLiteral("Daniel Stenberg")));
     /* What Copy puts on the clipboard: as madrip --version prints. */
     QString text = AboutDialog::versions();
     QVERIFY(text.startsWith(QStringLiteral("madrip ") +

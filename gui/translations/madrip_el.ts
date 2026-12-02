@@ -8,8 +8,8 @@
             <translation type="unfinished">Σχετικά με το madrip</translation>
         </message>
         <message>
-            <source>&lt;h2&gt;madrip %1&lt;/h2&gt;&lt;p&gt;Reads audio CDs exactly: every track checked against AccurateRip, tagged from MusicBrainz, written to FLAC, MP3, WAV or raw PCM with a cue sheet and a checksummed log.&lt;/p&gt;&lt;p&gt;%2&lt;/p&gt;&lt;p&gt;Free software, under the &lt;a href="https://www.gnu.org/licenses/gpl-3.0.html"&gt;GNU General Public License&lt;/a&gt;, version 3 or later.&lt;/p&gt;&lt;p&gt;&lt;a href="https://github.com/nicosp/madrip"&gt;github.com/nicosp/madrip&lt;/a&gt;&lt;/p&gt;</source>
-            <translation type="unfinished">&lt;h2&gt;madrip %1&lt;/h2&gt;&lt;p&gt;Διαβάζει CD ήχου με ακρίβεια: κάθε κομμάτι ελέγχεται με το AccurateRip, παίρνει ετικέτες από το MusicBrainz και γράφεται σε FLAC, MP3, WAV ή ακατέργαστο PCM, με cue sheet και αρχείο καταγραφής με άθροισμα ελέγχου.&lt;/p&gt;&lt;p&gt;%2&lt;/p&gt;&lt;p&gt;Ελεύθερο λογισμικό, υπό την &lt;a href="https://www.gnu.org/licenses/gpl-3.0.html"&gt;Άδεια Δημόσιας Χρήσης GNU&lt;/a&gt;, έκδοση 3 ή νεότερη.&lt;/p&gt;&lt;p&gt;&lt;a href="https://github.com/nicosp/madrip"&gt;github.com/nicosp/madrip&lt;/a&gt;&lt;/p&gt;</translation>
+            <source>&lt;h2&gt;madrip %1&lt;/h2&gt;&lt;p&gt;Reads audio CDs exactly: every track checked against AccurateRip, tagged from MusicBrainz, written to FLAC, MP3, WAV or raw PCM with a cue sheet and a checksummed log.&lt;/p&gt;&lt;p&gt;%2&lt;/p&gt;&lt;p&gt;Free software, under the &lt;a href="https://www.gnu.org/licenses/gpl-3.0.html"&gt;GNU General Public License&lt;/a&gt;, version 3 or later.&lt;/p&gt;&lt;p&gt;It uses libraries by others, each under its own license: %3. The Libraries tab has their copyright notices and licenses.&lt;/p&gt;&lt;p&gt;&lt;a href="https://github.com/nicosp/madrip"&gt;github.com/nicosp/madrip&lt;/a&gt;&lt;/p&gt;</source>
+            <translation type="unfinished">&lt;h2&gt;madrip %1&lt;/h2&gt;&lt;p&gt;Διαβάζει CD ήχου με ακρίβεια: κάθε κομμάτι ελέγχεται με το AccurateRip, παίρνει ετικέτες από το MusicBrainz και γράφεται σε FLAC, MP3, WAV ή ακατέργαστο PCM, με cue sheet και αρχείο καταγραφής με άθροισμα ελέγχου.&lt;/p&gt;&lt;p&gt;%2&lt;/p&gt;&lt;p&gt;Ελεύθερο λογισμικό, υπό την &lt;a href="https://www.gnu.org/licenses/gpl-3.0.html"&gt;Άδεια Δημόσιας Χρήσης GNU&lt;/a&gt;, έκδοση 3 ή νεότερη.&lt;/p&gt;&lt;p&gt;Χρησιμοποιεί βιβλιοθήκες άλλων, την καθεμία υπό τη δική της άδεια: %3. Η καρτέλα Βιβλιοθήκες έχει τις σημειώσεις πνευματικών δικαιωμάτων και τις άδειές τους.&lt;/p&gt;&lt;p&gt;&lt;a href="https://github.com/nicosp/madrip"&gt;github.com/nicosp/madrip&lt;/a&gt;&lt;/p&gt;</translation>
         </message>
         <message>
             <source>About</source>
@@ -22,6 +22,14 @@
         <message>
             <source>Authors</source>
             <translation type="unfinished">Δημιουργοί</translation>
+        </message>
+        <message>
+            <source>%1 is free software under the GNU General Public License, version 3 or later: the License tab has it.</source>
+            <translation type="unfinished">Το %1 είναι ελεύθερο λογισμικό υπό την Άδεια Δημόσιας Χρήσης GNU, έκδοση 3 ή νεότερη: η καρτέλα Άδεια την έχει.</translation>
+        </message>
+        <message>
+            <source>libFLAC reads and writes Ogg FLAC with libogg:</source>
+            <translation type="unfinished">Το libFLAC διαβάζει και γράφει Ogg FLAC με το libogg:</translation>
         </message>
         <message>
             <source>Library</source>
@@ -103,12 +111,20 @@
             <translation type="unfinished">Ρυθμίσεις…</translation>
         </message>
         <message>
-            <source>About</source>
-            <translation type="unfinished">Σχετικά</translation>
+            <source>About madrip</source>
+            <translation type="unfinished">Σχετικά με το madrip</translation>
         </message>
         <message>
             <source>Quit</source>
             <translation type="unfinished">Τερματισμός</translation>
+        </message>
+        <message>
+            <source>Menu</source>
+            <translation type="unfinished">Μενού</translation>
+        </message>
+        <message>
+            <source>File</source>
+            <translation type="unfinished">Αρχείο</translation>
         </message>
         <message>
             <source>The release to tag with</source>
