@@ -56,30 +56,34 @@ extern "C" {
 /** A configuration, as read from its file and changed since. */
 typedef struct madrip_config madrip_config;
 
-/** An empty configuration. */
-MADRIP_APP_API madrip_status madrip_config_new(madrip_config **out,
-                                           madrip_error *err);
+/**
+ * An empty configuration.
+ * @return the configuration, which madrip_config_free() frees, or NULL:
+ *   why in @p err.
+ */
+MADRIP_APP_API madrip_config *madrip_config_new(madrip_error *err);
 
 /**
  * Parse a configuration from @p size bytes of @p text.  @p name, as a
  * file name, starts the messages of errors ("madrip.conf:3: ...").
  * Errors: MADRIP_ERR_PARSE, with the line, for a line that is neither a
  * comment, a [section] nor key = value.
+ * @return the configuration, which madrip_config_free() frees, or NULL:
+ *   why in @p err.
  */
-MADRIP_APP_API madrip_status madrip_config_parse(const char *text, size_t size,
-                                             const char *name,
-                                             madrip_config **out,
-                                             madrip_error *err);
+MADRIP_APP_API madrip_config *madrip_config_parse(const char *text, size_t size,
+                                                  const char *name,
+                                                  madrip_error *err);
 
 /**
  * Read the file at @p path.  If there is none and @p missing_ok, give an
  * empty configuration, which madrip_config_save() then creates; else
  * MADRIP_ERR_OPEN.
+ * @return the configuration, which madrip_config_free() frees, or NULL:
+ *   why in @p err.
  */
-MADRIP_APP_API madrip_status madrip_config_load(const char *path,
-                                            bool missing_ok,
-                                            madrip_config **out,
-                                            madrip_error *err);
+MADRIP_APP_API madrip_config *
+madrip_config_load(const char *path, bool missing_ok, madrip_error *err);
 
 /**
  * Write the configuration to @p path, making its directories: to a

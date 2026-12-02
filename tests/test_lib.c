@@ -34,6 +34,16 @@ static madrip_ctx *ctx;
         }                                                                    \
     } while (0)
 
+/* A constructor's call: what it makes, set in @var, NULL a failure. */
+#define CHECK_NEW(var, call, err)                                              \
+    do {                                                                       \
+        if (!((var) = (call))) {                                               \
+            fprintf(stderr, "%s:%d: %s: %s\n", __FILE__, __LINE__, #call,      \
+                    (err).message);                                            \
+            failures++;                                                        \
+        }                                                                      \
+    } while (0)
+
 static unsigned char *bin;
 static long bin_size;
 
@@ -250,23 +260,23 @@ static void check_contexts(void)
     madrip_error err;
     madrip_ctx *a = NULL, *b = NULL;
     struct log_count ca = {0, 0}, cb = {0, 0};
-    CHECK_OK(madrip_ctx_new(&a, &err), err);
-    CHECK_OK(madrip_ctx_new(&b, &err), err);
+    CHECK_NEW(a, madrip_ctx_new(&err), err);
+    CHECK_NEW(b, madrip_ctx_new(&err), err);
     madrip_ctx_set_log_handler(a, count_log, &ca);
     madrip_ctx_set_log_handler(b, count_log, &cb);
 
     madrip_drive *d = NULL;
-    CHECK(madrip_drive_open(a, "does-not-exist.cue", &d, &err) ==
-          MADRIP_ERR_OPEN);
+    CHECK(!(d = madrip_drive_open(a, "does-not-exist.cue", &err)) &&
+          err.status == MADRIP_ERR_OPEN);
     CHECK(ca.libcdio > 0 && cb.messages == 0);
     int seen = ca.messages;
-    CHECK(madrip_drive_open(b, "does-not-exist.cue", &d, &err) ==
-          MADRIP_ERR_OPEN);
+    CHECK(!(d = madrip_drive_open(b, "does-not-exist.cue", &err)) &&
+          err.status == MADRIP_ERR_OPEN);
     CHECK(cb.libcdio > 0 && ca.messages == seen);
 
     /* Without a context, nothing opens. */
-    CHECK(madrip_drive_open(NULL, "x.cue", &d, &err) ==
-          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(!(d = madrip_drive_open(NULL, "x.cue", &err)) &&
+          err.status == MADRIP_ERR_INVALID_ARGUMENT);
     char **devices = NULL;
     CHECK(madrip_drive_list(NULL, &devices, &err) ==
           MADRIP_ERR_INVALID_ARGUMENT);
@@ -319,8 +329,8 @@ static void check_errors(madrip_drive *drive, const madrip_toc *toc)
 
     /* Opening something that is not there. */
     madrip_drive *none;
-    CHECK(madrip_drive_open(ctx, "does-not-exist.cue", &none, &err) ==
-          MADRIP_ERR_OPEN);
+    CHECK(!(none = madrip_drive_open(ctx, "does-not-exist.cue", &err)) &&
+          err.status == MADRIP_ERR_OPEN);
     CHECK(none == NULL);
     CHECK(err.message[0] != '\0');
 }
@@ -360,7 +370,7 @@ static void check_subchannel(const char *path)
     madrip_error err;
     madrip_drive *drive = NULL;
     madrip_toc toc;
-    CHECK_OK(madrip_drive_open(ctx, path, &drive, &err), err);
+    CHECK_NEW(drive, madrip_drive_open(ctx, path, &err), err);
     if (!drive)
         return;
     CHECK_OK(madrip_read_toc(drive, &toc, &err), err);
@@ -392,12 +402,12 @@ int main(int argc, char **argv)
     CHECK(strcmp(madrip_version(), MADRIP_VERSION_STRING) == 0);
 
     madrip_error err;
-    if (madrip_ctx_new(&ctx, &err) != MADRIP_OK) {
+    if (!(ctx = madrip_ctx_new(&err))) {
         fprintf(stderr, "%s\n", err.message);
         return 1;
     }
     madrip_drive *drive = NULL;
-    CHECK_OK(madrip_drive_open(ctx, argv[1], &drive, &err), err);
+    CHECK_NEW(drive, madrip_drive_open(ctx, argv[1], &err), err);
     if (!drive)
         return 1;
     CHECK(madrip_drive_is_image(drive));

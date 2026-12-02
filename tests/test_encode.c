@@ -56,6 +56,16 @@ static madrip_ctx *ctx;
         }                                                                    \
     } while (0)
 
+/* A constructor's call: what it makes, set in @var, NULL a failure. */
+#define CHECK_NEW(var, call, err)                                              \
+    do {                                                                       \
+        if (!((var) = (call))) {                                               \
+            fprintf(stderr, "%s:%d: %s: %s\n", __FILE__, __LINE__, #call,      \
+                    (err).message);                                            \
+            failures++;                                                        \
+        }                                                                      \
+    } while (0)
+
 #define NEAR(a, b, tol) (fabs((a) - (b)) <= (tol))
 
 static unsigned char *bin;
@@ -349,16 +359,18 @@ static void test_encoders(madrip_drive *drive, const madrip_toc *toc)
     for (size_t i = 0; i < n; i++)
         if (!madrip_encoder_get(i)->available) {
             madrip_output *missing = NULL;
-            CHECK(madrip_output_new(madrip_encoder_get(i)->name, &missing,
-                                    &err) == MADRIP_ERR_UNSUPPORTED);
+            CHECK(!(missing =
+                        madrip_output_new(madrip_encoder_get(i)->name, &err)) &&
+                  err.status == MADRIP_ERR_UNSUPPORTED);
             CHECK(missing == NULL);
         }
 
     madrip_output *out[3], *bad;
-    CHECK_OK(madrip_output_new("flac", &out[0], &err), err);
-    CHECK_OK(madrip_output_new("wav", &out[1], &err), err);
-    CHECK_OK(madrip_output_new("pcm", &out[2], &err), err);
-    CHECK(madrip_output_new("mp9", &bad, &err) == MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK_NEW(out[0], madrip_output_new("flac", &err), err);
+    CHECK_NEW(out[1], madrip_output_new("wav", &err), err);
+    CHECK_NEW(out[2], madrip_output_new("pcm", &err), err);
+    CHECK(!(bad = madrip_output_new("mp9", &err)) &&
+          err.status == MADRIP_ERR_INVALID_ARGUMENT);
     CHECK(madrip_output_set_option(out[0], "compression-level", "9", &err) ==
           MADRIP_ERR_INVALID_ARGUMENT);
     CHECK(madrip_output_set_option(out[0], "nope", "1", &err) ==
@@ -382,7 +394,7 @@ static void test_encoders(madrip_drive *drive, const madrip_toc *toc)
 
     uint64_t frames = (uint64_t)t->length * MADRIP_FRAMES_PER_SECTOR;
     madrip_writer *w = NULL;
-    CHECK_OK(madrip_writer_open(&w, 3, out, paths, tags, frames, &err), err);
+    CHECK_NEW(w, madrip_writer_open(3, out, paths, tags, frames, &err), err);
     uint64_t counted = 0;
     madrip_tee tee;
     madrip_tee_init(&tee);
@@ -434,7 +446,7 @@ static void test_encoders(madrip_drive *drive, const madrip_toc *toc)
     /* Aborting removes every file. */
     path_of(flac, sizeof(flac), "aborted.flac");
     path_of(wav, sizeof(wav), "aborted.wav");
-    CHECK_OK(madrip_writer_open(&w, 2, out, paths, NULL, 0, &err), err);
+    CHECK_NEW(w, madrip_writer_open(2, out, paths, NULL, 0, &err), err);
     int16_t silence[2 * MADRIP_FRAMES_PER_SECTOR] = {0};
     CHECK(madrip_writer_sink(w, silence, MADRIP_FRAMES_PER_SECTOR) == 0);
     madrip_writer_abort(w);
@@ -443,13 +455,13 @@ static void test_encoders(madrip_drive *drive, const madrip_toc *toc)
 
     /* Errors. */
     const char *two_stdout[] = {"-", "-"};
-    CHECK(madrip_writer_open(&w, 2, out, two_stdout, NULL, 0, &err) ==
-          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(!(w = madrip_writer_open(2, out, two_stdout, NULL, 0, &err)) &&
+          err.status == MADRIP_ERR_INVALID_ARGUMENT);
     char missing[1024];
     path_of(missing, sizeof(missing), "no/such/dir/x.flac");
     const char *missing_path[] = {missing};
-    CHECK(madrip_writer_open(&w, 1, out, missing_path, NULL, 0, &err) ==
-          MADRIP_ERR_SINK);
+    CHECK(!(w = madrip_writer_open(1, out, missing_path, NULL, 0, &err)) &&
+          err.status == MADRIP_ERR_SINK);
     CHECK(w == NULL);
 
     madrip_tags_free(tags);
@@ -594,7 +606,7 @@ static void test_replaygain(void)
 {
     madrip_error err;
     madrip_replaygain *rg;
-    CHECK_OK(madrip_replaygain_new(&rg, &err), err);
+    CHECK_NEW(rg, madrip_replaygain_new(&err), err);
     madrip_gain a, b, silent, album;
 
     /* EBU Tech 3341, test cases 1 and 2: a stereo 1 kHz sine at -23 and
@@ -672,11 +684,12 @@ static void test_mp3(madrip_drive *drive, const madrip_toc *toc)
         return;
     if (!info->available) {
         /* Left out of this build: asking for it says so. */
-        CHECK(madrip_output_new("mp3", &mp3, &err) == MADRIP_ERR_UNSUPPORTED);
+        CHECK(!(mp3 = madrip_output_new("mp3", &err)) &&
+              err.status == MADRIP_ERR_UNSUPPORTED);
         CHECK(strstr(err.message, "built without LAME") != NULL);
         return;
     }
-    CHECK_OK(madrip_output_new("mp3", &mp3, &err), err);
+    CHECK_NEW(mp3, madrip_output_new("mp3", &err), err);
     CHECK(madrip_output_set_option(mp3, "vbr-quality", "10", &err) ==
           MADRIP_ERR_INVALID_ARGUMENT);
     CHECK(madrip_output_set_option(mp3, "bitrate", "100", &err) ==
@@ -712,8 +725,10 @@ static void test_mp3(madrip_drive *drive, const madrip_toc *toc)
         const madrip_track *t = madrip_toc_track(toc, 2);
         madrip_writer *w = NULL;
         madrip_output *outs[] = {mp3};
-        CHECK_OK(madrip_writer_open(&w, 1, outs, paths, tags,
-                                    (uint64_t)t->length * 588, &err), err);
+        CHECK_NEW(w,
+                  madrip_writer_open(1, outs, paths, tags,
+                                     (uint64_t)t->length * 588, &err),
+                  err);
         madrip_read_options o;
         madrip_read_options_init(&o);
         o.sink = madrip_writer_sink;
@@ -792,13 +807,13 @@ int main(int argc, char **argv)
     }
 
     madrip_error err;
-    if (madrip_ctx_new(&ctx, &err) != MADRIP_OK) {
+    if (!(ctx = madrip_ctx_new(&err))) {
         fprintf(stderr, "%s\n", err.message);
         return 1;
     }
     madrip_drive *drive = NULL;
     madrip_toc toc;
-    CHECK_OK(madrip_drive_open(ctx, argv[1], &drive, &err), err);
+    CHECK_NEW(drive, madrip_drive_open(ctx, argv[1], &err), err);
     if (!drive)
         return 1;
     CHECK_OK(madrip_read_toc(drive, &toc, &err), err);

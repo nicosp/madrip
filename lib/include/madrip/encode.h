@@ -63,11 +63,14 @@ MADRIP_API const madrip_encoder_info *madrip_encoder_find(const char *name);
  * writes files: madrip_writer_open(). */
 typedef struct madrip_output madrip_output;
 
-/** A new output, with its defaults, for the encoder named @p encoder;
- * MADRIP_ERR_UNSUPPORTED if this build left it out. */
-MADRIP_API madrip_status madrip_output_new(const char *encoder,
-                                           madrip_output **output,
-                                           madrip_error *err);
+/**
+ * A new output, with its defaults, for the encoder named @p encoder;
+ * MADRIP_ERR_UNSUPPORTED if this build left it out.
+ * @return the output, which madrip_output_free() frees, or NULL: why in
+ *   @p err.
+ */
+MADRIP_API madrip_output *madrip_output_new(const char *encoder,
+                                            madrip_error *err);
 /** Free @p output; NULL does nothing. */
 MADRIP_API void madrip_output_free(madrip_output *output);
 /** The output's encoder, or NULL for a NULL @p output. */
@@ -124,20 +127,17 @@ typedef struct madrip_writer madrip_writer;
  * @param tags the track's tags, or NULL.
  * @param frames the track's length in stereo frames, if known (0 if not),
  *   which some formats record up front.
- * @param writer set to the writer, for madrip_writer_finish() or
- *   madrip_writer_abort(); NULL on failure.
  * @param count how many outputs and paths.
  * @param outputs the outputs, which must outlive the writer.
  * @param paths the files to write.
  * @param err where an error is reported, or NULL.
+ * @return the writer, for madrip_writer_finish() or madrip_writer_abort(),
+ *   or NULL: why in @p err.
  */
-MADRIP_API madrip_status madrip_writer_open(madrip_writer **writer,
-                                            size_t count,
-                                            madrip_output *const *outputs,
-                                            const char *const *paths,
-                                            const madrip_tags *tags,
-                                            uint64_t frames,
-                                            madrip_error *err);
+MADRIP_API madrip_writer *
+madrip_writer_open(size_t count, madrip_output *const *outputs,
+                   const char *const *paths, const madrip_tags *tags,
+                   uint64_t frames, madrip_error *err);
 
 /** A madrip_pcm_sink: pass it with the writer as its opaque pointer. */
 MADRIP_API int madrip_writer_sink(void *writer, const int16_t *samples,

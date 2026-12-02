@@ -215,8 +215,8 @@ void TestGui::readAndRip()
 void TestGui::settingsKeepTheFile()
 {
     madrip_error err;
-    madrip_ctx *ctx = nullptr;
-    QCOMPARE(madrip_ctx_new(&ctx, &err), MADRIP_OK);
+    madrip_ctx *ctx = madrip_ctx_new(&err);
+    QVERIFY2(ctx, err.message);
     QString conf = QStringLiteral("gui-work/kept.conf");
     QByteArray text = "# Mine, as I wrote it.\n"
                       "[output]\n"
@@ -446,8 +446,8 @@ void TestGui::themes()
 
     /* The settings dialog has the theme, under Window. */
     madrip_error err;
-    madrip_ctx *ctx = nullptr;
-    QCOMPARE(madrip_ctx_new(&ctx, &err), MADRIP_OK);
+    madrip_ctx *ctx = madrip_ctx_new(&err);
+    QVERIFY2(ctx, err.message);
     {
         SettingsDialog d(ctx, conf, conf);
         auto *tabs = d.findChild<QTabWidget *>();
@@ -810,11 +810,11 @@ void TestGui::windowState()
     {
         MainWindow w(QString(), true);
         /* "~/" the home directory, as the command line takes it. */
-        madrip_settings *home = nullptr;
         madrip_error herr;
-        QCOMPARE(madrip_settings_new(&home, &herr), MADRIP_OK);
-        madrip_ctx *hctx = nullptr;
-        QCOMPARE(madrip_ctx_new(&hctx, &herr), MADRIP_OK);
+        madrip_settings *home = madrip_settings_new(&herr);
+        QVERIFY2(home, herr.message);
+        madrip_ctx *hctx = madrip_ctx_new(&herr);
+        QVERIFY2(hctx, herr.message);
         QCOMPARE(madrip_settings_override(home, hctx, "output", "directory",
                                           "~/Rips", &herr),
                  MADRIP_OK);

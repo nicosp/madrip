@@ -15,8 +15,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     madrip_template *t = NULL;
     madrip_tags *tags = madrip_tags_new();
     madrip_error err;
-    if (text && tags &&
-        madrip_template_parse(text, &t, &err) == MADRIP_OK) {
+    if (text && tags && (t = madrip_template_parse(text, &err))) {
         madrip_tags_set(tags, "ARTIST", "Some Artist");
         madrip_tags_set(tags, "TITLE", "A Title: With / Slashes");
         madrip_tags_set(tags, "TRACKNUMBER", "7");

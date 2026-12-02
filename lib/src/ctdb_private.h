@@ -47,10 +47,9 @@ const ctdb_entry *ctdb_entry_at(const madrip_ctdb *db, size_t i);
 /* madrip_ctdb_fetch(), with the CTDB's fuzzy lookup: entries of other
  * TOCs too, near enough to it (other pressings, a disc submitted without
  * its data track...). */
-madrip_status ctdb_fetch_fuzzy(madrip_ctx *ctx, const madrip_toc *toc,
-                               const char *server, madrip_cancel_cb cancel,
-                               void *opaque, madrip_ctdb **db,
-                               madrip_error *err);
+madrip_ctdb *ctdb_fetch_fuzzy(madrip_ctx *ctx, const madrip_toc *toc,
+                              const char *server, madrip_cancel_cb cancel,
+                              void *opaque, madrip_error *err);
 
 /* The entry's syndromes for every column, x * 11760 + y, from its parity
  * file (a URL starting with / is @server's).  The caller frees

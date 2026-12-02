@@ -222,10 +222,10 @@ void Player::play(const QString &device, int track, int start, int sectors)
     s->reader = QThread::create([this, s, id, ctx, dev, start, sectors,
                                  track] {
         madrip_error err{};
-        madrip_drive *drive = nullptr;
-        madrip_status st = madrip_drive_open(
-            ctx, dev.isEmpty() ? nullptr : dev.constData(), &drive, &err);
-        if (st == MADRIP_OK) {
+        madrip_drive *drive = madrip_drive_open(
+            ctx, dev.isEmpty() ? nullptr : dev.constData(), &err);
+        madrip_status st = drive ? MADRIP_OK : err.status;
+        if (drive) {
             struct Ctx {
                 State *s;
                 Player *player;

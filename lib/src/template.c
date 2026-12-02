@@ -267,24 +267,24 @@ static bool parse_list(parser *ps, list *out, char close, bool in_args)
     }
 }
 
-madrip_status madrip_template_parse(const char *text, madrip_template **tmpl,
-                                    madrip_error *err)
+madrip_template *madrip_template_parse(const char *text, madrip_error *err)
 {
-    if (!text || !tmpl)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no template");
-    *tmpl = NULL;
+    if (!text) {
+        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no template");
+        return NULL;
+    }
     madrip_template *t = calloc(1, sizeof(*t));
-    if (!t)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    if (!t) {
+        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return NULL;
+    }
     parser ps = {text, text, err, MADRIP_OK};
     if (!parse_list(&ps, &t->root, 0, false)) {
         madrip_template_free(t);
-        return ps.st;
+        return NULL;
     }
-    *tmpl = t;
     madrip_clear_error(err);
-    return MADRIP_OK;
+    return t;
 }
 
 void madrip_template_free(madrip_template *tmpl)

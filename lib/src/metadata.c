@@ -49,38 +49,41 @@ struct madrip_provider {
     void *cancel_opaque;
 };
 
-madrip_status madrip_provider_new(madrip_ctx *ctx, const char *name,
-                                  madrip_provider **provider,
-                                  madrip_error *err)
+madrip_provider *madrip_provider_new(madrip_ctx *ctx, const char *name,
+                                     madrip_error *err)
 {
-    if (!ctx || !provider)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no context or place for the provider");
-    *provider = NULL;
+    if (!ctx) {
+        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no context");
+        return NULL;
+    }
     const madrip_provider_class *c = find(name);
-    if (!c)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "unknown metadata provider \"%s\"",
-                                name ? name : "");
-    if (!c->info.available)
-        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                "this madrip was built without libcurl, "
-                                "which the %s provider needs",
-                                c->info.name);
+    if (!c) {
+        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                         "unknown metadata provider \"%s\"", name ? name : "");
+        return NULL;
+    }
+    if (!c->info.available) {
+        madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
+                         "this madrip was built without libcurl, which the "
+                         "%s provider needs",
+                         c->info.name);
+        return NULL;
+    }
     madrip_provider *p = calloc(1, sizeof(*p));
     if (p && c->settings_size && !(p->settings = calloc(1, c->settings_size))) {
         free(p);
         p = NULL;
     }
-    if (!p)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    if (!p) {
+        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return NULL;
+    }
     p->ctx = ctx;
     p->cls = c;
     if (c->init)
         c->init(p->settings);
-    *provider = p;
     madrip_clear_error(err);
-    return MADRIP_OK;
+    return p;
 }
 
 void madrip_provider_free(madrip_provider *provider)
@@ -126,79 +129,82 @@ void madrip_provider_set_cancel(madrip_provider *provider,
     }
 }
 
-madrip_status madrip_provider_lookup(madrip_provider *provider,
-                                     madrip_drive *drive,
-                                     const madrip_toc *toc,
-                                     madrip_releases **releases,
-                                     madrip_error *err)
+madrip_releases *madrip_provider_lookup(madrip_provider *provider,
+                                        madrip_drive *drive,
+                                        const madrip_toc *toc,
+                                        madrip_error *err)
 {
-    if (!provider || !toc || !releases)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no provider, TOC or place for releases");
-    *releases = NULL;
+    if (!provider || !toc) {
+        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                         "no provider or TOC");
+        return NULL;
+    }
     madrip_use_ctx(provider->ctx);
 
     madrip_disc_ids ids;
-    madrip_status st = madrip_disc_ids_compute(toc, &ids, err);
-    if (st != MADRIP_OK)
-        return st;
+    if (madrip_disc_ids_compute(toc, &ids, err) != MADRIP_OK)
+        return NULL;
 
     madrip_releases *list = madrip_releases_new();
-    if (!list)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    if (!list) {
+        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return NULL;
+    }
 
     madrip_lookup lookup = {provider->ctx, drive, toc, &ids,
                             provider->cancel, provider->cancel_opaque};
-    st = provider->cls->lookup(provider->settings, &lookup, list, err);
-    if (st != MADRIP_OK) {
+    if (provider->cls->lookup(provider->settings, &lookup, list, err) !=
+        MADRIP_OK) {
         madrip_releases_free(list);
-        return st;
+        return NULL;
     }
-    *releases = list;
     madrip_clear_error(err);
-    return MADRIP_OK;
+    return list;
 }
 
-madrip_status madrip_provider_search(madrip_provider *provider,
-                                     const madrip_toc *toc,
-                                     const char *artist, const char *title,
-                                     madrip_releases **releases,
-                                     madrip_error *err)
+madrip_releases *madrip_provider_search(madrip_provider *provider,
+                                        const madrip_toc *toc,
+                                        const char *artist, const char *title,
+                                        madrip_error *err)
 {
-    if (!provider || !toc || !releases)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no provider, TOC or place for releases");
-    *releases = NULL;
+    if (!provider || !toc) {
+        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                         "no provider or TOC");
+        return NULL;
+    }
     if (artist && !*artist)
         artist = NULL;
     if (title && !*title)
         title = NULL;
-    if (!artist && !title)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "a search needs an artist or a title");
-    if (!provider->cls->search)
-        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                "%s cannot search", provider->cls->info.name);
+    if (!artist && !title) {
+        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                         "a search needs an artist or a title");
+        return NULL;
+    }
+    if (!provider->cls->search) {
+        madrip_set_error(err, MADRIP_ERR_UNSUPPORTED, "%s cannot search",
+                         provider->cls->info.name);
+        return NULL;
+    }
     madrip_use_ctx(provider->ctx);
 
     madrip_disc_ids ids;
-    madrip_status st = madrip_disc_ids_compute(toc, &ids, err);
-    if (st != MADRIP_OK)
-        return st;
+    if (madrip_disc_ids_compute(toc, &ids, err) != MADRIP_OK)
+        return NULL;
     madrip_releases *list = madrip_releases_new();
-    if (!list)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    if (!list) {
+        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return NULL;
+    }
     madrip_lookup lookup = {provider->ctx, NULL, toc, &ids,
                             provider->cancel, provider->cancel_opaque};
-    st = provider->cls->search(provider->settings, &lookup, artist, title,
-                               list, err);
-    if (st != MADRIP_OK) {
+    if (provider->cls->search(provider->settings, &lookup, artist, title, list,
+                              err) != MADRIP_OK) {
         madrip_releases_free(list);
-        return st;
+        return NULL;
     }
-    *releases = list;
     madrip_clear_error(err);
-    return MADRIP_OK;
+    return list;
 }
 
 /* --------------------------------------------------------------------- */

@@ -326,21 +326,24 @@ static bool parse_entry(const char *p, const char *end, ctdb_entry *e)
     return e->tracks > 0;
 }
 
-madrip_status madrip_ctdb_parse(const char *xml, size_t size,
-                                madrip_ctdb **db, madrip_error *err)
+madrip_ctdb *madrip_ctdb_parse(const char *xml, size_t size, madrip_error *err)
 {
-    if (!db || (!xml && size))
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no answer or no place for the entries");
-    *db = NULL;
+    if (!xml && size) {
+        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no answer");
+        return NULL;
+    }
     const char *end = xml + size;
     const char *root = find(xml, size, "<ctdb");
-    if (!root)
-        return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                "CTDB: the answer is not its XML");
+    if (!root) {
+        madrip_set_error(err, MADRIP_ERR_PARSE,
+                         "CTDB: the answer is not its XML");
+        return NULL;
+    }
     madrip_ctdb *d = calloc(1, sizeof(*d));
-    if (!d)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    if (!d) {
+        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return NULL;
+    }
     const char *p = root;
     for (;;) {
         const char *tag = find(p, (size_t)(end - p), "<entry");
@@ -362,30 +365,28 @@ madrip_status madrip_ctdb_parse(const char *xml, size_t size,
                                     (d->count + 1) * sizeof(*grown));
         if (!grown) {
             madrip_ctdb_free(d);
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                    "out of memory");
+            madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            return NULL;
         }
         d->entries = grown;
         d->entries[d->count++] = e;
     }
-    *db = d;
     madrip_clear_error(err);
-    return MADRIP_OK;
+    return d;
 }
 
-static madrip_status fetch(madrip_ctx *ctx, const madrip_toc *toc,
-                           const char *server, bool fuzzy,
-                           madrip_cancel_cb cancel, void *opaque,
-                           madrip_ctdb **db, madrip_error *err)
+static madrip_ctdb *fetch(madrip_ctx *ctx, const madrip_toc *toc,
+                          const char *server, bool fuzzy,
+                          madrip_cancel_cb cancel, void *opaque,
+                          madrip_error *err)
 {
-    if (!ctx || !toc || !db)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no context, TOC or place for the entries");
-    *db = NULL;
+    if (!ctx || !toc) {
+        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no context or TOC");
+        return NULL;
+    }
     char tocs[MADRIP_CTDB_TOC_SIZE];
-    madrip_status st = madrip_ctdb_toc(toc, tocs, sizeof(tocs), err);
-    if (st != MADRIP_OK)
-        return st;
+    if (madrip_ctdb_toc(toc, tocs, sizeof(tocs), err) != MADRIP_OK)
+        return NULL;
     if (!server)
         server = MADRIP_CTDB_SERVER;
     char url[MADRIP_CTDB_TOC_SIZE + 512];
@@ -394,19 +395,19 @@ static madrip_status fetch(madrip_ctx *ctx, const madrip_toc *toc,
              "%s/lookup2.php?version=3&ctdb=1&fuzzy=%d&metadata=none&toc=%s",
              server, fuzzy, tocs);
     madrip_http_response res;
-    st = madrip_http_get(ctx, url, "application/xml", cancel, opaque, &res,
-                         err);
-    if (st != MADRIP_OK)
-        return st;
+    if (madrip_http_get(ctx, url, "application/xml", cancel, opaque, &res,
+                        err) != MADRIP_OK)
+        return NULL;
+    madrip_ctdb *db = NULL;
     if (res.status == 200)
-        st = madrip_ctdb_parse(res.body, res.size, db, err);
+        db = madrip_ctdb_parse(res.body, res.size, err);
     else if (res.status == 404)
-        st = madrip_ctdb_parse("<ctdb/>", 7, db, err);
+        db = madrip_ctdb_parse("<ctdb/>", 7, err);
     else
-        st = madrip_set_error(err, MADRIP_ERR_NETWORK, "CTDB: %s answered %ld",
-                              server, res.status);
+        madrip_set_error(err, MADRIP_ERR_NETWORK, "CTDB: %s answered %ld",
+                         server, res.status);
     madrip_http_response_free(&res);
-    return st;
+    return db;
 }
 
 const ctdb_entry *ctdb_entry_at(const madrip_ctdb *db, size_t i)
@@ -476,20 +477,18 @@ madrip_status ctdb_fetch_parity(madrip_ctx *ctx, const ctdb_entry *e,
     return st;
 }
 
-madrip_status madrip_ctdb_fetch(madrip_ctx *ctx, const madrip_toc *toc,
-                                const char *server, madrip_cancel_cb cancel,
-                                void *opaque, madrip_ctdb **db,
-                                madrip_error *err)
+madrip_ctdb *madrip_ctdb_fetch(madrip_ctx *ctx, const madrip_toc *toc,
+                               const char *server, madrip_cancel_cb cancel,
+                               void *opaque, madrip_error *err)
 {
-    return fetch(ctx, toc, server, false, cancel, opaque, db, err);
+    return fetch(ctx, toc, server, false, cancel, opaque, err);
 }
 
-madrip_status ctdb_fetch_fuzzy(madrip_ctx *ctx, const madrip_toc *toc,
-                               const char *server, madrip_cancel_cb cancel,
-                               void *opaque, madrip_ctdb **db,
-                               madrip_error *err)
+madrip_ctdb *ctdb_fetch_fuzzy(madrip_ctx *ctx, const madrip_toc *toc,
+                              const char *server, madrip_cancel_cb cancel,
+                              void *opaque, madrip_error *err)
 {
-    return fetch(ctx, toc, server, true, cancel, opaque, db, err);
+    return fetch(ctx, toc, server, true, cancel, opaque, err);
 }
 
 void madrip_ctdb_free(madrip_ctdb *db)

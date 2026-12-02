@@ -13,7 +13,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
     madrip_accuraterip *db = NULL;
     madrip_error err;
-    if (madrip_accuraterip_parse(data, size, &db, &err) == MADRIP_OK)
+    if ((db = madrip_accuraterip_parse(data, size, &err)))
         madrip_accuraterip_free(db);
     return 0;
 }

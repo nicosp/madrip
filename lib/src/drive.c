@@ -86,16 +86,13 @@ static CdIo_t *open_cdio(const char *device)
     return cdio_open(device, DRIVER_UNKNOWN);
 }
 
-madrip_status madrip_drive_open(madrip_ctx *ctx, const char *device,
-                                madrip_drive **drive, madrip_error *err)
+madrip_drive *madrip_drive_open(madrip_ctx *ctx, const char *device,
+                                madrip_error *err)
 {
-    if (!drive)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no place for the drive");
-    *drive = NULL;
-    if (!ctx)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no context");
+    if (!ctx) {
+        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no context");
+        return NULL;
+    }
     madrip_use_ctx(ctx);
     if (device && !*device)
         device = NULL; /* the default drive, named as libcdio names it */
@@ -103,9 +100,11 @@ madrip_status madrip_drive_open(madrip_ctx *ctx, const char *device,
     CdIo_t *cdio = open_cdio(device);
     if (!cdio) {
         if (device)
-            return madrip_set_error(err, MADRIP_ERR_OPEN,
-                                    "cannot open \"%s\"", device);
-        return madrip_set_error(err, MADRIP_ERR_OPEN, "no CD drive found");
+            madrip_set_error(err, MADRIP_ERR_OPEN, "cannot open \"%s\"",
+                             device);
+        else
+            madrip_set_error(err, MADRIP_ERR_OPEN, "no CD drive found");
+        return NULL;
     }
 
     madrip_drive *d = calloc(1, sizeof(*d));
@@ -121,7 +120,8 @@ madrip_status madrip_drive_open(madrip_ctx *ctx, const char *device,
     if (!d || !d->device) {
         free(d);
         cdio_destroy(cdio);
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return NULL;
     }
 
     d->ctx = ctx;
@@ -137,9 +137,8 @@ madrip_status madrip_drive_open(madrip_ctx *ctx, const char *device,
         break;
     }
 
-    *drive = d;
     madrip_clear_error(err);
-    return MADRIP_OK;
+    return d;
 }
 
 void madrip_drive_close(madrip_drive *drive)
@@ -157,10 +156,11 @@ void madrip_drive_close(madrip_drive *drive)
 madrip_status madrip_drive_eject(madrip_ctx *ctx, const char *device,
                                  madrip_error *err)
 {
-    madrip_drive *d = NULL;
-    madrip_status st = madrip_drive_open(ctx, device, &d, err);
-    if (st != MADRIP_OK)
-        return st;
+    madrip_error e;
+    madrip_drive *d = madrip_drive_open(ctx, device, &e);
+    if (!d)
+        return madrip_error_forward(err, &e);
+    madrip_status st;
     if (d->is_image) {
         st = madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
                               "%s is a disc image: it has no tray",

@@ -36,6 +36,16 @@ static madrip_ctx *ctx;
         }                                                                    \
     } while (0)
 
+/* A constructor's call: what it makes, set in @var, NULL a failure. */
+#define CHECK_NEW(var, call, err)                                              \
+    do {                                                                       \
+        if (!((var) = (call))) {                                               \
+            fprintf(stderr, "%s:%d: %s: %s\n", __FILE__, __LINE__, #call,      \
+                    (err).message);                                            \
+            failures++;                                                        \
+        }                                                                      \
+    } while (0)
+
 static unsigned char *bin;
 static long bin_frames;
 
@@ -108,7 +118,7 @@ static void test_verify(madrip_drive *drive, const madrip_toc *toc)
     n += pressing(data + n, toc, 0, false, 3);
     n += pressing(data + n, toc, 1000, true, 50); /* another pressing */
     madrip_accuraterip *db = NULL;
-    CHECK_OK(madrip_accuraterip_parse(data, n, &db, &err), err);
+    CHECK_NEW(db, madrip_accuraterip_parse(data, n, &err), err);
     CHECK(madrip_accuraterip_pressings(db) == 3);
 
     for (int t = 1; t <= 3; t++) {
@@ -148,12 +158,13 @@ static void test_verify(madrip_drive *drive, const madrip_toc *toc)
     madrip_accuraterip_free(db);
 
     /* Truncated or empty files. */
-    CHECK(madrip_accuraterip_parse(data, 20, &db, &err) == MADRIP_ERR_PARSE);
+    CHECK(!(db = madrip_accuraterip_parse(data, 20, &err)) &&
+          err.status == MADRIP_ERR_PARSE);
     CHECK(db == NULL);
     unsigned char zero_tracks[13] = {0};
-    CHECK(madrip_accuraterip_parse(zero_tracks, 13, &db, &err) ==
-          MADRIP_ERR_PARSE);
-    CHECK_OK(madrip_accuraterip_parse(NULL, 0, &db, &err), err);
+    CHECK(!(db = madrip_accuraterip_parse(zero_tracks, 13, &err)) &&
+          err.status == MADRIP_ERR_PARSE);
+    CHECK_NEW(db, madrip_accuraterip_parse(NULL, 0, &err), err);
     CHECK(madrip_accuraterip_pressings(db) == 0);
     madrip_accuraterip_free(db);
 }
@@ -170,7 +181,7 @@ static void test_detect(madrip_drive *drive, const madrip_toc *toc)
         /* A second pressing, fewer rips. */
         n += pressing(data + n, toc, shifts[k] - 600, true, 5);
         madrip_accuraterip *db = NULL;
-        CHECK_OK(madrip_accuraterip_parse(data, n, &db, &err), err);
+        CHECK_NEW(db, madrip_accuraterip_parse(data, n, &err), err);
 
         madrip_offset_candidate c[4];
         size_t count = 0;
@@ -207,7 +218,7 @@ static void test_detect(madrip_drive *drive, const madrip_toc *toc)
 
     /* Nothing to find. */
     madrip_accuraterip *empty = NULL;
-    CHECK_OK(madrip_accuraterip_parse(NULL, 0, &empty, &err), err);
+    CHECK_NEW(empty, madrip_accuraterip_parse(NULL, 0, &err), err);
     madrip_offset_candidate c[1];
     size_t count = 9;
     madrip_read_options o;
@@ -340,7 +351,7 @@ static void test_ctdb(void)
         " <entryx confidence=\"9\" trackcrcs=\"8cea3d17\"/>\n"
         "</ctdb>\n";
     madrip_ctdb *db = NULL;
-    CHECK_OK(madrip_ctdb_parse(xml, strlen(xml), &db, &err), err);
+    CHECK_NEW(db, madrip_ctdb_parse(xml, strlen(xml), &err), err);
     CHECK(madrip_ctdb_entries(db) == 2);
     madrip_ctdb_result r;
     madrip_ctdb_verify(db, 1, 0x8cea3d17, &r);
@@ -358,9 +369,9 @@ static void test_ctdb(void)
     madrip_ctdb_free(db);
 
     db = NULL;
-    CHECK(madrip_ctdb_parse("<html>", 6, &db, &err) == MADRIP_ERR_PARSE &&
-          !db);
-    CHECK_OK(madrip_ctdb_parse("<ctdb/>", 7, &db, &err), err);
+    CHECK(!(db = madrip_ctdb_parse("<html>", 6, &err)) &&
+          err.status == MADRIP_ERR_PARSE && !db);
+    CHECK_NEW(db, madrip_ctdb_parse("<ctdb/>", 7, &err), err);
     CHECK(db && madrip_ctdb_entries(db) == 0);
     madrip_ctdb_verify(db, 1, 0, &r);
     CHECK(!r.in_database);
@@ -434,13 +445,13 @@ int main(int argc, char **argv)
     bin_frames = size / 4;
 
     madrip_error err;
-    if (madrip_ctx_new(&ctx, &err) != MADRIP_OK) {
+    if (!(ctx = madrip_ctx_new(&err))) {
         fprintf(stderr, "%s\n", err.message);
         return 1;
     }
     madrip_drive *drive = NULL;
     madrip_toc toc;
-    CHECK_OK(madrip_drive_open(ctx, argv[1], &drive, &err), err);
+    CHECK_NEW(drive, madrip_drive_open(ctx, argv[1], &err), err);
     if (!drive)
         return 1;
     CHECK_OK(madrip_read_toc(drive, &toc, &err), err);

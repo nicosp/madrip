@@ -284,7 +284,7 @@ static int cmd_eject(const struct options *o)
 static int open_drive(const struct options *o, madrip_drive **drive)
 {
     madrip_error err;
-    if (madrip_drive_open(o->ctx, o->device, drive, &err) != MADRIP_OK) {
+    if (!(*drive = madrip_drive_open(o->ctx, o->device, &err))) {
         fprintf(stderr, "madrip: %s\n", err.message);
         return EXIT_FAILURE;
     }
@@ -302,10 +302,10 @@ static int cmd_drives(const struct options *o)
     if (!devices[0])
         fprintf(stderr, "madrip: no CD drives found\n");
     for (char **d = devices; *d; d++) {
-        madrip_drive *drive;
         madrip_drive_info info;
         printf("%s", *d);
-        if (madrip_drive_open(o->ctx, *d, &drive, NULL) == MADRIP_OK) {
+        madrip_drive *drive = madrip_drive_open(o->ctx, *d, NULL);
+        if (drive) {
             if (madrip_drive_get_info(drive, &info, NULL) == MADRIP_OK &&
                 info.vendor[0])
                 printf("\t%s %s %s", info.vendor, info.model, info.revision);
@@ -491,11 +491,9 @@ static int cmd_lookup(struct options *o)
     ro.formats = "pcm";
     ro.configure_output = NULL;
     madrip_rip_callbacks cb = {o, NULL, rip_cancelled, rip_message, NULL};
-    madrip_rip *rip = NULL;
     madrip_disc_ids ids;
-    st = madrip_rip_new(o->ctx, &ro, &cb, &rip, &err);
-    if (st == MADRIP_OK)
-        st = madrip_rip_open(rip, &err);
+    madrip_rip *rip = madrip_rip_new(o->ctx, &ro, &cb, &err);
+    st = rip ? madrip_rip_open(rip, &err) : err.status;
     if (st == MADRIP_OK)
         st = madrip_disc_ids_compute(madrip_rip_toc(rip), &ids, &err);
     if (st != MADRIP_OK) {
@@ -624,10 +622,9 @@ static int cmd_offset(const struct options *o)
         madrip_drive_close(drive);
         return EXIT_SUCCESS;
     }
-    madrip_accuraterip *db = NULL;
-    if (madrip_accuraterip_fetch(o->ctx, &toc, o->accuraterip_server,
-                                 cancel_lookup,
-                                 NULL, &db, &err) != MADRIP_OK) {
+    madrip_accuraterip *db = madrip_accuraterip_fetch(
+        o->ctx, &toc, o->accuraterip_server, cancel_lookup, NULL, &err);
+    if (!db) {
         fprintf(stderr, "madrip: %s\n", err.message);
         ret = EXIT_FAILURE;
     } else if (!madrip_accuraterip_pressings(db)) {
@@ -748,13 +745,12 @@ static int cmd_verify(struct options *o)
 
     fo.log = o->verify_log;
 
-    madrip_verify_report *r = NULL;
-    madrip_status st = madrip_verify_files(o->ctx, &fo, &r, &err);
+    madrip_verify_report *r = madrip_verify_files(o->ctx, &fo, &err);
     if (!o->quiet)
         fprintf(stderr, "\r%-30s\r", "");
-    if (st != MADRIP_OK) {
+    if (!r) {
         fprintf(stderr, "madrip: %s\n", err.message);
-        return st == MADRIP_ERR_CANCELLED ? 130 : EXIT_FAILURE;
+        return err.status == MADRIP_ERR_CANCELLED ? 130 : EXIT_FAILURE;
     }
     if (r->toc_from_log)
         fprintf(stderr, "TOC:         from the log, %s\n", r->log_path);
@@ -892,13 +888,12 @@ static int cmd_repair(struct options *o)
     ro.progress = verify_progress;
     ro.progress_opaque = o;
     madrip_error err;
-    madrip_repair_report *r = NULL;
-    madrip_status st = madrip_repair_files(o->ctx, &ro, &r, &err);
+    madrip_repair_report *r = madrip_repair_files(o->ctx, &ro, &err);
     if (!o->quiet)
         fprintf(stderr, "\r%-30s\r", "");
-    if (st != MADRIP_OK) {
+    if (!r) {
         fprintf(stderr, "madrip: %s\n", err.message);
-        return st == MADRIP_ERR_CANCELLED ? 130 : EXIT_FAILURE;
+        return err.status == MADRIP_ERR_CANCELLED ? 130 : EXIT_FAILURE;
     }
     if (r->toc_from_log)
         fprintf(stderr, "TOC:         from the log, %s\n", r->log_path);
@@ -1203,10 +1198,8 @@ static int cmd_rip(struct options *o)
     struct report report = {o, !o->quiet && isatty(fileno(stderr)), 0, -1};
     madrip_rip_callbacks cb = {&report, rip_progress, rip_cancelled,
                                rip_message, rip_track_done};
-    madrip_rip *rip = NULL;
-    st = madrip_rip_new(o->ctx, &ro, &cb, &rip, &err);
-    if (st == MADRIP_OK)
-        st = madrip_rip_open(rip, &err);
+    madrip_rip *rip = madrip_rip_new(o->ctx, &ro, &cb, &err);
+    st = rip ? madrip_rip_open(rip, &err) : err.status;
     if (st != MADRIP_OK) {
         fprintf(stderr, "madrip: %s\n", err.message);
         madrip_rip_free(rip);
@@ -1416,7 +1409,7 @@ static const char *tri(int value)
 static int load_settings(struct options *o)
 {
     madrip_error err;
-    if (madrip_settings_new(&o->rip_settings, &err) != MADRIP_OK) {
+    if (!(o->rip_settings = madrip_settings_new(&err))) {
         fprintf(stderr, "madrip: %s\n", err.message);
         return EXIT_FAILURE;
     }
@@ -1676,8 +1669,8 @@ static int cmd_config(struct options *o, int argc, char **argv)
         return EXIT_SUCCESS;
     }
 
-    madrip_config *c = NULL;
-    if (madrip_config_load(read_path, true, &c, &err) != MADRIP_OK) {
+    madrip_config *c = madrip_config_load(read_path, true, &err);
+    if (!c) {
         fprintf(stderr, "madrip: %s\n", err.message);
         free(found);
         free(default_path);
@@ -1968,7 +1961,7 @@ int main(int argc, char **argv)
     o.cover_art = -1;
     o.cover_embed = -1;
     madrip_error err;
-    if (madrip_ctx_new(&o.ctx, &err) != MADRIP_OK) {
+    if (!(o.ctx = madrip_ctx_new(&err))) {
         fprintf(stderr, "madrip: %s\n", err.message);
         return EXIT_FAILURE;
     }

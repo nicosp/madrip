@@ -215,8 +215,9 @@ static madrip_status ask_databases(madrip_ctx *ctx,
         madrip_error e;
         madrip_status st;
         if (o->verify[i] == MADRIP_VERIFY_ACCURATERIP) {
-            st = madrip_accuraterip_fetch(ctx, &r->toc, o->accuraterip_server,
-                                          o->cancel, o->cancel_opaque, ar, &e);
+            *ar = madrip_accuraterip_fetch(ctx, &r->toc, o->accuraterip_server,
+                                           o->cancel, o->cancel_opaque, &e);
+            st = *ar ? MADRIP_OK : e.status;
             if (st == MADRIP_ERR_CANCELLED)
                 return madrip_set_error(err, st, "%s", e.message);
             r->accuraterip = st != MADRIP_OK ? MADRIP_DB_UNREACHABLE
@@ -227,8 +228,9 @@ static madrip_status ask_databases(madrip_ctx *ctx,
                 snprintf(r->accuraterip_problem,
                          sizeof(r->accuraterip_problem), "%s", e.message);
         } else if (o->verify[i] == MADRIP_VERIFY_CTDB) {
-            st = madrip_ctdb_fetch(ctx, &r->toc, o->ctdb_server, o->cancel,
-                                   o->cancel_opaque, ctdb, &e);
+            *ctdb = madrip_ctdb_fetch(ctx, &r->toc, o->ctdb_server, o->cancel,
+                                      o->cancel_opaque, &e);
+            st = *ctdb ? MADRIP_OK : e.status;
             if (st == MADRIP_ERR_CANCELLED)
                 return madrip_set_error(err, st, "%s", e.message);
             r->ctdb = st != MADRIP_OK              ? MADRIP_DB_UNREACHABLE
@@ -322,16 +324,16 @@ static void judge(const madrip_verify_options *o, const madrip_toc *toc,
     r->verified += t->verified;
 }
 
-madrip_status madrip_verify_files(madrip_ctx *ctx,
-                                  const madrip_verify_options *o,
-                                  madrip_verify_report **report,
-                                  madrip_error *err)
+madrip_verify_report *madrip_verify_files(madrip_ctx *ctx,
+                                          const madrip_verify_options *o,
+                                          madrip_error *err)
 {
-    if (!ctx || !o || !o->cue || !report)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no context, cue sheet or place for the "
-                                "report");
-    *report = NULL;
+    if (!ctx || !o || !o->cue) {
+        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                         "no context or cue sheet");
+        return NULL;
+    }
+    madrip_verify_report *report = NULL;
     madrip_verify_report *r = calloc(1, sizeof(*r));
     struct ripfiles rf = {0};
     struct cue *c = NULL;
@@ -448,7 +450,7 @@ madrip_status madrip_verify_files(madrip_ctx *ctx,
     }
     if ((st = check_data(&rf, r, err)) != MADRIP_OK)
         goto done;
-    *report = r;
+    report = r;
     r = NULL;
     madrip_clear_error(err);
 
@@ -460,5 +462,5 @@ done:
     free(spans);
     madrip_accuraterip_free(ar);
     madrip_ctdb_free(ctdb);
-    return st;
+    return report;
 }

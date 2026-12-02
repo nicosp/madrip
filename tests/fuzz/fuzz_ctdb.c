@@ -16,7 +16,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
     madrip_ctdb *db = NULL;
     madrip_error err;
-    if (madrip_ctdb_parse((const char *)data, size, &db, &err) != MADRIP_OK)
+    if (!(db = madrip_ctdb_parse((const char *)data, size, &err)))
         return 0;
     madrip_ctdb_result r;
     for (int n = 1; n <= 3; n++)

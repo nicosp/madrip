@@ -56,6 +56,13 @@ void madrip_clear_error(madrip_error *err)
     }
 }
 
+madrip_status madrip_error_forward(madrip_error *err, const madrip_error *from)
+{
+    if (err && err != from)
+        *err = *from;
+    return from->status;
+}
+
 char *madrip_strdup(const char *s)
 {
     size_t n = strlen(s) + 1;

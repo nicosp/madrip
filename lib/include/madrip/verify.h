@@ -179,11 +179,12 @@ typedef struct madrip_verify_report {
  * Read the cue sheet's files, and verify each audio track in them; check
  * each data track's file (madrip_verify_data_track).  A database that
  * cannot be asked is not an error: its state says so.
+ * @return the report, which madrip_verify_report_free() frees, or NULL:
+ *   why in @p err.
  */
-MADRIP_API madrip_status madrip_verify_files(madrip_ctx *ctx,
-                                             const madrip_verify_options *o,
-                                             madrip_verify_report **report,
-                                             madrip_error *err);
+MADRIP_API madrip_verify_report *
+madrip_verify_files(madrip_ctx *ctx, const madrip_verify_options *o,
+                    madrip_error *err);
 
 /** Free a report of madrip_verify_files(); NULL does nothing. */
 MADRIP_API void madrip_verify_report_free(madrip_verify_report *report);

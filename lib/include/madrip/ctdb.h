@@ -71,20 +71,21 @@ typedef struct madrip_ctdb madrip_ctdb;
  * @param server NULL for MADRIP_CTDB_SERVER.
  * @param cancel polled to cancel, or NULL.
  * @param opaque for @p cancel.
- * @param db the entries, which madrip_ctdb_free() frees.
  * @param err where an error is reported, or NULL.
+ * @return the entries, which madrip_ctdb_free() frees (none for a disc it
+ *   does not know), or NULL: why in @p err.
  */
-MADRIP_API madrip_status madrip_ctdb_fetch(madrip_ctx *ctx,
-                                           const madrip_toc *toc,
-                                           const char *server,
-                                           madrip_cancel_cb cancel,
-                                           void *opaque, madrip_ctdb **db,
-                                           madrip_error *err);
+MADRIP_API madrip_ctdb *
+madrip_ctdb_fetch(madrip_ctx *ctx, const madrip_toc *toc, const char *server,
+                  madrip_cancel_cb cancel, void *opaque, madrip_error *err);
 
-/** Entries from a lookup's XML answer, as the server sends it. */
-MADRIP_API madrip_status madrip_ctdb_parse(const char *xml, size_t size,
-                                           madrip_ctdb **db,
-                                           madrip_error *err);
+/**
+ * Entries from a lookup's XML answer, as the server sends it.
+ * @return the entries, which madrip_ctdb_free() frees, or NULL: why in
+ *   @p err.
+ */
+MADRIP_API madrip_ctdb *madrip_ctdb_parse(const char *xml, size_t size,
+                                          madrip_error *err);
 
 /** Free @p db; NULL does nothing. */
 MADRIP_API void madrip_ctdb_free(madrip_ctdb *db);

@@ -105,8 +105,12 @@ MADRIP_API bool madrip_component_get(size_t index,
  * with it share (the network's connections and settings). */
 typedef struct madrip_ctx madrip_ctx;
 
-/** A new context.  Free it after everything made from it. */
-MADRIP_API madrip_status madrip_ctx_new(madrip_ctx **ctx, madrip_error *err);
+/**
+ * A new context.  Free it after everything made from it.
+ * @return the context, which madrip_ctx_free() frees, or NULL: why in
+ *   @p err.
+ */
+MADRIP_API madrip_ctx *madrip_ctx_new(madrip_error *err);
 /** Free @p ctx; NULL does nothing. */
 MADRIP_API void madrip_ctx_free(madrip_ctx *ctx);
 
@@ -170,13 +174,11 @@ MADRIP_API void madrip_drive_list_free(char **devices);
  *   image's path, or NULL (or "") for the default drive, as libcdio
  *   finds it.
  * @param ctx the context, which must outlive the drive.
- * @param drive set to the drive, which madrip_drive_close() closes; NULL
- *   on failure.
  * @param err where an error is reported, or NULL.
+ * @return the drive, which madrip_drive_close() closes, or NULL: why in
+ *   @p err.
  */
-MADRIP_API madrip_status madrip_drive_open(madrip_ctx *ctx,
-                                           const char *device,
-                                           madrip_drive **drive,
+MADRIP_API madrip_drive *madrip_drive_open(madrip_ctx *ctx, const char *device,
                                            madrip_error *err);
 /** Close @p drive; NULL does nothing. */
 MADRIP_API void madrip_drive_close(madrip_drive *drive);

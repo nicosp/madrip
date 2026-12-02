@@ -43,14 +43,23 @@ static int failures;
         }                                                                    \
     } while (0)
 
+/* A constructor's call: what it makes, set in @var, NULL a failure. */
+#define CHECK_NEW(var, call, err)                                              \
+    do {                                                                       \
+        if (!((var) = (call))) {                                               \
+            fprintf(stderr, "%s:%d: %s: %s\n", __FILE__, __LINE__, #call,      \
+                    (err).message);                                            \
+            failures++;                                                        \
+        }                                                                      \
+    } while (0)
+
 #define FILE_NAME "test-config.conf"
 
 static madrip_config *parse(const char *text)
 {
     madrip_error err;
     madrip_config *c = NULL;
-    CHECK_OK(madrip_config_parse(text, strlen(text), "t.conf", &c, &err),
-             err);
+    CHECK_NEW(c, madrip_config_parse(text, strlen(text), "t.conf", &err), err);
     return c;
 }
 
@@ -87,8 +96,8 @@ static void bad(const char *text, const char *where)
 {
     madrip_error err;
     madrip_config *c = NULL;
-    CHECK(madrip_config_parse(text, strlen(text), "t.conf", &c, &err) ==
-          MADRIP_ERR_PARSE);
+    CHECK(!(c = madrip_config_parse(text, strlen(text), "t.conf", &err)) &&
+          err.status == MADRIP_ERR_PARSE);
     CHECK(c == NULL);
     if (!strstr(err.message, where)) {
         fprintf(stderr, "\"%s\": \"%s\" does not say \"%s\"\n", text,
@@ -179,8 +188,8 @@ static void test_reading(void)
     madrip_error err;
     madrip_config *none = NULL;
     static const char nul[] = "[a]\nk = \0\n";
-    CHECK(madrip_config_parse(nul, sizeof(nul) - 1, "t.conf", &none, &err) ==
-          MADRIP_ERR_PARSE);
+    CHECK(!(none = madrip_config_parse(nul, sizeof(nul) - 1, "t.conf", &err)) &&
+          err.status == MADRIP_ERR_PARSE);
     CHECK(strstr(err.message, "t.conf:2: a NUL byte") != NULL);
 }
 
@@ -254,7 +263,7 @@ static void test_changing(void)
                       "paranoia =\n"));
     /* ...and read back as they were set. */
     madrip_config *back = NULL;
-    CHECK_OK(madrip_config_load(FILE_NAME, false, &back, &err), err);
+    CHECK_NEW(back, madrip_config_load(FILE_NAME, false, &err), err);
     if (back) {
         CHECK(strcmp(madrip_config_get(back, "drive", "device"),
                      " a \"b\" ") == 0);
@@ -276,7 +285,7 @@ static void test_changing(void)
     madrip_config_free(c);
 
     /* An empty configuration, and CR LF kept. */
-    CHECK_OK(madrip_config_new(&c, &err), err);
+    CHECK_NEW(c, madrip_config_new(&err), err);
     CHECK_OK(madrip_config_set(c, "output", "format", "wav", &err), err);
     CHECK(saves_as(c, "[output]\nformat = wav\n"));
     madrip_config_free(c);
@@ -290,12 +299,13 @@ static void test_changing(void)
 
     /* Loading: a file that is not there. */
     remove(FILE_NAME);
-    CHECK(madrip_config_load(FILE_NAME, false, &c, &err) == MADRIP_ERR_OPEN);
-    CHECK_OK(madrip_config_load(FILE_NAME, true, &c, &err), err);
+    CHECK(!(c = madrip_config_load(FILE_NAME, false, &err)) &&
+          err.status == MADRIP_ERR_OPEN);
+    CHECK_NEW(c, madrip_config_load(FILE_NAME, true, &err), err);
     CHECK(c && madrip_config_section(c, 0) == NULL);
     madrip_config_free(c);
     /* Saving makes the directories, and leaves no temporary file. */
-    CHECK_OK(madrip_config_new(&c, &err), err);
+    CHECK_NEW(c, madrip_config_new(&err), err);
     CHECK_OK(madrip_config_set(c, "a", "k", "v", &err), err);
     CHECK_OK(madrip_config_save(c, "test-config-dir/sub/madrip.conf", &err),
              err);
@@ -529,7 +539,7 @@ static void make_file(const char *path)
 {
     madrip_error err;
     madrip_config *c = NULL;
-    CHECK_OK(madrip_config_new(&c, &err), err);
+    CHECK_NEW(c, madrip_config_new(&err), err);
     CHECK_OK(madrip_config_set(c, "output", "format", "wav", &err), err);
     CHECK_OK(madrip_config_save(c, path, &err), err);
     madrip_config_free(c);
@@ -674,7 +684,7 @@ int main(int argc, char **argv)
     (void)argc;
     madrip_error err;
     madrip_ctx *ctx = NULL;
-    if (madrip_ctx_new(&ctx, &err) != MADRIP_OK) {
+    if (!(ctx = madrip_ctx_new(&err))) {
         fprintf(stderr, "%s\n", err.message);
         return 1;
     }

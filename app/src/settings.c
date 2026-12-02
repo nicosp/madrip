@@ -31,22 +31,19 @@ struct madrip_settings {
     char *device, *directory, *format_settings;
 };
 
-madrip_status madrip_settings_new(madrip_settings **out, madrip_error *err)
+madrip_settings *madrip_settings_new(madrip_error *err)
 {
-    if (!out)
-        return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                         "nowhere to put the settings");
-    *out = calloc(1, sizeof(**out));
-    if (!*out)
-        return app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
-    madrip_status st = madrip_config_new(&(*out)->overrides, err);
-    if (st != MADRIP_OK) {
-        free(*out);
-        *out = NULL;
-        return st;
+    madrip_settings *s = calloc(1, sizeof(*s));
+    if (!s) {
+        app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return NULL;
+    }
+    if (!(s->overrides = madrip_config_new(err))) {
+        free(s);
+        return NULL;
     }
     app_clear_error(err);
-    return MADRIP_OK;
+    return s;
 }
 
 void madrip_settings_free(madrip_settings *s)
@@ -123,9 +120,10 @@ madrip_status madrip_settings_load(madrip_settings *s, const char *path,
 
     madrip_config *c = NULL;
     if (found) {
-        st = madrip_config_load(found, false, &c, err);
-        if (st == MADRIP_OK)
-            st = madrip_config_validate(c, ctx, warn, opaque, err);
+        madrip_error e;
+        c = madrip_config_load(found, false, &e);
+        st = c ? madrip_config_validate(c, ctx, warn, opaque, err)
+               : app_error_forward(err, &e);
         if (st != MADRIP_OK) {
             madrip_config_free(c);
             free(found);

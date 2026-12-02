@@ -84,6 +84,10 @@ madrip_status madrip_set_error(madrip_error *err, madrip_status status,
 /* Clear @err for a call that succeeds. */
 void madrip_clear_error(madrip_error *err);
 
+/* Copy @from, where a call (a constructor, which returned NULL) said why
+ * it failed, into @err (which may be NULL); returns its status. */
+madrip_status madrip_error_forward(madrip_error *err, const madrip_error *from);
+
 /* Whether the data track from LSN @start begins with an Apple partition
  * map: a hybrid disc's HFS side, which madrip can only keep raw. */
 bool madrip_data_track_has_hfs(madrip_drive *drive, int32_t start);

@@ -35,15 +35,15 @@ struct madrip_replaygain {
     double peak, true_peak; /* the album's */
 };
 
-madrip_status madrip_replaygain_new(madrip_replaygain **rg, madrip_error *err)
+madrip_replaygain *madrip_replaygain_new(madrip_error *err)
 {
-    if (!rg)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no place for the ReplayGain state");
-    if (!(*rg = calloc(1, sizeof(**rg))))
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    madrip_replaygain *rg = calloc(1, sizeof(*rg));
+    if (!rg) {
+        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return NULL;
+    }
     madrip_clear_error(err);
-    return MADRIP_OK;
+    return rg;
 }
 
 void madrip_replaygain_free(madrip_replaygain *rg)

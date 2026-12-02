@@ -107,14 +107,16 @@ typedef struct madrip_repair_report {
 } madrip_repair_report;
 
 /**
- * Repair the rip of @c options->cue.  MADRIP_OK whatever the outcome,
- * which *report gives; an error if the rip cannot be read, the CTDB
- * cannot be asked, or the repaired rip cannot be written (nothing is
- * left in out_dir then).
+ * Repair the rip of @c options->cue.  A report whatever the outcome,
+ * which it gives; an error if the rip cannot be read, the CTDB cannot be
+ * asked, or the repaired rip cannot be written (nothing is left in
+ * out_dir then).
+ * @return the report, which madrip_repair_report_free() frees, or NULL:
+ *   why in @p err.
  */
-MADRIP_API madrip_status madrip_repair_files(
-    madrip_ctx *ctx, const madrip_repair_options *options,
-    madrip_repair_report **report, madrip_error *err);
+MADRIP_API madrip_repair_report *
+madrip_repair_files(madrip_ctx *ctx, const madrip_repair_options *options,
+                    madrip_error *err);
 
 /** Free a report of madrip_repair_files(); NULL does nothing. */
 MADRIP_API void madrip_repair_report_free(madrip_repair_report *report);

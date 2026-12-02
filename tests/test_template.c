@@ -33,7 +33,7 @@ static void expect(const char *tmpl, const char *want, bool path)
 {
     madrip_error err;
     madrip_template *t = NULL;
-    if (madrip_template_parse(tmpl, &t, &err) != MADRIP_OK) {
+    if (!(t = madrip_template_parse(tmpl, &err))) {
         fprintf(stderr, "%s: %s\n", tmpl, err.message);
         failures++;
         return;
@@ -57,8 +57,8 @@ static void bad(const char *tmpl, const char *where)
 {
     madrip_error err;
     madrip_template *t = NULL;
-    CHECK(madrip_template_parse(tmpl, &t, &err) ==
-          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(!(t = madrip_template_parse(tmpl, &err)) &&
+          err.status == MADRIP_ERR_INVALID_ARGUMENT);
     CHECK(t == NULL);
     if (!strstr(err.message, where)) {
         fprintf(stderr, "%s: \"%s\" does not say \"%s\"\n", tmpl, err.message,
@@ -196,7 +196,7 @@ int main(void)
     madrip_error err;
     madrip_template *t = NULL;
     char *got = NULL;
-    CHECK(madrip_template_parse("%title%", &t, &err) == MADRIP_OK);
+    CHECK((t = madrip_template_parse("%title%", &err)));
     CHECK(madrip_template_path(t, tags, &got, &err) == MADRIP_OK);
     CHECK(got && strlen(got) == 199); /* the é would not fit whole */
     free(got);

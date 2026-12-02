@@ -11,8 +11,10 @@ drives, the TOC and reading. See `lib/include/madrip/madrip.h`. In short:
   what remains is forced by its libraries (libcdio's process-wide log
   handler, which madrip replaces once and routes to the calling context;
   libcurl's counted global set-up). Contexts are independent;
-- opaque handles, and nothing printed: errors come back as a status plus a
-  message, and log messages go to the context's handler;
+- opaque handles, and nothing printed: a call that makes an object returns
+  it, or NULL, and the others a status; why one failed comes in a
+  `madrip_error`, a status plus a message, and log messages go to the
+  context's handler;
 - blocking calls, with a progress callback that can cancel; a GUI runs them
   on a worker thread;
 - a rip from start to end is one session (`madrip/rip.h`): the formats

@@ -45,9 +45,12 @@ typedef struct madrip_gain {
     double true_peak;  /**< Highest inter-sample peak (4x oversampled). */
 } madrip_gain;
 
-/** A new measurement, of no tracks yet. */
-MADRIP_API madrip_status madrip_replaygain_new(madrip_replaygain **rg,
-                                               madrip_error *err);
+/**
+ * A new measurement, of no tracks yet.
+ * @return the measurement, which madrip_replaygain_free() frees, or NULL:
+ *   why in @p err.
+ */
+MADRIP_API madrip_replaygain *madrip_replaygain_new(madrip_error *err);
 /** Free @p rg; NULL does nothing. */
 MADRIP_API void madrip_replaygain_free(madrip_replaygain *rg);
 

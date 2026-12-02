@@ -120,6 +120,13 @@ The tests follow a few rules, and new tests must too:
     `madrip_verify_report`; macros and enum values `MADRIP_<THING>`;
   - `_new` and `_free` make and free an object (`_free` takes NULL);
     `_init` fills an options struct with the defaults, to change after;
+  - a function that makes an object (a handle with a `_free`, `_close`
+    or the like) returns it, or NULL if it fails, with why in an
+    optional `madrip_error *err`, its last parameter:
+    `madrip_drive *madrip_drive_open(ctx, device, err)`. NULL always
+    means it failed: one that finds nothing returns an empty object.
+    Every other function that can fail returns a `madrip_status`, `err`
+    its last parameter too;
   - libmadrip-app's are `madrip_config_`, `madrip_settings_` or, for the
     rest, `madrip_app_`;
   - `madrip_version()` alone stands outside a subsystem.

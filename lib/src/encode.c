@@ -65,37 +65,36 @@ struct madrip_output {
     char *picture_mime;
 };
 
-madrip_status madrip_output_new(const char *encoder, madrip_output **output,
-                                madrip_error *err)
+madrip_output *madrip_output_new(const char *encoder, madrip_error *err)
 {
-    if (!output)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no place for the output");
-    *output = NULL;
     const madrip_encoder *e = find(encoder);
-    if (!e)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "unknown format \"%s\"",
-                                encoder ? encoder : "");
-    if (!e->info.available)
-        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                "this madrip was built without %s, which "
-                                "the %s format needs",
-                                e->info.library, e->info.name);
+    if (!e) {
+        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                         "unknown format \"%s\"", encoder ? encoder : "");
+        return NULL;
+    }
+    if (!e->info.available) {
+        madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
+                         "this madrip was built without %s, which the %s "
+                         "format needs",
+                         e->info.library, e->info.name);
+        return NULL;
+    }
 
     madrip_output *o = calloc(1, sizeof(*o));
     if (o && e->settings_size && !(o->settings = calloc(1, e->settings_size))) {
         free(o);
         o = NULL;
     }
-    if (!o)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    if (!o) {
+        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return NULL;
+    }
     o->encoder = e;
     if (e->init)
         e->init(o->settings);
-    *output = o;
     madrip_clear_error(err);
-    return MADRIP_OK;
+    return o;
 }
 
 void madrip_output_free(madrip_output *output)
@@ -224,36 +223,42 @@ static void close_streams(madrip_writer *w, bool remove_files)
     free(w);
 }
 
-madrip_status madrip_writer_open(madrip_writer **writer, size_t count,
-                                 madrip_output *const *outputs,
-                                 const char *const *paths,
-                                 const madrip_tags *tags, uint64_t frames,
-                                 madrip_error *err)
+madrip_writer *madrip_writer_open(size_t count, madrip_output *const *outputs,
+                                  const char *const *paths,
+                                  const madrip_tags *tags, uint64_t frames,
+                                  madrip_error *err)
 {
-    if (!writer || !count || !outputs || !paths)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no outputs to write");
-    *writer = NULL;
+    if (!count || !outputs || !paths) {
+        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                         "no outputs to write");
+        return NULL;
+    }
 
     size_t on_stdout = 0;
     for (size_t i = 0; i < count; i++) {
-        if (!outputs[i] || !paths[i])
-            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                    "output %lu has no format or path",
-                                    (unsigned long)i);
+        if (!outputs[i] || !paths[i]) {
+            madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                             "output %lu has no format or path",
+                             (unsigned long)i);
+            return NULL;
+        }
         on_stdout += strcmp(paths[i], "-") == 0;
     }
-    if (on_stdout > 1)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "only one output can go to standard output");
+    if (on_stdout > 1) {
+        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                         "only one output can go to standard output");
+        return NULL;
+    }
 
     madrip_writer *w = calloc(1, sizeof(*w));
     if (w && !(w->streams = calloc(count, sizeof(*w->streams)))) {
         free(w);
         w = NULL;
     }
-    if (!w)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    if (!w) {
+        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return NULL;
+    }
     w->count = count;
 
     madrip_status st = MADRIP_OK;
@@ -280,11 +285,10 @@ madrip_status madrip_writer_open(madrip_writer **writer, size_t count,
 
     if (st != MADRIP_OK) {
         close_streams(w, true);
-        return st;
+        return NULL;
     }
-    *writer = w;
     madrip_clear_error(err);
-    return MADRIP_OK;
+    return w;
 }
 
 int madrip_writer_sink(void *opaque, const int16_t *samples, size_t frames)

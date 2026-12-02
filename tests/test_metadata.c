@@ -36,6 +36,16 @@ static madrip_ctx *ctx;
         }                                                                    \
     } while (0)
 
+/* A constructor's call: what it makes, set in @var, NULL a failure. */
+#define CHECK_NEW(var, call, err)                                              \
+    do {                                                                       \
+        if (!((var) = (call))) {                                               \
+            fprintf(stderr, "%s:%d: %s: %s\n", __FILE__, __LINE__, #call,      \
+                    (err).message);                                            \
+            failures++;                                                        \
+        }                                                                      \
+    } while (0)
+
 static bool is(const madrip_tags *t, const char *key, const char *want)
 {
     const char *v = madrip_tags_get(t, key);
@@ -131,18 +141,19 @@ static void test_registry(void)
     CHECK(madrip_provider_find("nope") == NULL);
 
     madrip_provider *p;
-    CHECK(madrip_provider_new(ctx, "nope", &p, &err) == MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(!(p = madrip_provider_new(ctx, "nope", &err)) &&
+          err.status == MADRIP_ERR_INVALID_ARGUMENT);
     if (!madrip_provider_find("musicbrainz")->available) {
         /* Built without libcurl: asking for it says so. */
-        CHECK(madrip_provider_new(ctx, "musicbrainz", &p, &err) ==
-              MADRIP_ERR_UNSUPPORTED);
+        CHECK(!(p = madrip_provider_new(ctx, "musicbrainz", &err)) &&
+              err.status == MADRIP_ERR_UNSUPPORTED);
         CHECK(p == NULL);
         CHECK(strstr(err.message, "without libcurl") != NULL);
-        CHECK_OK(madrip_provider_new(ctx, "cdtext", &p, &err), err);
+        CHECK_NEW(p, madrip_provider_new(ctx, "cdtext", &err), err);
         madrip_provider_free(p);
         return;
     }
-    CHECK_OK(madrip_provider_new(ctx, "musicbrainz", &p, &err), err);
+    CHECK_NEW(p, madrip_provider_new(ctx, "musicbrainz", &err), err);
     CHECK(madrip_provider_set_option(p, "server", "ftp://x", &err) ==
           MADRIP_ERR_INVALID_ARGUMENT);
     CHECK(madrip_provider_set_option(p, "interval", "-1", &err) ==
@@ -152,7 +163,7 @@ static void test_registry(void)
     CHECK_OK(madrip_provider_set_option(p, "server", "https://x.test/", &err),
              err);
     madrip_provider_free(p);
-    CHECK_OK(madrip_provider_new(ctx, "cdtext", &p, &err), err);
+    CHECK_NEW(p, madrip_provider_new(ctx, "cdtext", &err), err);
     CHECK(madrip_provider_set_option(p, "x", "y", &err) ==
           MADRIP_ERR_INVALID_ARGUMENT);
     madrip_provider_free(p);
@@ -163,8 +174,8 @@ static void test_cdtext(madrip_drive *drive, const madrip_toc *toc)
     madrip_error err;
     madrip_provider *p;
     madrip_releases *found = NULL;
-    CHECK_OK(madrip_provider_new(ctx, "cdtext", &p, &err), err);
-    CHECK_OK(madrip_provider_lookup(p, drive, toc, &found, &err), err);
+    CHECK_NEW(p, madrip_provider_new(ctx, "cdtext", &err), err);
+    CHECK_NEW(found, madrip_provider_lookup(p, drive, toc, &err), err);
     CHECK(madrip_releases_count(found) == 1);
     const madrip_release *r = madrip_releases_at(found, 0);
     if (r) {
@@ -185,8 +196,8 @@ static void test_cdtext(madrip_drive *drive, const madrip_toc *toc)
     madrip_releases_free(found);
 
     /* It needs the drive. */
-    CHECK(madrip_provider_lookup(p, NULL, toc, &found, &err) ==
-          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(!(found = madrip_provider_lookup(p, NULL, toc, &err)) &&
+          err.status == MADRIP_ERR_INVALID_ARGUMENT);
     madrip_provider_free(p);
 }
 
@@ -198,7 +209,7 @@ static madrip_provider *musicbrainz(const char *server, const char *path)
     madrip_provider *p = NULL;
     char url[512];
     snprintf(url, sizeof(url), "%s/%s", server, path);
-    CHECK_OK(madrip_provider_new(ctx, "musicbrainz", &p, &err), err);
+    CHECK_NEW(p, madrip_provider_new(ctx, "musicbrainz", &err), err);
     CHECK_OK(madrip_provider_set_option(p, "server", url, &err), err);
     CHECK_OK(madrip_provider_set_option(p, "interval", "0", &err), err);
     return p;
@@ -313,7 +324,7 @@ static void test_musicbrainz(const madrip_toc *toc, const char *server)
      * connection. */
     for (int i = 0; i < 3; i++) {
         madrip_provider *p = musicbrainz(server, "exact");
-        CHECK_OK(madrip_provider_lookup(p, NULL, toc, &found, &err), err);
+        CHECK_NEW(found, madrip_provider_lookup(p, NULL, toc, &err), err);
         check_exact(found);
         madrip_releases_free(found);
         madrip_provider_free(p);
@@ -321,7 +332,7 @@ static void test_musicbrainz(const madrip_toc *toc, const char *server)
 
     /* A close TOC only: not exact, the medium found by its track count. */
     madrip_provider *p = musicbrainz(server, "toc");
-    CHECK_OK(madrip_provider_lookup(p, NULL, toc, &found, &err), err);
+    CHECK_NEW(found, madrip_provider_lookup(p, NULL, toc, &err), err);
     CHECK(madrip_releases_count(found) == 1);
     const madrip_release *r = madrip_releases_at(found, 0);
     if (r) {
@@ -335,37 +346,37 @@ static void test_musicbrainz(const madrip_toc *toc, const char *server)
 
     /* Unknown: nothing, and not an error. */
     p = musicbrainz(server, "unknown");
-    CHECK_OK(madrip_provider_lookup(p, NULL, toc, &found, &err), err);
+    CHECK_NEW(found, madrip_provider_lookup(p, NULL, toc, &err), err);
     CHECK(madrip_releases_count(found) == 0);
     madrip_releases_free(found);
     madrip_provider_free(p);
 
     /* Busy (503) once, then fine: retried. */
     p = musicbrainz(server, "busy");
-    CHECK_OK(madrip_provider_lookup(p, NULL, toc, &found, &err), err);
+    CHECK_NEW(found, madrip_provider_lookup(p, NULL, toc, &err), err);
     CHECK(madrip_releases_count(found) == 2);
     madrip_releases_free(found);
     madrip_provider_free(p);
 
     /* Errors. */
     p = musicbrainz(server, "error");
-    CHECK(madrip_provider_lookup(p, NULL, toc, &found, &err) ==
-          MADRIP_ERR_NETWORK);
+    CHECK(!(found = madrip_provider_lookup(p, NULL, toc, &err)) &&
+          err.status == MADRIP_ERR_NETWORK);
     CHECK(found == NULL);
     CHECK(strstr(err.message, "500") != NULL);
     madrip_provider_free(p);
     p = musicbrainz(server, "garbage");
-    CHECK(madrip_provider_lookup(p, NULL, toc, &found, &err) ==
-          MADRIP_ERR_PARSE);
+    CHECK(!(found = madrip_provider_lookup(p, NULL, toc, &err)) &&
+          err.status == MADRIP_ERR_PARSE);
     madrip_provider_free(p);
     p = musicbrainz(server, "exact");
     madrip_provider_set_cancel(p, cancel_now, NULL);
-    CHECK(madrip_provider_lookup(p, NULL, toc, &found, &err) ==
-          MADRIP_ERR_CANCELLED);
+    CHECK(!(found = madrip_provider_lookup(p, NULL, toc, &err)) &&
+          err.status == MADRIP_ERR_CANCELLED);
     madrip_provider_free(p);
     p = musicbrainz("http://127.0.0.1:9", "nothing-listens");
-    CHECK(madrip_provider_lookup(p, NULL, toc, &found, &err) ==
-          MADRIP_ERR_NETWORK);
+    CHECK(!(found = madrip_provider_lookup(p, NULL, toc, &err)) &&
+          err.status == MADRIP_ERR_NETWORK);
     madrip_provider_free(p);
 }
 
@@ -378,14 +389,14 @@ int main(int argc, char **argv)
 
 
     madrip_error err;
-    if (madrip_ctx_new(&ctx, &err) != MADRIP_OK) {
+    if (!(ctx = madrip_ctx_new(&err))) {
         fprintf(stderr, "%s\n", err.message);
         return 1;
     }
     CHECK_OK(madrip_ctx_set_user_agent(ctx, "madrip-test/1.0", &err), err);
     madrip_drive *drive = NULL;
     madrip_toc toc;
-    CHECK_OK(madrip_drive_open(ctx, argv[1], &drive, &err), err);
+    CHECK_NEW(drive, madrip_drive_open(ctx, argv[1], &err), err);
     if (!drive)
         return 1;
     CHECK_OK(madrip_read_toc(drive, &toc, &err), err);
@@ -400,7 +411,7 @@ int main(int argc, char **argv)
 
     /* A Latin-1 cue sheet gives the same text. */
     madrip_drive *latin1 = NULL;
-    CHECK_OK(madrip_drive_open(ctx, argv[2], &latin1, &err), err);
+    CHECK_NEW(latin1, madrip_drive_open(ctx, argv[2], &err), err);
     if (latin1) {
         madrip_toc toc1;
         CHECK_OK(madrip_read_toc(latin1, &toc1, &err), err);

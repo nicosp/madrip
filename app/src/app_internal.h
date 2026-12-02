@@ -36,6 +36,9 @@
 madrip_status app_error(madrip_error *err, madrip_status status,
                         const char *fmt, ...) APP_PRINTF(3, 4);
 void app_clear_error(madrip_error *err);
+/* Copy @from, where a call (a constructor, which returned NULL) said why
+ * it failed, into @err (which may be NULL); returns its status. */
+madrip_status app_error_forward(madrip_error *err, const madrip_error *from);
 
 /* Files, with UTF-8 names on Windows too. */
 FILE *app_fopen(const char *path, const char *mode);

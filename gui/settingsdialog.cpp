@@ -114,12 +114,11 @@ SettingsDialog::SettingsDialog(madrip_ctx *ctx, const QString &readPath,
     setWindowTitle(tr("Settings"));
     madrip_error err;
     QByteArray path = (readPath.isEmpty() ? writePath : readPath).toUtf8();
-    if (madrip_config_load(path.constData(), true, &config_, &err) !=
-        MADRIP_OK) {
+    if (!(config_ = madrip_config_load(path.constData(), true, &err))) {
         QMessageBox::warning(this, tr("Settings"),
                              tr("The configuration file cannot be read: %1")
                                  .arg(QString::fromUtf8(err.message)));
-        madrip_config_new(&config_, &err);
+        config_ = madrip_config_new(&err);
     }
 
     /* The schema's sections, by tab; [cli] is the command line's alone. */

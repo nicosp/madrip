@@ -73,10 +73,13 @@ extern "C" {
 /** A parsed template. */
 typedef struct madrip_template madrip_template;
 
-/** Parse @p text; a syntax error says where. */
-MADRIP_API madrip_status madrip_template_parse(const char *text,
-                                               madrip_template **tmpl,
-                                               madrip_error *err);
+/**
+ * Parse @p text; a syntax error says where.
+ * @return the template, which madrip_template_free() frees, or NULL: why
+ *   in @p err.
+ */
+MADRIP_API madrip_template *madrip_template_parse(const char *text,
+                                                  madrip_error *err);
 /** Free @p tmpl; NULL does nothing. */
 MADRIP_API void madrip_template_free(madrip_template *tmpl);
 

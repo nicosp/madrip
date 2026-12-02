@@ -31,6 +31,16 @@ static int failures;
         }                                                                    \
     } while (0)
 
+/* A constructor's call: what it makes, set in @var, NULL a failure. */
+#define CHECK_NEW(var, call, err)                                              \
+    do {                                                                       \
+        if (!((var) = (call))) {                                               \
+            fprintf(stderr, "%s:%d: %s: %s\n", __FILE__, __LINE__, #call,      \
+                    (err).message);                                            \
+            failures++;                                                        \
+        }                                                                      \
+    } while (0)
+
 #define FILE_NAME "test-settings.conf"
 
 static void write_file(const char *text)
@@ -63,8 +73,7 @@ int main(void)
     madrip_error err;
     madrip_ctx *ctx = NULL;
     madrip_settings *s = NULL;
-    if (madrip_ctx_new(&ctx, &err) != MADRIP_OK ||
-        madrip_settings_new(&s, &err) != MADRIP_OK) {
+    if (!(ctx = madrip_ctx_new(&err)) || !(s = madrip_settings_new(&err))) {
         fprintf(stderr, "%s\n", err.message);
         return 1;
     }
@@ -173,7 +182,7 @@ int main(void)
     /* Options: the file's, then the overrides; an error names the line. */
     if (flac && flac->available) {
         madrip_output *out = NULL;
-        CHECK_OK(madrip_output_new("flac", &out, &err), err);
+        CHECK_NEW(out, madrip_output_new("flac", &err), err);
         CHECK_OK(madrip_settings_override(s, ctx, "format.flac",
                                           "compression-level", "3", &err),
                  err);
@@ -183,7 +192,7 @@ int main(void)
     const madrip_provider_info *mb = madrip_provider_find("musicbrainz");
     if (mb && mb->available) {
         madrip_provider *p = NULL;
-        CHECK_OK(madrip_provider_new(ctx, "musicbrainz", &p, &err), err);
+        CHECK_NEW(p, madrip_provider_new(ctx, "musicbrainz", &err), err);
         CHECK_OK(madrip_settings_apply_provider(s, p, &err), err);
         madrip_provider_free(p);
     }

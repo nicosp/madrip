@@ -610,16 +610,16 @@ static madrip_status write_rip(const madrip_repair_options *o,
     return st;
 }
 
-madrip_status madrip_repair_files(madrip_ctx *ctx,
-                                  const madrip_repair_options *o,
-                                  madrip_repair_report **report,
-                                  madrip_error *err)
+madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
+                                          const madrip_repair_options *o,
+                                          madrip_error *err)
 {
-    if (!ctx || !o || !o->cue || !o->out_dir || !report)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no context, cue sheet, directory or place "
-                                "for the report");
-    *report = NULL;
+    if (!ctx || !o || !o->cue || !o->out_dir) {
+        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                         "no context, cue sheet or directory");
+        return NULL;
+    }
+    madrip_repair_report *report = NULL;
     madrip_repair_report *r = calloc(1, sizeof(*r));
     struct ripfiles rf;
     memset(&rf, 0, sizeof(rf));
@@ -659,8 +659,8 @@ madrip_status madrip_repair_files(madrip_ctx *ctx,
 
     /* The CTDB first: no reading if it does not know the disc.  Its fuzzy
      * lookup: other TOCs' entries of the same audio can repair it too. */
-    if ((st = ctdb_fetch_fuzzy(ctx, &rf.toc, o->ctdb_server, o->cancel,
-                               o->cancel_opaque, &db, err)) != MADRIP_OK)
+    if (!(db = ctdb_fetch_fuzzy(ctx, &rf.toc, o->ctdb_server, o->cancel,
+                                o->cancel_opaque, err)))
         goto done;
     r->entries = madrip_ctdb_entries(db);
     if (!r->entries) {
@@ -797,7 +797,7 @@ madrip_status madrip_repair_files(madrip_ctx *ctx,
         goto done;
 
 report:
-    *report = r;
+    report = r;
     r = NULL;
     madrip_clear_error(err);
 
@@ -810,5 +810,5 @@ done:
     free(order);
     free(parity);
     free(fixes);
-    return st;
+    return report;
 }

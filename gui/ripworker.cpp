@@ -207,7 +207,8 @@ void RipWorker::readDisc(const QString &device)
     madrip_rip_callbacks cb = {this, onProgress, onCancelled, onMessage,
                                onTrackDone};
     if (st == MADRIP_OK)
-        st = madrip_rip_new(ctx_, &options_, &cb, &rip_, &err);
+        st = (rip_ = madrip_rip_new(ctx_, &options_, &cb, &err)) ? MADRIP_OK
+                                                                 : err.status;
     if (st == MADRIP_OK) {
         emit stage(tr("Reading the disc's table of contents…"));
         st = madrip_rip_open(rip_, &err);
@@ -480,11 +481,11 @@ void RipWorker::verifyRip(const QString &cue)
     fo.cancel_opaque = this;
     fo.progress = onFilesProgress;
     fo.progress_opaque = this;
-    madrip_verify_report *r = nullptr;
     madrip_error err;
-    madrip_status st = madrip_verify_files(ctx_, &fo, &r, &err);
-    if (st != MADRIP_OK) {
-        emit failed(QString::fromUtf8(err.message), st == MADRIP_ERR_CANCELLED);
+    madrip_verify_report *r = madrip_verify_files(ctx_, &fo, &err);
+    if (!r) {
+        emit failed(QString::fromUtf8(err.message),
+                    err.status == MADRIP_ERR_CANCELLED);
         return;
     }
     emit message(MADRIP_LOG_INFO,
@@ -572,11 +573,11 @@ void RipWorker::repairRip(const QString &cue, const QString &dir)
     ro.cancel_opaque = this;
     ro.progress = onFilesProgress;
     ro.progress_opaque = this;
-    madrip_repair_report *r = nullptr;
     madrip_error err;
-    madrip_status st = madrip_repair_files(ctx_, &ro, &r, &err);
-    if (st != MADRIP_OK) {
-        emit failed(QString::fromUtf8(err.message), st == MADRIP_ERR_CANCELLED);
+    madrip_repair_report *r = madrip_repair_files(ctx_, &ro, &err);
+    if (!r) {
+        emit failed(QString::fromUtf8(err.message),
+                    err.status == MADRIP_ERR_CANCELLED);
         return;
     }
     QString entry = r->other_toc

@@ -106,8 +106,8 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
 {
     setWindowTitle(QStringLiteral("madrip"));
     madrip_error err;
-    if (madrip_ctx_new(&ctx_, &err) != MADRIP_OK ||
-        madrip_settings_new(&settings_, &err) != MADRIP_OK) {
+    if (!(ctx_ = madrip_ctx_new(&err)) ||
+        !(settings_ = madrip_settings_new(&err))) {
         QMessageBox::critical(nullptr, QStringLiteral("madrip"),
                               QString::fromUtf8(err.message));
         return;
@@ -768,9 +768,8 @@ void MainWindow::refreshDrives()
          * tip.  Only the device where the drive will not say. */
         for (char **d = devices; *d; d++) {
             QString device = QString::fromUtf8(*d), label = device, tip;
-            madrip_drive *drive;
             madrip_drive_info info;
-            if (madrip_drive_open(ctx_, *d, &drive, nullptr) == MADRIP_OK) {
+            if (madrip_drive *drive = madrip_drive_open(ctx_, *d, nullptr)) {
                 if (madrip_drive_get_info(drive, &info, nullptr) ==
                         MADRIP_OK &&
                     (info.vendor[0] || info.model[0])) {

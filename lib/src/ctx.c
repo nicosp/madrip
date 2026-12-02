@@ -77,29 +77,25 @@ void madrip_use_ctx(madrip_ctx *ctx)
     current_ctx = ctx;
 }
 
-madrip_status madrip_ctx_new(madrip_ctx **ctx, madrip_error *err)
+madrip_ctx *madrip_ctx_new(madrip_error *err)
 {
-    if (!ctx)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no place for the context");
-    *ctx = NULL;
     madrip_ctx *c = calloc(1, sizeof(*c));
-    if (!c)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    if (!c) {
+        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return NULL;
+    }
     madrip_mutex_init(&c->lock);
     madrip_mutex_init(&c->musicbrainz_lock);
-    madrip_status st = madrip_http_new(&c->http, err);
-    if (st != MADRIP_OK) {
+    if (madrip_http_new(&c->http, err) != MADRIP_OK) {
         madrip_mutex_destroy(&c->musicbrainz_lock);
         madrip_mutex_destroy(&c->lock);
         free(c);
-        return st;
+        return NULL;
     }
     /* libcdio's handler goes in now, before anything reaches libcdio. */
     madrip_use_ctx(c);
-    *ctx = c;
     madrip_clear_error(err);
-    return MADRIP_OK;
+    return c;
 }
 
 void madrip_ctx_free(madrip_ctx *ctx)

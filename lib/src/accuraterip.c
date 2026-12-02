@@ -107,25 +107,24 @@ static madrip_status add_dbar(madrip_accuraterip *db, const unsigned char *p,
     return MADRIP_OK;
 }
 
-madrip_status madrip_accuraterip_parse(const void *data, size_t size,
-                                       madrip_accuraterip **db,
-                                       madrip_error *err)
+madrip_accuraterip *madrip_accuraterip_parse(const void *data, size_t size,
+                                             madrip_error *err)
 {
-    if (!db || (!data && size))
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no data or no place for the entries");
-    madrip_accuraterip *d = calloc(1, sizeof(*d));
-    if (!d)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
-    madrip_status st = add_dbar(d, data, size, err);
-    if (st != MADRIP_OK) {
-        madrip_accuraterip_free(d);
-        *db = NULL;
-        return st;
+    if (!data && size) {
+        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no data");
+        return NULL;
     }
-    *db = d;
+    madrip_accuraterip *d = calloc(1, sizeof(*d));
+    if (!d) {
+        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return NULL;
+    }
+    if (add_dbar(d, data, size, err) != MADRIP_OK) {
+        madrip_accuraterip_free(d);
+        return NULL;
+    }
     madrip_clear_error(err);
-    return MADRIP_OK;
+    return d;
 }
 
 static madrip_status fetch_one(madrip_ctx *ctx, madrip_accuraterip *db,
@@ -155,30 +154,30 @@ static madrip_status fetch_one(madrip_ctx *ctx, madrip_accuraterip *db,
     return st;
 }
 
-madrip_status madrip_accuraterip_fetch(madrip_ctx *ctx,
-                                       const madrip_toc *toc,
-                                       const char *server,
-                                       madrip_cancel_cb cancel, void *opaque,
-                                       madrip_accuraterip **db,
-                                       madrip_error *err)
+madrip_accuraterip *madrip_accuraterip_fetch(madrip_ctx *ctx,
+                                             const madrip_toc *toc,
+                                             const char *server,
+                                             madrip_cancel_cb cancel,
+                                             void *opaque, madrip_error *err)
 {
-    if (!ctx || !toc || !db)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no context, TOC or place for the entries");
-    *db = NULL;
+    if (!ctx || !toc) {
+        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no context or TOC");
+        return NULL;
+    }
     madrip_disc_ids ids;
-    madrip_status st = madrip_disc_ids_compute(toc, &ids, err);
-    if (st != MADRIP_OK)
-        return st;
+    if (madrip_disc_ids_compute(toc, &ids, err) != MADRIP_OK)
+        return NULL;
     if (!server)
         server = MADRIP_ACCURATERIP_SERVER;
 
     madrip_accuraterip *d = calloc(1, sizeof(*d));
-    if (!d)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
-    st = fetch_one(ctx, d, server, ids.audio_tracks, ids.accuraterip_id1,
-                   ids.accuraterip_id2, ids.accuraterip_cddb, cancel, opaque,
-                   err);
+    if (!d) {
+        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return NULL;
+    }
+    madrip_status st = fetch_one(ctx, d, server, ids.audio_tracks,
+                                 ids.accuraterip_id1, ids.accuraterip_id2,
+                                 ids.accuraterip_cddb, cancel, opaque, err);
     if (st == MADRIP_OK &&
         (ids.accuraterip_session_id1 != ids.accuraterip_id1 ||
          ids.accuraterip_session_cddb != ids.accuraterip_cddb))
@@ -188,11 +187,10 @@ madrip_status madrip_accuraterip_fetch(madrip_ctx *ctx,
                        ids.accuraterip_session_cddb, cancel, opaque, err);
     if (st != MADRIP_OK) {
         madrip_accuraterip_free(d);
-        return st;
+        return NULL;
     }
-    *db = d;
     madrip_clear_error(err);
-    return MADRIP_OK;
+    return d;
 }
 
 void madrip_accuraterip_verify(const madrip_accuraterip *db, int number,

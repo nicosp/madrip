@@ -48,6 +48,16 @@ static int failures;
         }                                                                    \
     } while (0)
 
+/* A constructor's call: what it makes, set in @var, NULL a failure. */
+#define CHECK_NEW(var, call, err)                                              \
+    do {                                                                       \
+        if (!((var) = (call))) {                                               \
+            fprintf(stderr, "%s:%d: %s: %s\n", __FILE__, __LINE__, #call,      \
+                    (err).message);                                            \
+            failures++;                                                        \
+        }                                                                      \
+    } while (0)
+
 #define SECTOR 2352
 /* make_image.py's layout: (start, length) of each track's INDEX 01. */
 static const int32_t starts[] = {0, 0, 450, 1500};
@@ -196,15 +206,15 @@ static void test_options(madrip_ctx *ctx)
             o.offset_auto = false;
             o.offset = MADRIP_MAX_OFFSET + 1;
         }
-        CHECK(madrip_rip_new(ctx, &o, NULL, &rip, &err) ==
-              MADRIP_ERR_INVALID_ARGUMENT);
+        CHECK(!(rip = madrip_rip_new(ctx, &o, NULL, &err)) &&
+              err.status == MADRIP_ERR_INVALID_ARGUMENT);
         CHECK(rip == NULL);
     }
     /* The configure callback's error stops it. */
     options(&o, &s, "rip-work/bad");
     o.configure_output = refuse;
-    CHECK(madrip_rip_new(ctx, &o, NULL, &rip, &err) ==
-          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(!(rip = madrip_rip_new(ctx, &o, NULL, &err)) &&
+          err.status == MADRIP_ERR_INVALID_ARGUMENT);
     CHECK(strcmp(err.message, "no, thanks") == 0);
     /* Nothing is made before the rip runs. */
     CHECK(!exists("rip-work/bad"));
@@ -218,7 +228,7 @@ static void test_some(madrip_ctx *ctx)
     options(&o, &s, "rip-work/some");
     madrip_rip_callbacks cb = {&s, on_progress, NULL, on_message, on_done};
     madrip_rip *rip = NULL;
-    CHECK_OK(madrip_rip_new(ctx, &o, &cb, &rip, &err), err);
+    CHECK_NEW(rip, madrip_rip_new(ctx, &o, &cb, &err), err);
     if (!rip)
         return;
     CHECK(s.configured == 2);
@@ -287,7 +297,7 @@ static void test_whole(madrip_ctx *ctx)
     o.tags = tags;
     madrip_rip_callbacks cb = {&s, NULL, NULL, on_message, NULL};
     madrip_rip *rip = NULL;
-    CHECK_OK(madrip_rip_new(ctx, &o, &cb, &rip, &err), err);
+    CHECK_NEW(rip, madrip_rip_new(ctx, &o, &cb, &err), err);
     if (rip) {
         CHECK_OK(madrip_rip_open(rip, &err), err);
         CHECK_OK(madrip_rip_lookup(rip, &err), err);
@@ -299,7 +309,7 @@ static void test_whole(madrip_ctx *ctx)
               MADRIP_ERR_INVALID_ARGUMENT);
         madrip_rip_free(rip);
     }
-    CHECK_OK(madrip_rip_new(ctx, &o, &cb, &rip, &err), err);
+    CHECK_NEW(rip, madrip_rip_new(ctx, &o, &cb, &err), err);
     if (rip) {
         CHECK_OK(madrip_rip_open(rip, &err), err);
         CHECK_OK(madrip_rip_run(rip, NULL, &err), err);
@@ -328,7 +338,7 @@ static void test_cancel(madrip_ctx *ctx)
     s.stop_after = 3;
     madrip_rip_callbacks cb = {&s, on_progress, NULL, on_message, on_done};
     madrip_rip *rip = NULL;
-    CHECK_OK(madrip_rip_new(ctx, &o, &cb, &rip, &err), err);
+    CHECK_NEW(rip, madrip_rip_new(ctx, &o, &cb, &err), err);
     if (!rip)
         return;
     CHECK_OK(madrip_rip_open(rip, &err), err);
@@ -362,7 +372,7 @@ static void test_edits(madrip_ctx *ctx)
     o.formats = "pcm";
     o.naming = "%tracknumber%[ - %title%]";
     madrip_rip *rip = NULL;
-    CHECK_OK(madrip_rip_new(ctx, &o, NULL, &rip, &err), err);
+    CHECK_NEW(rip, madrip_rip_new(ctx, &o, NULL, &err), err);
     if (!rip)
         return;
     CHECK_OK(madrip_rip_open(rip, &err), err);
@@ -413,7 +423,7 @@ static void test_set_options(madrip_ctx *ctx)
     options(&o, &s, "rip-work/before");
     o.formats = "pcm";
     madrip_rip *rip = NULL;
-    CHECK_OK(madrip_rip_new(ctx, &o, NULL, &rip, &err), err);
+    CHECK_NEW(rip, madrip_rip_new(ctx, &o, NULL, &err), err);
     if (!rip)
         return;
     CHECK_OK(madrip_rip_open(rip, &err), err);
@@ -473,7 +483,7 @@ static void test_verify_methods(madrip_ctx *ctx)
     s.progress_track = -1;
     madrip_rip_callbacks cb = {&s, on_progress, NULL, on_message, NULL};
     madrip_rip *rip = NULL;
-    CHECK_OK(madrip_rip_new(ctx, &o, &cb, &rip, &err), err);
+    CHECK_NEW(rip, madrip_rip_new(ctx, &o, &cb, &err), err);
     if (!rip)
         return;
     CHECK_OK(madrip_rip_open(rip, &err), err);
@@ -502,7 +512,7 @@ int main(int argc, char **argv)
     }
     madrip_error err;
     madrip_ctx *ctx = NULL;
-    if (madrip_ctx_new(&ctx, &err) != MADRIP_OK) {
+    if (!(ctx = madrip_ctx_new(&err))) {
         fprintf(stderr, "%s\n", err.message);
         return 1;
     }

@@ -275,14 +275,18 @@ typedef struct madrip_rip_options {
  * "cover". */
 MADRIP_API void madrip_rip_options_init(madrip_rip_options *options);
 
-/** A session.  @p options and what it points to must stay as they are
+/**
+ * A session.  @p options and what it points to must stay as they are
  * while it lasts; @p callbacks is copied (NULL for none).  Errors:
  * MADRIP_ERR_INVALID_ARGUMENT for a format, template or other option
- * that is wrong, MADRIP_ERR_UNSUPPORTED for a format this build lacks. */
-MADRIP_API madrip_status madrip_rip_new(madrip_ctx *ctx,
-                                        const madrip_rip_options *options,
-                                        const madrip_rip_callbacks *callbacks,
-                                        madrip_rip **out, madrip_error *err);
+ * that is wrong, MADRIP_ERR_UNSUPPORTED for a format this build lacks.
+ * @return the session, which madrip_rip_free() frees, or NULL: why in
+ *   @p err.
+ */
+MADRIP_API madrip_rip *madrip_rip_new(madrip_ctx *ctx,
+                                      const madrip_rip_options *options,
+                                      const madrip_rip_callbacks *callbacks,
+                                      madrip_error *err);
 /** Free @p rip, closing its drive; NULL does nothing. */
 MADRIP_API void madrip_rip_free(madrip_rip *rip);
 

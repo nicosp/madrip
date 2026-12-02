@@ -133,11 +133,13 @@ MADRIP_API const madrip_provider_info *madrip_provider_find(const char *name);
 /** A provider to ask, made by madrip_provider_new(). */
 typedef struct madrip_provider madrip_provider;
 
-/** A provider using @p ctx, which must outlive it. */
-MADRIP_API madrip_status madrip_provider_new(madrip_ctx *ctx,
-                                             const char *name,
-                                             madrip_provider **provider,
-                                             madrip_error *err);
+/**
+ * A provider using @p ctx, which must outlive it.
+ * @return the provider, which madrip_provider_free() frees, or NULL: why
+ *   in @p err.
+ */
+MADRIP_API madrip_provider *
+madrip_provider_new(madrip_ctx *ctx, const char *name, madrip_error *err);
 /** Free @p provider; NULL does nothing. */
 MADRIP_API void madrip_provider_free(madrip_provider *provider);
 /** What @p provider is; NULL for NULL. */
@@ -161,26 +163,28 @@ MADRIP_API void madrip_provider_set_cancel(madrip_provider *provider,
  * NULL or "", not both): those with a medium of as many tracks as the
  * disc has audio tracks, none of them exact.  For when looking the disc
  * up finds nothing, or not the right release.  Finding nothing is not an
- * error.  MADRIP_ERR_UNSUPPORTED for a provider that cannot search
- * (madrip_provider_info.search).
+ * error: the list is then empty.  MADRIP_ERR_UNSUPPORTED for a provider
+ * that cannot search (madrip_provider_info.search).
+ * @return the releases found, which madrip_releases_free() frees, or
+ *   NULL: why in @p err.
  */
-MADRIP_API madrip_status madrip_provider_search(madrip_provider *provider,
-                                                const madrip_toc *toc,
-                                                const char *artist,
-                                                const char *title,
-                                                madrip_releases **releases,
-                                                madrip_error *err);
+MADRIP_API madrip_releases *madrip_provider_search(madrip_provider *provider,
+                                                   const madrip_toc *toc,
+                                                   const char *artist,
+                                                   const char *title,
+                                                   madrip_error *err);
 
 /**
  * Look the disc up.  @p drive is needed by providers that read the disc
  * (CD-Text); network providers only use @p toc.  Finding nothing is not an
- * error: @p *releases is then empty.
+ * error: the list is then empty.
+ * @return the releases found, which madrip_releases_free() frees, or
+ *   NULL: why in @p err.
  */
-MADRIP_API madrip_status madrip_provider_lookup(madrip_provider *provider,
-                                                madrip_drive *drive,
-                                                const madrip_toc *toc,
-                                                madrip_releases **releases,
-                                                madrip_error *err);
+MADRIP_API madrip_releases *madrip_provider_lookup(madrip_provider *provider,
+                                                   madrip_drive *drive,
+                                                   const madrip_toc *toc,
+                                                   madrip_error *err);
 
 /* ------------------------------------------------------------------ */
 /* Cover art                                                           */

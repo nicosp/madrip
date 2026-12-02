@@ -46,22 +46,22 @@ typedef struct madrip_accuraterip madrip_accuraterip;
  * @param server NULL for MADRIP_ACCURATERIP_SERVER.
  * @param cancel polled to cancel, or NULL.
  * @param opaque for @p cancel.
- * @param db the entries, which madrip_accuraterip_free() frees.
  * @param err where an error is reported, or NULL.
+ * @return the entries, which madrip_accuraterip_free() frees (none for a
+ *   disc it does not know), or NULL: why in @p err.
  */
-MADRIP_API madrip_status madrip_accuraterip_fetch(madrip_ctx *ctx,
-                                                  const madrip_toc *toc,
-                                                  const char *server,
-                                                  madrip_cancel_cb cancel,
-                                                  void *opaque,
-                                                  madrip_accuraterip **db,
-                                                  madrip_error *err);
+MADRIP_API madrip_accuraterip *
+madrip_accuraterip_fetch(madrip_ctx *ctx, const madrip_toc *toc,
+                         const char *server, madrip_cancel_cb cancel,
+                         void *opaque, madrip_error *err);
 
-/** Entries from a dBAR file's contents, as the server sends them. */
-MADRIP_API madrip_status madrip_accuraterip_parse(const void *data,
-                                                  size_t size,
-                                                  madrip_accuraterip **db,
-                                                  madrip_error *err);
+/**
+ * Entries from a dBAR file's contents, as the server sends them.
+ * @return the entries, which madrip_accuraterip_free() frees, or NULL: why
+ *   in @p err.
+ */
+MADRIP_API madrip_accuraterip *
+madrip_accuraterip_parse(const void *data, size_t size, madrip_error *err);
 
 /** Free @p db; NULL does nothing. */
 MADRIP_API void madrip_accuraterip_free(madrip_accuraterip *db);
