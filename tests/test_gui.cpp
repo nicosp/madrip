@@ -26,6 +26,8 @@
 #include <QTableWidget>
 #include <QToolButton>
 #include <QSignalSpy>
+#include <QTimer>
+#include <QApplication>
 #include <QTest>
 
 #include "aboutdialog.h"
@@ -559,9 +561,44 @@ void TestGui::editMetadata()
     QVERIFY(w.statusBar()->currentMessage().contains(QStringLiteral("date")));
     date->setText(QStringLiteral("2001-02"));
     QVERIFY(genre->property("problem").toString().isEmpty());
+
+    /* The settings changed, the disc read stays: WAV, not PCM, with the
+     * edits kept. */
+    bool saved = false;
+    QTimer settle;
+    settle.setInterval(50);
+    connect(&settle, &QTimer::timeout, &w, [&saved] {
+        auto *d = qobject_cast<SettingsDialog *>(
+            QApplication::activeModalWidget());
+        if (saved || !d)
+            return;
+        auto *formats = d->findChild<QListWidget *>(
+            QStringLiteral("output/format"));
+        for (int i = 0; formats && i < formats->count(); i++) {
+            QString f = formats->item(i)->data(Qt::UserRole).toString();
+            formats->item(i)->setCheckState(f == QLatin1String("wav")
+                                                ? Qt::Checked
+                                                : Qt::Unchecked);
+        }
+        saved = formats != nullptr;
+        d->findChild<QDialogButtonBox *>()
+            ->button(QDialogButtonBox::Save)
+            ->click();
+    });
+    settle.start();
+    w.findChild<QAction *>(QStringLiteral("settings"))->trigger();
+    settle.stop();
+    QVERIFY(saved);
+    QVERIFY(readFile(conf).contains("format = wav\n"));
+    QTRY_VERIFY(rip->isEnabled());
+    QCOMPARE(album->text(), QStringLiteral("Edited Album"));
+    QCOMPARE(table->item(1, 3)->text(), QStringLiteral("Edited Two"));
+    QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("Settings saved."));
+
     rip->trigger(); /* the whole disc, for its cue sheet */
     QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
-    QVERIFY(QFile::exists(QStringLiteral("gui-work/edited/02 - Edited Two.pcm")));
+    QVERIFY(QFile::exists(QStringLiteral("gui-work/edited/02 - Edited Two.wav")));
+    QVERIFY(!QFile::exists(QStringLiteral("gui-work/edited/02 - Edited Two.pcm")));
     QVERIFY(QFile::exists(
         QStringLiteral("gui-work/edited/The Testers - Edited Album.log")));
     QFile cue(QStringLiteral("gui-work/edited/The Testers - Edited Album.cue"));

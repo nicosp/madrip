@@ -130,6 +130,22 @@
             <translation type="unfinished">Μενού</translation>
         </message>
         <message>
+            <source>Settings saved.</source>
+            <translation type="unfinished">Οι ρυθμίσεις αποθηκεύτηκαν.</translation>
+        </message>
+        <message>
+            <source>Settings saved. The metadata providers changed: Refresh looks the disc up with them.</source>
+            <translation type="unfinished">Οι ρυθμίσεις αποθηκεύτηκαν. Οι πάροχοι μεταδεδομένων άλλαξαν: η Ανανέωση αναζητά τον δίσκο με αυτούς.</translation>
+        </message>
+        <message>
+            <source>The new settings need the disc read again: %1</source>
+            <translation type="unfinished">Οι νέες ρυθμίσεις χρειάζονται νέα ανάγνωση του δίσκου: %1</translation>
+        </message>
+        <message>
+            <source>Settings saved: refresh to rip with them.</source>
+            <translation type="unfinished">Οι ρυθμίσεις αποθηκεύτηκαν: ανανεώστε για να κάνετε rip με αυτές.</translation>
+        </message>
+        <message>
             <source>Look for drives again (a drive plugged in)</source>
             <translation type="unfinished">Αναζήτηση μονάδων ξανά (μια μονάδα που συνδέθηκε)</translation>
         </message>

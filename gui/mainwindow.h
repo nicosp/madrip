@@ -62,7 +62,7 @@ signals:
     void requestRead(const QString &device);
     void requestChoose(int index);
     void requestRip(const QVector<int> &tracks, const TagEdits &edits);
-    void requestForget();
+    void requestReconfigure();
     void requestEject(const QString &device);
     void requestSearch(const QString &artist, const QString &title);
     void requestVerify(const QString &cue);

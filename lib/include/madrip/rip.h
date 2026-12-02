@@ -273,6 +273,22 @@ MADRIP_API madrip_status madrip_rip_new(madrip_ctx *ctx,
                                         madrip_rip **out, madrip_error *err);
 MADRIP_API void madrip_rip_free(madrip_rip *rip);
 
+/**
+ * Change a session's options before it rips: the settings changed, the
+ * disc did not.  What it has read and found (the TOC, the releases, the
+ * one chosen, the tags set) stays; the formats are set up anew.  The
+ * device is not changed (the drive is open): @p options' is ignored.
+ * @p options and what it points to must stay as they are while the
+ * session lasts, as madrip_rip_new()'s; the old ones need not, once this
+ * returns MADRIP_OK.  On an error the session is as it was.  The
+ * providers are asked only by madrip_rip_lookup(): to ask new ones, call
+ * it again.  MADRIP_ERR_INVALID_ARGUMENT once it has ripped, and as
+ * madrip_rip_new() for the options.
+ */
+MADRIP_API madrip_status madrip_rip_set_options(madrip_rip *rip,
+                                                const madrip_rip_options *options,
+                                                madrip_error *err);
+
 /** Open the drive or image and read its TOC. */
 MADRIP_API madrip_status madrip_rip_open(madrip_rip *rip, madrip_error *err);
 MADRIP_API madrip_drive *madrip_rip_drive(const madrip_rip *rip);

@@ -402,6 +402,50 @@ static void test_edits(madrip_ctx *ctx)
     madrip_rip_free(rip);
 }
 
+/* The settings changed after the disc was read and its tags edited:
+ * the session takes the new options and keeps the rest; a bad change
+ * leaves it as it was; after the rip, none. */
+static void test_set_options(madrip_ctx *ctx)
+{
+    madrip_error err;
+    madrip_rip_options o, o2, bad;
+    struct seen s = {0};
+    options(&o, &s, "rip-work/before");
+    o.formats = "pcm";
+    madrip_rip *rip = NULL;
+    CHECK_OK(madrip_rip_new(ctx, &o, NULL, &rip, &err), err);
+    if (!rip)
+        return;
+    CHECK_OK(madrip_rip_open(rip, &err), err);
+    CHECK_OK(madrip_rip_lookup(rip, &err), err);
+    madrip_tags *two = madrip_tags_new();
+    madrip_tags_set(two, "TITLE", "Edited Two");
+    CHECK_OK(madrip_rip_set_track_tags(rip, 2, two, &err), err);
+    madrip_tags_free(two);
+
+    bad = o;
+    bad.formats = "wav,nonesuch";
+    CHECK(madrip_rip_set_options(rip, &bad, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    bad = o;
+    bad.naming = "$if(";
+    CHECK(madrip_rip_set_options(rip, &bad, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+
+    options(&o2, &s, "rip-work/after");
+    o2.formats = "wav";
+    o2.naming = "%tracknumber%[ - %title%]";
+    o2.device = "elsewhere.cue"; /* ignored: the drive is open */
+    CHECK_OK(madrip_rip_set_options(rip, &o2, &err), err);
+    CHECK_OK(madrip_rip_run(rip, NULL, &err), err);
+    CHECK(exists("rip-work/after/01 - First.wav"));
+    CHECK(exists("rip-work/after/02 - Edited Two.wav"));
+    CHECK(!exists("rip-work/before/01.pcm"));
+    CHECK(madrip_rip_set_options(rip, &o2, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    madrip_rip_free(rip);
+}
+
 /* The method names, parsed; a rip of the image with none: every track
  * read, none verified (no database asked), and the progress never goes
  * back. */
@@ -467,6 +511,7 @@ int main(int argc, char **argv)
     test_whole(ctx);
     test_cancel(ctx);
     test_edits(ctx);
+    test_set_options(ctx);
     test_verify_methods(ctx);
     madrip_ctx_free(ctx);
     free(disc);

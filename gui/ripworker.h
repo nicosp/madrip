@@ -91,8 +91,10 @@ public slots:
     /* Rip the tracks numbered, with @edits over the release's tags, then
      * let the session go: trackDone for each, then ripped or failed. */
     void rip(const QVector<int> &tracks, const TagEdits &edits);
-    /* Let the session go: the settings it was made from change. */
-    void forget();
+    /* The settings changed (and were read again): the session takes them,
+     * keeping the disc, its releases and the tags edited; reconfigured,
+     * or, where they will not do, the session let go and why. */
+    void reconfigure();
     /* Search MusicBrainz by artist and title (either empty): searched,
      * with every release (those found last), how many were found, or -1
      * and why not. */
@@ -107,6 +109,8 @@ public slots:
     void repairRip(const QString &cue, const QString &dir);
 
 signals:
+    /* reconfigure()'s answer: @kept, or the session let go and @error. */
+    void reconfigured(bool kept, const QString &error);
     /* What the reading of a disc is doing, for the window to say. */
     void stage(const QString &text);
     void ejected();

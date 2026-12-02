@@ -266,9 +266,25 @@ void RipWorker::search(const QString &artist, const QString &title)
                                                  : QString::fromUtf8(err.message));
 }
 
-void RipWorker::forget()
+void RipWorker::reconfigure()
 {
-    closeSession();
+    if (!rip_)
+        return;
+    madrip_rip_options o;
+    madrip_error err;
+    madrip_status st = madrip_settings_rip_options(settings_, &o, &err);
+    if (!device_.isEmpty())
+        o.device = device_.constData();
+    if (st == MADRIP_OK)
+        st = madrip_rip_set_options(rip_, &o, &err);
+    if (st != MADRIP_OK) {
+        /* Its options point into the settings as they were: gone. */
+        closeSession();
+        emit reconfigured(false, QString::fromUtf8(err.message));
+        return;
+    }
+    options_ = o;
+    emit reconfigured(true, QString());
 }
 
 void RipWorker::eject(const QString &device)

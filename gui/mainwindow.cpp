@@ -397,7 +397,20 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     connect(this, &MainWindow::requestRead, worker_, &RipWorker::readDisc);
     connect(this, &MainWindow::requestChoose, worker_, &RipWorker::choose);
     connect(this, &MainWindow::requestRip, worker_, &RipWorker::rip);
-    connect(this, &MainWindow::requestForget, worker_, &RipWorker::forget);
+    connect(this, &MainWindow::requestReconfigure, worker_,
+            &RipWorker::reconfigure);
+    connect(worker_, &RipWorker::reconfigured, this,
+            [this](bool kept, const QString &error) {
+                if (kept)
+                    return;
+                canRip_ = false;
+                setBusy(false);
+                onMessage(MADRIP_LOG_WARNING,
+                          tr("The new settings need the disc read again: %1")
+                              .arg(error));
+                statusBar()->showMessage(
+                    tr("Settings saved: refresh to rip with them."));
+            });
     connect(this, &MainWindow::requestEject, worker_, &RipWorker::eject);
     connect(worker_, &RipWorker::ejected, this, &MainWindow::onEjected);
     connect(worker_, &RipWorker::cover, this, &MainWindow::onCover);
@@ -1144,13 +1157,22 @@ void MainWindow::editSettings()
     SettingsDialog dialog(ctx_, readPath, writePath, this);
     if (dialog.exec() != QDialog::Accepted)
         return;
-    /* The session was made from the old settings. */
-    emit requestForget();
-    canRip_ = false;
+    /* The disc read stays: the session takes the new settings (the
+     * worker's queue keeps them before any rip asked after). */
+    QByteArray providers = madrip_settings_get(settings_, "metadata",
+                                               "providers", nullptr);
     loadSettings();
+    if (canRip_)
+        emit requestReconfigure();
     setBusy(false);
-    statusBar()->showMessage(tr("Settings saved: read the disc again to rip "
-                                "with them."));
+    if (canRip_ && providers != QByteArray(madrip_settings_get(
+                                    settings_, "metadata", "providers",
+                                    nullptr)))
+        statusBar()->showMessage(tr("Settings saved. The metadata providers "
+                                    "changed: Refresh looks the disc up "
+                                    "with them."));
+    else
+        statusBar()->showMessage(tr("Settings saved."));
 }
 
 void MainWindow::showAbout()

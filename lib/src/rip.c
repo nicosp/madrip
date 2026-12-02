@@ -339,6 +339,80 @@ madrip_status madrip_rip_new(madrip_ctx *ctx,
     return MADRIP_OK;
 }
 
+madrip_status madrip_rip_set_options(madrip_rip *r,
+                                     const madrip_rip_options *options,
+                                     madrip_error *err)
+{
+    if (!r || !options)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no rip or options");
+    if (r->ran)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "the disc is ripped already: its options "
+                                "are past changing");
+#ifndef MADRIP_HAVE_ISO9660
+    if (options->data_tracks == MADRIP_DATA_DIRECTORY)
+        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
+                                "this madrip was built without libiso9660, "
+                                "which copies a data track's files out");
+#endif
+    if (!options->offset_auto && (options->offset < -MADRIP_MAX_OFFSET ||
+                                  options->offset > MADRIP_MAX_OFFSET))
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "the read offset is -%d to %d samples, not "
+                                "%d", MADRIP_MAX_OFFSET, MADRIP_MAX_OFFSET,
+                                (int)options->offset);
+
+    /* The new formats set up apart, so that an error leaves the session
+     * as it was. */
+    madrip_rip *t = calloc(1, sizeof(*t));
+    if (!t)
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    t->ctx = r->ctx;
+    t->o = *options;
+    madrip_tags *tags = NULL;
+    madrip_status st = MADRIP_OK;
+    if (options->tags && !(tags = checked_copy(options->tags, err)))
+        st = err ? err->status : MADRIP_ERR_INVALID_ARGUMENT;
+    if (st == MADRIP_OK)
+        st = setup_outputs(t, err);
+    if (st != MADRIP_OK) {
+        for (size_t i = 0; i < t->output_count; i++) {
+            madrip_output_free(t->outputs[i]);
+            free(t->dirs[i]);
+        }
+        madrip_template_free(t->naming);
+        madrip_tags_free(tags);
+        free(t);
+        return st;
+    }
+
+    for (size_t i = 0; i < r->output_count; i++) {
+        madrip_output_free(r->outputs[i]);
+        free(r->dirs[i]);
+        r->outputs[i] = NULL;
+        r->dirs[i] = NULL;
+    }
+    madrip_template_free(r->naming);
+    madrip_tags_free(r->option_tags);
+    for (size_t i = 0; i < t->output_count; i++) {
+        r->outputs[i] = t->outputs[i];
+        r->dirs[i] = t->dirs[i];
+    }
+    r->output_count = t->output_count;
+    r->to_stdout = t->to_stdout;
+    r->naming = t->naming;
+    free(t);
+
+    const char *device = r->o.device; /* the drive open */
+    r->o = *options;
+    r->o.device = device;
+    r->option_tags = tags;
+    r->o.tags = tags;
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
+
 void madrip_rip_free(madrip_rip *r)
 {
     if (!r)
