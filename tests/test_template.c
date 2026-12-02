@@ -220,8 +220,8 @@ int main(void)
     char base[] = "template-dirs";
     char file[128];
     snprintf(file, sizeof(file), "%s/a/b/c.flac", base);
-    CHECK(madrip_make_parent_dirs(file, &err) == MADRIP_OK);
-    CHECK(madrip_make_parent_dirs(file, &err) == MADRIP_OK); /* again */
+    CHECK(madrip_path_make_parents(file, &err) == MADRIP_OK);
+    CHECK(madrip_path_make_parents(file, &err) == MADRIP_OK); /* again */
     FILE *f = fopen(file, "wb");
     CHECK(f != NULL);
     if (f)

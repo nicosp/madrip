@@ -532,7 +532,7 @@ static madrip_status write_rip(const madrip_repair_options *o,
         free(p);
     }
     if (st == MADRIP_OK &&
-        ((st = madrip_make_parent_dirs(cue_out, err)) != MADRIP_OK ||
+        ((st = madrip_path_make_parents(cue_out, err)) != MADRIP_OK ||
          (st = copy_file(o->cue, cue_out, err)) != MADRIP_OK ||
          !add_written(r, cue_out)))
         if (st == MADRIP_OK)
@@ -554,7 +554,7 @@ static madrip_status write_rip(const madrip_repair_options *o,
         if (cf->kind != FILE_SKIP && last > 0)
             fixes_in(fixes, count, first > 0 ? (uint64_t)first : 0,
                      (uint64_t)last, &a, &b);
-        if ((st = madrip_make_parent_dirs(path, err)) != MADRIP_OK) {
+        if ((st = madrip_path_make_parents(path, err)) != MADRIP_OK) {
             free(path);
             break;
         }

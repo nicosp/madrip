@@ -111,6 +111,18 @@ The tests follow a few rules, and new tests must too:
   `madrip_error`, and log messages go to the context's handler. Every
   public declaration in `lib/include/madrip/` has a comment that says
   what it does.
+- **Names** in the libraries' API:
+  - functions `madrip_<subsystem>_<verb>`: `madrip_rip_run`,
+    `madrip_drive_open`, `madrip_tags_set`; a subsystem is a module's
+    (`madrip_ctdb_`, `madrip_offset_`, `madrip_vocab_`) or an object's
+    (`madrip_writer_`, `madrip_release_`), and lives in one header;
+  - types `madrip_<thing>`, opaque where they can be: `madrip_rip`,
+    `madrip_verify_report`; macros and enum values `MADRIP_<THING>`;
+  - `_new` and `_free` make and free an object (`_free` takes NULL);
+    `_init` fills an options struct with the defaults, to change after;
+  - libmadrip-app's are `madrip_config_`, `madrip_settings_` or, for the
+    rest, `madrip_app_`;
+  - `madrip_version()` alone stands outside a subsystem.
 - **Headers include what they use, never an umbrella.** `madrip/madrip.h`
   and `madrip-app/madrip-app.h` gather the libraries for programs; no
   other header includes them, but `madrip/core.h` (the context, errors,

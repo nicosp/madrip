@@ -15,7 +15,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     madrip_rip_log *log = malloc(sizeof(*log));
     if (log) {
         madrip_error err;
-        madrip_rip_log_parse(data, size, log, &err);
+        madrip_log_parse(data, size, log, &err);
     }
     free(log);
     return 0;

@@ -254,7 +254,7 @@ typedef enum madrip_config_place {
  * (malloc'd; free it): *path is NULL past the last.  The file need not
  * exist.
  * 1. @p program_dir/madrip.conf, if @p program_dir is not NULL
- *    (madrip_program_dir());
+ *    (madrip_app_program_dir());
  * 2. the user's, madrip_config_user_path(), if there is a home directory;
  * 3. the system's:
  *    - Windows: `%PROGRAMDATA%\madrip\madrip.conf`
@@ -300,7 +300,8 @@ MADRIP_APP_API madrip_status madrip_config_user_path(char **path,
  * (malloc'd; free it).  Errors: MADRIP_ERR_UNSUPPORTED where the system
  * does not say (OpenBSD, say).
  */
-MADRIP_APP_API madrip_status madrip_program_dir(char **dir, madrip_error *err);
+MADRIP_APP_API madrip_status madrip_app_program_dir(char **dir,
+                                                    madrip_error *err);
 
 /** @p value with a "~/" at its start made the home directory
  * (malloc'd; free it). */

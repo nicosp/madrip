@@ -29,8 +29,8 @@ extern "C" {
  * and EDC.  Each line ends in '\n'.  malloc'd (free() it); NULL when out
  * of memory.
  */
-MADRIP_APP_API char *madrip_report_track(const madrip_rip_track *track,
-                                         bool replaygain);
+MADRIP_APP_API char *madrip_app_report_track(const madrip_rip_track *track,
+                                             bool replaygain);
 
 #ifdef __cplusplus
 }

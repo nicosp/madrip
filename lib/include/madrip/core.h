@@ -136,6 +136,17 @@ MADRIP_API void madrip_ctx_set_log_handler(madrip_ctx *ctx,
                                            madrip_log_cb handler,
                                            void *opaque);
 
+/**
+ * The User-Agent of the context's HTTP requests, by default
+ * "madrip/VERSION ( https://github.com/nicosp/madrip )".  MusicBrainz asks
+ * for the application's name, version and a contact URL or e-mail address
+ * in it: an application built on libmadrip should give its own.  NULL
+ * restores the default.
+ */
+MADRIP_API madrip_status madrip_ctx_set_user_agent(madrip_ctx *ctx,
+                                                   const char *user_agent,
+                                                   madrip_error *err);
+
 /* ------------------------------------------------------------------ */
 /* Drives and disc images                                              */
 /* ------------------------------------------------------------------ */
@@ -145,18 +156,17 @@ typedef struct madrip_drive madrip_drive;
 
 /**
  * List the CD drives found.  @p *devices is set to a NULL-terminated array
- * of device names (possibly empty), which madrip_device_list_free() frees.
+ * of device names (possibly empty), which madrip_drive_list_free() frees.
  */
-MADRIP_API madrip_status madrip_list_devices(madrip_ctx *ctx,
-                                             char ***devices,
-                                             madrip_error *err);
-/** Free a list of madrip_list_devices(); NULL does nothing. */
-MADRIP_API void madrip_device_list_free(char **devices);
+MADRIP_API madrip_status madrip_drive_list(madrip_ctx *ctx, char ***devices,
+                                           madrip_error *err);
+/** Free a list of madrip_drive_list(); NULL does nothing. */
+MADRIP_API void madrip_drive_list_free(char **devices);
 
 /**
  * Open a drive, or a disc image (.cue, .bin, .toc or .nrg), for @p ctx,
  * which must outlive it.
- * @param device a device name as madrip_list_devices() gives them, an
+ * @param device a device name as madrip_drive_list() gives them, an
  *   image's path, or NULL (or "") for the default drive, as libcdio
  *   finds it.
  * @param ctx the context, which must outlive the drive.
@@ -176,8 +186,8 @@ MADRIP_API void madrip_drive_close(madrip_drive *drive);
  * madrip_drive of it open, which would read a disc no longer there.
  * MADRIP_ERR_UNSUPPORTED for a disc image, which has no tray.
  */
-MADRIP_API madrip_status madrip_eject(madrip_ctx *ctx, const char *device,
-                                      madrip_error *err);
+MADRIP_API madrip_status madrip_drive_eject(madrip_ctx *ctx, const char *device,
+                                            madrip_error *err);
 
 /** The device name or image path the drive was opened with. */
 MADRIP_API const char *madrip_drive_device(const madrip_drive *drive);

@@ -252,9 +252,9 @@ static void normalize(const char *in, size_t n, char *out, size_t size)
     out[o] = '\0';
 }
 
-bool madrip_drive_offset_find(const void *data, size_t size,
-                              const madrip_drive_info *info, int32_t *offset,
-                              uint32_t *submissions)
+bool madrip_offset_find(const void *data, size_t size,
+                        const madrip_drive_info *info, int32_t *offset,
+                        uint32_t *submissions)
 {
     if (!data || !info || !info->vendor[0])
         return false;
@@ -277,14 +277,11 @@ bool madrip_drive_offset_find(const void *data, size_t size,
 }
 
 /* The list is fetched once per context and server. */
-madrip_status madrip_drive_offset_lookup(madrip_ctx *ctx,
-                                         const madrip_drive_info *info,
-                                         const char *server,
-                                         madrip_cancel_cb cancel,
-                                         void *opaque, bool *found,
-                                         int32_t *offset,
-                                         uint32_t *submissions,
-                                         madrip_error *err)
+madrip_status madrip_offset_lookup(madrip_ctx *ctx,
+                                   const madrip_drive_info *info,
+                                   const char *server, madrip_cancel_cb cancel,
+                                   void *opaque, bool *found, int32_t *offset,
+                                   uint32_t *submissions, madrip_error *err)
 {
     if (!ctx || !info || !found)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
@@ -298,9 +295,8 @@ madrip_status madrip_drive_offset_lookup(madrip_ctx *ctx,
     madrip_mutex_lock(&ctx->lock);
     bool cached = ctx->offsets_data && strcmp(ctx->offsets_server, server) == 0;
     if (cached)
-        *found = madrip_drive_offset_find(ctx->offsets_data,
-                                          ctx->offsets_size, info, offset,
-                                          submissions);
+        *found = madrip_offset_find(ctx->offsets_data, ctx->offsets_size, info,
+                                    offset, submissions);
     madrip_mutex_unlock(&ctx->lock);
     if (cached) {
         madrip_clear_error(err);
@@ -324,8 +320,7 @@ madrip_status madrip_drive_offset_lookup(madrip_ctx *ctx,
         return st;
     }
 
-    *found = madrip_drive_offset_find(res.body, res.size, info, offset,
-                                      submissions);
+    *found = madrip_offset_find(res.body, res.size, info, offset, submissions);
     /* Keep it, unless another thread got there first. */
     madrip_mutex_lock(&ctx->lock);
     if (!ctx->offsets_data || strcmp(ctx->offsets_server, server) != 0) {

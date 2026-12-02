@@ -277,8 +277,8 @@ static void parse_madrip_log(char *text, madrip_rip_log *log)
     }
 }
 
-madrip_status madrip_rip_log_parse(const void *data, size_t size,
-                                   madrip_rip_log *log, madrip_error *err)
+madrip_status madrip_log_parse(const void *data, size_t size,
+                               madrip_rip_log *log, madrip_error *err)
 {
     if (!log || (!data && size))
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
@@ -879,7 +879,7 @@ madrip_status ripfiles_load(const char *cue, const char *log_path,
         if ((st = ripfiles_read_whole(rf->log_path, &text, &size, err)) !=
             MADRIP_OK)
             goto fail;
-        st = madrip_rip_log_parse(text, size, parsed, err);
+        st = madrip_log_parse(text, size, parsed, err);
         free(text);
         text = NULL;
         if (st != MADRIP_OK) {

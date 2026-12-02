@@ -108,7 +108,7 @@ static char *program_path(void)
 #endif
 }
 
-madrip_status madrip_program_dir(char **dir, madrip_error *err)
+madrip_status madrip_app_program_dir(char **dir, madrip_error *err)
 {
     if (!dir)
         return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,

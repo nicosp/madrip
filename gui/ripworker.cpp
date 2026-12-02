@@ -162,7 +162,7 @@ void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
         r.paths << QString::fromUtf8(t->paths[i]);
     auto *self = static_cast<RipWorker *>(opaque);
     /* The track's report, as the command line prints it, for the log. */
-    if (char *report = madrip_report_track(t, self->options_.replaygain)) {
+    if (char *report = madrip_app_report_track(t, self->options_.replaygain)) {
         emit self->message(MADRIP_LOG_INFO,
                            QString::fromUtf8(report).trimmed());
         free(report);
@@ -333,7 +333,7 @@ void RipWorker::eject(const QString &device)
     closeSession(); /* it would read a disc no longer there */
     QByteArray d = device.toUtf8();
     madrip_error err;
-    if (madrip_eject(ctx_, d.isEmpty() ? nullptr : d.constData(), &err) ==
+    if (madrip_drive_eject(ctx_, d.isEmpty() ? nullptr : d.constData(), &err) ==
         MADRIP_OK)
         emit ejected();
     else
@@ -461,8 +461,8 @@ void RipWorker::verifyRip(const QString &cue)
     if (!checkOptions(&o))
         return;
     QByteArray path = cue.toUtf8();
-    madrip_files_options fo;
-    madrip_files_options_init(&fo);
+    madrip_verify_options fo;
+    madrip_verify_options_init(&fo);
     fo.cue = path.constData();
     for (int i = 0; i < o.verify_count; i++)
         fo.verify[i] = o.verify[i];
@@ -473,7 +473,7 @@ void RipWorker::verifyRip(const QString &cue)
     fo.cancel_opaque = this;
     fo.progress = onFilesProgress;
     fo.progress_opaque = this;
-    madrip_files_report *r = nullptr;
+    madrip_verify_report *r = nullptr;
     madrip_error err;
     madrip_status st = madrip_verify_files(ctx_, &fo, &r, &err);
     if (st != MADRIP_OK) {
@@ -486,7 +486,7 @@ void RipWorker::verifyRip(const QString &cue)
                      : tr("Verifying %1, the TOC from its cue sheet (no log): "
                           "an audio-only disc is assumed").arg(cue));
     for (size_t i = 0; i < r->count; i++) {
-        const madrip_file_track *t = &r->tracks[i];
+        const madrip_verify_track *t = &r->tracks[i];
         QString line = tr("Track %1: ").arg(t->number, 2, 10, QLatin1Char('0'));
         if (t->deemphasized)
             line += tr("de-emphasised when written, so not checked");
@@ -506,7 +506,7 @@ void RipWorker::verifyRip(const QString &cue)
         emit message(bad ? MADRIP_LOG_WARNING : MADRIP_LOG_INFO, line);
     }
     for (size_t i = 0; i < r->data_count; i++) {
-        const madrip_file_data_track *d = &r->data[i];
+        const madrip_verify_data_track *d = &r->data[i];
         QString line = tr("Track %1: data, ").arg(d->number, 2, 10,
                                                   QLatin1Char('0'));
         bool bad = false;
@@ -546,7 +546,7 @@ void RipWorker::verifyRip(const QString &cue)
     if (r->data_problems)
         summary += tr(", %1 data tracks not as they were ripped")
                        .arg(r->data_problems);
-    madrip_files_report_free(r);
+    madrip_verify_report_free(r);
     emit checked(summary, ok);
 }
 

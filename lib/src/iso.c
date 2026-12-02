@@ -657,7 +657,7 @@ madrip_status madrip_iso_extract(const char *iso_path, const char *directory,
     struct extract x = {iso, &res, malloc((size_t)READ_BLOCKS * ISO_BLOCKSIZE),
                         0};
     madrip_status st =
-        x.buf ? madrip_make_parent_dirs(directory, err) : MADRIP_ERR_NO_MEMORY;
+        x.buf ? madrip_path_make_parents(directory, err) : MADRIP_ERR_NO_MEMORY;
     if (!x.buf)
         madrip_set_error(err, st, "out of memory");
     if (st == MADRIP_OK)

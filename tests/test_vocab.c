@@ -24,7 +24,7 @@ static void good(const char *key, const char *value, const char *spelt)
 {
     char out[128];
     madrip_error err;
-    madrip_status st = madrip_tag_check(key, value, out, sizeof(out), &err);
+    madrip_status st = madrip_vocab_check(key, value, out, sizeof(out), &err);
     if (st != MADRIP_OK || strcmp(out, spelt) != 0) {
         fprintf(stderr, "%s=%s: %s, \"%s\" (wanted \"%s\")\n", key, value,
                 st == MADRIP_OK ? "ok" : err.message,
@@ -36,7 +36,7 @@ static void good(const char *key, const char *value, const char *spelt)
 static void bad(const char *key, const char *value)
 {
     madrip_error err;
-    if (madrip_tag_check(key, value, NULL, 0, &err) !=
+    if (madrip_vocab_check(key, value, NULL, 0, &err) !=
         MADRIP_ERR_INVALID_ARGUMENT) {
         fprintf(stderr, "%s=%s: taken\n", key, value);
         failures++;
@@ -86,17 +86,17 @@ int main(void)
 
     /* The lists, for completion: sorted, as the checks search them. */
     const char *const *values = NULL;
-    size_t n = madrip_tag_vocabulary("GENRE", &values);
+    size_t n = madrip_vocab_get("GENRE", &values);
     CHECK(n > 2000 && values);
     for (size_t i = 1; values && i < n; i++)
         CHECK(strcmp(values[i - 1], values[i]) < 0);
-    CHECK(madrip_tag_vocabulary("TITLE", &values) == 0 && !values);
-    CHECK(madrip_tag_vocabulary("RELEASESTATUS", NULL) == 7);
+    CHECK(madrip_vocab_get("TITLE", &values) == 0 && !values);
+    CHECK(madrip_vocab_get("RELEASESTATUS", NULL) == 7);
 
     /* Too small a buffer. */
     char small[4];
     madrip_error err;
-    CHECK(madrip_tag_check("GENRE", "rock", small, sizeof(small), &err) ==
+    CHECK(madrip_vocab_check("GENRE", "rock", small, sizeof(small), &err) ==
           MADRIP_ERR_INVALID_ARGUMENT);
 
     if (failures)

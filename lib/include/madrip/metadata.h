@@ -182,17 +182,6 @@ MADRIP_API madrip_status madrip_provider_lookup(madrip_provider *provider,
                                                 madrip_releases **releases,
                                                 madrip_error *err);
 
-/**
- * The User-Agent of the context's HTTP requests, by default
- * "madrip/VERSION ( https://github.com/nicosp/madrip )".  MusicBrainz asks
- * for the application's name, version and a contact URL or e-mail address
- * in it: an application built on libmadrip should give its own.  NULL
- * restores the default.
- */
-MADRIP_API madrip_status madrip_ctx_set_user_agent(madrip_ctx *ctx,
-                                                   const char *user_agent,
-                                                   madrip_error *err);
-
 /* ------------------------------------------------------------------ */
 /* Cover art                                                           */
 /* ------------------------------------------------------------------ */

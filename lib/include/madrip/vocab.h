@@ -35,8 +35,7 @@ extern "C" {
  * The values @p key takes, sorted, in @p *values (for completion, say);
  * 0 if it has no list (free-form, or a format such as DATE's).
  */
-MADRIP_API size_t madrip_tag_vocabulary(const char *key,
-                                        const char *const **values);
+MADRIP_API size_t madrip_vocab_get(const char *key, const char *const **values);
 
 /**
  * Check @p value for @p key.  When @p out is not NULL, it gets the value
@@ -46,9 +45,9 @@ MADRIP_API size_t madrip_tag_vocabulary(const char *key,
  * MADRIP_ERR_INVALID_ARGUMENT, with why, for a value MusicBrainz would
  * not take.
  */
-MADRIP_API madrip_status madrip_tag_check(const char *key, const char *value,
-                                          char *out, size_t size,
-                                          madrip_error *err);
+MADRIP_API madrip_status madrip_vocab_check(const char *key, const char *value,
+                                            char *out, size_t size,
+                                            madrip_error *err);
 
 #ifdef __cplusplus
 }

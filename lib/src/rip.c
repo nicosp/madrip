@@ -701,9 +701,9 @@ static madrip_tags *checked_copy(const madrip_tags *tags, madrip_error *err)
     const char *key, *value;
     for (size_t i = 0; copy && madrip_tags_at(tags, i, &key, &value); i++) {
         char *spelt = malloc(strlen(value) + 1);
-        bool ok = spelt && madrip_tag_check(key, value, spelt,
-                                            strlen(value) + 1, err) ==
-                               MADRIP_OK;
+        bool ok =
+            spelt && madrip_vocab_check(key, value, spelt, strlen(value) + 1,
+                                        err) == MADRIP_OK;
         if (ok && !madrip_tags_add(copy, key, spelt)) {
             madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
             ok = false;
@@ -911,7 +911,7 @@ static madrip_status resolve_offset(madrip_rip *r, madrip_error *err)
     bool found = false;
     uint32_t submissions = 0;
     if (madrip_drive_get_info(r->drive, &info, &e) == MADRIP_OK) {
-        madrip_status st = madrip_drive_offset_lookup(
+        madrip_status st = madrip_offset_lookup(
             r->ctx, &info, r->o.accuraterip_server, cancelled, r, &found,
             &r->offset, &submissions, &e);
         if (st == MADRIP_ERR_CANCELLED)
@@ -1307,7 +1307,7 @@ static madrip_status track_paths(madrip_rip *r, struct ripped *done,
         if (!done->paths[i])
             return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
                                     "out of memory");
-        if ((st = madrip_make_parent_dirs(done->paths[i], err)) != MADRIP_OK)
+        if ((st = madrip_path_make_parents(done->paths[i], err)) != MADRIP_OK)
             return st;
     }
     return MADRIP_OK;
@@ -1829,7 +1829,7 @@ static madrip_status rip_image(madrip_rip *r, madrip_error *err)
         if (!r->image_paths[i])
             st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
         else if (!r->to_stdout)
-            st = madrip_make_parent_dirs(r->image_paths[i], err);
+            st = madrip_path_make_parents(r->image_paths[i], err);
     }
     free(name);
     if (st != MADRIP_OK)
@@ -2501,7 +2501,7 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
 
     memset(d, 0, sizeof(*d));
     d->paths[0] = path;
-    FILE *f = madrip_make_parent_dirs(path, err) == MADRIP_OK
+    FILE *f = madrip_path_make_parents(path, err) == MADRIP_OK
                   ? madrip_fopen(path, "wb")
                   : NULL;
     if (!f) {
@@ -2679,7 +2679,7 @@ static madrip_status write_reports(madrip_rip *r, bool whole,
         }
 
         snprintf(path, n, "%s/%s.log", dir, log_name ? log_name : name);
-        FILE *f = madrip_make_parent_dirs(path, err) == MADRIP_OK
+        FILE *f = madrip_path_make_parents(path, err) == MADRIP_OK
                       ? madrip_fopen(path, "wb")
                       : NULL;
         bool ok = f && fwrite(log.s, 1, log.len, f) == log.len &&
@@ -2816,7 +2816,7 @@ madrip_status madrip_rip_run(madrip_rip *r, const bool *selected,
     madrip_status st;
     for (size_t i = 0; i < r->output_count && !r->to_stdout; i++) {
         char *dot = join_dir(r->dirs[i], ".");
-        st = dot ? madrip_make_parent_dirs(dot, err) : MADRIP_ERR_NO_MEMORY;
+        st = dot ? madrip_path_make_parents(dot, err) : MADRIP_ERR_NO_MEMORY;
         free(dot);
         if (st != MADRIP_OK)
             return st == MADRIP_ERR_NO_MEMORY

@@ -283,19 +283,19 @@ static void test_drive_offsets(const char *server)
     snprintf(url, sizeof(url), "%s/ar", server);
     /* Twice: the second from the context's copy. */
     for (int i = 0; i < 2; i++) {
-        CHECK_OK(madrip_drive_offset_lookup(ctx, &info, url, NULL, NULL,
-                                            &found, &offset, &submissions,
-                                            &err), err);
+        CHECK_OK(madrip_offset_lookup(ctx, &info, url, NULL, NULL, &found,
+                                      &offset, &submissions, &err),
+                 err);
         CHECK(found && offset == 48 && submissions == 255);
     }
     strcpy(info.model, "DVD RW AD-9999");
-    CHECK_OK(madrip_drive_offset_lookup(ctx, &info, url, NULL, NULL, &found,
-                                        &offset, NULL, &err), err);
+    CHECK_OK(madrip_offset_lookup(ctx, &info, url, NULL, NULL, &found, &offset,
+                                  NULL, &err),
+             err);
     CHECK(!found);
     snprintf(url, sizeof(url), "%s/unknown-ar", server);
-    CHECK(madrip_drive_offset_lookup(ctx, &info, url, NULL, NULL, &found,
-                                     &offset, NULL, &err) ==
-          MADRIP_ERR_NETWORK);
+    CHECK(madrip_offset_lookup(ctx, &info, url, NULL, NULL, &found, &offset,
+                               NULL, &err) == MADRIP_ERR_NETWORK);
 }
 
 static bool cancel_now(void *opaque)
