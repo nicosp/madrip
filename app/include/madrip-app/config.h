@@ -252,7 +252,7 @@ typedef enum madrip_config_place {
  *    (madrip_program_dir());
  * 2. the user's, madrip_config_user_path(), if there is a home directory;
  * 3. the system's:
- *    - Windows: %PROGRAMDATA%\madrip\madrip.conf
+ *    - Windows: `%PROGRAMDATA%\madrip\madrip.conf`
  *    - macOS: /Library/Application Support/madrip/madrip.conf
  *    - others: madrip/madrip.conf in each directory of $XDG_CONFIG_DIRS
  *      (/etc/xdg if it is not set; relative ones are ignored);
@@ -280,7 +280,7 @@ MADRIP_APP_API madrip_status madrip_config_find(const char *program_dir,
 /**
  * Where a user's own configuration file goes, which need not exist yet
  * (malloc'd; free it).
- * - Windows: %APPDATA%\madrip\madrip.conf
+ * - Windows: `%APPDATA%\madrip\madrip.conf`
  * - elsewhere, $XDG_CONFIG_HOME/madrip/madrip.conf if that is set (and an
  *   absolute path), else
  * - macOS: ~/Library/Application Support/madrip/madrip.conf

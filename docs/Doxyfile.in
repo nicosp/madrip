@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The libraries' reference, from their public headers: libmadrip
+# (lib/include/madrip) and libmadrip-app (app/include/madrip-app), with
+# docs/library.md as its first page.  Configured by docs/meson.build:
+# meson compile -C BUILD api-docs, into BUILD/docs/api/html.
+
+PROJECT_NAME           = madrip
+PROJECT_NUMBER         = @VERSION@
+PROJECT_BRIEF          = "Reading audio CDs exactly: the libraries"
+OUTPUT_DIRECTORY       = @OUTPUT@
+INPUT                  = @SOURCE@/docs/library.md \
+                         @SOURCE@/lib/include/madrip \
+                         @BUILD@/lib/include/madrip \
+                         @SOURCE@/app/include/madrip-app
+FILE_PATTERNS          = *.h *.md
+USE_MDFILE_AS_MAINPAGE = @SOURCE@/docs/library.md
+STRIP_FROM_PATH        = @SOURCE@/lib/include @BUILD@/lib/include \
+                         @SOURCE@/app/include
+STRIP_FROM_INC_PATH    = @SOURCE@/lib/include @BUILD@/lib/include \
+                         @SOURCE@/app/include
+FULL_PATH_NAMES        = YES
+
+OPTIMIZE_OUTPUT_FOR_C  = YES
+JAVADOC_AUTOBRIEF      = YES
+TYPEDEF_HIDES_STRUCT   = YES
+EXTRACT_ALL            = NO
+EXTRACT_STATIC         = NO
+SORT_MEMBER_DOCS       = NO
+MARKDOWN_SUPPORT       = YES
+
+# The export macros say nothing to a reader.
+ENABLE_PREPROCESSING   = YES
+MACRO_EXPANSION        = YES
+EXPAND_ONLY_PREDEF     = YES
+PREDEFINED             = MADRIP_API= MADRIP_APP_API=
+
+GENERATE_HTML          = YES
+HTML_OUTPUT            = html
+GENERATE_TREEVIEW      = YES
+GENERATE_LATEX         = NO
+HAVE_DOT               = NO
+SEARCHENGINE           = YES
+
+QUIET                  = YES
+WARNINGS               = YES
+WARN_IF_UNDOCUMENTED   = YES
+WARN_IF_DOC_ERROR      = YES
+WARN_NO_PARAMDOC       = NO
+WARN_AS_ERROR          = @WARN_AS_ERROR@
+WARN_LOGFILE           = @OUTPUT@/warnings.txt

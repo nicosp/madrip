@@ -81,6 +81,15 @@ meson setup build-asan -Db_sanitize=address,undefined -Dstrict=true
 meson test -C build-asan
 ```
 
+## The libraries' reference
+
+With Doxygen, `meson compile -C build api-docs` makes the reference of
+libmadrip and libmadrip-app from their headers, with
+[library.md](library.md) as its first page, in `build/docs/api/html`.
+`-Ddocs=enabled` builds and installs it with the rest;
+`-Ddocs-werror=true` makes a Doxygen warning, such as a public name not
+documented, an error.
+
 ## Packages
 
 The packages a release has, each made by a script that CI runs too, so

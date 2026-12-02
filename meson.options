@@ -19,6 +19,13 @@ option('strict', type: 'boolean', value: false,
                     'the libraries\', as -Dwerror would)')
 option('tests', type: 'boolean', value: true,
        description: 'Build the tests')
+option('docs', type: 'feature', value: 'auto',
+       description: 'The libraries\' reference with Doxygen: built with ' +
+                    'the rest and installed only when enabled; ' +
+                    'meson compile api-docs makes it otherwise')
+option('docs-werror', type: 'boolean', value: false,
+       description: 'A Doxygen warning (a public name not documented) ' +
+                    'is an error')
 option('fuzz', type: 'boolean', value: false,
        description: 'Build the fuzz targets for libFuzzer (Clang): ' +
                     'tests/fuzz/README.md')

@@ -219,6 +219,8 @@ if get_option('tests')
   subdir('tests')
 endif
 
+subdir('docs')
+
 # Packages, as the release workflow makes them, into BUILD/packages:
 # meson compile -C BUILD package (and package-msi on Windows).  Windows: the
 # zip (data/windows/package.ps1, from a Visual Studio developer prompt);
