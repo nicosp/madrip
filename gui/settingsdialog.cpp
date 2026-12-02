@@ -4,6 +4,7 @@
  */
 
 #include "settingsdialog.h"
+#include "translations.h"
 
 #include <madrip/encode.h>
 #include <madrip/metadata.h>
@@ -21,6 +22,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QLocale>
 #include <QMap>
 #include <QMessageBox>
 #include <QPlainTextEdit>
@@ -365,6 +367,32 @@ QWidget *SettingsDialog::schemaTab(const QStringList &sections,
                     ? b
                     : f.fallback == QLatin1String("true"));
             field = f.check;
+        } else if (id == QLatin1String("gui/language")) {
+            /* The languages the window speaks, each by its own name; one
+             * the file names that it does not, still there to keep. */
+            f.combo = new QComboBox;
+            f.combo->addItem(tr("Default (the system's)"), QString());
+            QStringList codes = availableLanguages();
+            QString set = current.trimmed();
+            if (!set.isEmpty() && set != QLatin1String("auto") &&
+                !codes.contains(set, Qt::CaseInsensitive))
+                codes << set;
+            for (const QString &code : codes) {
+                QString name = QLocale(code).nativeLanguageName();
+                if (!name.isEmpty())
+                    name[0] = name[0].toUpper();
+                f.combo->addItem(name.isEmpty() || QLocale(code).language() ==
+                                                       QLocale::C
+                                     ? code
+                                     : QStringLiteral("%1 (%2)").arg(name, code),
+                                 code);
+            }
+            int at = set.isEmpty() || set == QLatin1String("auto")
+                         ? 0
+                         : f.combo->findData(set, Qt::UserRole,
+                                             Qt::MatchFixedString);
+            f.combo->setCurrentIndex(at < 0 ? 0 : at);
+            field = f.combo;
         } else if (k->type == MADRIP_CONFIG_INT && !k->values) {
             f.fallback = k->fallback ? str(k->fallback) : QString();
             f.spin = numberBox(k->min, k->max, fallback, current);

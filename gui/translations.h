@@ -8,6 +8,7 @@
 
 #include <QLocale>
 #include <QString>
+#include <QStringList>
 
 /* [gui] language, from the configuration file the window will read
  * (@configPath, or the one found; none with @noConfig): "auto" if not
@@ -18,5 +19,9 @@ QString configuredLanguage(const QString &configPath, bool noConfig);
  * system's, and Qt's own for its dialogs and buttons.  The locale used:
  * C (English) when there is no translation for it, or it is English. */
 QLocale installTranslations(const QString &language);
+
+/* The languages the window speaks, by code: "en", then those it has a
+ * translation of (madrip_LANG.qm in :/i18n), in order. */
+QStringList availableLanguages();
 
 #endif

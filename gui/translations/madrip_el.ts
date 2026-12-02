@@ -760,6 +760,10 @@ Settings, Output, Directory changes it</source>
     <context>
         <name>SettingsDialog</name>
         <message>
+            <source>Default (the system&apos;s)</source>
+            <translation type="unfinished">Προεπιλογή (του συστήματος)</translation>
+        </message>
+        <message>
             <source>A number:</source>
             <translation type="unfinished">Ένας αριθμός:</translation>
         </message>

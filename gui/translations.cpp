@@ -10,6 +10,7 @@
 #include "translations.h"
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QLibraryInfo>
 #include <QTranslator>
 
@@ -37,6 +38,18 @@ QString configuredLanguage(const QString &configPath, bool noConfig)
     madrip_settings_free(settings);
     madrip_ctx_free(ctx);
     return language;
+}
+
+QStringList availableLanguages()
+{
+    QStringList codes{QStringLiteral("en")};
+    const QStringList files =
+        QDir(QStringLiteral(":/i18n"))
+            .entryList({QStringLiteral("madrip_*.qm")}, QDir::Files,
+                       QDir::Name);
+    for (const QString &f : files)
+        codes << f.mid(7, f.size() - 7 - 3); /* madrip_LANG.qm */
+    return codes;
 }
 
 QLocale installTranslations(const QString &language)

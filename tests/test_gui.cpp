@@ -292,6 +292,28 @@ void TestGui::settingsKeepTheFile()
             ->click();
         QCOMPARE(d.result(), int(QDialog::Accepted));
     }
+    /* The language: those the window speaks, by their own names. */
+    {
+        SettingsDialog d(ctx, conf, conf);
+        auto *language = d.findChild<QComboBox *>(QStringLiteral("gui/language"));
+        QVERIFY(language);
+        QCOMPARE(language->currentData().toString(), QString()); /* the system's */
+        QVERIFY(language->findData(QStringLiteral("en")) > 0);
+#ifdef MADRIP_GUI_TRANSLATIONS
+        int el = language->findData(QStringLiteral("el"));
+        QVERIFY(el > 0);
+        QCOMPARE(language->itemText(el), QStringLiteral("Ελληνικά (el)"));
+        language->setCurrentIndex(el);
+#else
+        language->setCurrentIndex(language->findData(QStringLiteral("en")));
+#endif
+        d.findChild<QDialogButtonBox *>()
+            ->button(QDialogButtonBox::Save)
+            ->click();
+    }
+#ifdef MADRIP_GUI_TRANSLATIONS
+    QVERIFY(readFile(conf).contains("language = el\n"));
+#endif
     {
         QByteArray saved = readFile(conf);
         QVERIFY(saved.contains("retries = 30\n"));
