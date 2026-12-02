@@ -133,7 +133,7 @@ static void on_done(void *opaque, const madrip_rip_track *t)
     if (s->done_count < 8)
         s->done_tracks[s->done_count++] = t->number;
     CHECK(t->path_count == 2);
-    CHECK(t->stats.skips == 0);
+    CHECK(t->stats->skips == 0);
 }
 
 static void options(madrip_rip_options *o, struct seen *s, const char *dir)

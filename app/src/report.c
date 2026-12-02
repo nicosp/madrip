@@ -80,7 +80,7 @@ char *madrip_app_report_track(const madrip_rip_track *t, bool replaygain)
         data_track(&b, t);
         return b.s;
     }
-    const madrip_read_stats *stats = &t->stats;
+    const madrip_read_stats *stats = t->stats;
     add(&b, "Track %02d: %d sectors", t->number, stats->sectors);
     if (stats->read_errors || stats->fixups || stats->drift)
         add(&b, ", %u read errors, %u fixups, %u drift", stats->read_errors,

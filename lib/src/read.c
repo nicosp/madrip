@@ -30,6 +30,17 @@ void madrip_read_options_init_sized(madrip_read_options *options, size_t size)
     MADRIP_SET_DEFAULT(options, paranoia, -1);
 }
 
+void madrip_read_stats_init_sized(madrip_read_stats *stats, size_t size)
+{
+    if (!stats)
+        return;
+    memset(stats, 0, size);
+    stats->size = size;
+}
+
+/* The first version's fields: up to c2_sectors. */
+#define READ_STATS_FIRST MADRIP_FIELD_END(madrip_read_stats, c2_sectors)
+
 /* The first version's fields: up to c2. */
 #define READ_OPTIONS_FIRST MADRIP_FIELD_END(madrip_read_options, c2)
 
@@ -358,8 +369,19 @@ static madrip_status read_range(madrip_drive *drive, int32_t start,
                                 "no drive, options (of a size madrip "
                                 "knows) or sink");
     madrip_use_ctx(drive->ctx);
-    if (options->stats)
-        memset(options->stats, 0, sizeof(*options->stats));
+    /* The read counts into this library's stats, and the caller's get
+     * what of them their struct holds, when it ends. */
+    madrip_read_stats *out = options->stats;
+    madrip_read_stats stats;
+    madrip_read_stats_init(&stats);
+    if (out) {
+        if (out->size < READ_STATS_FIRST)
+            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                    "read statistics of a size madrip does "
+                                    "not know");
+        madrip_sized_out(out, out->size, &stats, sizeof(stats));
+        own.stats = &stats;
+    }
     if (options->offset < -MADRIP_MAX_OFFSET ||
         options->offset > MADRIP_MAX_OFFSET)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
@@ -424,6 +446,8 @@ static madrip_status read_range(madrip_drive *drive, int32_t start,
         st = feed(sh, NULL);
     free(sh);
 
+    if (out)
+        madrip_sized_out(out, out->size, &stats, sizeof(stats));
     if (st == MADRIP_OK)
         madrip_clear_error(err);
     return st;

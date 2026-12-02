@@ -95,7 +95,8 @@ typedef struct madrip_rip_track {
      * standard output. */
     const char *paths[MADRIP_RIP_MAX_FORMATS];
     size_t path_count;       /**< how many paths: one per format */
-    madrip_read_stats stats; /**< of the read kept */
+    /** Of the read kept: a pointer, as the struct may grow. */
+    const madrip_read_stats *stats;
     madrip_checksums sums;   /**< of the read kept, of the audio as read */
     madrip_gain gain;        /**< valid if ReplayGain was measured */
     bool deemphasized;       /**< written de-emphasised */

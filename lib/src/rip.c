@@ -36,6 +36,7 @@ static madrip_status checked_copy(const madrip_tags *tags, madrip_tags **out,
 struct ripped {
     madrip_tags *tags;
     char *paths[MADRIP_RIP_MAX_FORMATS];
+    madrip_read_stats stats; /* pub.stats */
     madrip_rip_track pub;
 };
 
@@ -1139,7 +1140,7 @@ static bool verifies_by(const madrip_rip *r, madrip_verify_method m)
 /* Read without sectors skipped. */
 static bool track_exact(const madrip_rip_track *d)
 {
-    return d->stats.skips == 0;
+    return d->stats->skips == 0;
 }
 
 /* Keeps the last @size frames of what it is given, or the first. */
@@ -1496,6 +1497,7 @@ static madrip_status read_once(madrip_rip *r, int n, const madrip_track *t,
     ro.sink_opaque = &tee;
     ro.progress = on_progress;
     ro.progress_opaque = progress;
+    madrip_read_stats_init(&tr->stats);
     ro.stats = &tr->stats;
     ro.offset = r->offset;
     /* A plain read: with C2 pointers, where the drive gives them. */
@@ -1578,6 +1580,8 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
     struct ripped *done = &r->ripped[r->ripped_count];
     madrip_rip_track *pub = &done->pub;
     memset(done, 0, sizeof(*done));
+    madrip_read_stats_init(&done->stats);
+    pub->stats = &done->stats;
     pub->number = n;
     if (!(done->tags = track_tags(r, t)))
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
@@ -1647,7 +1651,7 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
     if (st != MADRIP_OK)
         goto out;
     pub->sums = use->sums;
-    pub->stats = use->stats;
+    done->stats = use->stats;
     if (!madrip_drive_is_image(r->drive) && use->seconds > 0)
         pub->speed = (float)((double)t->length / use->seconds /
                              MADRIP_SECTORS_PER_SECOND);
@@ -1748,16 +1752,16 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
     if ((st = verify_track(r, n, t, pub, err)) !=
         MADRIP_OK)
         return st;
-    if (pub->stats.cache_errors)
+    if (pub->stats->cache_errors)
         say(r, MADRIP_LOG_WARNING, "track %d: paranoia found the drive "
                                    "answering from its cache (%u times): "
                                    "some of its checks were not of the disc",
-            n, pub->stats.cache_errors);
-    if (pub->stats.skips)
+            n, pub->stats->cache_errors);
+    if (pub->stats->skips)
         say(r, MADRIP_LOG_WARNING, "track %d: %u sectors could not be read "
                                    "back the same and were skipped: the rip "
                                    "is not exact",
-            n, pub->stats.skips);
+            n, pub->stats->skips);
     if (r->cb.track_done)
         r->cb.track_done(r->cb.opaque, pub);
     return MADRIP_OK;
@@ -2117,15 +2121,15 @@ static void build_log(const madrip_rip *r, text *t)
             textf(t, "  File:         %s\n", d->paths[k]);
         textf(t, "  Read:         %d sectors, %u read errors, %u fixups, "
                  "%u drift, %u skipped\n",
-              d->stats.sectors, d->stats.read_errors, d->stats.fixups,
-              d->stats.drift, d->stats.skips);
+              d->stats->sectors, d->stats->read_errors, d->stats->fixups,
+              d->stats->drift, d->stats->skips);
         if (d->speed > 0)
             textf(t, "  Speed:        %.1fx\n", (double)d->speed);
-        if (d->stats.cache_errors)
+        if (d->stats->cache_errors)
             textf(t, "  Cache:        paranoia found the drive answering "
                      "from its cache (%u times): some of its checks were "
                      "not of the disc\n",
-                  d->stats.cache_errors);
+                  d->stats->cache_errors);
         exact += track_exact(d);
         textf(t, "  CRC32:        %08X\n", d->sums.crc32);
         if (d->number == 0)
@@ -2161,7 +2165,7 @@ static void build_log(const madrip_rip *r, text *t)
         if (d->plain && !d->plain_failed)
             textf(t, "  Paranoia:     not needed: read plainly%s, and the "
                      "databases' rips vouch for it\n",
-                  d->stats.c2 ? ", its C2 pointers flagging no sector" : "");
+                  d->stats->c2 ? ", its C2 pointers flagging no sector" : "");
         else if (d->plain_failed && d->plain_c2_sectors)
             textf(t, "  First read:   plain, CRC32 %08X, C2 pointers "
                      "flagging %u sectors: read again with paranoia, %s\n",
@@ -2544,6 +2548,8 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
     free(name);
 
     memset(d, 0, sizeof(*d));
+    madrip_read_stats_init(&d->stats);
+    d->pub.stats = &d->stats;
     d->paths[0] = path;
     st = madrip_path_make_parents(path, err);
     FILE *f = st == MADRIP_OK ? madrip_fopen(path, "wb") : NULL;
@@ -2604,8 +2610,8 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
         last_session <= 0 || track->start < last_session;
     d->pub.paths[0] = path;
     d->pub.path_count = 1;
-    d->pub.stats.sectors = d->pub.data.sectors;
-    d->pub.stats.read_errors = d->pub.data.read_errors;
+    d->stats.sectors = d->pub.data.sectors;
+    d->stats.read_errors = d->pub.data.read_errors;
     d->pub.sums.crc32 = d->pub.data.crc32;
     r->data_count++;
     if (d->pub.data.edc_errors) {

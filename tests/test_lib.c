@@ -150,6 +150,7 @@ static void check_track(madrip_drive *drive, const madrip_toc *toc, int n,
     madrip_error err;
     struct compare c = {0};
     madrip_read_stats stats;
+    madrip_read_stats_init(&stats);
     madrip_read_options o;
     madrip_read_options_init(&o);
     o.paranoia = paranoia;
@@ -368,12 +369,23 @@ static void check_errors(madrip_drive *drive, const madrip_toc *toc)
     o.sink = compare_sink;
     o.sink_opaque = &c;
 
-    /* Cancelling. */
+    /* Cancelling: the statistics have what was read. */
+    madrip_read_stats stats;
+    madrip_read_stats_init(&stats);
+    o.stats = &stats;
     o.progress = cancel_after_10;
     CHECK(madrip_read_track(drive, toc, 1, &o, &err) == MADRIP_ERR_CANCELLED);
     CHECK(err.status == MADRIP_ERR_CANCELLED);
     CHECK(c.calls == 10);
+    CHECK(stats.size == sizeof(stats));
+    CHECK(stats.sectors == 10);
     o.progress = NULL;
+
+    /* Statistics not started with madrip_read_stats_init(). */
+    memset(&stats, 0, sizeof(stats));
+    CHECK(madrip_read_track(drive, toc, 1, &o, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    o.stats = NULL;
 
     /* A failing sink. */
     o.sink = failing_sink;

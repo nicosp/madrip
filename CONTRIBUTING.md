@@ -135,8 +135,8 @@ The tests follow a few rules, and new tests must too:
   - those a caller allocates and the library reads or fills, which may
     gain fields, have their size: `madrip_read_options`,
     `madrip_rip_options`, `madrip_verify_options`,
-    `madrip_repair_options`, `madrip_rip_callbacks` and
-    `madrip_rip_summary`. `size_t size` is their first field, the size
+    `madrip_repair_options`, `madrip_rip_callbacks`,
+    `madrip_rip_summary` and `madrip_read_stats`. `size_t size` is their first field, the size
     the caller was built with, which their `_init` macro (and
     `madrip_rip_summary_get()`'s) passes to a `_sized` function. The
     library touches only that many bytes: a field the caller's struct
@@ -149,6 +149,11 @@ The tests follow a few rules, and new tests must too:
     with `MADRIP_SET_DEFAULT`, and where the struct is taken it is
     copied only `if (MADRIP_HAS_FIELD(caller, field))`. Nothing is
     removed or moved;
+  - a struct the library owns and hands out by pointer
+    (`madrip_rip_track`) may gain fields at its end too: a caller never
+    has a newer one than the library's. It points to a struct that can
+    grow (`madrip_rip_track.stats`), never holds one, which would move
+    the fields after it;
   - the rest are frozen: what they hold is fixed by what they describe
     (`madrip_toc`, `madrip_track`, `madrip_drive_info`, `madrip_error`,
     `madrip_checksums` and the like). Something new for them is a new

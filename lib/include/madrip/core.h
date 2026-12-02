@@ -365,11 +365,16 @@ typedef enum madrip_paranoia {
 } madrip_paranoia;
 
 /**
- * What happened during a read.  A rip with skipped sectors is not exact,
- * even though the read succeeds; corrections alone are normal on worn
- * discs and jittery drives.
+ * What happened during a read: madrip_read_stats_init().  A rip with
+ * skipped sectors is not exact, even though the read succeeds;
+ * corrections alone are normal on worn discs and jittery drives.  It may
+ * grow in later versions, which is why it has its size.
  */
 typedef struct madrip_read_stats {
+    /** Its size as the caller's header has it, which
+     * madrip_read_stats_init() sets: a later libmadrip, with fields
+     * added, fills only what it covers. */
+    size_t size;
     int32_t sectors;     /**< Sectors passed to the sink. */
     uint32_t read_errors; /**< Reads the drive failed (and paranoia retried). */
     uint32_t skips;      /**< Sectors given up on after the retries. */
@@ -391,6 +396,17 @@ typedef struct madrip_read_stats {
     uint32_t c2_sectors; /**< Sectors the C2 pointers flagged. */
 } madrip_read_stats;
 
+/**
+ * Zero the first @p size bytes of @p stats, and set its size to @p size:
+ * what madrip_read_stats_init() calls, with the size the caller's header
+ * gives.
+ */
+MADRIP_API void madrip_read_stats_init_sized(madrip_read_stats *stats,
+                                             size_t size);
+/** Ready @p stats for madrip_read_options.stats. */
+#define madrip_read_stats_init(stats)                                          \
+    madrip_read_stats_init_sized((stats), sizeof *(stats))
+
 /** How to read audio, and where it goes: madrip_read_options_init().  It
  * may grow in later versions, which is why it has its size. */
 typedef struct madrip_read_options {
@@ -406,7 +422,9 @@ typedef struct madrip_read_options {
     void *sink_opaque;           /**< The sink's opaque pointer. */
     madrip_progress_cb progress; /**< Optional. */
     void *progress_opaque;       /**< The progress callback's. */
-    /** Optional: zeroed, then filled in during the read. */
+    /** Optional, started with madrip_read_stats_init(): filled in when
+     * the read ends, whether it succeeds or not.  One of a size no
+     * version has is MADRIP_ERR_INVALID_ARGUMENT. */
     madrip_read_stats *stats;
     /**
      * The drive's read offset, in samples (stereo frames), as AccurateRip
