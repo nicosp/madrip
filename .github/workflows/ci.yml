@@ -54,6 +54,13 @@ jobs:
           meson setup build ${{ matrix.setup }} ${{ matrix.werror }} -Dgui=enabled -Dplayback=enabled
           meson compile -C build
           meson test -C build --print-errorlogs
+      # What the tests said, kept when one fails.
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: testlog-${{ github.job }}-${{ strategy.job-index }}
+          path: build/meson-logs/testlog.txt
+          if-no-files-found: ignore
 
   macos:
     runs-on: macos-latest
@@ -67,6 +74,13 @@ jobs:
           meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled -Dplayback=enabled
           meson compile -C build
           meson test -C build --print-errorlogs
+      # What the tests said, kept when one fails.
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: testlog-${{ github.job }}-${{ strategy.job-index }}
+          path: build/meson-logs/testlog.txt
+          if-no-files-found: ignore
       # The app and its disk image, checked to start.
       - name: Make the app
         run: data/macos/make-app.sh build dist
@@ -101,13 +115,28 @@ jobs:
           meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled -Dplayback=enabled
           meson compile -C build
           meson test -C build --print-errorlogs
+      # What the tests said, kept when one fails.
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: testlog-${{ github.job }}-${{ strategy.job-index }}
+          path: build/meson-logs/testlog.txt
+          if-no-files-found: ignore
 
   mingw:
     runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
-        sys: [ucrt64, mingw64]
+        include:
+          # Qt Multimedia, for playing tracks: MSYS2 has it for ucrt64
+          # only, so mingw64 builds the window without.
+          - sys: ucrt64
+            multimedia: qt6-multimedia:p
+            playback: enabled
+          - sys: mingw64
+            multimedia: ''
+            playback: disabled
     defaults:
       run:
         shell: msys2 {0}
@@ -118,15 +147,22 @@ jobs:
           msystem: ${{ matrix.sys }}
           update: true
           pacboy: >-
-            cc:p meson:p ninja:p pkgconf:p python:p qt6-base:p qt6-multimedia:p
+            cc:p meson:p ninja:p pkgconf:p python:p qt6-base:p ${{ matrix.multimedia }}
           install: git
       - name: Build and test
         run: |
           # Qt from MSYS2: --wrap-mode=forcefallback is for madrip's own
           # libraries, which have wraps; Qt has none.
-          meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled -Dplayback=enabled
+          meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled -Dplayback=${{ matrix.playback }}
           meson compile -C build
           meson test -C build --print-errorlogs
+      # What the tests said, kept when one fails.
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: testlog-${{ github.job }}-${{ strategy.job-index }}
+          path: build/meson-logs/testlog.txt
+          if-no-files-found: ignore
 
   # Pull requests: the lines they change are formatted as .clang-format
   # says (the rest of the code is left as it was written).

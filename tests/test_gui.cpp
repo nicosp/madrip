@@ -576,8 +576,10 @@ void TestGui::windowState()
                  QKeySequence(QKeySequence::Open));
         QVERIFY(w.findChild<QAction *>(QStringLiteral("quit")));
         w.show();
-        w.resize(700, 520);
-        QTRY_COMPARE(w.size(), QSize(700, 520));
+        /* No narrower than its tool bar, which depends on the fonts. */
+        const int width = qMax(700, w.minimumWidth());
+        w.resize(width, 520);
+        QTRY_COMPARE(w.size(), QSize(width, 520));
         w.close();
     }
     QVERIFY(QFile::exists(ini));
@@ -586,7 +588,7 @@ void TestGui::windowState()
         auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
         QCOMPARE(drives->currentData().toString(), disc);
         w.show();
-        QTRY_COMPARE(w.size(), QSize(700, 520));
+        QTRY_COMPARE(w.size(), QSize(qMax(700, w.minimumWidth()), 520));
         w.close();
     }
     /* --no-config: nothing read, nothing written. */
