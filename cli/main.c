@@ -1269,13 +1269,15 @@ static madrip_status ask_release(madrip_rip *rip, madrip_error *err)
             return err->status;
         }
         char *end;
-        unsigned long n = strtoul(line, &end, 10);
+        unsigned long typed = strtoul(line, &end, 10);
         while (*end == ' ' || *end == '\t' || *end == '\r' || *end == '\n')
             end++;
-        if (line[0] == '\n' || line[0] == '\r')
-            n = given;
-        else if (*end || end == line || n > total)
-            continue;
+        size_t n = given;
+        if (line[0] != '\n' && line[0] != '\r') {
+            if (*end || end == line || typed > total)
+                continue;
+            n = (size_t)typed;
+        }
         return madrip_rip_choose(rip, n ? n - 1 : SIZE_MAX, err);
     }
 }
