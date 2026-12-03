@@ -68,11 +68,34 @@ with status 4.
 ## Read offset and AccurateRip
 
 Drives read audio a few samples early or late. `madrip rip` corrects that
-by the drive's read offset: from `--offset`, or else AccurateRip's list of
-drive offsets, or else found from the disc itself when AccurateRip knows
-it (`madrip offset` shows both). Where the shift reaches past what the
+by the drive's read offset, taken from the first of these:
+
+1. `--offset`, or `[drive] offset`, for every drive;
+2. the drive's own setting, `[drive.MODEL] offset`;
+3. AccurateRip's list of drive offsets;
+4. found from the disc itself, when AccurateRip knows it.
+
+`madrip offset` shows each. Where the shift reaches past what the
 drive can read, before the disc or past its audio, madrip puts silence, as
 EAC does. Disc images need no correction.
+
+An offset found from the disc, the drive not being in AccurateRip's list,
+is saved as the drive's own, so the next disc, one AccurateRip may not
+know, has it:
+
+```ini
+[drive.Optiarc_DVD_RW_AD-7740H]
+offset = 48
+```
+
+The section is the drive's vendor and model, what a section's name cannot
+hold made `_`; `madrip drives` shows it beside each drive, with the offset
+saved. `madrip offset --save` saves the offset it finds (the disc's, if its
+tracks agree, else AccurateRip's list's), and `madrip config set
+drive.Optiarc_DVD_RW_AD-7740H.offset 48` sets one by hand. In the window,
+**Settings**, Drive has the chosen drive's own offset, and **Find from the
+disc**, which fills it in. One configuration file holds it all, so it goes
+where the file goes.
 
 Each track can be checked against the AccurateRip database: accurate, with
 how many other rips agree (v2 and v1 checksums counted apart), not
@@ -413,7 +436,9 @@ COMMENT = ripped with madrip
 ```
 
 `[format.NAME]` holds a format's options (`-O`), `[metadata.NAME]` a
-provider's (`-M`), and `[tags]` tags for every rip, which `-T` overrides.
+provider's (`-M`), `[drive.MODEL]` a drive's own settings (its read
+offset; see [Read offset](#read-offset-and-accuraterip)), and `[tags]`
+tags for every rip, which `-T` overrides.
 `madrip config` lists every setting with its option, default and what it
 is set to; `madrip config set output.format flac,mp3`, `get`, `add` (one
 more tag value) and `unset` change it, keeping the rest of the file,
