@@ -35,8 +35,10 @@
 #include <QHeaderView>
 #include <QIcon>
 #include <QHBoxLayout>
+#include <QCheckBox>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -148,6 +150,11 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
        than the tool bar (below). */
     auto *menu = new QMenu(this);
     menu->setObjectName(QStringLiteral("menu"));
+    bulkAct_ = menu->addAction(tr("Bulk Rip…"), this, &MainWindow::askBulk);
+    bulkAct_->setToolTip(tr("Rip each disc put in, one after another, and "
+                            "open the tray after each"));
+    bulkAct_->setObjectName(QStringLiteral("bulk"));
+    menu->addSeparator();
     verifyAct_ = menu->addAction(tr("Verify…"), this, &MainWindow::askVerify);
     verifyAct_->setToolTip(tr("Check a finished rip, from its cue sheet's "
                               "files, against AccurateRip and the CTDB"));
@@ -211,8 +218,8 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     quitAct_->setMenuRole(QAction::QuitRole);
 #ifdef Q_OS_MACOS
     QMenu *file = menuBar()->addMenu(tr("File"));
-    file->addActions({verifyAct_, repairAct_, settingsAct_, aboutAct_,
-                      quitAct_});
+    file->addActions({bulkAct_, verifyAct_, repairAct_, settingsAct_,
+                      aboutAct_, quitAct_});
 #endif
 
     /* Shortcuts: the platform's where it has one. */
@@ -987,10 +994,15 @@ void MainWindow::clearDisc()
 
 void MainWindow::eject()
 {
+    ejectDevice(drives_->currentData().toString());
+}
+
+void MainWindow::ejectDevice(const QString &device)
+{
     clearDisc();
     setBusy(true);
     statusBar()->showMessage(tr("Ejecting…"));
-    emit requestEject(drives_->currentData().toString());
+    emit requestEject(device);
 }
 
 void MainWindow::onCover(const QByteArray &image)
@@ -1009,8 +1021,10 @@ void MainWindow::onCover(const QByteArray &image)
 void MainWindow::onEjected()
 {
     setBusy(false);
-    showPlaceholder(tr("Insert an audio CD, or open a disc image."));
-    statusBar()->showMessage(tr("Ejected"));
+    showPlaceholder(bulk_ ? tr("Bulk Rip: put in the next disc.")
+                          : tr("Insert an audio CD, or open a disc image."));
+    statusBar()->showMessage(bulk_ ? tr("Ejected: put in the next disc.")
+                                   : tr("Ejected"));
 }
 
 void MainWindow::readDisc()
@@ -1036,9 +1050,11 @@ void MainWindow::onDiscRead(const DiscInfo &disc)
     statusBar()->showMessage(
         tr("%1: %n audio tracks", nullptr, audio)
             .arg(disc_.drive.isEmpty() ? disc_.device : disc_.drive));
-    if (!disc_.releases.isEmpty() && disc_.chosen < 0)
+    if (!disc_.releases.isEmpty() && disc_.chosen < 0 && !bulk_)
         onMessage(MADRIP_LOG_INFO, tr("No release matches the disc ID: "
                                       "choose one above, or none."));
+    if (bulk_)
+        QTimer::singleShot(0, this, &MainWindow::bulkRip);
 }
 
 void MainWindow::fillReleases()
@@ -1362,11 +1378,16 @@ int MainWindow::rowOf(int track) const
 
 void MainWindow::rip()
 {
+    startRip();
+}
+
+bool MainWindow::startRip()
+{
     /* Only what MusicBrainz would take. */
     QString problem = checkAlbum();
     if (!problem.isEmpty()) {
         statusBar()->showMessage(problem);
-        return;
+        return false;
     }
     /* One file holds the whole disc: every track goes in it. */
     if (madrip_settings_get_bool(settings_, "output", "single-file")) {
@@ -1401,7 +1422,7 @@ void MainWindow::rip()
     }
     if (tracks.isEmpty()) {
         statusBar()->showMessage(tr("Tick the tracks to rip."));
-        return;
+        return false;
     }
     canRip_ = false; /* a session rips once */
     progress_->setValue(0);
@@ -1412,6 +1433,7 @@ void MainWindow::rip()
     onMessage(MADRIP_LOG_INFO, tr("Ripping %n tracks…", nullptr,
                                   int(tracks.size())));
     emit requestRip(tracks, edits());
+    return true;
 }
 
 void MainWindow::stop()
@@ -1546,6 +1568,10 @@ void MainWindow::onRipped(const QString &summary, bool exact)
     onMessage(exact ? MADRIP_LOG_INFO : MADRIP_LOG_WARNING, summary);
     statusBar()->showMessage(exact ? tr("Done: %1").arg(summary)
                                    : tr("Done, not exact: %1").arg(summary));
+    if (bulkRipping_) {
+        bulkDone_++;
+        bulkFinished();
+    }
 }
 
 void MainWindow::onFailed(const QString &error, bool cancelled)
@@ -1564,6 +1590,192 @@ void MainWindow::onFailed(const QString &error, bool cancelled)
     onMessage(cancelled ? MADRIP_LOG_INFO : MADRIP_LOG_ERROR,
               cancelled ? tr("Stopped.") : error);
     statusBar()->showMessage(cancelled ? tr("Stopped.") : error);
+    /* Stopped: Bulk Rip too, the disc left in. */
+    if (bulk_ && cancelled) {
+        bulkRipping_ = false;
+        endBulk();
+    } else if (bulkRipping_) {
+        bulkFailed_++;
+        bulkFinished();
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Bulk Rip                                                            */
+
+void MainWindow::askBulk()
+{
+    if (bulk_) {
+        endBulk();
+        return;
+    }
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("bulkDialog"));
+    dialog.setWindowTitle(tr("Bulk Rip"));
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *about = new QLabel(
+        tr("Each audio CD put in is read, looked up and ripped, every audio "
+           "track of it, as the settings say. Where several releases "
+           "match, or one not by its disc ID, you are asked which tags "
+           "it. Files already there are not written over: that disc is "
+           "not ripped."));
+    about->setWordWrap(true);
+    layout->addWidget(about);
+    if (!watch_) {
+        auto *unseen = new QLabel(
+            tr("Discs put in are not noticed here (Settings, Window): "
+               "Refresh reads each one."));
+        unseen->setWordWrap(true);
+        layout->addWidget(unseen);
+    }
+    auto *eject = new QCheckBox(tr("Open the tray when each disc is done"));
+    eject->setObjectName(QStringLiteral("bulkEject"));
+    eject->setChecked(bulkEject_);
+    layout->addWidget(eject);
+    QCheckBox *now = nullptr;
+    if (canRip_) {
+        now = new QCheckBox(tr("Rip the disc read now first"));
+        now->setObjectName(QStringLiteral("bulkNow"));
+        now->setChecked(true);
+        layout->addWidget(now);
+    }
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
+    buttons->addButton(tr("Start"), QDialogButtonBox::AcceptRole);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    startBulk(eject->isChecked(), now && now->isChecked());
+}
+
+void MainWindow::startBulk(bool eject, bool now)
+{
+    bulk_ = true;
+    bulkEject_ = eject;
+    bulkDone_ = bulkFailed_ = 0;
+    bulkAct_->setText(tr("End Bulk Rip"));
+    bulkAct_->setToolTip(tr("Rip no more discs as they are put in"));
+    showBulk();
+    onMessage(MADRIP_LOG_INFO,
+              eject ? tr("Bulk Rip: each disc put in is ripped, and its "
+                         "tray opened after.")
+                    : tr("Bulk Rip: each disc put in is ripped."));
+    if (now && canRip_ && !busy_)
+        bulkRip();
+    else if (!busy_)
+        statusBar()->showMessage(tr("Bulk Rip: put in a disc."));
+}
+
+void MainWindow::endBulk()
+{
+    if (!bulk_)
+        return;
+    bulk_ = false;
+    bulkAct_->setText(tr("Bulk Rip…"));
+    bulkAct_->setToolTip(tr("Rip each disc put in, one after another, and "
+                            "open the tray after each"));
+    QString done = tr("Bulk Rip ended: %n ripped", nullptr, bulkDone_);
+    if (bulkFailed_)
+        done += tr(", %n not", nullptr, bulkFailed_);
+    onMessage(MADRIP_LOG_INFO, done + QLatin1Char('.'));
+    showBulk();
+}
+
+void MainWindow::showBulk()
+{
+    if (!bulkLabel_) {
+        bulkLabel_ = new QLabel;
+        bulkLabel_->setObjectName(QStringLiteral("bulkStatus"));
+        statusBar()->addPermanentWidget(bulkLabel_);
+    }
+    bulkLabel_->setVisible(bulk_);
+    QString text = tr("Bulk Rip: %n ripped", nullptr, bulkDone_);
+    if (bulkFailed_)
+        text += tr(", %n not", nullptr, bulkFailed_);
+    bulkLabel_->setText(text);
+}
+
+int MainWindow::askRelease()
+{
+    QDialog dialog(this);
+    dialog.setObjectName(QStringLiteral("releaseDialog"));
+    dialog.setWindowTitle(tr("Which release?"));
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *text = new QLabel(
+        disc_.chosen < 0
+            ? tr("No release matches the disc ID. Which tags the disc?")
+            : tr("Several releases match the disc. Which tags it?"));
+    text->setWordWrap(true);
+    layout->addWidget(text);
+    auto *list = new QListWidget;
+    list->setObjectName(QStringLiteral("releases"));
+    for (int i = 0; i < release_->count(); i++)
+        list->addItem(release_->itemText(i));
+    list->setCurrentRow(release_->currentIndex());
+    layout->addWidget(list);
+    auto *buttons = new QDialogButtonBox;
+    buttons->addButton(tr("Rip"), QDialogButtonBox::AcceptRole);
+    buttons->addButton(tr("Skip this disc"), QDialogButtonBox::RejectRole);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    connect(list, &QListWidget::itemDoubleClicked, &dialog, &QDialog::accept);
+    layout->addWidget(buttons);
+    dialog.resize(qMax(dialog.sizeHint().width(), 520),
+                  dialog.sizeHint().height());
+    if (dialog.exec() != QDialog::Accepted)
+        return -1;
+    return qMax(0, list->currentRow());
+}
+
+void MainWindow::bulkRip()
+{
+    if (!bulk_ || !canRip_ || busy_)
+        return;
+    bulkRipping_ = true;
+    /* Several releases, or one not by disc ID: which, asked. */
+    int count = static_cast<int>(disc_.releases.size());
+    if (count > 1 || (count == 1 && disc_.chosen < 0)) {
+        int item = askRelease();
+        /* Ended, or the disc gone, while it asked. */
+        if (!bulk_ || !canRip_ || busy_) {
+            bulkRipping_ = false;
+            return;
+        }
+        if (item < 0) {
+            onMessage(MADRIP_LOG_INFO, tr("Bulk Rip: the disc was skipped."));
+            bulkFailed_++;
+            bulkFinished();
+            return;
+        }
+        if (item != release_->currentIndex())
+            release_->setCurrentIndex(item); /* releaseChosen() */
+    }
+    setTicks([](int) { return true; });
+    if (!startRip()) {
+        onMessage(MADRIP_LOG_WARNING,
+                  tr("Bulk Rip: not ripped: %1")
+                      .arg(statusBar()->currentMessage()));
+        bulkFailed_++;
+        bulkFinished();
+    }
+}
+
+void MainWindow::bulkFinished()
+{
+    bulkRipping_ = false;
+    showBulk();
+    if (!bulk_)
+        return;
+    /* The drive it was read from, the default drive chosen or not. */
+    QString device = disc_.device.isEmpty() ? drives_->currentData().toString()
+                                            : disc_.device;
+    /* A disc image has no tray. */
+    if (bulkEject_ && !busy_ && !QFileInfo(device).isFile())
+        QTimer::singleShot(0, this, [this, device] {
+            if (bulk_ && !busy_)
+                ejectDevice(device);
+        });
 }
 
 /* ------------------------------------------------------------------ */

@@ -71,6 +71,18 @@ public:
      * now or once the window is idle. */
     void driveChanged(bool added, const QString &device);
 
+    /* Bulk Rip: each disc read from now on ripped, every audio track of
+     * it, the release asked where several match (or one not by disc
+     * ID), and its tray opened after if @eject; the disc read now too,
+     * if @now.  What the Bulk Rip dialog starts; endBulk() ends it, as
+     * does Stop. */
+    void startBulk(bool eject, bool now);
+    void endBulk();
+    bool bulk() const
+    {
+        return bulk_;
+    }
+
   signals:
     void requestRead(const QString &device);
     void requestChoose(int index);
@@ -109,8 +121,10 @@ private slots:
     /* Ask which rip (and, to repair, where to), then do it. */
     void askVerify();
     void askRepair();
+    /* Bulk Rip…: its dialog, or its end if it is on. */
+    void askBulk();
 
-protected:
+  protected:
     void closeEvent(QCloseEvent *event) override;
 
 private:
@@ -138,6 +152,16 @@ private:
     /* Where rips go, as the settings say now, in the status bar. */
     void showDestination();
     int rowOf(int track) const;
+    /* Rip the tracks ticked; false, with why in the status bar, if not. */
+    bool startRip();
+    /* Bulk Rip: the disc read, ripped; and done with, its tray opened. */
+    void bulkRip();
+    void bulkFinished();
+    /* Which release tags the disc, for Bulk Rip: the item of release_,
+     * or -1 to leave the disc be. */
+    int askRelease();
+    void showBulk();
+    void ejectDevice(const QString &device);
     TagEdits edits() const;
     /* Why a value of the album's is not one MusicBrainz takes; marks it. */
     QString checkAlbum();
@@ -169,7 +193,7 @@ private:
     QPlainTextEdit *log_;
     QAction *openAct_, *readAct_, *ripAct_, *stopAct_,
         *ejectAct_, *verifyAct_, *repairAct_, *settingsAct_, *aboutAct_,
-        *quitAct_;
+        *quitAct_, *bulkAct_;
     QSplitter *split_ = nullptr;
     QLabel *cover_ = nullptr;      /* the release's front cover, small */
     QToolButton *search_ = nullptr;
@@ -187,6 +211,11 @@ private:
     QVector<int> ripTracks_;       /* the tracks being ripped, in order */
     QElapsedTimer ripClock_;       /* since the rip started */
     QString lastRipDir_;           /* where Verify and Repair looked last */
+    bool bulk_ = false;            /* Bulk Rip on */
+    bool bulkEject_ = true;        /* its tray opened after each disc */
+    bool bulkRipping_ = false;     /* a disc of Bulk Rip's being ripped */
+    int bulkDone_ = 0, bulkFailed_ = 0;
+    QLabel *bulkLabel_ = nullptr;  /* "Bulk Rip: 2 discs", in the status bar */
 };
 
 #endif

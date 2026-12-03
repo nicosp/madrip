@@ -8,6 +8,7 @@
  */
 
 #include <QAction>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDir>
@@ -31,6 +32,8 @@
 #include <QApplication>
 #include <QStandardPaths>
 #include <QTest>
+
+#include <functional>
 
 #include "aboutdialog.h"
 #include "icons.h"
@@ -64,6 +67,7 @@ private slots:
     void language();
     void verifyAndRepair();
     void discNotices();
+    void bulkRip();
 };
 
 static void writeFile(const QString &path, const QByteArray &text)
@@ -957,6 +961,102 @@ void TestGui::language()
     MainWindow w(conf);
     QCOMPARE(w.findChild<QAction *>(QStringLiteral("rip"))->text(),
              QStringLiteral("Rip"));
+}
+
+/* Answer the modal dialog named @name, when it opens, with @answer. */
+static void whenAsked(const QString &name,
+                      const std::function<void(QDialog *)> &answer,
+                      int tries = 400)
+{
+    QTimer::singleShot(25, qApp, [name, answer, tries] {
+        auto *d = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        if (d && d->objectName() == name)
+            answer(d);
+        else if (tries > 0)
+            whenAsked(name, answer, tries - 1);
+    });
+}
+
+void TestGui::bulkRip()
+{
+    QString conf = QStringLiteral("gui-work/bulk.conf");
+    writeFile(conf, "[output]\n"
+                    "format = pcm\n"
+                    "directory = gui-work/bulk\n"
+                    "naming = %tracknumber%\n"
+                    "[metadata]\n"
+                    "providers = cdtext\n"
+                    "[verify]\n"
+                    "methods = none\n");
+    MainWindow w(conf);
+    w.show();
+    auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
+    auto *release = w.findChild<QComboBox *>(QStringLiteral("release"));
+    auto *read = w.findChild<QAction *>(QStringLiteral("read"));
+    auto *rip = w.findChild<QAction *>(QStringLiteral("rip"));
+    auto *bulk = w.findChild<QAction *>(QStringLiteral("bulk"));
+    auto *log = w.findChild<QPlainTextEdit *>(QStringLiteral("log"));
+    QVERIFY(drives && release && read && rip && bulk && log);
+    drives->addItem(QStringLiteral("disc.cue"), image);
+    drives->setCurrentIndex(drives->count() - 1);
+    read->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
+
+    /* No release chosen, one found: Bulk Rip asks which, the disc read
+     * now ripped first. */
+    QCOMPARE(release->count(), 2);
+    release->setCurrentIndex(0);
+    bool started = false, asked = false;
+    whenAsked(QStringLiteral("bulkDialog"), [&started](QDialog *d) {
+        auto *now = d->findChild<QCheckBox *>(QStringLiteral("bulkNow"));
+        auto *eject = d->findChild<QCheckBox *>(QStringLiteral("bulkEject"));
+        started = now && now->isChecked() && eject && eject->isChecked();
+        d->accept();
+    });
+    whenAsked(QStringLiteral("releaseDialog"), [&asked](QDialog *d) {
+        auto *list = d->findChild<QListWidget *>(QStringLiteral("releases"));
+        asked = list && list->count() == 2 && list->currentRow() == 0;
+        if (list)
+            list->setCurrentRow(1);
+        d->accept();
+    });
+    bulk->trigger();
+    QVERIFY(started);
+    QVERIFY(w.bulk());
+    QTRY_VERIFY_WITH_TIMEOUT(asked, 20000);
+    auto *status = w.findChild<QLabel *>(QStringLiteral("bulkStatus"));
+    QVERIFY(status);
+    QTRY_COMPARE_WITH_TIMEOUT(status->text(),
+                              QStringLiteral("Bulk Rip: 1 ripped"), 30000);
+    QCOMPARE(release->currentIndex(), 1);
+    for (const char *f : {"01.pcm", "02.pcm", "03.pcm"})
+        QVERIFY(QFileInfo::exists(QStringLiteral("gui-work/bulk/") +
+                                  QLatin1String(f)));
+    /* An image's: no tray to open. */
+    QVERIFY(!log->toPlainText().contains(QStringLiteral("Ejecting")));
+    QVERIFY(read->isEnabled());
+
+    /* The same disc read again: its files are there, so it is not ripped,
+     * and Bulk Rip goes on; the release, by disc ID, not asked. */
+    read->trigger();
+    QTRY_COMPARE_WITH_TIMEOUT(
+        status->text(), QStringLiteral("Bulk Rip: 1 ripped, 1 not"), 30000);
+    QVERIFY2(log->toPlainText().contains(QStringLiteral("is there already")),
+             qPrintable(log->toPlainText()));
+    QVERIFY(w.bulk());
+
+    /* Ended: the menu says Bulk Rip again, and a disc read is left be. */
+    bulk->trigger();
+    QVERIFY(!w.bulk());
+    QVERIFY(!status->isVisible());
+    QVERIFY(bulk->text().startsWith(QStringLiteral("Bulk Rip")));
+    QVERIFY(log->toPlainText().contains(
+        QStringLiteral("Bulk Rip ended: 1 ripped, 1 not.")));
+    QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 20000);
+    read->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
+    QTest::qWait(200);
+    QVERIFY(rip->isEnabled()); /* not ripping */
 }
 
 int main(int argc, char **argv)
