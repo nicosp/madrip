@@ -736,9 +736,12 @@ void MainWindow::discChanged(bool arrived, const QString &device)
                           .arg(device));
         return;
     }
-    /* Busy: what it does finds out for itself. */
-    if (busy_)
+    /* Busy: the last news kept for when it is done (what it does finds
+     * out for itself meanwhile). */
+    if (busy_) {
+        pendingDisc_ = {true, arrived, device};
         return;
+    }
     if (arrived) {
         if (!current.isEmpty() && !sameDrive(current, device)) {
             refreshDrives();
@@ -750,6 +753,9 @@ void MainWindow::discChanged(bool arrived, const QString &device)
         readDisc();
         return;
     }
+    /* Nothing shown (the window ejected it, say): nothing to clear. */
+    if (!canRip_ && table_->rowCount() == 0)
+        return;
     player_->stopAndWait();
     clearDisc();
     setBusy(false); /* Rip and the rest, as without a disc */
@@ -844,6 +850,15 @@ void MainWindow::setBusy(bool busy)
     if (!busy && drivesChanged_) {
         drivesChanged_ = false;
         refreshDrives();
+    }
+    /* A disc put in or taken out while busy: as if it were now, once
+     * this is done (reading it makes the window busy again). */
+    if (!busy && pendingDisc_.set) {
+        PendingDisc news = pendingDisc_;
+        pendingDisc_ = PendingDisc();
+        QTimer::singleShot(0, this, [this, news] {
+            discChanged(news.arrived, news.device);
+        });
     }
     /* The read's busy bar, back to a measure. */
     if (!busy && progress_->maximum() == 0) {

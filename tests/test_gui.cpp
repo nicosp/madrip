@@ -1084,9 +1084,14 @@ void TestGui::discNotices()
         log->toPlainText().contains(QStringLiteral("not the drive chosen")));
 #endif
 
-    /* Its own: read, here failing, as there is no such drive. */
+    /* Its own: read, here failing, as there is no such drive.  Another
+     * put in while it reads: read once that is done. */
+    const QString isIn = QStringLiteral("A disc is in %1.").arg(drive);
     w.discChanged(true, drive);
     QVERIFY(!read->isEnabled());
+    w.discChanged(true, drive);
+    QCOMPARE(log->toPlainText().count(isIn), 1);
+    QTRY_COMPARE_WITH_TIMEOUT(log->toPlainText().count(isIn), 2, 20000);
     QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 20000);
     QVERIFY(log->toPlainText().contains(QStringLiteral("madrip-drive")));
 

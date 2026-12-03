@@ -150,6 +150,12 @@ private:
      * the tests, which read no drive. */
     madrip_watch *watch_ = nullptr;
     bool drivesChanged_ = false; /* while busy: refreshDrives() after */
+    /* While busy, the last disc put in or taken out: discChanged() after. */
+    struct PendingDisc {
+        bool set = false;
+        bool arrived = false;
+        QString device;
+    } pendingDisc_;
     void startWatch();
     QThread thread_;
     RipWorker *worker_ = nullptr;
