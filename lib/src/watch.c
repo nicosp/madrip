@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -17,8 +18,78 @@ void madrip_watch_options_init_sized(madrip_watch_options *options, size_t size)
     options->size = size;
 }
 
-/* The first version's fields: up to opaque. */
-#define WATCH_OPTIONS_FIRST MADRIP_FIELD_END(madrip_watch_options, opaque)
+/* The first version's fields: up to method_count. */
+#define WATCH_OPTIONS_FIRST MADRIP_FIELD_END(madrip_watch_options, method_count)
+
+/* Which this build has: fixed when it is built. */
+#if defined(__linux__) && defined(MADRIP_HAVE_UDEV)
+#define HAVE_UDEV true
+#else
+#define HAVE_UDEV false
+#endif
+#ifdef __linux__
+#define HAVE_KERNEL true
+#else
+#define HAVE_KERNEL false
+#endif
+#ifdef __APPLE__
+#define HAVE_DISKARBITRATION true
+#else
+#define HAVE_DISKARBITRATION false
+#endif
+#ifdef _WIN32
+#define HAVE_WINDOWS true
+#else
+#define HAVE_WINDOWS false
+#endif
+
+/* In the order tried by default: udev before the kernel, which it
+ * describes. */
+static const madrip_watch_method_info methods[MADRIP_WATCH_METHODS] = {
+    {MADRIP_WATCH_UDEV, "udev",
+     "udev's events, once it has read a disc put in (Linux)", HAVE_UDEV},
+    {MADRIP_WATCH_KERNEL, "kernel",
+     "The kernel's own events, where udev is not running or cannot be "
+     "seen, as in a Flatpak (Linux)",
+     HAVE_KERNEL},
+    {MADRIP_WATCH_DISKARBITRATION, "diskarbitration",
+     "DiskArbitration's callbacks (macOS)", HAVE_DISKARBITRATION},
+    {MADRIP_WATCH_WINDOWS, "windows", "WM_DEVICECHANGE (Windows)",
+     HAVE_WINDOWS},
+};
+
+const madrip_watch_method_info *madrip_watch_method_get(size_t index)
+{
+    return index < MADRIP_WATCH_METHODS ? &methods[index] : NULL;
+}
+
+bool madrip_watch_available(madrip_watch_method method)
+{
+    for (size_t i = 0; i < MADRIP_WATCH_METHODS; i++)
+        if (methods[i].method == method)
+            return methods[i].available;
+    return false;
+}
+
+static const char *method_name(madrip_watch_method method)
+{
+    for (size_t i = 0; i < MADRIP_WATCH_METHODS; i++)
+        if (methods[i].method == method)
+            return methods[i].name;
+    return NULL;
+}
+
+/* @s after what @buf, of @size, has: what fits of it. */
+static void append(char *buf, size_t size, const char *s)
+{
+    size_t used = strlen(buf), n = strlen(s);
+    if (used + 1 >= size)
+        return;
+    if (n > size - used - 1)
+        n = size - used - 1;
+    memcpy(buf + used, s, n);
+    buf[used + n] = '\0';
+}
 
 madrip_watch *madrip_watch_new(madrip_ctx *ctx,
                                const madrip_watch_options *options,
@@ -33,6 +104,29 @@ madrip_watch *madrip_watch_new(madrip_ctx *ctx,
                          "callback");
         return NULL;
     }
+    /* The methods asked for, or every one, in order. */
+    madrip_watch_method all[MADRIP_WATCH_METHODS];
+    const madrip_watch_method *tried = o.methods;
+    size_t count = o.method_count;
+    if (!tried) {
+        for (size_t i = 0; i < MADRIP_WATCH_METHODS; i++)
+            all[i] = methods[i].method;
+        tried = all;
+        count = MADRIP_WATCH_METHODS;
+    }
+    if (count == 0) {
+        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                         "no method to watch the drives by");
+        return NULL;
+    }
+    for (size_t i = 0; i < count; i++) {
+        if (!method_name(tried[i])) {
+            madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                             "no watch method %d", (int)tried[i]);
+            return NULL;
+        }
+    }
+
     madrip_watch *w = calloc(1, sizeof(*w));
     if (!w) {
         madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
@@ -40,19 +134,40 @@ madrip_watch *madrip_watch_new(madrip_ctx *ctx,
     }
     w->ctx = ctx;
     w->o = o;
+    w->o.methods = NULL; /* the caller's, gone after */
     madrip_use_ctx(ctx);
-    if (madrip_watch_start(w, err) != MADRIP_OK) {
-        madrip_watch_free(w);
-        return NULL;
+    /* Why each could not, for the error if none can. */
+    char why[sizeof(err->message)] = "";
+    madrip_status st = MADRIP_ERR_UNSUPPORTED;
+    for (size_t i = 0; i < count; i++) {
+        madrip_error e;
+        const char *name = method_name(tried[i]);
+        if (!madrip_watch_available(tried[i])) {
+            madrip_set_error(&e, MADRIP_ERR_UNSUPPORTED,
+                             "not on this system, or in this build");
+        } else if (madrip_watch_start(w, tried[i], &e) == MADRIP_OK) {
+            w->method = tried[i];
+            madrip_log(ctx, MADRIP_LOG_DEBUG, "watching the drives: %s", name);
+            madrip_clear_error(err);
+            return w;
+        }
+        /* Running out of memory is not a method's failing. */
+        if (e.status != MADRIP_ERR_UNSUPPORTED)
+            st = e.status;
+        if (why[0])
+            append(why, sizeof(why), "; ");
+        append(why, sizeof(why), name);
+        append(why, sizeof(why), ": ");
+        append(why, sizeof(why), e.message);
     }
-    madrip_log(ctx, MADRIP_LOG_DEBUG, "watching the drives: %s", w->method);
-    madrip_clear_error(err);
-    return w;
+    madrip_watch_free(w);
+    madrip_set_error(err, st, "discs put in cannot be noticed (%s)", why);
+    return NULL;
 }
 
-const char *madrip_watch_method_name(const madrip_watch *watch)
+madrip_watch_method madrip_watch_get_method(const madrip_watch *watch)
 {
-    return watch ? watch->method : NULL;
+    return watch ? watch->method : MADRIP_WATCH_UDEV;
 }
 
 static void drop(struct watch_drive *d)

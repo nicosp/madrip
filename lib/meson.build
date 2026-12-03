@@ -54,7 +54,8 @@ deps = [libcdio_dep, libcdio_cdda_dep, libcdio_paranoia_dep, libebur128_dep,
         meson.get_compiler('c').find_library('m', required: false)]
 lib_args = ['-DMADRIP_BUILDING'] + static_args
 
-# Noticing discs put in: each system's own way, or none.
+# Noticing discs put in: each system's own ways (on Linux udev's events,
+# if it has libudev, and the kernel's), or none.
 udev_dep = dependency('libudev', required: get_option('udev')
                       .disable_auto_if(host_machine.system() != 'linux'))
 if host_machine.system() == 'windows'
@@ -63,9 +64,12 @@ elif host_machine.system() == 'darwin'
   sources += files('src/watch_darwin.c')
   deps += dependency('appleframeworks',
                      modules: ['CoreFoundation', 'DiskArbitration'])
-elif udev_dep.found()
-  sources += files('src/watch_udev.c')
-  deps += udev_dep
+elif host_machine.system() == 'linux'
+  sources += files('src/watch_linux.c')
+  if udev_dep.found()
+    deps += udev_dep
+    lib_args += '-DMADRIP_HAVE_UDEV'
+  endif
 else
   sources += files('src/watch_none.c')
 endif

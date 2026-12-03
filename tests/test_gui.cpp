@@ -374,6 +374,32 @@ void TestGui::settingsKeepTheFile()
     }
     QVERIFY(readFile(conf).contains("methods = accuraterip\n"));
 
+    /* The ways to notice discs: this system's, as this build has them,
+     * ticked by default; none ticked saves none. */
+    {
+        SettingsDialog d(ctx, conf, conf);
+        auto *list =
+            d.findChild<QListWidget *>(QStringLiteral("gui/notice-discs"));
+        QVERIFY(list);
+        QStringList offered, expected;
+        for (int i = 0; i < list->count(); i++) {
+            offered << list->item(i)->data(Qt::UserRole).toString();
+            QCOMPARE(list->item(i)->checkState(), Qt::Checked);
+        }
+        for (size_t m = 0; madrip_watch_method_get(m); m++)
+            if (madrip_watch_method_get(m)->available)
+                expected << QString::fromUtf8(madrip_watch_method_get(m)->name);
+        QCOMPARE(offered, expected);
+        for (int i = 0; i < list->count(); i++)
+            list->item(i)->setCheckState(Qt::Unchecked);
+        d.findChild<QDialogButtonBox *>()
+            ->button(QDialogButtonBox::Save)
+            ->click();
+        QCOMPARE(d.result(), int(QDialog::Accepted));
+    }
+    QVERIFY2(readFile(conf).contains("notice-discs = none\n"),
+             readFile(conf).constData());
+
     /* The providers and the formats: this build's, ticked as the file
      * has them (no providers: the default's), by name; the formats with
      * no order to keep, so no buttons. */

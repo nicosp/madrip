@@ -325,7 +325,8 @@ static void check_watch(void)
     int events = 0;
     madrip_watch_options o;
     madrip_watch_options_init(&o);
-    CHECK(o.size == sizeof(o) && !o.callback && !o.opaque);
+    CHECK(o.size == sizeof(o) && !o.callback && !o.opaque && !o.methods &&
+          o.method_count == 0);
     madrip_watch *w;
     CHECK(!(w = madrip_watch_new(ctx, &o, &err)) &&
           err.status == MADRIP_ERR_INVALID_ARGUMENT); /* no callback */
@@ -340,10 +341,57 @@ static void check_watch(void)
           err.status == MADRIP_ERR_INVALID_ARGUMENT);
     o.size = sizeof(o);
 
-    /* Where the system cannot (no udev, here), it says so. */
+    /* Every method described; those of this system available. */
+    size_t available = 0;
+    for (size_t i = 0; i < MADRIP_WATCH_METHODS; i++) {
+        const madrip_watch_method_info *m = madrip_watch_method_get(i);
+        CHECK(m && m->name && *m->name && m->description);
+        available += m->available;
+    }
+    CHECK(!madrip_watch_method_get(MADRIP_WATCH_METHODS));
+#if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
+    CHECK(available > 0);
+#endif
+
+    /* Methods: none, or one unknown, refused; one not of this system
+     * says so. */
+    madrip_watch_method only[2] = {(madrip_watch_method)99};
+    o.methods = only;
+    o.method_count = 0;
+    CHECK(!madrip_watch_new(ctx, &o, &err) &&
+          err.status == MADRIP_ERR_INVALID_ARGUMENT);
+    o.method_count = 1;
+    CHECK(!madrip_watch_new(ctx, &o, &err) &&
+          err.status == MADRIP_ERR_INVALID_ARGUMENT);
+#ifdef __APPLE__
+    only[0] = MADRIP_WATCH_WINDOWS;
+#else
+    only[0] = MADRIP_WATCH_DISKARBITRATION;
+#endif
+    CHECK(!madrip_watch_new(ctx, &o, &err) &&
+          err.status == MADRIP_ERR_UNSUPPORTED &&
+          strstr(err.message, "this system"));
+
+#ifdef __linux__
+    /* The kernel's events, where udev's would come first: kept, unless
+     * the machine's kernel polls no drive (then it says so). */
+    only[0] = MADRIP_WATCH_KERNEL;
     if ((w = madrip_watch_new(ctx, &o, &err))) {
-        const char *method = madrip_watch_method_name(w);
-        CHECK(method && *method);
+        CHECK(madrip_watch_get_method(w) == MADRIP_WATCH_KERNEL);
+        madrip_watch_free(w);
+    } else {
+        fprintf(stderr, "no kernel watch: %s\n", err.message);
+        CHECK(err.status == MADRIP_ERR_UNSUPPORTED);
+    }
+#endif
+
+    /* Every method there is, in order: one starts, or each says why
+     * not. */
+    o.methods = NULL;
+    o.method_count = 0;
+    if ((w = madrip_watch_new(ctx, &o, &err))) {
+        CHECK(madrip_watch_method_get((size_t)madrip_watch_get_method(w))
+                  ->available);
         sleep_ms(100);
         madrip_watch_free(w);
     } else {
@@ -352,7 +400,6 @@ static void check_watch(void)
     }
     CHECK(events == 0);
     madrip_watch_free(NULL);
-    CHECK(madrip_watch_method_name(NULL) == NULL);
 }
 
 static int count_sink(void *opaque, const int16_t *s, size_t frames)

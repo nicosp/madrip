@@ -255,7 +255,10 @@ elif host_machine.system() == 'linux'
               meson.project_version()])
 endif
 
-disc_notices = udev_dep.found() ? 'udev' : 'none'
+disc_notices = 'none'
+if host_machine.system() == 'linux'
+  disc_notices = udev_dep.found() ? 'udev, kernel' : 'kernel'
+endif
 if host_machine.system() == 'windows'
   disc_notices = 'WM_DEVICECHANGE'
 elif host_machine.system() == 'darwin'

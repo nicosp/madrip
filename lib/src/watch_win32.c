@@ -133,8 +133,10 @@ static void release(struct win32_watch *b)
     free(b);
 }
 
-madrip_status madrip_watch_start(madrip_watch *w, madrip_error *err)
+madrip_status madrip_watch_start(madrip_watch *w, madrip_watch_method method,
+                                 madrip_error *err)
 {
+    (void)method; /* the one this system has: madrip_watch_new() asks */
     struct win32_watch *b = calloc(1, sizeof(*b));
     if (!b)
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
@@ -152,7 +154,6 @@ madrip_status madrip_watch_start(madrip_watch *w, madrip_error *err)
                                 "cannot make a window to hear of discs put "
                                 "in: they cannot be noticed");
     }
-    w->method = "WM_DEVICECHANGE";
     return MADRIP_OK;
 }
 

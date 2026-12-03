@@ -7,11 +7,13 @@
  * @file watch.h
  * Noticing discs put in and taken out.
  *
- * A watch reports a drive's disc arriving or leaving, from the system's
- * own notifications: udev on Linux (whose events come from the kernel's
- * polling of the drive), DiskArbitration on macOS, and WM_DEVICECHANGE on
- * Windows (to a hidden window of the watch's own).  Where they cannot be
- * had, madrip_watch_new() fails: a caller that wants discs noticed anyway
+ * A watch reports a drive's disc arriving or leaving, and drives plugged
+ * in and unplugged, from the system's own notifications, by the first of
+ * the caller's methods (madrip_watch_method) that it can have: on Linux
+ * udev's events or the kernel's (both from the kernel's polling of the
+ * drive), DiskArbitration on macOS, and WM_DEVICECHANGE on Windows (to a
+ * hidden window of the watch's own).  Where none can be had,
+ * madrip_watch_new() fails: a caller that wants discs noticed anyway
  * polls the drives itself.  libmadrip never polls.
  *
  * It reports changes, not what is there: a caller reads the disc already
@@ -54,6 +56,38 @@ typedef enum madrip_watch_event {
 typedef void (*madrip_watch_cb)(void *opaque, madrip_watch_event event,
                                 const char *device);
 
+/** How a watch hears of discs and drives. */
+typedef enum madrip_watch_method {
+    /** udev's events (Linux): a disc's once udev has read it, a drive's
+     * once its device is made, as madrip_drive_list() names it. */
+    MADRIP_WATCH_UDEV,
+    /** The kernel's own events (Linux), as udev hears them: where udev
+     * is not running, or cannot be seen (a Flatpak's sandbox).  A disc's
+     * come when the drive has it ready; a drive's, before udev has made
+     * its device: one plugged in with a disc may not say so. */
+    MADRIP_WATCH_KERNEL,
+    MADRIP_WATCH_DISKARBITRATION, /**< macOS's DiskArbitration. */
+    MADRIP_WATCH_WINDOWS,         /**< Windows: WM_DEVICECHANGE. */
+} madrip_watch_method;
+
+/** How many methods there are: madrip_watch_method_get()'s. */
+#define MADRIP_WATCH_METHODS 4
+
+/** A method, as madrip_watch_method_get() describes it. */
+typedef struct madrip_watch_method_info {
+    madrip_watch_method method;
+    const char *name;        /**< "udev": in settings, lower case */
+    const char *description; /**< in English */
+    /** On this system, in this build: madrip_watch_new() may start it
+     * (or say why not, as udev not running). */
+    bool available;
+} madrip_watch_method_info;
+
+/** The @p index th method, in the order madrip_watch_new() tries them
+ * when it is not given one; NULL past the last. */
+MADRIP_API const madrip_watch_method_info *
+madrip_watch_method_get(size_t index);
+
 /** What madrip_watch_new() takes: madrip_watch_options_init().  It may
  * grow in later versions, which is why it has its size. */
 typedef struct madrip_watch_options {
@@ -63,6 +97,11 @@ typedef struct madrip_watch_options {
     size_t size;
     madrip_watch_cb callback; /**< Required. */
     void *opaque;             /**< The callback's opaque pointer. */
+    /** The methods to try, in order, the first that starts kept; NULL
+     * (the default) for every one available, in madrip_watch_method_get()'s
+     * order.  Those not available here are passed over. */
+    const madrip_watch_method *methods;
+    size_t method_count; /**< how many methods; 0 with methods NULL */
 } madrip_watch_options;
 
 /**
@@ -81,21 +120,21 @@ MADRIP_API void madrip_watch_options_init_sized(madrip_watch_options *options,
 typedef struct madrip_watch madrip_watch;
 
 /**
- * Start watching every drive, those plugged in later too.  The context
- * must outlive the watch.  NULL if it fails, with why in @p err:
- * MADRIP_ERR_UNSUPPORTED where the system's notifications cannot be had
- * (libmadrip built without udev, udevd not running, or the kernel not
- * polling a drive, as /sys/block/srN/events_poll_msecs says; another
- * system than Linux, macOS and Windows); MADRIP_ERR_INVALID_ARGUMENT for
- * no callback, or options of a size no version has; MADRIP_ERR_NO_MEMORY.
+ * Start watching every drive, those plugged in later too, by the first of
+ * the methods that starts.  The context must outlive the watch.  NULL if
+ * it fails, with why in @p err: MADRIP_ERR_UNSUPPORTED where none can be
+ * had, saying why each could not (not available here; udev not running;
+ * the kernel not polling a drive, as /sys/block/srN/events_poll_msecs
+ * says); MADRIP_ERR_INVALID_ARGUMENT for no callback, options of a size no
+ * version has, or methods unknown or none; MADRIP_ERR_NO_MEMORY.
  */
 MADRIP_API madrip_watch *madrip_watch_new(madrip_ctx *ctx,
                                           const madrip_watch_options *options,
                                           madrip_error *err);
 
-/** How @p watch hears of discs: "udev", "DiskArbitration" or
- * "WM_DEVICECHANGE". */
-MADRIP_API const char *madrip_watch_method_name(const madrip_watch *watch);
+/** How @p watch hears of discs: the method that started. */
+MADRIP_API madrip_watch_method
+madrip_watch_get_method(const madrip_watch *watch);
 
 /** Stop watching: no call of the callback is under way, or comes, once
  * it returns.  NULL is ignored. */

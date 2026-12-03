@@ -4,8 +4,9 @@
  */
 
 /* What watch.c shares with each system's way of noticing discs:
- * watch_udev.c (Linux), watch_darwin.c (macOS), watch_win32.c (Windows)
- * and watch_none.c (the rest, and Linux without udev). */
+ * watch_linux.c (udev's events and the kernel's), watch_darwin.c
+ * (DiskArbitration), watch_win32.c (WM_DEVICECHANGE) and watch_none.c
+ * (another system: none). */
 
 #ifndef MADRIP_WATCH_PRIVATE_H
 #define MADRIP_WATCH_PRIVATE_H
@@ -26,7 +27,7 @@ struct watch_drive {
 struct madrip_watch {
     madrip_ctx *ctx;
     madrip_watch_options o;
-    const char *method; /* madrip_watch_method_name()'s */
+    madrip_watch_method method; /* the one that started */
     struct watch_drive *drives;
     size_t drive_count;
     void *backend; /* the system's */
@@ -47,11 +48,15 @@ void madrip_watch_set(madrip_watch *w, const char *device, bool disc);
 /* @device is gone: its disc reported gone, if it had one, then it. */
 void madrip_watch_gone(madrip_watch *w, const char *device);
 
-/* Start the system's notifications, setting w->method and w->backend:
- * what is in the drives noted first (madrip_watch_look(), not
- * reporting), so that only changes are reported.  An error, with
- * nothing to stop, if they cannot be had. */
-madrip_status madrip_watch_start(madrip_watch *w, madrip_error *err);
+/* Whether this system and build have @method. */
+bool madrip_watch_available(madrip_watch_method method);
+
+/* Start @method (one available), setting w->backend: what is in the
+ * drives noted first (madrip_watch_look(), not reporting), so that only
+ * changes are reported.  An error, with nothing to stop, if it cannot be
+ * had. */
+madrip_status madrip_watch_start(madrip_watch *w, madrip_watch_method method,
+                                 madrip_error *err);
 /* Stop them: no callback under way or to come. */
 void madrip_watch_stop(madrip_watch *w);
 

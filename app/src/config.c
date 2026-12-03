@@ -711,6 +711,18 @@ madrip_status madrip_config_save(const madrip_config *c, const char *path,
 /* --------------------------------------------------------------------- */
 /* The schema                                                             */
 
+/* gui/notice-discs: this system's ways, as madrip_watch_method_get()
+ * names them. */
+#if defined(__linux__)
+#define NOTICE_DISCS "udev,kernel"
+#elif defined(__APPLE__)
+#define NOTICE_DISCS "diskarbitration"
+#elif defined(_WIN32)
+#define NOTICE_DISCS "windows"
+#else
+#define NOTICE_DISCS "none"
+#endif
+
 static const madrip_config_key schema[] = {
     {"drive", "device", MADRIP_CONFIG_PATH, NULL, 0, 0, NULL, "--device",
      "The drive or disc image (.cue, .bin, .toc, .nrg) to read; the "
@@ -816,10 +828,12 @@ static const madrip_config_key schema[] = {
     {"gui", "language", MADRIP_CONFIG_STRING, NULL, 0, 0, "auto", NULL,
      "The window's language: the system's (auto), or one such as en or el; "
      "English where there is no translation."},
-    {"gui", "notice-discs", MADRIP_CONFIG_BOOL, NULL, 0, 0, "true", NULL,
-     "Read a disc as it is put in, and clear the list as it is taken out, "
-     "where the system says (udev on Linux, DiskArbitration on macOS, "
-     "Windows)."},
+    {"gui", "notice-discs", MADRIP_CONFIG_LIST,
+     "udev|kernel|diskarbitration|windows", 0, 0, NOTICE_DISCS, NULL,
+     "How to notice discs put in and taken out, and drives plugged in, in "
+     "order, the first that can be had used; or none.  Each system has "
+     "its own: udev's events and the kernel's (Linux), DiskArbitration "
+     "(macOS), Windows'."},
 
     {"cli", "quiet", MADRIP_CONFIG_BOOL, NULL, 0, 0, "false",
      "--quiet, --no-quiet", "No progress."},

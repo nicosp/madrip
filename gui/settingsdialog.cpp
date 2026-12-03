@@ -33,6 +33,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <madrip/core.h>
+#include <madrip/watch.h>
 #include <madrip-app/config.h>
 
 namespace {
@@ -284,6 +285,25 @@ QWidget *SettingsDialog::schemaTab(const QStringList &sections,
                         QStringLiteral("%1 (.%2)").arg(str(info->name).toUpper(),
                                                        str(info->extension)),
                         str(info->description)};
+                }
+            } else if (f.section == QLatin1String("gui") &&
+                       f.key == QLatin1String("notice-discs")) {
+                /* This system's ways of noticing discs, as this build
+                 * has them. */
+                for (size_t m = 0; madrip_watch_method_get(m); m++) {
+                    const madrip_watch_method_info *info =
+                        madrip_watch_method_get(m);
+                    if (!info->available)
+                        continue;
+                    QString name = str(info->name), label = name;
+                    if (name == QLatin1String("kernel"))
+                        label = tr("Kernel events");
+                    else if (name == QLatin1String("diskarbitration"))
+                        label = QStringLiteral("DiskArbitration");
+                    else if (name == QLatin1String("windows"))
+                        label = QStringLiteral("Windows");
+                    words << name;
+                    shown[name] = {label, str(info->description)};
                 }
             } else {
                 words = str(k->values).split(QLatin1Char('|'));

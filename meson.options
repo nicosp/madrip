@@ -15,7 +15,7 @@ option('mp3', type: 'feature', value: 'auto',
 option('network', type: 'feature', value: 'auto',
        description: 'Network metadata providers (MusicBrainz), with libcurl')
 option('udev', type: 'feature', value: 'auto',
-       description: 'Notice discs put in from udev\'s events (Linux); without it, they are not')
+       description: 'Notice discs put in from udev\'s events (Linux); without it, only from the kernel\'s')
 option('strict', type: 'boolean', value: false,
        description: 'Treat warnings in madrip\'s own code as errors (not ' +
                     'the libraries\', as -Dwerror would)')

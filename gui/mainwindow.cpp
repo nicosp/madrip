@@ -641,12 +641,25 @@ void MainWindow::startWatch()
 {
     madrip_watch_free(watch_);
     watch_ = nullptr;
-    if (!readsByItself_ ||
+    if (!readsByItself_)
+        return;
+    /* The ways the settings list, in order, as the library names them;
+     * none, or none it knows, for none. */
+    QVector<madrip_watch_method> methods;
+    const QList<QByteArray> names =
         QByteArray(madrip_settings_get(settings_, "gui", "notice-discs",
-                                       nullptr)) == "false")
+                                       nullptr))
+            .split(',');
+    for (const QByteArray &name : names)
+        for (size_t m = 0; madrip_watch_method_get(m); m++)
+            if (name.trimmed() == madrip_watch_method_get(m)->name)
+                methods << madrip_watch_method_get(m)->method;
+    if (methods.isEmpty())
         return;
     madrip_watch_options o;
     madrip_watch_options_init(&o);
+    o.methods = methods.constData();
+    o.method_count = static_cast<size_t>(methods.size());
     o.opaque = this;
     /* On the watch's thread: the news goes to the window's. */
     o.callback = [](void *opaque, madrip_watch_event event,

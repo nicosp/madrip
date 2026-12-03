@@ -76,8 +76,10 @@ static void release(struct darwin_watch *d, madrip_watch *w)
     free(d);
 }
 
-madrip_status madrip_watch_start(madrip_watch *w, madrip_error *err)
+madrip_status madrip_watch_start(madrip_watch *w, madrip_watch_method method,
+                                 madrip_error *err)
 {
+    (void)method; /* the one this system has: madrip_watch_new() asks */
     struct darwin_watch *d = calloc(1, sizeof(*d));
     if (!d)
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
@@ -103,7 +105,6 @@ madrip_status madrip_watch_start(madrip_watch *w, madrip_error *err)
     /* Discs already in appear first: noted here, they are no change. */
     madrip_watch_look(w, false, listed);
     w->backend = d;
-    w->method = "DiskArbitration";
     DASessionSetDispatchQueue(d->session, d->queue);
     return MADRIP_OK;
 }

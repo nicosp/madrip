@@ -30,7 +30,9 @@ Windows and macOS.
     chosen, and says what it is doing; Refresh reads it again;
   - it reads a disc as it is put in, clears the list as it is taken
     out, and lists drives as they are plugged in, as the system tells it
-    (udev, DiskArbitration, Windows): `madrip_watch` in the library;
+    (udev or the kernel's own events, as in a Flatpak; DiskArbitration;
+    Windows), by the ways the settings list, in order:
+    `madrip_watch` in the library;
   - choosing a release, editing the tags, ticking all or some tracks,
     ripping, verifying and repairing;
   - playing a track before ripping it;
