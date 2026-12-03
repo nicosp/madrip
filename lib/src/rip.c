@@ -1306,6 +1306,20 @@ static madrip_status verify_track(madrip_rip *r, int n,
     return MADRIP_OK;
 }
 
+/* Add to @tags, a copy for naming only, the disc's MusicBrainz disc ID:
+ * templates may use it (%musicbrainz_discid%), and the defaults do for a
+ * disc no database knows, so that two such discs are not named alike.
+ * It is not written to the files.  False if memory ran out. */
+static bool add_naming_tags(const madrip_rip *r, madrip_tags *tags)
+{
+    madrip_disc_ids ids;
+    madrip_error e;
+    if (madrip_tags_get(tags, "MUSICBRAINZ_DISCID") ||
+        madrip_disc_ids_compute(&r->toc, &ids, &e) != MADRIP_OK)
+        return true;
+    return madrip_tags_set(tags, "MUSICBRAINZ_DISCID", ids.musicbrainz);
+}
+
 /* Format @i's file for a track tagged @tags, from the naming template. */
 static madrip_status track_path(const madrip_rip *r, size_t i,
                                 const madrip_tags *tags, char **path,
@@ -1327,7 +1341,8 @@ static madrip_status track_path(const madrip_rip *r, size_t i,
     codec[k] = '\0';
     madrip_tags *naming_tags = madrip_tags_copy(tags);
     if (!naming_tags || !madrip_tags_set(naming_tags, "CODEC", codec) ||
-        !madrip_tags_set(naming_tags, "FORMAT", codec)) {
+        !madrip_tags_set(naming_tags, "FORMAT", codec) ||
+        !add_naming_tags(r, naming_tags)) {
         madrip_tags_free(naming_tags);
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     }
@@ -1867,9 +1882,13 @@ static madrip_status rip_image(madrip_rip *r, madrip_error *err)
     madrip_template *naming = madrip_template_parse(
         r->o.album_naming ? r->o.album_naming : MADRIP_TEMPLATE_ALBUM_DEFAULT,
         &e);
+    madrip_tags *named = madrip_tags_copy(r->image_tags);
     madrip_status st =
-        naming ? madrip_template_path(naming, r->image_tags, &name, err)
-               : madrip_error_forward(err, &e);
+        !naming ? madrip_error_forward(err, &e)
+        : !named || !add_naming_tags(r, named)
+            ? madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory")
+            : madrip_template_path(naming, named, &name, err);
+    madrip_tags_free(named);
     madrip_template_free(naming);
     for (size_t i = 0; i < r->output_count && st == MADRIP_OK; i++) {
         const madrip_encoder_info *enc = madrip_output_encoder(r->outputs[i]);
@@ -2389,13 +2408,13 @@ static madrip_status album_file_name(const madrip_rip *r, char **name,
     if (!naming)
         return madrip_error_forward(err, &e);
     madrip_status st;
-    madrip_tags *own = NULL;
-    const madrip_tags *tags = r->image_tags     ? r->image_tags
-                              : r->ripped_count ? r->ripped[0].tags
-                                                : (own = album_tags(r));
-    st = tags ? madrip_template_path(naming, tags, name, err)
-              : madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
-    madrip_tags_free(own);
+    madrip_tags *tags = r->image_tags     ? madrip_tags_copy(r->image_tags)
+                        : r->ripped_count ? madrip_tags_copy(r->ripped[0].tags)
+                                          : album_tags(r);
+    st = tags && add_naming_tags(r, tags)
+             ? madrip_template_path(naming, tags, name, err)
+             : madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    madrip_tags_free(tags);
     madrip_template_free(naming);
     return st;
 }
@@ -2494,7 +2513,7 @@ static char *album_dir(const madrip_rip *r)
     char *name = NULL;
     madrip_error e;
     if (!madrip_tags_set(tags, "CODEC", codec) ||
-        !madrip_tags_set(tags, "FORMAT", codec) ||
+        !madrip_tags_set(tags, "FORMAT", codec) || !add_naming_tags(r, tags) ||
         madrip_template_path(r->naming, tags, &name, &e) != MADRIP_OK) {
         madrip_tags_free(tags);
         return madrip_strdup(r->dirs[0]);

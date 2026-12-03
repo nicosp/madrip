@@ -221,11 +221,19 @@ The files' names, in foobar2000's title formatting, with
 .B /
 between directories.
 The default is the album artist, the album, then the track:
-.IR "Artist/Album/07 - Title" .
+.IR "Artist/Album/07 - Title" ;
+for a disc no database knows,
+.IR "Unknown Artist/Unknown Album [DISCID]/07" ,
+by its MusicBrainz disc ID
+.RB ( %musicbrainz_discid% ,
+which any template may use).
 .TP
 .BI \-\-album-naming " TEMPLATE"
 The name of the cue sheet and log, next to the first track (default:
-.IR "%album artist% - %album%" ).
+.IR "%album artist% - %album%" ,
+or
+.I Unknown Album [DISCID]
+as above).
 .TP
 .BI \-\-deemphasis " MODE"
 What to do with audio mastered with pre-emphasis, which the TOC or the Q

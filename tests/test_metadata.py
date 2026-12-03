@@ -782,7 +782,8 @@ def main():
         assert not [f for f in os.listdir(out) if '.madrip-read' in f], \
             os.listdir(out)
     with open(os.path.join(work + '-plain-badar',
-                           'Unknown Artist - Unknown Album.log'),
+                           'Unknown Artist - Unknown Album '
+                           '[KG.NY06lnFMeS7Ks1mw0UPzgJX4-].log'),
               encoding='utf-8') as f:
         text = f.read()
     assert 'First read:   plain, CRC32 ' in text, text
@@ -814,7 +815,7 @@ def main():
     # That release has no cover: none, and the log says so.
     assert not os.path.exists(os.path.join(out2, 'cover.png'))
     # This rip's log: the first rip here, without a release, wrote
-    # Unknown Artist - Unknown Album.log (the order os.listdir() gives
+    # Unknown Artist - Unknown Album [ID].log (the order os.listdir() gives
     # differs between systems).
     logs = [f for f in os.listdir(out2)
             if f.endswith('.log') and not f.startswith('Unknown Artist')]

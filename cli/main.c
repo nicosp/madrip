@@ -207,7 +207,7 @@ static void usage(FILE *f)
         "                        (default: %s)\n"
         "      --album-naming T  the cue sheet's and log's names, next to\n"
         "                        the first track (default: %%album artist%%\n"
-        "                        - %%album%%)\n"
+        "                        - %%album%%, or Unknown Album [disc ID])\n"
         "      --deemphasis MODE  pre-emphasised audio: auto (the default)\n"
         "                        de-emphasises flagged tracks, never keeps\n"
         "                        them as read, force does every track\n"

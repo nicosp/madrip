@@ -176,6 +176,20 @@ int main(void)
     madrip_tags_set(tags, "DISCTOTAL", "2");
     madrip_tags_set(tags, "DISCNUMBER", "2");
     PATH(MADRIP_TEMPLATE_DEFAULT, "Five/Invincible/2-07 - Mr Z");
+    /* A disc no database knows: its disc ID tells it from another. */
+    {
+        madrip_tags *known = tags;
+        tags = madrip_tags_new();
+        madrip_tags_set(tags, "TRACKNUMBER", "7");
+        madrip_tags_set(tags, "MUSICBRAINZ_DISCID",
+                        "KG.NY06lnFMeS7Ks1mw0UPzgJX4-");
+        PATH(MADRIP_TEMPLATE_DEFAULT, "Unknown Artist/Unknown Album "
+                                      "[KG.NY06lnFMeS7Ks1mw0UPzgJX4-]/07");
+        PATH(MADRIP_TEMPLATE_ALBUM_DEFAULT,
+             "Unknown Artist - Unknown Album [KG.NY06lnFMeS7Ks1mw0UPzgJX4-]");
+        madrip_tags_free(tags);
+        tags = known;
+    }
     madrip_tags_set(tags, "TITLE", "AC/DC: \"Back\" <in> Black?");
     PATH("%artist%/%title%", "Five/AC_DC_ _Back_ _in_ Black_");
     madrip_tags_set(tags, "ALBUM", "..");

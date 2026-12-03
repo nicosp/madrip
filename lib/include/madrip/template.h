@@ -59,16 +59,21 @@ extern "C" {
 /**
  * The file name madrip uses by default, as a template: by album artist and
  * album, then the track (with the disc on releases of several):
- * "Artist/Album/07 - Title", "Artist/Album/2-07 - Title".
+ * "Artist/Album/07 - Title", "Artist/Album/2-07 - Title".  A disc no
+ * database knows is "Unknown Artist/Unknown Album [DISCID]/07", its
+ * MusicBrainz disc ID telling it from another such disc.
  */
-#define MADRIP_TEMPLATE_DEFAULT                                             \
-    "$if2(%album artist%,Unknown Artist)/$if2(%album%,Unknown Album)/"    \
+#define MADRIP_TEMPLATE_DEFAULT                                                \
+    "$if2(%album artist%,Unknown Artist)/"                                     \
+    "$if2(%album%,Unknown Album '['%musicbrainz_discid%']')/"                  \
     "$if($greater(%totaldiscs%,1),%discnumber%-)%tracknumber%[ - %title%]"
 
 /** The default name of a rip's cue sheet and log, without the extension,
- * next to its first track. */
-#define MADRIP_TEMPLATE_ALBUM_DEFAULT                                       \
-    "$if2(%album artist%,Unknown Artist) - $if2(%album%,Unknown Album)"
+ * next to its first track: "Unknown Artist - Unknown Album [DISCID]" for a
+ * disc no database knows. */
+#define MADRIP_TEMPLATE_ALBUM_DEFAULT                                          \
+    "$if2(%album artist%,Unknown Artist) - "                                   \
+    "$if2(%album%,Unknown Album '['%musicbrainz_discid%']')"
 
 /** A parsed template. */
 typedef struct madrip_template madrip_template;

@@ -791,8 +791,10 @@ void TestGui::dataTrack()
         QCOMPARE(table->item(3, 6)->text(),
                  QStringLiteral("Kept as an ISO, 298 sectors (run-out left "
                                 "out)"));
-        QCOMPARE(QFileInfo(QStringLiteral("gui-work/data/Unknown Artist - "
-                                          "Unknown Album - Track 04.iso"))
+        /* Named by the disc's ID, no database knowing it. */
+        QCOMPARE(QFileInfo(QStringLiteral(
+                               "gui-work/data/Unknown Artist - Unknown Album "
+                               "[KG.NY06lnFMeS7Ks1mw0UPzgJX4-] - Track 04.iso"))
                      .size(),
                  qint64(298) * 2048);
     }

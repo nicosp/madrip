@@ -290,9 +290,9 @@ def check_data_tracks(madrip, cue, work):
         run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none',
             '-f', 'pcm', '-n', '%tracknumber%', '--data-tracks', kind,
             '-d', os.path.join(os.path.dirname(cue), 'hybrid.cue'), '-o', out)
-        assert read_file(out, 'Unknown Artist - Unknown Album - '
+        assert read_file(out, f'Unknown Artist - {UA} - '
                               'Track 04.bin') == raw
-        log = read_file(out, 'Unknown Artist - Unknown Album.log').decode()
+        log = read_file(out, f'Unknown Artist - {UA}.log').decode()
         assert 'HFS:          a Mac hybrid: kept raw, whole' in log, log
         assert not [f for f in os.listdir(out)
                     if f.endswith(('.iso', '.part')) or 'Track 04' in f and
@@ -315,13 +315,13 @@ def check_data_tracks(madrip, cue, work):
             '-f', 'pcm', '-n', '%tracknumber%', '--data-tracks', kind,
             '-d', os.path.join(os.path.dirname(cue), 'hybrid-hfs.cue'),
             '-o', out)
-        iso = read_file(out, 'Unknown Artist - Unknown Album - '
+        iso = read_file(out, f'Unknown Artist - {UA} - '
                              'Track 04.iso')
         assert iso[0:2] == b'ER' and iso[512:514] == b'PM', iso[:16]
         assert iso[16 * 2048 + 1:16 * 2048 + 6] == b'CD001'
         at = image.HFS_SECTOR * 2048 + 1024
         assert iso[at:at + 2] == b'BD', iso[at:at + 2]
-        log = read_file(out, 'Unknown Artist - Unknown Album.log').decode()
+        log = read_file(out, f'Unknown Artist - {UA}.log').decode()
         assert 'HFS:          a Mac hybrid: kept as an ISO' in log, log
         assert not [f for f in os.listdir(out)
                     if f.endswith(('.bin', '.part'))], os.listdir(out)
@@ -331,13 +331,13 @@ def check_data_tracks(madrip, cue, work):
     run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none',
         '--data-tracks', 'iso', '-t', '4',
         '-d', os.path.join(here, 'enhanced.cue'), '-o', out)
-    album = os.path.join(out, 'Unknown Artist', 'Unknown Album')
+    album = os.path.join(out, 'Unknown Artist', UA)
     assert os.listdir(out) == ['Unknown Artist'], os.listdir(out)
     assert os.path.exists(os.path.join(
-        album, 'Unknown Artist - Unknown Album - Track 04.iso')), \
+        album, f'Unknown Artist - {UA} - Track 04.iso')), \
         os.listdir(album)
     log = read_file(album,
-                    'Unknown Artist - Unknown Album (track 4).log').decode()
+                    f'Unknown Artist - {UA} (track 4).log').decode()
     assert 'Result:       1 data track kept, every sector as its EDC says' \
         in log, log
     assert 'Verified:' not in log.split('Track 04')[-1], log
@@ -348,11 +348,12 @@ def check_data_tracks(madrip, cue, work):
             '--data-tracks', 'raw', '-t', '4',
             '-d', os.path.join(here, 'misread.cue'), '-o', out, expect=3)
     assert b'1 sectors are not as their EDC says' in p.stderr, p.stderr
-    log = read_file(out, 'Unknown Artist', 'Unknown Album',
-                    'Unknown Artist - Unknown Album (track 4).log').decode()
+    log = read_file(out, 'Unknown Artist', UA,
+                    f'Unknown Artist - {UA} (track 4).log').decode()
     assert 'EDC:          1 of ' in log and 'NOT as their EDC says' in log, log
     for name, mode, start, number in (('enhanced', 2, 2200, 4),
                                       ('mixed', 1, 0, 1)):
+        ua = unknown_album(madrip, os.path.join(here, name + '.cue'))
         raw, _ = image.data_track(mode, start)
         _, user = image.data_track(mode, start, base=0)
         for kind, want in (('raw', raw), ('iso', user)):
@@ -361,10 +362,10 @@ def check_data_tracks(madrip, cue, work):
                 '-f', 'pcm', '-n', '%tracknumber%', '--data-tracks', kind,
                 '-d', os.path.join(here, name + '.cue'), '-o', out)
             ext = 'bin' if kind == 'raw' else 'iso'
-            data = read_file(out, f'Unknown Artist - Unknown Album - '
+            data = read_file(out, f'Unknown Artist - {ua} - '
                                   f'Track {number:02d}.{ext}')
             assert data == want, (name, kind, len(data), len(want))
-            log = read_file(out, 'Unknown Artist - Unknown Album.log').decode()
+            log = read_file(out, f'Unknown Artist - {ua}.log').decode()
             assert f'Track {number:02d} (data, Mode {mode}' in log, log
             assert ('Left out:     the last 2' in log) == \
                 (name == 'enhanced' and kind == 'iso'), log
@@ -374,8 +375,8 @@ def check_data_tracks(madrip, cue, work):
                    f'says' in log, log
             # Raw, it is in the cue sheet: a BINARY file of MODE1/2352 or
             # MODE2/2352, the audio after it with its pregap a PREGAP.
-            sheet = read_file(out, 'Unknown Artist - Unknown Album.cue')
-            data_file = (f'FILE "Unknown Artist - Unknown Album - Track '
+            sheet = read_file(out, f'Unknown Artist - {ua}.cue')
+            data_file = (f'FILE "Unknown Artist - {ua} - Track '
                          f'{number:02d}.bin" BINARY\r\n  TRACK '
                          f'{number:02d} MODE{mode}/2352\r\n    INDEX 01 '
                          f'00:00:00\r\n').encode()
@@ -394,8 +395,8 @@ def check_data_tracks(madrip, cue, work):
             # madrip verify checks it: every raw sector against its EDC,
             # the file against the log's CRC32; then a byte of its user
             # data changed since.
-            sheet_path = os.path.join(out, 'Unknown Artist - Unknown Album.cue')
-            path = os.path.join(out, f'Unknown Artist - Unknown Album - '
+            sheet_path = os.path.join(out, f'Unknown Artist - {ua}.cue')
+            path = os.path.join(out, f'Unknown Artist - {ua} - '
                                      f'Track {number:02d}.{ext}')
             heading = (f'Track {number:02d}: data, Mode {mode}, ' +
                        ('raw' if kind == 'raw' else 'its user data (an ISO)'))
@@ -412,8 +413,7 @@ def check_data_tracks(madrip, cue, work):
             # Without the log, a mixed-mode disc's raw data track is the
             # cue sheet's, its mode too (TRACK 01 MODE1/2352).
             if name == 'mixed' and kind == 'raw':
-                log_path = os.path.join(out, 'Unknown Artist - Unknown '
-                                             'Album.log')
+                log_path = os.path.join(out, f'Unknown Artist - {ua}.log')
                 os.rename(log_path, log_path + '.away')
                 err = run(madrip, 'verify', '--verify', 'none',
                           sheet_path).stderr.decode()
@@ -443,24 +443,24 @@ def check_data_tracks(madrip, cue, work):
             '--data-tracks', 'directory', '-t', str(number),
             '-d', os.path.join(here, name + '.cue'), '-o', out)
         # In the album's directory, as the audio would be named.
-        out = os.path.join(out, 'Unknown Artist', 'Unknown Album')
-        files = os.path.join(out, f'Unknown Artist - Unknown Album - '
+        out = os.path.join(out, 'Unknown Artist', ua)
+        files = os.path.join(out, f'Unknown Artist - {ua} - '
                                   f'Track {number:02d}')
         assert read_file(files, 'a.text') == user[29 * 2048:30 * 2048]
         assert read_file(files, 'DIR', 'B.TXT') == user[30 * 2048:32 * 2048]
         assert sorted(os.listdir(out)) == [
-            f'Unknown Artist - Unknown Album (track {number}).log',
-            f'Unknown Artist - Unknown Album - Track {number:02d}'], \
+            f'Unknown Artist - {ua} (track {number}).log',
+            f'Unknown Artist - {ua} - Track {number:02d}'], \
             os.listdir(out)
         # Only the data track, and none without --data-tracks.
         out = os.path.join(work, f'data-{name}-only')
         run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none',
             '--data-tracks', 'iso', '-t', str(number),
             '-d', os.path.join(here, name + '.cue'), '-o', out)
-        album = os.path.join(out, 'Unknown Artist', 'Unknown Album')
+        album = os.path.join(out, 'Unknown Artist', ua)
         assert sorted(os.listdir(album)) == [
-            f'Unknown Artist - Unknown Album (track {number}).log',
-            f'Unknown Artist - Unknown Album - Track {number:02d}.iso'], \
+            f'Unknown Artist - {ua} (track {number}).log',
+            f'Unknown Artist - {ua} - Track {number:02d}.iso'], \
             os.listdir(album)
         run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none',
             '-t', str(number), '-d', os.path.join(here, name + '.cue'),
@@ -498,7 +498,7 @@ def check_verify_none(madrip, cue, work):
     out = os.path.join(work, 'tc-plain')
     run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none', '-f', 'pcm',
         '--deemphasis', 'never', '-n', '%tracknumber%', '-d', cue, '-o', out)
-    log = read_file(out, 'Unknown Artist - Unknown Album.log').decode()
+    log = read_file(out, f'Unknown Artist - {UA}.log').decode()
     assert 'Verification:   none' in log, log
     assert 'AccurateRip:    not asked' in log, log
     assert 'C2 pointers:    none: a disc image' in log, log
@@ -553,6 +553,19 @@ def check_watch(madrip, cue):
         assert p.returncode == 0, (extra, p.returncode, err)
         assert b'Watching the drives (' in err, err
         assert out == b'', out
+
+
+# A disc no database knows: its album in the default names, "Unknown
+# Album [DISCID]", by its MusicBrainz disc ID.
+DISC_IDS = {}
+UA = None  # the test disc's: main() sets it
+
+
+def unknown_album(madrip, cue):
+    if cue not in DISC_IDS:
+        out = run(madrip, 'lookup', '-m', 'none', '-d', cue).stdout.decode()
+        DISC_IDS[cue] = re.search(r'MusicBrainz disc ID: (\S+)', out)[1]
+    return f'Unknown Album [{DISC_IDS[cue]}]'
 
 
 def files_under(directory):
@@ -610,7 +623,7 @@ COMMENT = from the config
     out = os.path.join(work, 'conf-rip')
     p = run(madrip, '--config', conf, *rip, '-o', out)
     assert p.stderr == b'', p.stderr  # quiet
-    name = 'Unknown Artist - Unknown Album (track 1).log'
+    name = f'Unknown Artist - {UA} (track 1).log'
     assert files_under(out) == ['01 from the config.pcm', name], \
         files_under(out)
     assert read_file(out, '01 from the config.pcm') == track_bytes(1)
@@ -736,7 +749,7 @@ def check_silent(madrip, cue, work, track_bytes):
     out = os.path.join(work, 'silent')
     run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none', '-d', silent,
         '-f', 'pcm', '-o', out, '-n', '%tracknumber%')
-    name = 'Unknown Artist - Unknown Album'
+    name = f'Unknown Artist - {UA}'
     assert files_under(out) == ['01.pcm', '02.pcm', '03.pcm', name + '.cue',
                                 name + '.log'], files_under(out)
     assert read_file(out, '02.pcm') == bytes(len(track_bytes(2)))
@@ -752,6 +765,9 @@ def main():
     metaflac = sys.argv[6] if len(sys.argv) > 6 and sys.argv[6] else None
     with open(bin_path, 'rb') as f:
         disc = f.read()
+    # The test disc's album in the default names, no database knowing it.
+    global UA
+    UA = unknown_album(madrip, cue)
 
     def track_bytes(n):
         start, length = TRACKS[n]
@@ -820,7 +836,7 @@ def main():
     out = os.path.join(work, 'named')
     run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none', '-d', cue,
         '-t', '2', '-o', out)
-    assert os.path.isfile(os.path.join(out, 'Unknown Artist', 'Unknown Album',
+    assert os.path.isfile(os.path.join(out, 'Unknown Artist', UA,
                                        '02.flac')), list(os.walk(out))
     run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none', '-d', cue,
         '-t', '2', '-o', out, '-T', 'ARTIST=AC/DC', '-T', 'ALBUM=Back: In',
@@ -856,13 +872,13 @@ def main():
     out = os.path.join(work, 'apart')
     run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none', '-d', cue,
         '-f', 'pcm', '-o', out, '-n', '%tracknumber%/audio')
-    with open(os.path.join(out, '01', 'Unknown Artist - Unknown Album.cue'),
+    with open(os.path.join(out, '01', f'Unknown Artist - {UA}.cue'),
               'rb') as f:
         text = f.read().decode()
     for want in ('FILE "audio.pcm" BINARY', 'FILE "../02/audio.pcm" BINARY',
                  'FILE "../03/audio.pcm" BINARY'):
         assert want in text, text
-    sheet = os.path.join(out, '01', 'Unknown Artist - Unknown Album.cue')
+    sheet = os.path.join(out, '01', f'Unknown Artist - {UA}.cue')
     assert cue_layout(sheet) == layout, cue_layout(sheet)
 
     # Some tracks only: a log named for them (a whole rip's left be), no
@@ -871,10 +887,10 @@ def main():
     p = run(madrip, 'rip', '-m', 'none', '--verify', 'none', '-d', cue,
             '-t', '2', '-f', 'pcm', '-o', out, '-n', '%tracknumber%')
     assert sorted(os.listdir(out)) == [
-        '02.pcm', 'Unknown Artist - Unknown Album (track 2).log']
+        '02.pcm', f'Unknown Artist - {UA} (track 2).log']
     run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none', '-d', cue,
         '-t', '1,3', '-f', 'pcm', '-o', out, '-n', '%tracknumber%')
-    assert 'Unknown Artist - Unknown Album (tracks 1, 3).log' in \
+    assert f'Unknown Artist - {UA} (tracks 1, 3).log' in \
         os.listdir(out), os.listdir(out)
     # Tracks ripped already: not written over, without --overwrite.
     before = read('some', '01.pcm')
@@ -883,13 +899,13 @@ def main():
             expect=1)
     assert b'01.pcm is there already (and 1 more' in q.stderr, q.stderr
     assert b'--overwrite writes over them' in q.stderr, q.stderr
-    assert 'Unknown Artist - Unknown Album (tracks 1-2).log' not in \
+    assert f'Unknown Artist - {UA} (tracks 1-2).log' not in \
         os.listdir(out), os.listdir(out)
     assert read('some', '01.pcm') == before
     run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none', '-d', cue,
         '-t', '1-2', '-f', 'pcm', '-o', out, '-n', '%tracknumber%',
         '--overwrite')
-    assert 'Unknown Artist - Unknown Album (tracks 1-2).log' in \
+    assert f'Unknown Artist - {UA} (tracks 1-2).log' in \
         os.listdir(out), os.listdir(out)
     assert b'no cue sheet' in p.stderr, p.stderr
 
