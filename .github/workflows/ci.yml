@@ -177,7 +177,8 @@ jobs:
       - name: Make the reference
         run: |
           meson setup build --wrap-mode=forcefallback -Dgui=disabled -Dtests=false -Ddocs=enabled -Ddocs-werror=true
-          meson compile -C build api-docs
+          # Doxygen writes its warnings to a file: shown if it fails.
+          meson compile -C build api-docs || { cat build/docs/api/warnings.txt; exit 1; }
 
   # Pull requests: the lines they change are formatted as .clang-format
   # says (the rest of the code is left as it was written).

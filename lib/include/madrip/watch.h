@@ -75,7 +75,7 @@ typedef enum madrip_watch_method {
 
 /** A method, as madrip_watch_method_get() describes it. */
 typedef struct madrip_watch_method_info {
-    madrip_watch_method method;
+    madrip_watch_method method; /**< which it is */
     const char *name;        /**< "udev": in settings, lower case */
     const char *description; /**< in English */
     /** On this system, in this build: madrip_watch_new() may start it
