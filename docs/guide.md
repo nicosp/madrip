@@ -114,7 +114,10 @@ in the window, **Settings**, Drive has it as the drive's read size. From 8
 to 52 sectors; `default`, or none, is 26. Smaller reads are slower, not
 less accurate. Over 27 is over 64 KiB, which many drives and systems
 refuse; Linux sends a USB drive at most 120 KiB, 52 sectors, in one
-command. Every read of the drive keeps to it, in bytes (reads with C2
+command. On Linux madrip reads the drive's own limit
+(`/sys/block/sr0/queue/max_hw_sectors_kb`): a read size over it is
+refused, naming it, and where it is under 26 sectors madrip's reads keep
+under it by themselves. Every read of the drive keeps to it, in bytes (reads with C2
 pointers have larger sectors, so fewer of them), paranoia's too, and the
 log says so, on its `Reads:` line.
 

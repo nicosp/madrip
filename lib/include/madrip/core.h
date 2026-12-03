@@ -254,7 +254,9 @@ MADRIP_API madrip_status madrip_drive_set_max_read(madrip_drive *drive,
                                                    madrip_error *err);
 
 /** The most sectors of audio a read of @p drive asks for: what
- * madrip_drive_set_max_read() set, else MADRIP_DEFAULT_READ_SECTORS. */
+ * madrip_drive_set_max_read() set, else MADRIP_DEFAULT_READ_SECTORS; no
+ * more than the system passes the drive in one command, where it says
+ * (Linux).  madrip_drive_set_max_read() refuses more than that. */
 MADRIP_API int madrip_drive_get_max_read(const madrip_drive *drive);
 
 /** What the drive reports about itself (SCSI's INQUIRY: 8, 16 and 4

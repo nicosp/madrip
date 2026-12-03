@@ -51,6 +51,7 @@ struct madrip_drive {
     madrip_subchannel subchannel; /* found out on first use */
     int c2;                       /* -1 no C2 pointers, 1 yes, 0 not known */
     int max_read;                 /* audio sectors a command; 0 each read's own */
+    long system_max;              /* bytes the system passes a command; 0 unknown */
     int cdda_nsectors;            /* paranoia's own, as it opened */
 };
 

@@ -3,8 +3,14 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+#ifdef __linux__
+#define _XOPEN_SOURCE 700 /* realpath() */
+#include <limits.h>
+#endif
+
 #include <ctype.h>
 #include <errno.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -82,6 +88,32 @@ static CdIo_t *open_cdio(const char *device)
     return cdio_open(device, DRIVER_UNKNOWN);
 }
 
+/* The most bytes the system passes @device's drive in one command, 0 if
+ * it does not say: on Linux, its block queue's max_hw_sectors_kb (120
+ * KiB for a drive on USB). */
+static long system_max_bytes(const char *device)
+{
+#ifdef __linux__
+    char real[PATH_MAX];
+    if (!device || !realpath(device, real) || strncmp(real, "/dev/", 5) != 0)
+        return 0;
+    char path[PATH_MAX + 64];
+    snprintf(path, sizeof(path), "/sys/block/%s/queue/max_hw_sectors_kb",
+             strrchr(real, '/') + 1);
+    FILE *f = fopen(path, "r");
+    long kb = 0;
+    if (f) {
+        if (fscanf(f, "%ld", &kb) != 1)
+            kb = 0;
+        fclose(f);
+    }
+    return kb > 0 && kb < 1024L * 1024 ? kb * 1024 : 0;
+#else
+    (void)device;
+    return 0;
+#endif
+}
+
 madrip_drive *madrip_drive_open(madrip_ctx *ctx, const char *device,
                                 madrip_error *err)
 {
@@ -142,6 +174,13 @@ madrip_drive *madrip_drive_open(madrip_ctx *ctx, const char *device,
         d->is_image = false;
         break;
     }
+    if (!d->is_image && (d->system_max = system_max_bytes(d->device)) &&
+        d->system_max < (long)MADRIP_DEFAULT_READ_SECTORS * MADRIP_SECTOR_BYTES)
+        madrip_log(ctx, MADRIP_LOG_INFO,
+                   "%s: the system passes the drive at most %ld bytes in one "
+                   "command: reading %ld sectors at a time",
+                   d->device, d->system_max,
+                   d->system_max / MADRIP_SECTOR_BYTES);
 
     madrip_clear_error(err);
     return d;
@@ -231,6 +270,14 @@ madrip_status madrip_drive_set_max_read(madrip_drive *drive, int sectors,
                                 "no drive, or not %d to %d sectors a read",
                                 MADRIP_MIN_READ_SECTORS,
                                 MADRIP_MAX_READ_SECTORS);
+    if (drive->system_max &&
+        (long)sectors * MADRIP_SECTOR_BYTES > drive->system_max)
+        return madrip_set_error(
+            err, MADRIP_ERR_INVALID_ARGUMENT,
+            "%s: %d sectors (%ld bytes) is more than the system passes the "
+            "drive in one command, %ld bytes: %ld sectors at most",
+            drive->device, sectors, (long)sectors * MADRIP_SECTOR_BYTES,
+            drive->system_max, drive->system_max / MADRIP_SECTOR_BYTES);
     drive->max_read = sectors;
     madrip_clear_error(err);
     return MADRIP_OK;
@@ -238,16 +285,21 @@ madrip_status madrip_drive_set_max_read(madrip_drive *drive, int sectors,
 
 int madrip_drive_get_max_read(const madrip_drive *drive)
 {
-    return drive && drive->max_read > 0 ? drive->max_read
-                                        : MADRIP_DEFAULT_READ_SECTORS;
+    int most = drive && drive->max_read > 0 ? drive->max_read
+                                            : MADRIP_DEFAULT_READ_SECTORS;
+    if (drive && drive->system_max &&
+        (long)most * MADRIP_SECTOR_BYTES > drive->system_max)
+        most = (int)(drive->system_max / MADRIP_SECTOR_BYTES);
+    return most > 0 ? most : 1;
 }
 
 int madrip_drive_chunk(const madrip_drive *drive, int chunk, int sector_bytes)
 {
-    if (!drive || drive->max_read <= 0)
-        return chunk;
-    /* As many bytes as that many sectors of audio. */
-    int n = (int)((long)drive->max_read * MADRIP_SECTOR_BYTES / sector_bytes);
+    int n = chunk;
+    if (drive && drive->max_read > 0) /* as many bytes as that much audio */
+        n = (int)((long)drive->max_read * MADRIP_SECTOR_BYTES / sector_bytes);
+    if (drive && drive->system_max && (long)n * sector_bytes > drive->system_max)
+        n = (int)(drive->system_max / sector_bytes);
     return n > 0 ? n : 1;
 }
 
