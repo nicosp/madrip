@@ -65,7 +65,8 @@ typedef enum madrip_status {
     MADRIP_ERR_CANCELLED, /**< The progress callback asked to stop. */
     MADRIP_ERR_NETWORK, /**< A server could not be reached, or failed. */
     MADRIP_ERR_PARSE, /**< A server's answer, or a file, made no sense. */
-    MADRIP_ERR_UNSUPPORTED, /**< Built without what this needs. */
+    /** Built without what this needs, or the system has not got it. */
+    MADRIP_ERR_UNSUPPORTED,
     /** The system refused access to a drive, file or directory. */
     MADRIP_ERR_PERMISSION,
     /** No such drive, file or directory. */

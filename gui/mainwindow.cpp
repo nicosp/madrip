@@ -609,6 +609,8 @@ MainWindow::~MainWindow()
         worker_->cancel();
     thread_.quit();
     thread_.wait();
+    /* No news of discs after this. */
+    madrip_watch_free(watch_);
     /* Its thread is done: its session goes before the context. */
     delete worker_;
     if (ctx_)
@@ -632,6 +634,115 @@ void MainWindow::loadSettings()
     /* The window's colours, as they say (or the system's). */
     applyTheme(themeFromName(QString::fromUtf8(
         madrip_settings_get(settings_, "gui", "theme", nullptr))));
+    startWatch();
+}
+
+void MainWindow::startWatch()
+{
+    madrip_watch_free(watch_);
+    watch_ = nullptr;
+    if (!readsByItself_ ||
+        QByteArray(madrip_settings_get(settings_, "gui", "notice-discs",
+                                       nullptr)) == "false")
+        return;
+    madrip_watch_options o;
+    madrip_watch_options_init(&o);
+    o.opaque = this;
+    /* On the watch's thread: the news goes to the window's. */
+    o.callback = [](void *opaque, madrip_watch_event event,
+                    const char *device) {
+        auto *w = static_cast<MainWindow *>(opaque);
+        QString d = QString::fromUtf8(device);
+        QMetaObject::invokeMethod(
+            w,
+            [w, event, d] {
+                switch (event) {
+                case MADRIP_WATCH_ARRIVED:
+                case MADRIP_WATCH_REMOVED:
+                    w->discChanged(event == MADRIP_WATCH_ARRIVED, d);
+                    break;
+                case MADRIP_WATCH_DRIVE_ADDED:
+                case MADRIP_WATCH_DRIVE_REMOVED:
+                    w->driveChanged(event == MADRIP_WATCH_DRIVE_ADDED, d);
+                    break;
+                }
+            },
+            Qt::QueuedConnection);
+    };
+    madrip_error err;
+    if (!(watch_ = madrip_watch_new(ctx_, &o, &err)))
+        onMessage(MADRIP_LOG_INFO, tr("%1. Refresh reads a disc put in.")
+                                       .arg(QString::fromUtf8(err.message)));
+}
+
+/* Whether @a and @b are one drive: /dev/cdrom and /dev/sr0 are. */
+static bool sameDrive(const QString &a, const QString &b)
+{
+    if (a.compare(b, Qt::CaseInsensitive) == 0)
+        return true;
+    QString ca = QFileInfo(a).canonicalFilePath();
+    return !ca.isEmpty() && ca == QFileInfo(b).canonicalFilePath();
+}
+
+void MainWindow::driveChanged(bool added, const QString &device)
+{
+    onMessage(MADRIP_LOG_INFO, added ? tr("A drive was plugged in: %1.")
+                                           .arg(device)
+                                     : tr("A drive was unplugged: %1.")
+                                           .arg(device));
+    /* The drive chosen is gone: the default, which is whichever is
+     * left. */
+    if (!added && sameDrive(drives_->currentData().toString(), device))
+        drives_->setCurrentIndex(0);
+    /* Busy, the drives are not to be asked: once it is done. */
+    if (busy_) {
+        drivesChanged_ = true;
+        return;
+    }
+    refreshDrives();
+}
+
+void MainWindow::discChanged(bool arrived, const QString &device)
+{
+    QString current = drives_->currentData().toString();
+    /* A disc image chosen: no drive's business. */
+    if (QFileInfo(current).isFile())
+        return;
+    /* The default drive is whichever has a disc. */
+    bool chosen = current.isEmpty() || sameDrive(current, device);
+#ifdef Q_OS_MACOS
+    /* A disc's device goes with it (/dev/rdisk4): the next disc's, in
+     * the same drive or not, takes its place. */
+    if (!chosen && arrived && !QFileInfo::exists(current))
+        chosen = true;
+#endif
+    if (!chosen) {
+        if (arrived)
+            onMessage(MADRIP_LOG_INFO,
+                      tr("A disc is in %1, which is not the drive chosen.")
+                          .arg(device));
+        return;
+    }
+    /* Busy: what it does finds out for itself. */
+    if (busy_)
+        return;
+    if (arrived) {
+        if (!current.isEmpty() && !sameDrive(current, device)) {
+            refreshDrives();
+            int at = drives_->findData(device);
+            if (at >= 0)
+                drives_->setCurrentIndex(at);
+        }
+        onMessage(MADRIP_LOG_INFO, tr("A disc is in %1.").arg(device));
+        readDisc();
+        return;
+    }
+    player_->stopAndWait();
+    clearDisc();
+    setBusy(false); /* Rip and the rest, as without a disc */
+    showPlaceholder(tr("Insert an audio CD, or open a disc image."));
+    statusBar()->showMessage(tr("The disc was taken out."));
+    onMessage(MADRIP_LOG_INFO, tr("The disc in %1 was taken out.").arg(device));
 }
 
 void MainWindow::readSettings()
@@ -717,6 +828,10 @@ void MainWindow::setBusy(bool busy)
     if (busy)
         player_->stopAndWait();
     busy_ = busy;
+    if (!busy && drivesChanged_) {
+        drivesChanged_ = false;
+        refreshDrives();
+    }
     /* The read's busy bar, back to a measure. */
     if (!busy && progress_->maximum() == 0) {
         progress_->setRange(0, 1000);

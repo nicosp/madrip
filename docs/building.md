@@ -15,8 +15,9 @@ meson install -C build
 
 It uses libcdio (2.3 or newer, the first to follow a cue sheet's FILE
 line), libcdio-paranoia, libebur128 and cJSON, and if they are there libFLAC,
-libopusenc (and libopus), LAME and libcurl. Each comes
-from the system if it is new enough, and otherwise from the wraps in
+libopusenc (and libopus), LAME and libcurl, and on Linux libudev, to notice
+discs put in (`-Dudev`; without it, the window's Refresh reads them). Each
+comes from the system if it is new enough, and otherwise from the wraps in
 `subprojects/`, which build them with Meson on Linux, macOS and Windows
 (MSVC and MinGW). With libcdio from its wrap, libcdio-paranoia comes from
 its wrap too, built against it.
@@ -35,7 +36,7 @@ On Debian and Ubuntu:
 
 ```sh
 sudo apt install meson ninja-build libflac-dev libmp3lame-dev libopusenc-dev \
-  libebur128-dev libcjson-dev libcurl4-openssl-dev
+  libebur128-dev libcjson-dev libcurl4-openssl-dev libudev-dev
 # The window, and its translations:
 sudo apt install qt6-base-dev qt6-base-dev-tools qt6-l10n-tools qt6-multimedia-dev
 ```

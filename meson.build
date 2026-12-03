@@ -255,6 +255,12 @@ elif host_machine.system() == 'linux'
               meson.project_version()])
 endif
 
+disc_notices = udev_dep.found() ? 'udev' : 'none'
+if host_machine.system() == 'windows'
+  disc_notices = 'WM_DEVICECHANGE'
+elif host_machine.system() == 'darwin'
+  disc_notices = 'DiskArbitration'
+endif
 summary({
   'libcdio': libcdio_dep.version(),
   'libcdio-paranoia': libcdio_paranoia_dep.version(),
@@ -263,6 +269,7 @@ summary({
   'MP3 (LAME)': lame_dep.found(),
   'libebur128': libebur128_dep.version(),
   'Network (libcurl)': curl_dep.found(),
+  'Disc notices': disc_notices,
   'CLI': get_option('cli').allowed(),
   'GUI (Qt 6)': gui_enabled,
   'Playback (Qt 6 Multimedia)': gui_playback,

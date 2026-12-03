@@ -719,14 +719,13 @@ static const madrip_config_key schema[] = {
      MADRIP_MAX_OFFSET, "auto", "--offset",
      "The drive's read offset in samples; auto takes it from AccurateRip's "
      "list of drives, or finds it from the disc (0 for images)."},
-    {"drive", "paranoia", MADRIP_CONFIG_CHOICE, "off|overlap|full", 0, 0,
-     NULL, "--paranoia",
+    {"drive", "paranoia", MADRIP_CONFIG_CHOICE, "off|overlap|full", 0, 0, NULL,
+     "--paranoia",
      "How hard to check what is read: full for drives and off for images "
      "if not set."},
     {"drive", "retries", MADRIP_CONFIG_INT, NULL, 1, 1000, "20", "--retries",
      "Retries of a sector that does not read back the same."},
-    {"drive", "speed", MADRIP_CONFIG_INT, "auto|max", 1, 99, "auto",
-     "--speed",
+    {"drive", "speed", MADRIP_CONFIG_INT, "auto|max", 1, 99, "auto", "--speed",
      "How fast the drive reads, in times a CD's speed: auto leaves it as "
      "it is.  Drives round to a speed of their own; the log says how fast "
      "each track went."},
@@ -744,8 +743,7 @@ static const madrip_config_key schema[] = {
     {"output", "directory", MADRIP_CONFIG_PATH, NULL, 0, 0, ".", "--output",
      "Where the files go, with a directory per format when there are "
      "several; - is standard output."},
-    {"output", "format", MADRIP_CONFIG_FORMATS, NULL, 0, 0, "flac",
-     "--format",
+    {"output", "format", MADRIP_CONFIG_FORMATS, NULL, 0, 0, "flac", "--format",
      "The formats to write, all at once (flac when this build has it, else "
      "wav)."},
     {"output", "naming", MADRIP_CONFIG_TEMPLATE, NULL, 0, 0,
@@ -758,8 +756,8 @@ static const madrip_config_key schema[] = {
      "it (auto), so that it plays right; kept as read (never), the cue "
      "sheet's FLAGS PRE saying so; or every track (force), for discs not "
      "flagged."},
-    {"output", "data-tracks", MADRIP_CONFIG_CHOICE, "none|raw|iso|directory",
-     0, 0, "none", "--data-tracks",
+    {"output", "data-tracks", MADRIP_CONFIG_CHOICE, "none|raw|iso|directory", 0,
+     0, "none", "--data-tracks",
      "Data tracks (an Enhanced CD's, a mixed-mode disc's): not kept "
      "(none); every 2352-byte sector as on the disc (raw, a .bin); the "
      "file system, made to mount (iso, an .iso); or its files, copied "
@@ -785,8 +783,7 @@ static const madrip_config_key schema[] = {
      "--accuraterip-server",
      "Another AccurateRip server than the real one, as http://host:port."},
 
-    {"ctdb", "server", MADRIP_CONFIG_STRING, NULL, 0, 0, NULL,
-     "--ctdb-server",
+    {"ctdb", "server", MADRIP_CONFIG_STRING, NULL, 0, 0, NULL, "--ctdb-server",
      "Another CTDB server than the real one, as http://host:port."},
 
     {"cover", "enabled", MADRIP_CONFIG_BOOL, NULL, 0, 0, "true",
@@ -798,8 +795,7 @@ static const madrip_config_key schema[] = {
     {"cover", "embed", MADRIP_CONFIG_BOOL, NULL, 0, 0, "true",
      "--cover-embed, --no-cover-embed",
      "Embed it in each file that can have one (FLAC, Opus, MP3)."},
-    {"cover", "file", MADRIP_CONFIG_STRING, NULL, 0, 0, "cover",
-     "--cover-file",
+    {"cover", "file", MADRIP_CONFIG_STRING, NULL, 0, 0, "cover", "--cover-file",
      "Save it beside the cue sheet and log as NAME.jpg or NAME.png; empty "
      "saves none."},
     {"cover", "server", MADRIP_CONFIG_STRING, NULL, 0, 0, NULL,
@@ -809,17 +805,21 @@ static const madrip_config_key schema[] = {
     {"replaygain", "enabled", MADRIP_CONFIG_BOOL, NULL, 0, 0, "true",
      "--replaygain, --no-replaygain", "Measure and tag ReplayGain."},
     {"replaygain", "peak", MADRIP_CONFIG_CHOICE, "true|sample", 0, 0, "true",
-     "--peak", "The ReplayGain peak to tag: the true peak or the sample "
-               "peak."},
+     "--peak",
+     "The ReplayGain peak to tag: the true peak or the sample "
+     "peak."},
 
     {"gui", "theme", MADRIP_CONFIG_CHOICE, "auto|light|dark", 0, 0, "auto",
      NULL,
      "The window's colours: the system's (auto, following it as it "
      "changes), light or dark."},
-    {"gui", "language", MADRIP_CONFIG_STRING, NULL, 0, 0, "auto",
-     NULL,
+    {"gui", "language", MADRIP_CONFIG_STRING, NULL, 0, 0, "auto", NULL,
      "The window's language: the system's (auto), or one such as en or el; "
      "English where there is no translation."},
+    {"gui", "notice-discs", MADRIP_CONFIG_BOOL, NULL, 0, 0, "true", NULL,
+     "Read a disc as it is put in, and clear the list as it is taken out, "
+     "where the system says (udev on Linux, DiskArbitration on macOS, "
+     "Windows)."},
 
     {"cli", "quiet", MADRIP_CONFIG_BOOL, NULL, 0, 0, "false",
      "--quiet, --no-quiet", "No progress."},

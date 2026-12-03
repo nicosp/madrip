@@ -47,11 +47,28 @@ sources = files(
   'src/template.c',
   'src/toc.c',
   'src/vocab.c',
+  'src/watch.c',
 )
 deps = [libcdio_dep, libcdio_cdda_dep, libcdio_paranoia_dep, libebur128_dep,
         cjson_dep, dependency('threads'),
         meson.get_compiler('c').find_library('m', required: false)]
 lib_args = ['-DMADRIP_BUILDING'] + static_args
+
+# Noticing discs put in: each system's own way, or none.
+udev_dep = dependency('libudev', required: get_option('udev')
+                      .disable_auto_if(host_machine.system() != 'linux'))
+if host_machine.system() == 'windows'
+  sources += files('src/watch_win32.c')
+elif host_machine.system() == 'darwin'
+  sources += files('src/watch_darwin.c')
+  deps += dependency('appleframeworks',
+                     modules: ['CoreFoundation', 'DiskArbitration'])
+elif udev_dep.found()
+  sources += files('src/watch_udev.c')
+  deps += udev_dep
+else
+  sources += files('src/watch_none.c')
+endif
 
 # libcdio's ISO 9660 library, to copy a data track's files out of it.
 iso9660_dep = dependency('libiso9660', required: false)

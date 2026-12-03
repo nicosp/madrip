@@ -57,5 +57,6 @@
 #include <madrip/verify.h>
 #include <madrip/repair.h>
 #include <madrip/vocab.h>
+#include <madrip/watch.h>
 
 #endif

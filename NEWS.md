@@ -28,6 +28,9 @@ Windows and macOS.
 - **The window:**
   - it reads the disc by itself when it opens and another drive is
     chosen, and says what it is doing; Refresh reads it again;
+  - it reads a disc as it is put in, clears the list as it is taken
+    out, and lists drives as they are plugged in, as the system tells it
+    (udev, DiskArbitration, Windows): `madrip_watch` in the library;
   - choosing a release, editing the tags, ticking all or some tracks,
     ripping, verifying and repairing;
   - playing a track before ripping it;

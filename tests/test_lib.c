@@ -15,8 +15,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifndef _WIN32
+#ifdef _WIN32
+#include <windows.h>
+#else
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 #endif
 
@@ -295,6 +298,63 @@ static void check_contexts(void)
     madrip_ctx_free(NULL);
 }
 
+static void sleep_ms(long ms)
+{
+#ifdef _WIN32
+    Sleep((DWORD)ms);
+#else
+    struct timespec ts = {ms / 1000, (ms % 1000) * 1000000L};
+    nanosleep(&ts, NULL);
+#endif
+}
+
+static void watch_event(void *opaque, madrip_watch_event event,
+                        const char *device)
+{
+    (void)event;
+    (void)device;
+    ++*(int *)opaque;
+}
+
+/* A watch starts and stops, where the system can tell it of discs, and
+ * refuses what it cannot take.  It reports changes only, which a test
+ * machine's drives do not have. */
+static void check_watch(void)
+{
+    madrip_error err;
+    int events = 0;
+    madrip_watch_options o;
+    madrip_watch_options_init(&o);
+    CHECK(o.size == sizeof(o) && !o.callback && !o.opaque);
+    madrip_watch *w;
+    CHECK(!(w = madrip_watch_new(ctx, &o, &err)) &&
+          err.status == MADRIP_ERR_INVALID_ARGUMENT); /* no callback */
+    o.callback = watch_event;
+    o.opaque = &events;
+    CHECK(!madrip_watch_new(NULL, &o, &err) &&
+          err.status == MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(!madrip_watch_new(ctx, NULL, &err) &&
+          err.status == MADRIP_ERR_INVALID_ARGUMENT);
+    o.size = 1;
+    CHECK(!madrip_watch_new(ctx, &o, &err) &&
+          err.status == MADRIP_ERR_INVALID_ARGUMENT);
+    o.size = sizeof(o);
+
+    /* Where the system cannot (no udev, here), it says so. */
+    if ((w = madrip_watch_new(ctx, &o, &err))) {
+        const char *method = madrip_watch_method_name(w);
+        CHECK(method && *method);
+        sleep_ms(100);
+        madrip_watch_free(w);
+    } else {
+        fprintf(stderr, "no watch: %s\n", err.message);
+        CHECK(err.status == MADRIP_ERR_UNSUPPORTED && err.message[0]);
+    }
+    CHECK(events == 0);
+    madrip_watch_free(NULL);
+    CHECK(madrip_watch_method_name(NULL) == NULL);
+}
+
 static int count_sink(void *opaque, const int16_t *s, size_t frames)
 {
     (void)s;
@@ -552,6 +612,7 @@ int main(int argc, char **argv)
     check_sizes(drive, &toc);
     check_contexts();
     check_open_errors(argv[1]);
+    check_watch();
 
     madrip_drive_close(drive);
     free(bin);

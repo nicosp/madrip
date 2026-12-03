@@ -136,7 +136,8 @@ The tests follow a few rules, and new tests must too:
     gain fields, have their size: `madrip_read_options`,
     `madrip_rip_options`, `madrip_verify_options`,
     `madrip_repair_options`, `madrip_rip_callbacks`,
-    `madrip_rip_summary` and `madrip_read_stats`. `size_t size` is their first field, the size
+    `madrip_rip_summary`, `madrip_read_stats` and
+    `madrip_watch_options`. `size_t size` is their first field, the size
     the caller was built with, which their `_init` macro (and
     `madrip_rip_summary_get()`'s) passes to a `_sized` function. The
     library touches only that many bytes: a field the caller's struct

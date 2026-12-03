@@ -13,6 +13,8 @@
 #include <QThread>
 #include <QVector>
 
+#include <madrip/watch.h>
+
 #include "ripworker.h"
 
 class QAction;
@@ -61,7 +63,15 @@ public:
     void verifyRip(const QString &cue);
     void repairRip(const QString &cue, const QString &dir);
 
-signals:
+    /* A disc put in @device (@arrived), or taken out: read if it is the
+     * drive chosen and the window is idle, or the list cleared.  What
+     * the watch (gui/notice-discs) calls, on the window's thread. */
+    void discChanged(bool arrived, const QString &device);
+    /* A drive plugged in (@added) or unplugged: the drive list again,
+     * now or once the window is idle. */
+    void driveChanged(bool added, const QString &device);
+
+  signals:
     void requestRead(const QString &device);
     void requestChoose(int index);
     void requestRip(const QVector<int> &tracks, const TagEdits &edits);
@@ -136,6 +146,11 @@ private:
     bool noConfig_;
     madrip_ctx *ctx_ = nullptr;
     madrip_settings *settings_ = nullptr;
+    /* Discs put in and taken out, as gui/notice-discs says; none in
+     * the tests, which read no drive. */
+    madrip_watch *watch_ = nullptr;
+    bool drivesChanged_ = false; /* while busy: refreshDrives() after */
+    void startWatch();
     QThread thread_;
     RipWorker *worker_ = nullptr;
 

@@ -63,6 +63,7 @@ private slots:
     void searchRelease();
     void language();
     void verifyAndRepair();
+    void discNotices();
 };
 
 static void writeFile(const QString &path, const QByteArray &text)
@@ -1006,5 +1007,74 @@ void TestGui::verifyAndRepair()
     QTRY_VERIFY_WITH_TIMEOUT(repair->isEnabled(), 30000);
     QVERIFY(!w.statusBar()->currentMessage().isEmpty());
     QVERIFY(!QFile::exists(QStringLiteral("gui-work/repaired/") + cues[0]));
+    QVERIFY(read->isEnabled());
+}
+
+void TestGui::discNotices()
+{
+    /* What the watch tells the window, told it here: the tests have no
+     * watch, which would look at real drives. */
+    QString conf = QStringLiteral("gui-work/notices.conf");
+    writeFile(conf, "[output]\n"
+                    "format = pcm\n"
+                    "directory = gui-work/rips\n"
+                    "[metadata]\n"
+                    "providers = cdtext\n"
+                    "[verify]\n"
+                    "methods = none\n");
+    MainWindow w(conf);
+    w.show();
+    auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
+    auto *table = w.findChild<QTableWidget *>(QStringLiteral("tracks"));
+    auto *read = w.findChild<QAction *>(QStringLiteral("read"));
+    auto *rip = w.findChild<QAction *>(QStringLiteral("rip"));
+    auto *log = w.findChild<QPlainTextEdit *>(QStringLiteral("log"));
+    QVERIFY(drives && table && read && rip && log);
+    drives->addItem(QStringLiteral("disc.cue"), image);
+    drives->setCurrentIndex(drives->count() - 1);
+    read->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
+
+    /* A disc image chosen: the drives' news leaves it. */
+    const QString drive = QStringLiteral("/nonexistent/madrip-drive");
+    w.discChanged(false, drive);
+    w.discChanged(true, drive);
+    QCOMPARE(table->rowCount(), 3);
+    QVERIFY(rip->isEnabled());
+
+    /* A drive chosen: its disc taken out clears the list. */
+    drives->addItem(QStringLiteral("A drive"), drive);
+    drives->setCurrentIndex(drives->count() - 1);
+    w.discChanged(false, drive);
+    QCOMPARE(table->rowCount(), 0);
+    QVERIFY(!rip->isEnabled());
+    QVERIFY(log->toPlainText().contains(QStringLiteral("taken out")));
+
+#ifndef Q_OS_MACOS
+    /* Another drive's disc: said, not read. */
+    w.discChanged(true, QStringLiteral("/nonexistent/other-drive"));
+    QVERIFY(read->isEnabled());
+    QVERIFY(
+        log->toPlainText().contains(QStringLiteral("not the drive chosen")));
+#endif
+
+    /* Its own: read, here failing, as there is no such drive. */
+    w.discChanged(true, drive);
+    QVERIFY(!read->isEnabled());
+    QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 20000);
+    QVERIFY(log->toPlainText().contains(QStringLiteral("madrip-drive")));
+
+    /* The drive unplugged: the default chosen, the list made again
+     * (the machine's drives, which the window lists but never reads
+     * here), without it. */
+    QCOMPARE(drives->currentData().toString(), drive);
+    w.driveChanged(false, drive);
+    QCOMPARE(drives->currentIndex(), 0);
+    QVERIFY(drives->findData(drive) < 0);
+    QVERIFY(log->toPlainText().contains(QStringLiteral("unplugged")));
+    /* One plugged in: listed if the system lists it, which this one is
+     * not; said, either way. */
+    w.driveChanged(true, drive);
+    QVERIFY(log->toPlainText().contains(QStringLiteral("plugged in")));
     QVERIFY(read->isEnabled());
 }

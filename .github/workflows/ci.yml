@@ -44,7 +44,7 @@ jobs:
           # older than the 2.3 madrip needs.
           sudo apt-get install -y meson ninja-build libflac-dev libmp3lame-dev \
             libebur128-dev libcjson-dev libcurl4-openssl-dev libopusenc-dev \
-            qt6-base-dev qt6-base-dev-tools qt6-multimedia-dev \
+            libudev-dev qt6-base-dev qt6-base-dev-tools qt6-multimedia-dev \
             flac python3-mutagen ffmpeg
       - name: Build and test
         env:
