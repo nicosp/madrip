@@ -196,7 +196,8 @@ typedef struct madrip_config_key {
     /** INT: the smallest number taken. */
     long min, max;           /**< INT: the largest */
     /** What applies when it is not set, as text; NULL where there is no
-     * one value (the default drive, say): description says. */
+     * one value (the default drive, say): description says.  An empty
+     * value is not set, but for a STRING or PATH, where it is empty. */
     const char *fallback;
     /** The command line's option for it: "--paranoia"; NULL for one it
      * has none for (the window's, [gui]). */

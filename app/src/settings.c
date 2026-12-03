@@ -186,18 +186,22 @@ const char *madrip_settings_get(const madrip_settings *s,
         *source = MADRIP_SETTING_DEFAULT;
     if (!s || !section || !key)
         return NULL;
+    const madrip_config_key *k = madrip_config_schema_find(section, key);
+    /* Empty, for all but text and paths (where it means none): not set. */
+    bool empty_is_unset =
+        k && k->type != MADRIP_CONFIG_STRING && k->type != MADRIP_CONFIG_PATH;
     const char *v = madrip_config_get(s->overrides, section, key);
-    if (v) {
+    if (v && !(empty_is_unset && !v[0])) {
         if (source)
             *source = MADRIP_SETTING_OVERRIDE;
         return v;
     }
-    if ((v = madrip_config_get(s->file, section, key))) {
+    if ((v = madrip_config_get(s->file, section, key)) &&
+        !(empty_is_unset && !v[0])) {
         if (source)
             *source = MADRIP_SETTING_FILE;
         return v;
     }
-    const madrip_config_key *k = madrip_config_schema_find(section, key);
     if (k && k == madrip_config_schema_find("output", "format")) {
         /* The one default that depends on the build. */
         const madrip_encoder_info *flac = madrip_encoder_find("flac");

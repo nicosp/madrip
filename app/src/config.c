@@ -958,6 +958,11 @@ static madrip_status check_schema_value(const madrip_config_key *k,
                                         const char *value, madrip_error *err)
 {
     char words[128];
+    /* Empty, for all but text and paths (where it means none): not set,
+     * the default. */
+    if (!value[0] && k->type != MADRIP_CONFIG_STRING &&
+        k->type != MADRIP_CONFIG_PATH)
+        return MADRIP_OK;
     switch (k->type) {
     case MADRIP_CONFIG_STRING:
     case MADRIP_CONFIG_PATH:

@@ -197,6 +197,28 @@ int main(void)
         madrip_provider_free(p);
     }
 
+    /* Empty values: not set, so the defaults, but for text and paths,
+     * where empty is a value. */
+    {
+        madrip_settings *e = madrip_settings_new(&err);
+        CHECK(e != NULL);
+        write_file("[drive]\nretries =\n[verify]\nmethods =\n"
+                   "[gui]\nnotice-discs =\n[cover]\nfile =\n");
+        CHECK_OK(madrip_settings_load(e, FILE_NAME, ctx, NULL, NULL, &err),
+                 err);
+        madrip_setting_source source;
+        CHECK(is(madrip_settings_get(e, "drive", "retries", &source), "20") &&
+              source == MADRIP_SETTING_DEFAULT);
+        CHECK(madrip_settings_get_int(e, "drive", "retries", 0) == 20);
+        CHECK(is(madrip_settings_get(e, "verify", "methods", NULL),
+                 "accuraterip,ctdb"));
+        CHECK(is(madrip_settings_get(e, "gui", "notice-discs", NULL),
+                 madrip_config_schema_find("gui", "notice-discs")->fallback));
+        CHECK(is(madrip_settings_get(e, "cover", "file", &source), "") &&
+              source == MADRIP_SETTING_FILE);
+        madrip_settings_free(e);
+    }
+
     /* A bad file: nothing of it is taken, and it says where. */
     write_file("[drive]\nretries = 9\n[replaygain]\npeak = loud\n");
     CHECK(madrip_settings_load(s, FILE_NAME, ctx, NULL, NULL, &err) ==
