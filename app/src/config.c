@@ -1078,6 +1078,16 @@ madrip_status madrip_config_check_value(madrip_ctx *ctx, const char *section,
                    : app_error_forward(err, &e);
             madrip_provider_free(p);
         }
+    } else if (starts_with(section, "drive.")) {
+        /* A drive's own: [drive.MODEL], as [drive] has them. */
+        k = same(key, "offset") ? madrip_config_schema_find("drive", key)
+                                : NULL;
+        if (!k)
+            return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                             "[%s] %s is not a setting a drive has its own "
+                             "of (offset is)",
+                             section, key);
+        st = check_schema_value(k, value, err);
     } else if (same(section, "tags")) {
         madrip_tags *tags = madrip_tags_new();
         if (!tags)
@@ -1141,6 +1151,8 @@ madrip_status madrip_config_validate(const madrip_config *c, madrip_ctx *ctx,
                     warnf(warn, opaque, "%s:%d: [%s]: %s is not a format "
                                         "madrip knows", name, l->number,
                           l->section, after_dot(l->section));
+            } else if (starts_with(l->section, "drive.")) {
+                known = true; /* a drive's own: any model */
             } else if (starts_with(l->section, "metadata.")) {
                 known = true;
                 if (!madrip_provider_find(after_dot(l->section)))
@@ -1162,12 +1174,20 @@ madrip_status madrip_config_validate(const madrip_config *c, madrip_ctx *ctx,
                   l->key);
             continue;
         }
+        if (starts_with(l->section, "drive.") && !same(l->key, "offset")) {
+            warnf(warn, opaque,
+                  "%s:%d: [%s] %s is not a setting a drive "
+                  "has its own of",
+                  name, l->number, l->section, l->key);
+            continue;
+        }
         if ((starts_with(l->section, "format.") &&
              !madrip_encoder_find(after_dot(l->section))) ||
             (starts_with(l->section, "metadata.") &&
              !madrip_provider_find(after_dot(l->section))) ||
             (!schema_section(l->section) && !same(l->section, "tags") &&
              !starts_with(l->section, "format.") &&
+             !starts_with(l->section, "drive.") &&
              !starts_with(l->section, "metadata.")))
             continue; /* warned about with its section */
         madrip_error e;

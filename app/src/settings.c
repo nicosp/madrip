@@ -24,6 +24,7 @@ struct madrip_settings {
     madrip_config *file;      /* NULL: none read */
     char *path;               /* the file's */
     madrip_config_place place;
+    bool loaded;              /* madrip_settings_load() was called */
     madrip_config *overrides; /* in memory only */
     madrip_tags *added;       /* madrip_settings_add_tag()'s, or NULL */
     madrip_tags *tags;        /* the file's [tags] under them, or NULL */
@@ -134,8 +135,92 @@ madrip_status madrip_settings_load(madrip_settings *s, const char *path,
     s->file = c;
     s->path = found;
     s->place = place;
+    s->loaded = true;
     if (!rebuild_tags(s))
         return app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    app_clear_error(err);
+    return MADRIP_OK;
+}
+
+bool madrip_settings_drive_section(const madrip_drive_info *drive,
+                                   char *section, size_t size)
+{
+    if (!drive || !section || size == 0)
+        return false;
+    static const char prefix[] = "drive.";
+    size_t n = sizeof(prefix) - 1, named = 0;
+    if (size <= n)
+        return false;
+    memcpy(section, prefix, n);
+    bool gap = false; /* a '_' due before the next character kept */
+    for (int part = 0; part < 2; part++) {
+        const char *p = part ? drive->model : drive->vendor;
+        gap = named > 0;
+        for (; *p; p++) {
+            unsigned char c = (unsigned char)*p;
+            if (c < 0x80 && (isalnum(c) || c == '-')) {
+                if (gap && n + 1 < size)
+                    section[n++] = '_';
+                gap = false;
+                if (n + 1 >= size)
+                    return false;
+                section[n++] = (char)c;
+                named++;
+            } else {
+                gap = named > 0;
+            }
+        }
+    }
+    section[n] = '\0';
+    return named > 0;
+}
+
+madrip_status madrip_settings_save(madrip_settings *s, madrip_ctx *ctx,
+                                   const char *section, const char *key,
+                                   const char *value, madrip_error *err)
+{
+    if (!s || !section || !key)
+        return app_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no setting");
+    if (!s->loaded)
+        return app_error(err, MADRIP_ERR_UNSUPPORTED,
+                         "no configuration file is in use");
+    madrip_status st = MADRIP_OK;
+    if (value && (st = madrip_config_check_value(ctx, section, key, value,
+                                                 err)) != MADRIP_OK)
+        return st;
+    /* The file read, as it is now; written there, or where it was the
+     * system's (not the user's to change) or none, to the user's. */
+    char *write = NULL;
+    if (s->path && s->place != MADRIP_CONFIG_SYSTEM)
+        write = app_strdup(s->path);
+    else if ((st = madrip_config_user_path(&write, err)) != MADRIP_OK)
+        return st;
+    if (!write)
+        return app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    madrip_config *c = s->path ? madrip_config_load(s->path, true, err)
+                               : madrip_config_new(err);
+    if (!c) {
+        free(write);
+        return err ? err->status : MADRIP_ERR_NO_MEMORY;
+    }
+    st = madrip_config_set(c, section, key, value, err);
+    if (st == MADRIP_OK)
+        st = madrip_config_save(c, write, err);
+    madrip_config_free(c);
+    /* The settings take it, that key alone (what madrip_settings_get()
+     * gave for the others stays), and the file is now the one written. */
+    if (st == MADRIP_OK && !s->file && !(s->file = madrip_config_new(err)))
+        st = err ? err->status : MADRIP_ERR_NO_MEMORY;
+    if (st == MADRIP_OK)
+        st = madrip_config_set(s->file, section, key, value, err);
+    if (st != MADRIP_OK) {
+        free(write);
+        return st;
+    }
+    free(s->path);
+    s->path = write;
+    if (s->place == MADRIP_CONFIG_SYSTEM)
+        s->place = MADRIP_CONFIG_USER;
     app_clear_error(err);
     return MADRIP_OK;
 }
@@ -343,6 +428,23 @@ static bool same_word(const char *a, const char *b)
     return *a == *b;
 }
 
+/* rip options' drive_offset: the drive's section's offset, if a number. */
+static bool drive_offset(void *opaque, const madrip_drive_info *drive,
+                         int32_t *offset)
+{
+    const madrip_settings *s = opaque;
+    char section[160];
+    long n;
+    if (!madrip_settings_drive_section(drive, section, sizeof(section)))
+        return false;
+    const char *v = madrip_settings_get(s, section, "offset", NULL);
+    if (!v || same_word(v, "auto") ||
+        !app_parse_int(v, -MADRIP_MAX_OFFSET, MADRIP_MAX_OFFSET, &n))
+        return false;
+    *offset = (int32_t)n;
+    return true;
+}
+
 /* "flac:compression-level=5, mp3:quality=2": each written format's
  * options, the file's then the overrides', for the log (malloc'd). */
 static char *describe_formats(const madrip_settings *s, const char *formats)
@@ -414,6 +516,7 @@ static madrip_status rip_options(madrip_settings *s, madrip_rip_options *o,
                              "number", v);
         o->offset = (int32_t)n;
     }
+    o->drive_offset = drive_offset;
     v = madrip_settings_get(s, "drive", "paranoia", NULL);
     o->paranoia = !v                       ? -1
                   : same_word(v, "off")    ? MADRIP_PARANOIA_OFF

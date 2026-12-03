@@ -219,6 +219,73 @@ int main(void)
         madrip_settings_free(e);
     }
 
+    /* A drive's own settings: its section, named for it. */
+    {
+        madrip_drive_info info = {"Optiarc", "DVD RW AD-7740H", "A841"};
+        madrip_drive_info odd = {"HL-DT-ST", "DVD+-RW GH50N.1", "A100"};
+        madrip_drive_info none = {"", "", ""};
+        char section[64];
+        CHECK(madrip_settings_drive_section(&info, section, sizeof(section)) &&
+              is(section, "drive.Optiarc_DVD_RW_AD-7740H"));
+        CHECK(madrip_settings_drive_section(&odd, section, sizeof(section)) &&
+              is(section, "drive.HL-DT-ST_DVD_-RW_GH50N_1"));
+        CHECK(!madrip_settings_drive_section(&none, section, sizeof(section)));
+        CHECK(!madrip_settings_drive_section(&info, section, 12));
+
+        /* In a file: checked as [drive] offset is; other keys warned of. */
+        madrip_settings *d = NULL;
+        CHECK_NEW(d, madrip_settings_new(&err), err);
+        write_file("[drive.Optiarc_DVD_RW_AD-7740H]\noffset = many\n");
+        CHECK(madrip_settings_load(d, FILE_NAME, ctx, NULL, NULL, &err) ==
+              MADRIP_ERR_INVALID_ARGUMENT);
+        CHECK(strstr(err.message, "[drive.Optiarc_DVD_RW_AD-7740H] offset"));
+        /* Not loaded: nothing to save to. */
+        CHECK(madrip_settings_save(d, ctx, "drive.X", "offset", "1", &err) ==
+              MADRIP_ERR_UNSUPPORTED);
+        write_file("# mine\n[drive.Some_Drive]\nspeed = 4\noffset = 6\n");
+        warnings = 0;
+        CHECK_OK(
+            madrip_settings_load(d, FILE_NAME, ctx, count_warning, NULL, &err),
+            err);
+        CHECK(warnings == 1);
+
+        /* Saved: into the file, the rest of it as it was, and taken. */
+        CHECK(madrip_settings_save(d, ctx, "drive.Optiarc_DVD_RW_AD-7740H",
+                                   "offset", "9999",
+                                   &err) == MADRIP_ERR_INVALID_ARGUMENT);
+        CHECK_OK(madrip_settings_save(d, ctx, "drive.Optiarc_DVD_RW_AD-7740H",
+                                      "offset", "48", &err),
+                 err);
+        CHECK(is(madrip_settings_get(d, "drive.Optiarc_DVD_RW_AD-7740H",
+                                     "offset", NULL),
+                 "48"));
+        char text[256] = "";
+        FILE *f = fopen(FILE_NAME, "rb");
+        if (f) {
+            text[fread(text, 1, sizeof(text) - 1, f)] = '\0';
+            fclose(f);
+        }
+        CHECK(is(text, "# mine\n[drive.Some_Drive]\nspeed = 4\noffset = 6\n"
+                       "\n[drive.Optiarc_DVD_RW_AD-7740H]\noffset = 48\n"));
+
+        /* A rip takes it, for that drive, and auto is none. */
+        madrip_rip_options o;
+        int32_t offset = 0;
+        CHECK_OK(madrip_settings_rip_options(d, &o, &err), err);
+        CHECK(o.offset_auto && o.drive_offset);
+        CHECK(o.drive_offset &&
+              o.drive_offset(o.configure_opaque, &info, &offset) &&
+              offset == 48);
+        CHECK(o.drive_offset &&
+              !o.drive_offset(o.configure_opaque, &odd, &offset));
+        CHECK_OK(madrip_settings_save(d, ctx, "drive.Optiarc_DVD_RW_AD-7740H",
+                                      "offset", "auto", &err),
+                 err);
+        CHECK(o.drive_offset &&
+              !o.drive_offset(o.configure_opaque, &info, &offset));
+        madrip_settings_free(d);
+    }
+
     /* A bad file: nothing of it is taken, and it says where. */
     write_file("[drive]\nretries = 9\n[replaygain]\npeak = loud\n");
     CHECK(madrip_settings_load(s, FILE_NAME, ctx, NULL, NULL, &err) ==

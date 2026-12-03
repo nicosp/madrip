@@ -74,6 +74,35 @@ MADRIP_APP_API madrip_status madrip_settings_load(madrip_settings *settings,
 MADRIP_APP_API const char *madrip_settings_path(
     const madrip_settings *settings, madrip_config_place *place);
 
+/**
+ * The section of @p drive's own settings, in @p section: "drive." and its
+ * vendor and model, what a section's name may not hold made one '_':
+ * "drive.Optiarc_DVD_RW_AD-7740H".  [drive.MODEL] offset is the drive's
+ * read offset, over AccurateRip's list (madrip_rip_options.drive_offset,
+ * which madrip_settings_rip_options() sets).  False if the drive gives
+ * neither vendor nor model, or @p size is too small.
+ */
+MADRIP_APP_API bool
+madrip_settings_drive_section(const madrip_drive_info *drive, char *section,
+                              size_t size);
+
+/**
+ * Save @p value (NULL: none) for [@p section] @p key, as madrip config
+ * set does: checked (madrip_config_check_value(), with @p ctx), and
+ * written to the file read, the rest of it kept as it is on disk now;
+ * where that was the system's, or none was found, to the user's (made
+ * from the system's), which the settings then stand for.  The settings
+ * take it too: what madrip_settings_get() gave before for that key alone
+ * changes, so not while a rip whose options came from them lasts.  The
+ * file on disk may have changed since it was read: only this key of
+ * it is the settings'.  MADRIP_ERR_UNSUPPORTED
+ * if madrip_settings_load() was not called (no configuration file in use,
+ * as with --no-config).
+ */
+MADRIP_APP_API madrip_status madrip_settings_save(
+    madrip_settings *settings, madrip_ctx *ctx, const char *section,
+    const char *key, const char *value, madrip_error *err);
+
 /** The configuration read, or NULL. */
 MADRIP_APP_API const madrip_config *madrip_settings_file(
     const madrip_settings *settings);
