@@ -92,6 +92,19 @@ static void test_disc_ids(const madrip_toc *image)
     CHECK(strcmp(ids.musicbrainz, "KG.NY06lnFMeS7Ks1mw0UPzgJX4-") == 0);
     CHECK(strcmp(ids.musicbrainz_toc, "1 3 2350 150 600 1650") == 0);
     CHECK(ids.audio_tracks == 3);
+    /* MusicBrainz's page adding it, as libdiscid gives it. */
+    char url[MADRIP_MUSICBRAINZ_URL_SIZE];
+    CHECK(madrip_disc_ids_musicbrainz_url(&ids, NULL, url, sizeof(url)));
+    CHECK(strcmp(url, "https://musicbrainz.org/cdtoc/attach?id=KG.NY06lnFM"
+                      "eS7Ks1mw0UPzgJX4-&tracks=3&toc=1+3+2350+150+600+"
+                      "1650") == 0);
+    CHECK(madrip_disc_ids_musicbrainz_url(&ids, "http://mb.test", url,
+                                          sizeof(url)) &&
+          strncmp(url, "http://mb.test/cdtoc/attach?", 28) == 0);
+    CHECK(!madrip_disc_ids_musicbrainz_url(&ids, NULL, url, 90) &&
+          url[0] == '\0');
+    CHECK(!madrip_disc_ids_musicbrainz_url(&ids, NULL, url, 40));
+    CHECK(!madrip_disc_ids_musicbrainz_url(NULL, NULL, url, sizeof(url)));
     /* No data track: both sets of AccurateRip IDs agree. */
     CHECK(ids.accuraterip_id1 == ids.accuraterip_session_id1);
     CHECK(ids.accuraterip_cddb == ids.accuraterip_session_cddb);

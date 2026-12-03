@@ -207,6 +207,7 @@ private:
     QSplitter *split_ = nullptr;
     QLabel *cover_ = nullptr;      /* the release's front cover, small */
     QToolButton *search_ = nullptr;
+    QToolButton *addToMusicBrainz_ = nullptr;
     Player *player_ = nullptr;     /* a track played before ripping */
     QLabel *placeholder_ = nullptr; /* over the track list while empty */
     QLabel *destination_ = nullptr; /* where rips go, in the status bar */

@@ -49,6 +49,8 @@ struct DiscInfo {
     QVector<TrackInfo> tracks;
     QVector<ReleaseInfo> releases;
     int chosen = -1;
+    /* MusicBrainz's page adding the disc, if it does not know its ID. */
+    QString musicbrainzUrl;
 };
 
 struct TrackResult {

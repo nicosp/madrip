@@ -896,6 +896,9 @@ void TestGui::coverPreview()
     w.findChild<QAction *>(QStringLiteral("read"))->trigger();
     QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
     QVERIFY(release->currentIndex() > 0); /* found by its disc ID */
+    /* MusicBrainz knows it: nothing to add. */
+    QVERIFY(w.findChild<QToolButton *>(QStringLiteral("addToMusicBrainz"))
+                ->isHidden());
     QTRY_VERIFY_WITH_TIMEOUT(!cover->isHidden(), 10000);
     QVERIFY(!cover->pixmap().isNull());
     release->setCurrentIndex(0); /* no release: no cover */
@@ -931,6 +934,9 @@ void TestGui::searchRelease()
     QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
     QCOMPARE(release->count(), 1); /* none: the disc ID is unknown */
     QVERIFY(search->isEnabled());
+    /* MusicBrainz's page adding it is offered (not opened here). */
+    auto *add = w.findChild<QToolButton *>(QStringLiteral("addToMusicBrainz"));
+    QVERIFY(add && !add->isHidden());
     QVERIFY(QMetaObject::invokeMethod(&w, "startSearch",
                                       Q_ARG(QString, QStringLiteral("The Testers")),
                                       Q_ARG(QString, QStringLiteral("Noise Café"))));

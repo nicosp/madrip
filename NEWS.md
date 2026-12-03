@@ -65,6 +65,9 @@ Windows and macOS.
   that fails or hangs on madrip's own, as some USB drives do on reads over
   64 KiB; more for one that takes them. Every read keeps to it: a rip,
   `madrip offset`, playing a track, and Find.
+- **Adding a disc to MusicBrainz:** for a disc whose ID MusicBrainz does
+  not know, its page that adds it, in the messages, the log and
+  `madrip lookup`; in the window, Add to MusicBrainz….
 - **The release asked:** `madrip rip` at a terminal lists the releases
   found, where there are several, and asks which tags the disc.
 - **Packages:** for Windows a zip and an installer (MSI), for macOS an

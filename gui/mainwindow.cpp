@@ -276,6 +276,19 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
                            "disc its ID does not find"));
     connect(search_, &QToolButton::clicked, this, &MainWindow::askSearch);
     releaseRow->addWidget(search_);
+    /* A disc MusicBrainz does not know: its page adding it, in the
+     * browser. */
+    addToMusicBrainz_ = new QToolButton;
+    addToMusicBrainz_->setObjectName(QStringLiteral("addToMusicBrainz"));
+    addToMusicBrainz_->setText(tr("Add to MusicBrainz…"));
+    addToMusicBrainz_->setToolTip(
+        tr("MusicBrainz does not know this disc's ID: add it to its release "
+           "there, in the browser, so that the next lookup finds it"));
+    addToMusicBrainz_->hide();
+    connect(addToMusicBrainz_, &QToolButton::clicked, this, [this] {
+        QDesktopServices::openUrl(QUrl(disc_.musicbrainzUrl));
+    });
+    releaseRow->addWidget(addToMusicBrainz_);
     headText->addLayout(releaseRow);
     cover_ = new QLabel;
     cover_->setObjectName(QStringLiteral("cover"));
@@ -1004,6 +1017,7 @@ void MainWindow::clearDisc()
     progress_->setValue(0);
     cover_->clear();
     cover_->hide();
+    addToMusicBrainz_->hide();
 }
 
 void MainWindow::eject()
@@ -1058,6 +1072,7 @@ void MainWindow::onDiscRead(const DiscInfo &disc)
     reading_ = false;
     disc_ = disc;
     canRip_ = true;
+    addToMusicBrainz_->setVisible(!disc_.musicbrainzUrl.isEmpty());
     fillReleases();
     showTracks();
     setBusy(false);

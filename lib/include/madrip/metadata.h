@@ -71,6 +71,21 @@ MADRIP_API madrip_status madrip_disc_ids_compute(const madrip_toc *toc,
                                                  madrip_disc_ids *ids,
                                                  madrip_error *err);
 
+/** The size madrip_disc_ids_musicbrainz_url() needs at most. */
+#define MADRIP_MUSICBRAINZ_URL_SIZE 1200
+
+/**
+ * The address of MusicBrainz's page that adds the disc ID of @p ids to a
+ * release, or a new release with it: "https://musicbrainz.org/cdtoc/
+ * attach?id=...&tracks=N&toc=...", as libdiscid gives it.  For a disc
+ * MusicBrainz does not know, so the next lookup finds it.
+ * @param server MusicBrainz's site, "https://musicbrainz.org" if NULL.
+ * @return false if @p url (@p size bytes) cannot hold it.
+ */
+MADRIP_API bool madrip_disc_ids_musicbrainz_url(const madrip_disc_ids *ids,
+                                                const char *server, char *url,
+                                                size_t size);
+
 /* ------------------------------------------------------------------ */
 /* Releases                                                            */
 /* ------------------------------------------------------------------ */

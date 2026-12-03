@@ -59,6 +59,8 @@ struct madrip_rip {
     madrip_releases *searched; /* madrip_rip_search()'s, after the lists */
     size_t list_count;
     const madrip_release *release;
+    /* MusicBrainz's page adding the disc, if it did not know its ID. */
+    char musicbrainz_url[MADRIP_MUSICBRAINZ_URL_SIZE];
 
     bool ran;
     madrip_accuraterip *ar; /* NULL without AccurateRip */
@@ -661,6 +663,8 @@ madrip_status madrip_rip_lookup(madrip_rip *r, madrip_error *err)
         madrip_releases_free(r->lists[i]);
     r->list_count = 0;
     r->release = NULL;
+    r->musicbrainz_url[0] = '\0';
+    bool musicbrainz_unknown = false;
 
     const char *list = r->o.providers ? r->o.providers : "musicbrainz,cdtext";
     if (strcmp(list, "none") == 0) {
@@ -699,7 +703,23 @@ madrip_status madrip_rip_lookup(madrip_rip *r, madrip_error *err)
             continue;
         }
         r->lists[r->list_count++] = releases;
+        if (strcmp(name, "musicbrainz") == 0) {
+            musicbrainz_unknown = true;
+            for (size_t i = 0; i < madrip_releases_count(releases); i++)
+                if (madrip_release_exact(madrip_releases_at(releases, i)))
+                    musicbrainz_unknown = false;
+        }
     }
+    madrip_disc_ids ids;
+    madrip_error ie;
+    if (musicbrainz_unknown &&
+        madrip_disc_ids_compute(&r->toc, &ids, &ie) == MADRIP_OK &&
+        madrip_disc_ids_musicbrainz_url(&ids, NULL, r->musicbrainz_url,
+                                        sizeof(r->musicbrainz_url)))
+        say(r, MADRIP_LOG_INFO,
+            "MusicBrainz does not know this disc's ID; it can be added to "
+            "its release there: %s",
+            r->musicbrainz_url);
 
     /* The first that matched the disc ID; a close TOC alone is not
      * trusted without asking. */
@@ -732,6 +752,11 @@ madrip_status madrip_rip_choose(madrip_rip *r, size_t index,
     }
     madrip_clear_error(err);
     return MADRIP_OK;
+}
+
+const char *madrip_rip_musicbrainz_url(const madrip_rip *rip)
+{
+    return rip && rip->musicbrainz_url[0] ? rip->musicbrainz_url : NULL;
 }
 
 const madrip_release *madrip_rip_chosen(const madrip_rip *r)
@@ -2106,6 +2131,9 @@ static void build_log(const madrip_rip *r, text *t)
     madrip_disc_ids ids;
     if (madrip_disc_ids_compute(&r->toc, &ids, &err) == MADRIP_OK) {
         textf(t, "%-16s%s\n", "MusicBrainz ID:", ids.musicbrainz);
+        if (r->musicbrainz_url[0])
+            textf(t, "%-16snot in MusicBrainz; to add it: %s\n", "",
+                  r->musicbrainz_url);
         textf(t, "%-16s%s\n", "freedb ID:", ids.freedb);
         textf(t, "%-16s%03d-%08x-%08x-%08x\n", "AccurateRip ID:",
               ids.audio_tracks, ids.accuraterip_id1, ids.accuraterip_id2,

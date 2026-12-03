@@ -580,6 +580,17 @@ def main():
     assert '3 releases found' in out, out
     assert '1. [musicbrainz, disc ID] The Testers & Ms. Guest' in out, out
     assert '3. [cdtext, disc ID] The Testers' in out, out
+    assert 'cdtoc/attach' not in out, out
+    # A disc MusicBrainz does not know: its page adding it.
+    p = subprocess.run([madrip, 'lookup', '-d', cue, '-m', 'musicbrainz',
+                        '-M', f'musicbrainz:server={base}/unknown',
+                        '-M', 'musicbrainz:interval=0'],
+                       capture_output=True, text=True, encoding='utf-8')
+    assert p.returncode == 0, p.stderr
+    assert '0 releases found' in p.stdout, p.stdout
+    assert ('To add it to its release there:\n  https://musicbrainz.org/'
+            'cdtoc/attach?id=KG.NY06lnFMeS7Ks1mw0UPzgJX4-&tracks=3&toc=1+3+'
+            '2350+150+600+1650\n') in p.stdout, p.stdout
 
     ar = ['--accuraterip-server', f'{base}/ar', '--ctdb-server', f'{base}/ctdb']
     caa = ['--cover-art-server', f'{base}/caa']
@@ -593,6 +604,7 @@ def main():
     assert p.stderr.count('AccurateRip: accurate, confidence 9 (v2) + 0 '
                           '(v1) of 9') == 3, p.stderr
     assert 'AccurateRip: 3 of 3 tracks accurate' in p.stderr, p.stderr
+    assert 'cdtoc/attach' not in p.stderr, p.stderr  # MusicBrainz knows it
     # AccurateRip, first, vouches for every track: the CTDB, asked (with
     # its TOC), is not needed.
     assert p.stderr.count('Verified by AccurateRip') == 3, p.stderr
@@ -740,6 +752,16 @@ def main():
                        capture_output=True, text=True, encoding='utf-8')
     assert p.returncode == 0, p.stderr
     assert 'only close ones' in p.stderr, p.stderr
+    # Not knowing the disc ID, MusicBrainz's page adding it is given, in
+    # the messages and the log.
+    add = ('https://musicbrainz.org/cdtoc/attach?id=KG.NY06lnFMeS7Ks1mw0UPzgJX4-'
+           '&tracks=3&toc=1+3+2350+150+600+1650')
+    assert f'MusicBrainz does not know this disc\'s ID; it can be added to ' \
+        f'its release there: {add}' in p.stderr, p.stderr
+    close_log = next(os.path.join(d, f) for d, _, names in os.walk(out2)
+                     for f in names if f.endswith('.log'))
+    with open(close_log, encoding='utf-8') as f:
+        assert f'not in MusicBrainz; to add it: {add}' in f.read()
     assert 'AccurateRip does not know this disc yet' in p.stderr, p.stderr
     # At a terminal, which release is asked: the close one, 1, chosen.
     if os.name != 'nt':

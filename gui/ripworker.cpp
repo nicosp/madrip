@@ -250,6 +250,8 @@ void RipWorker::readDisc(const QString &device)
                                static_cast<int>(toc->tracks[i].start)});
     lookedUp_ = madrip_rip_release_count(rip_);
     describeReleases(disc);
+    if (const char *url = madrip_rip_musicbrainz_url(rip_))
+        disc.musicbrainzUrl = QString::fromUtf8(url);
     emit discRead(disc);
     fetchCover();
 }

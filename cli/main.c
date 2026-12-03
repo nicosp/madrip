@@ -625,6 +625,10 @@ static int cmd_lookup(struct options *o)
             }
         }
     }
+    if (madrip_rip_musicbrainz_url(rip))
+        printf("\nMusicBrainz does not know this disc's ID. To add it to its "
+               "release there:\n  %s\n",
+               madrip_rip_musicbrainz_url(rip));
     madrip_rip_free(rip);
     return EXIT_SUCCESS;
 }

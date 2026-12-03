@@ -401,6 +401,11 @@ MADRIP_API madrip_status madrip_rip_choose(madrip_rip *rip, size_t index,
                                            madrip_error *err);
 /** The release chosen, or NULL. */
 MADRIP_API const madrip_release *madrip_rip_chosen(const madrip_rip *rip);
+/** After madrip_rip_lookup(), if MusicBrainz was asked and none of its
+ * releases matched the disc ID: the page that adds the disc to it
+ * (madrip_disc_ids_musicbrainz_url()), which the rip's messages and log
+ * give too; else NULL.  It lasts until the next lookup. */
+MADRIP_API const char *madrip_rip_musicbrainz_url(const madrip_rip *rip);
 
 /**
  * Tags of the caller's (edited by hand, say) over everything else: the

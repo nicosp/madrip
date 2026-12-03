@@ -240,3 +240,27 @@ madrip_status madrip_disc_ids_compute(const madrip_toc *toc,
     madrip_clear_error(err);
     return MADRIP_OK;
 }
+
+bool madrip_disc_ids_musicbrainz_url(const madrip_disc_ids *ids,
+                                     const char *server, char *url,
+                                     size_t size)
+{
+    if (!ids || !url || !size || !ids->musicbrainz[0])
+        return false;
+    int n = snprintf(url, size, "%s/cdtoc/attach?id=%s&tracks=%d&toc=",
+                     server ? server : "https://musicbrainz.org",
+                     ids->musicbrainz, ids->audio_tracks);
+    if (n < 0 || (size_t)n >= size)
+        return false;
+    /* The TOC's numbers, joined by + as a query's spaces are. */
+    size_t at = (size_t)n;
+    for (const char *p = ids->musicbrainz_toc; *p; p++) {
+        if (at + 1 >= size) {
+            url[0] = '\0';
+            return false;
+        }
+        url[at++] = *p == ' ' ? '+' : *p;
+    }
+    url[at] = '\0';
+    return true;
+}

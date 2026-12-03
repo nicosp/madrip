@@ -199,6 +199,14 @@ after the rest; `madrip rip` asks which, or `--release N` rips with one. In the 
 beside the releases asks for the artist and title (the album's, to start
 with) and chooses the first release found.
 
+When MusicBrainz does not know the disc's ID, madrip gives the address of
+its page that adds it, in its messages, the log and `madrip lookup`'s
+output: `https://musicbrainz.org/cdtoc/attach?id=...&tracks=...&toc=...`.
+There, with a MusicBrainz account, the disc ID is added to its release
+(found by a search on the page), or a new release with it, so the next
+lookup finds it, for everyone. In the window, **Add to MusicBrainz…**,
+beside **Search…**, opens it in the browser.
+
 Each track gets TRACKNUMBER, TRACKTOTAL, its ISRC and the disc's MCN (as
 BARCODE); the release's tags replace those, except the ISRC the disc gives,
 which is that pressing's own; `-T` tags replace everything.
