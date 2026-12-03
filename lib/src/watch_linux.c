@@ -84,14 +84,17 @@ static long sys_number(const char *path, long fallback)
 
 /* A disc put in makes an event only if the kernel polls the drive: udev's
  * rules turn that on (60-block.rules: events_dfl_poll_msecs, 2000), but
- * it may be off.  The first optical drive it does not poll, in @drive
- * (empty for none, and a drive plugged in later is polled by default). */
+ * it may be off.  The first optical drive it is known not to poll, in
+ * @drive (empty for none; a drive plugged in later is polled by
+ * default).  What cannot be read is not known: a Flatpak's sandbox has a
+ * drive's events_poll_msecs (-1, the default) but not /sys/module, where
+ * the default is. */
 static void unpolled_drive(char *drive, size_t size)
 {
     drive[0] = '\0';
     long fallback = sys_number("/sys/module/block/parameters/"
                                "events_dfl_poll_msecs",
-                               0);
+                               -1);
     DIR *dir = opendir("/sys/block");
     if (!dir)
         return;
@@ -102,18 +105,19 @@ static void unpolled_drive(char *drive, size_t size)
         char path[300];
         snprintf(path, sizeof(path), "/sys/block/%s/events", e->d_name);
         FILE *f = fopen(path, "r");
-        char events[64] = "";
+        bool media_change = true; /* unless it says otherwise */
         if (f) {
-            if (!fgets(events, sizeof(events), f))
-                events[0] = '\0';
+            char events[64] = "";
+            if (fgets(events, sizeof(events), f))
+                media_change = strstr(events, "media_change") != NULL;
             fclose(f);
         }
         snprintf(path, sizeof(path), "/sys/block/%s/events_poll_msecs",
                  e->d_name);
         long ms = sys_number(path, -1);
         if (ms < 0)
-            ms = fallback;
-        if (!strstr(events, "media_change") || ms <= 0)
+            ms = fallback; /* the default's, or -1: not known */
+        if (!media_change || ms == 0)
             snprintf(drive, size, "/dev/%s", e->d_name);
     }
     closedir(dir);
@@ -325,17 +329,6 @@ static madrip_status kernel_listen(struct linux_watch *b, madrip_error *err)
 madrip_status madrip_watch_start(madrip_watch *w, madrip_watch_method method,
                                  madrip_error *err)
 {
-    /* Either way, a disc put in makes an event only if the kernel polls
-     * the drive. */
-    char drive[300];
-    unpolled_drive(drive, sizeof(drive));
-    if (drive[0])
-        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                "the kernel does not poll %s for discs (its "
-                                "events_poll_msecs, or "
-                                "block.events_dfl_poll_msecs, is 0)",
-                                drive);
-
     struct linux_watch *b = calloc(1, sizeof(*b));
     if (!b)
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
@@ -354,6 +347,17 @@ madrip_status madrip_watch_start(madrip_watch *w, madrip_watch_method method,
     if (st != MADRIP_OK) {
         release(b);
         return st;
+    }
+    /* Either way, a disc put in makes an event only if the kernel polls
+     * the drive. */
+    char drive[300];
+    unpolled_drive(drive, sizeof(drive));
+    if (drive[0]) {
+        release(b);
+        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
+                                "the kernel does not poll %s (its "
+                                "events_poll_msecs is 0)",
+                                drive);
     }
     /* Listening already: what comes now waits for the thread. */
     madrip_watch_look(w, false, has_disc);
