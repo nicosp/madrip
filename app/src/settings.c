@@ -445,6 +445,41 @@ static bool drive_offset(void *opaque, const madrip_drive_info *drive,
     return true;
 }
 
+/* rip options' drive_max_read: the drive's section's max-read, if a
+ * number. */
+static bool own_max_read(const madrip_settings *s,
+                         const madrip_drive_info *drive, int *sectors)
+{
+    char section[160];
+    long n;
+    if (!madrip_settings_drive_section(drive, section, sizeof(section)))
+        return false;
+    const char *v = madrip_settings_get(s, section, "max-read", NULL);
+    if (!v || !app_parse_int(v, MADRIP_MIN_READ_SECTORS,
+                             MADRIP_MAX_READ_SECTORS, &n))
+        return false;
+    *sectors = (int)n;
+    return true;
+}
+
+static bool drive_max_read(void *opaque, const madrip_drive_info *drive,
+                           int *sectors)
+{
+    return own_max_read(opaque, drive, sectors);
+}
+
+void madrip_settings_drive_setup(const madrip_settings *settings,
+                                 madrip_drive *drive)
+{
+    madrip_drive_info info;
+    madrip_error e;
+    int sectors;
+    if (settings && drive && !madrip_drive_is_image(drive) &&
+        madrip_drive_get_info(drive, &info, &e) == MADRIP_OK &&
+        own_max_read(settings, &info, &sectors))
+        madrip_drive_set_max_read(drive, sectors, NULL);
+}
+
 /* "flac:compression-level=5, mp3:quality=2": each written format's
  * options, the file's then the overrides', for the log (malloc'd). */
 static char *describe_formats(const madrip_settings *s, const char *formats)
@@ -517,6 +552,7 @@ static madrip_status rip_options(madrip_settings *s, madrip_rip_options *o,
         o->offset = (int32_t)n;
     }
     o->drive_offset = drive_offset;
+    o->drive_max_read = drive_max_read;
     v = madrip_settings_get(s, "drive", "paranoia", NULL);
     o->paranoia = !v                       ? -1
                   : same_word(v, "off")    ? MADRIP_PARANOIA_OFF

@@ -723,6 +723,17 @@ madrip_status madrip_config_save(const madrip_config *c, const char *path,
 #define NOTICE_DISCS "none"
 #endif
 
+/* What a drive's own section, [drive.MODEL], has besides [drive]'s
+ * offset. */
+static const madrip_config_key drive_own[] = {
+    {"drive.MODEL", "max-read", MADRIP_CONFIG_INT, "default",
+     MADRIP_MIN_READ_SECTORS,
+     MADRIP_MAX_READ_SECTORS, "default", NULL,
+     "The most sectors (2,352 bytes of audio each) the drive is asked for "
+     "in one read, from 8, for a drive that fails or hangs on madrip's "
+     "own; default reads 26 (61,152 bytes)."},
+};
+
 static const madrip_config_key schema[] = {
     {"drive", "device", MADRIP_CONFIG_PATH, NULL, 0, 0, NULL, "--device",
      "The drive or disc image (.cue, .bin, .toc, .nrg) to read; the "
@@ -1080,12 +1091,13 @@ madrip_status madrip_config_check_value(madrip_ctx *ctx, const char *section,
         }
     } else if (starts_with(section, "drive.")) {
         /* A drive's own: [drive.MODEL], as [drive] has them. */
-        k = same(key, "offset") ? madrip_config_schema_find("drive", key)
-                                : NULL;
+        k = same(key, "offset")     ? madrip_config_schema_find("drive", key)
+            : same(key, "max-read") ? &drive_own[0]
+                                    : NULL;
         if (!k)
             return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                              "[%s] %s is not a setting a drive has its own "
-                             "of (offset is)",
+                             "of (offset and max-read are)",
                              section, key);
         st = check_schema_value(k, value, err);
     } else if (same(section, "tags")) {
@@ -1174,7 +1186,8 @@ madrip_status madrip_config_validate(const madrip_config *c, madrip_ctx *ctx,
                   l->key);
             continue;
         }
-        if (starts_with(l->section, "drive.") && !same(l->key, "offset")) {
+        if (starts_with(l->section, "drive.") && !same(l->key, "offset") &&
+            !same(l->key, "max-read")) {
             warnf(warn, opaque,
                   "%s:%d: [%s] %s is not a setting a drive "
                   "has its own of",

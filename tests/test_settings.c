@@ -283,7 +283,52 @@ int main(void)
                  err);
         CHECK(o.drive_offset &&
               !o.drive_offset(o.configure_opaque, &info, &offset));
+
+        /* Its max-read: from 1 to madrip's own, which a rip asks for. */
+        int most = 0;
+        CHECK(o.drive_max_read &&
+              !o.drive_max_read(o.configure_opaque, &info, &most));
+        CHECK(madrip_settings_save(d, ctx, "drive.Optiarc_DVD_RW_AD-7740H",
+                                   "max-read", "27",
+                                   &err) == MADRIP_ERR_INVALID_ARGUMENT);
+        CHECK(madrip_settings_save(d, ctx, "drive.Optiarc_DVD_RW_AD-7740H",
+                                   "max-read", "7",
+                                   &err) == MADRIP_ERR_INVALID_ARGUMENT);
+        CHECK(madrip_settings_save(d, ctx, "drive.Optiarc_DVD_RW_AD-7740H",
+                                   "read-size", "16",
+                                   &err) == MADRIP_ERR_INVALID_ARGUMENT);
+        CHECK(strstr(err.message, "max-read") != NULL);
+        CHECK_OK(madrip_settings_save(d, ctx, "drive.Optiarc_DVD_RW_AD-7740H",
+                                      "max-read", "16", &err),
+                 err);
+        CHECK(o.drive_max_read &&
+              o.drive_max_read(o.configure_opaque, &info, &most) &&
+              most == 16);
+        CHECK(o.drive_max_read &&
+              !o.drive_max_read(o.configure_opaque, &odd, &most));
+        /* Outside a rip: a disc image has none. */
+        madrip_settings_drive_setup(d, NULL);
+        madrip_settings_drive_setup(NULL, NULL);
         madrip_settings_free(d);
+
+        /* Read back from the file: no warning, and a bad one refused. */
+        madrip_settings *r = NULL;
+        CHECK_NEW(r, madrip_settings_new(&err), err);
+        warnings = 0;
+        CHECK_OK(
+            madrip_settings_load(r, FILE_NAME, ctx, count_warning, NULL, &err),
+            err);
+        CHECK(warnings == 1); /* [drive.Some_Drive] speed, as before */
+        CHECK(is(madrip_settings_get(r, "drive.Optiarc_DVD_RW_AD-7740H",
+                                     "max-read", NULL),
+                 "16"));
+        madrip_settings_free(r);
+        write_file("[drive.Optiarc_DVD_RW_AD-7740H]\nmax-read = 64\n");
+        CHECK_NEW(r, madrip_settings_new(&err), err);
+        CHECK(madrip_settings_load(r, FILE_NAME, ctx, NULL, NULL, &err) ==
+              MADRIP_ERR_INVALID_ARGUMENT);
+        CHECK(strstr(err.message, "max-read") != NULL);
+        madrip_settings_free(r);
     }
 
     /* A bad file: nothing of it is taken, and it says where. */

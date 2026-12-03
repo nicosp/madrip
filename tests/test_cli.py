@@ -729,6 +729,15 @@ COMMENT = from the config
         read_file(edited)
     assert config('get', 'drive.offset').stdout == b'-48\n'
     config('get', 'drive.retries', expect=1)  # not set
+    # A drive's own read size: from 8 to 26 sectors.
+    own = 'drive.Some_Drive.max-read'
+    config('set', own, '27', expect=2)
+    config('set', own, '7', expect=2)
+    config('set', own, '16')
+    assert config('get', own).stdout == b'16\n'
+    config('set', 'drive.Some_Drive.read-size', '16', expect=2)
+    config('unset', own)
+    assert b'max-read' not in read_file(edited)
     config('unset', 'tags.GENRE')
     assert b'GENRE' not in read_file(edited)
     listing = config().stdout.decode()  # list, the default

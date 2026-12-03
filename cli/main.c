@@ -319,6 +319,8 @@ static int open_drive(const struct options *o, madrip_drive **drive)
         fprintf(stderr, "madrip: %s\n", err.message);
         return EXIT_FAILURE;
     }
+    /* Its own settings: its max-read. */
+    madrip_settings_drive_setup(o->rip_settings, *drive);
     return EXIT_SUCCESS;
 }
 
@@ -367,17 +369,17 @@ static int cmd_drives(const struct options *o)
             if (madrip_drive_get_info(drive, &info, NULL) == MADRIP_OK &&
                 info.vendor[0]) {
                 printf("\t%s %s %s", info.vendor, info.model, info.revision);
-                /* Its own settings' section, and its offset if saved. */
+                /* Its own settings' section, and what it has saved. */
                 if (madrip_settings_drive_section(&info, section,
                                                   sizeof(section))) {
-                    const char *v =
-                        o->rip_settings
-                            ? madrip_settings_get(o->rip_settings, section,
-                                                  "offset", NULL)
-                            : NULL;
                     printf("\t[%s]", section);
-                    if (v)
-                        printf(" offset %s", v);
+                    const char *keys[] = {"offset", "max-read"};
+                    for (size_t k = 0; k < 2 && o->rip_settings; k++) {
+                        const char *v = madrip_settings_get(
+                            o->rip_settings, section, keys[k], NULL);
+                        if (v)
+                            printf(" %s %s", keys[k], v);
+                    }
                 }
             }
             madrip_drive_close(drive);
