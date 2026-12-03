@@ -9,6 +9,7 @@ madrip's FLAC files independently of the libFLAC madrip links."""
 import os
 import re
 import shutil
+import signal
 import struct
 import subprocess
 import sys
@@ -502,6 +503,40 @@ def check_verify_none(madrip, cue, work):
         assert b'verify' in p.stderr, p.stderr
 
 
+def check_watch(madrip, cue):
+    """madrip watch: its options only where they belong; started, it says
+    how it watches, and Ctrl-C stops it (where Python can send one).  No
+    drive is read: --rip is tried on a disc image, which is no drive."""
+    for args, said in ((['rip', '--rip'], b'--rip is for madrip watch'),
+                       (['watch', '--eject'], b'--eject is for'),
+                       (['watch', '--rip', '--release', '1'],
+                        b'not for madrip watch --rip'),
+                       (['watch', '--rip', '--track-tag', '1:TITLE=x'],
+                        b'not for madrip watch --rip')):
+        p = run(madrip, *args, expect=2)
+        assert said in p.stderr, (args, p.stderr)
+    if os.name == 'nt':
+        return
+    for extra in ([], ['--rip', '-d', cue]):
+        p = subprocess.Popen([madrip, 'watch', *extra],
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        time.sleep(1.5)
+        if p.poll() is None:
+            p.send_signal(signal.SIGINT)
+        try:
+            out, err = p.communicate(timeout=30)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            sys.exit(f'madrip watch {extra}: Ctrl-C did not stop it')
+        if p.returncode == 4:
+            # No way to hear of discs on this machine: it says why.
+            assert b'cannot be noticed' in err, err
+            continue
+        assert p.returncode == 0, (extra, p.returncode, err)
+        assert b'Watching the drives (' in err, err
+        assert out == b'', out
+
+
 def files_under(directory):
     return sorted(os.path.relpath(os.path.join(d, f), directory)
                   for d, _, names in os.walk(directory) for f in names)
@@ -735,6 +770,7 @@ def main():
             assert b'built without' in p.stderr, p.stderr
 
     check_config(madrip, cue, work, track_bytes)
+    check_watch(madrip, cue)
     check_htoa(madrip, cue, work, disc)
     check_single_file(madrip, cue, work, disc)
     check_deemphasis(madrip, cue, work, track_bytes)

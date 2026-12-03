@@ -84,6 +84,21 @@ Repair cannot reach the first 10 sectors of the disc's audio, its last
 10 to 19, or a hidden track before track 1; nor a track written
 de-emphasised.
 .TP
+.B watch
+Print discs put in and taken out, and drives plugged in and unplugged,
+as they are, till Ctrl-C stops it: as the system tells (udev's events or
+the kernel's on Linux, DiskArbitration on macOS, Windows'), never by
+polling.
+With
+.BR \-\-rip ,
+rip each disc put in as
+.B rip
+does, with the same options and settings, one at a time; a disc already
+in when it starts is ripped first.
+With
+.BR \-d ,
+only that drive's discs.
+.TP
 .BI check-log " LOG" \fR...
 Check the checksum that ends each of madrip's logs.
 .TP
@@ -369,6 +384,24 @@ For
 .BR verify :
 the rip's log, if not the one beside the cue sheet.
 Only madrip's logs are read.
+.TP
+.B \-\-rip
+For
+.BR watch :
+rip each disc put in.
+.BR \-t ,
+the formats and the rest apply to every disc;
+.BR \-\-release ,
+.BR \-\-search\-artist ,
+.B \-\-search\-title
+and
+.BR \-\-track\-tag ,
+which are one disc's, are refused.
+.TP
+.B \-\-eject
+For
+.BR "watch \-\-rip" :
+eject each disc once it is ripped (or could not be), for the next.
 .SS Messages and settings
 .TP
 .BR \-q ", " \-\-quiet ", " \-\-no-quiet
@@ -478,6 +511,10 @@ The front cover, when there is one.
 .TP
 .B 0
 Done.
+For
+.BR watch ,
+stopped with Ctrl-C between rips: the worst of its rips' statuses, 0
+for none.
 .TP
 .B 1
 It failed: no disc, a read or write error.
@@ -505,6 +542,10 @@ For
 .BR repair :
 nothing to repair it from (the CTDB does not know the disc, or has no
 parity data for it).
+For
+.BR watch :
+no way to hear of discs here (madrip built without what the system
+needs, or the kernel not polling the drives).
 .TP
 .B 130
 Stopped (Ctrl-C).

@@ -17,7 +17,7 @@
  */
 
 #if !defined(_WIN32)
-#define _POSIX_C_SOURCE 200809L /* fileno, isatty, mkdir */
+#define _XOPEN_SOURCE 700 /* fileno, isatty, mkdir, realpath */
 #endif
 
 #include <ctype.h>
@@ -44,6 +44,11 @@
 
 #include <madrip-app/madrip-app.h>
 #include <madrip/repair.h>
+#include <madrip/watch.h>
+
+#ifndef _WIN32
+#include <pthread.h>
+#endif
 
 enum { EXIT_USAGE = 2, EXIT_INEXACT = 3, EXIT_CANNOT = 4 };
 
@@ -90,6 +95,8 @@ struct options {
     const char *verify_cue;             /* madrip verify CUE */
     const char *verify_log;             /* --log FILE */
     const char *repair_cue;             /* madrip repair CUE */
+    bool watch_rip; /* madrip watch --rip */
+    bool watch_eject; /* --eject, with it */
     bool output_given;                  /* -o: not the setting's */
     const char *deemphasis;             /* --deemphasis */
     const char *data_tracks;            /* --data-tracks */
@@ -146,33 +153,40 @@ static void log_message(void *opaque, madrip_log_level level,
 
 static void usage(FILE *f)
 {
-    fprintf(f,
-        "Usage: madrip [OPTIONS] COMMAND\n"
-        "\n"
-        "Commands:\n"
-        "  drives          list the CD drives\n"
-        "  toc             print the disc's table of contents\n"
-        "  eject           open the drive's tray\n"
-        "  rip             read audio tracks to files\n"
-        "  lookup          look the disc up and show what is found\n"
-        "  offset          find the drive's read offset\n"
-        "  verify CUE      verify a rip from its files, as its cue sheet\n"
-        "                  has them, against AccurateRip and the CTDB\n"
-        "                  (the disc's TOC from the rip log beside it,\n"
-        "                  or --log's)\n"
-        "  repair CUE -o DIR\n"
-        "                  repair a rip from the CTDB's parity data into\n"
-        "                  DIR, leaving the rip as it is\n"
-        "  check-log LOG.. check the checksum that ends madrip's logs\n"
-        "  config [ACTION] show or change the configuration file: list\n"
-        "                  (the default), path, get KEY, set KEY VALUE,\n"
-        "                  add KEY VALUE (another tag), unset KEY; a KEY\n"
-        "                  is SECTION.NAME, such as output.format\n"
-        "  formats         list the output formats and metadata providers,\n"
-        "                  with their options\n"
-        "\n"
+    fprintf(
+        f, "Usage: madrip [OPTIONS] COMMAND\n"
+           "\n"
+           "Commands:\n"
+           "  drives          list the CD drives\n"
+           "  toc             print the disc's table of contents\n"
+           "  eject           open the drive's tray\n"
+           "  rip             read audio tracks to files\n"
+           "  lookup          look the disc up and show what is found\n"
+           "  offset          find the drive's read offset\n"
+           "  verify CUE      verify a rip from its files, as its cue sheet\n"
+           "                  has them, against AccurateRip and the CTDB\n"
+           "                  (the disc's TOC from the rip log beside it,\n"
+           "                  or --log's)\n"
+           "  repair CUE -o DIR\n"
+           "                  repair a rip from the CTDB's parity data into\n"
+           "                  DIR, leaving the rip as it is\n"
+           "  watch           print discs put in and taken out, and drives\n"
+           "                  plugged in and unplugged, as they are, till\n"
+           "                  Ctrl-C; with --rip, rip each disc put in (one\n"
+           "                  already in first) as rip does\n"
+           "  check-log LOG.. check the checksum that ends madrip's logs\n"
+           "  config [ACTION] show or change the configuration file: list\n"
+           "                  (the default), path, get KEY, set KEY VALUE,\n"
+           "                  add KEY VALUE (another tag), unset KEY; a KEY\n"
+           "                  is SECTION.NAME, such as output.format\n"
+           "  formats         list the output formats and metadata providers,\n"
+           "                  with their options\n"
+           "\n");
+    fprintf(
+        f,
         "Options:\n"
-        "  -d, --device DEV      drive or disc image (.cue, .bin, .toc, .nrg);\n"
+        "  -d, --device DEV      drive or disc image (.cue, .bin, .toc, "
+        ".nrg);\n"
         "                        the default drive if not given\n"
         "  -t, --tracks LIST     tracks to rip, such as 1,3-5 (default: all\n"
         "                        audio tracks)\n"
@@ -205,7 +219,8 @@ static void usage(FILE *f)
         "                        overrides what the metadata says\n"
         "      --track-tag N:KEY=VALUE  tag track N so, over everything;\n"
         "                        an empty VALUE takes the tag out\n"
-        "  -m, --metadata LIST   where to look the disc up, in order (default:\n"
+        "  -m, --metadata LIST   where to look the disc up, in order "
+        "(default:\n"
         "                        musicbrainz,cdtext), or none\n"
         "  -M, --metadata-option P:N=V  set provider P's option N to V, such\n"
         "                        as musicbrainz:server=https://...\n"
@@ -222,7 +237,8 @@ static void usage(FILE *f)
         "                        double-read, or none (default: %s)\n",
         MADRIP_TEMPLATE_DEFAULT, MADRIP_VERIFY_DEFAULT);
     /* In two, for C's 4095 characters a string literal may have. */
-    fprintf(f,
+    fprintf(
+        f,
         "  -p, --paranoia LEVEL  off, overlap or full (default: full for\n"
         "                        drives, off for images)\n"
         "  -r, --retries N       retries of a bad sector (default: 20)\n"
@@ -243,9 +259,14 @@ static void usage(FILE *f)
         "      --[no-]replaygain  measure and tag ReplayGain (the default)\n"
         "                        or not\n"
         "      --peak KIND       true (default) or sample: the ReplayGain\n"
-        "                        peak to tag\n"
+        "                        peak to tag\n");
+    fprintf(
+        f,
         "      --log FILE        verify: the rip's log, if not the one\n"
         "                        beside the cue sheet\n"
+        "      --rip             watch: rip each disc put in\n"
+        "      --eject           watch --rip: eject each disc once ripped,\n"
+        "                        for the next\n"
         "  -q, --quiet           no progress (--no-quiet: progress)\n"
         "  -v, --verbose         more messages; twice for debugging\n"
         "  -h, --help            this help\n"
@@ -256,9 +277,9 @@ static void usage(FILE *f)
         "                        config path shows which)\n"
         "      --no-config       read no configuration file\n"
         "\n"
-        "Each option but -t, --release and -T has a setting in the\n"
-        "configuration file, which the options given override; and its\n"
-        "[tags] tag every rip, under -T.  madrip config lists them.\n");
+        "Each option but -t, --release, -T, --rip and --eject has a setting\n"
+        "in the configuration file, which the options given override; and\n"
+        "its [tags] tag every rip, under -T.  madrip config lists them.\n");
 }
 
 /* --------------------------------------------------------------------- */
@@ -1187,7 +1208,8 @@ static int set_track_tags(const struct options *o, madrip_rip *rip)
     return ret;
 }
 
-static int cmd_rip(struct options *o)
+/* Rip the disc in @device, or in the settings' drive if NULL. */
+static int rip_disc(struct options *o, const char *device)
 {
     madrip_error err;
     madrip_rip_options ro;
@@ -1196,6 +1218,8 @@ static int cmd_rip(struct options *o)
         fprintf(stderr, "madrip: %s\n", err.message);
         return EXIT_USAGE;
     }
+    if (device)
+        ro.device = device;
     if (!check_format_options(o, ro.formats))
         return EXIT_USAGE;
 
@@ -1295,6 +1319,242 @@ static int cmd_rip(struct options *o)
     return sum.exact < sum.tracks || sum.contradicted || sum.data_misread
                ? EXIT_INEXACT
                : EXIT_SUCCESS;
+}
+
+static int cmd_rip(struct options *o)
+{
+    return rip_disc(o, NULL);
+}
+
+/* --------------------------------------------------------------------- */
+/* madrip watch                                                          */
+/* --------------------------------------------------------------------- */
+
+/* What the watch's thread hands the main one: events, in order, a disc
+ * put in dropped if it is taken out before it is seen to. */
+#define WATCH_QUEUE 32
+
+struct watch_news {
+    madrip_watch_event event;
+    char device[512];
+};
+
+static struct watch_queue {
+#ifdef _WIN32
+    CRITICAL_SECTION lock;
+    CONDITION_VARIABLE more;
+#else
+    pthread_mutex_t lock;
+    pthread_cond_t more;
+#endif
+    struct watch_news news[WATCH_QUEUE];
+    size_t count;
+    size_t dropped;
+} queue;
+
+static void queue_lock(void)
+{
+#ifdef _WIN32
+    EnterCriticalSection(&queue.lock);
+#else
+    pthread_mutex_lock(&queue.lock);
+#endif
+}
+
+static void queue_unlock(void)
+{
+#ifdef _WIN32
+    LeaveCriticalSection(&queue.lock);
+#else
+    pthread_mutex_unlock(&queue.lock);
+#endif
+}
+
+/* On the watch's thread. */
+static void watch_heard(void *opaque, madrip_watch_event event,
+                        const char *device)
+{
+    (void)opaque;
+    queue_lock();
+    if (event == MADRIP_WATCH_REMOVED) {
+        /* A disc put in and out before it was seen to: not to rip. */
+        for (size_t i = 0; i < queue.count; i++) {
+            if (queue.news[i].event == MADRIP_WATCH_ARRIVED &&
+                strcmp(queue.news[i].device, device) == 0) {
+                memmove(&queue.news[i], &queue.news[i + 1],
+                        (queue.count - i - 1) * sizeof(queue.news[0]));
+                queue.count--;
+                i--;
+            }
+        }
+    }
+    if (queue.count < WATCH_QUEUE) {
+        struct watch_news *n = &queue.news[queue.count++];
+        n->event = event;
+        snprintf(n->device, sizeof(n->device), "%s", device);
+    } else {
+        queue.dropped++;
+    }
+#ifdef _WIN32
+    WakeConditionVariable(&queue.more);
+#else
+    pthread_cond_signal(&queue.more);
+#endif
+    queue_unlock();
+}
+
+/* The next news, false if none came in @ms (to see to Ctrl-C). */
+static bool watch_next(struct watch_news *out, int ms)
+{
+    queue_lock();
+    if (!queue.count) {
+#ifdef _WIN32
+        SleepConditionVariableCS(&queue.more, &queue.lock, (DWORD)ms);
+#else
+        struct timespec until;
+        clock_gettime(CLOCK_REALTIME, &until);
+        until.tv_nsec += (long)ms * 1000000L;
+        until.tv_sec += until.tv_nsec / 1000000000L;
+        until.tv_nsec %= 1000000000L;
+        pthread_cond_timedwait(&queue.more, &queue.lock, &until);
+#endif
+    }
+    bool got = queue.count > 0;
+    if (got) {
+        *out = queue.news[0];
+        memmove(&queue.news[0], &queue.news[1],
+                (queue.count - 1) * sizeof(queue.news[0]));
+        queue.count--;
+    }
+    queue_unlock();
+    return got;
+}
+
+/* Whether @a and @b are one drive: /dev/cdrom and /dev/sr0 are. */
+static bool same_drive(const char *a, const char *b)
+{
+#ifdef _WIN32
+    return _stricmp(a, b) == 0;
+#else
+    if (strcmp(a, b) == 0)
+        return true;
+    char ra[4096], rb[4096];
+    return realpath(a, ra) && realpath(b, rb) && strcmp(ra, rb) == 0;
+#endif
+}
+
+/* The worse of two exit statuses: failing over inexact over success. */
+static int worse(int a, int b)
+{
+    int ra = a == EXIT_SUCCESS ? 0 : a == EXIT_INEXACT ? 1 : 2;
+    int rb = b == EXIT_SUCCESS ? 0 : b == EXIT_INEXACT ? 1 : 2;
+    return ra >= rb ? a : b;
+}
+
+static void stamp(FILE *f)
+{
+    time_t now = time(NULL);
+    char t[16];
+    struct tm *tm = localtime(&now);
+    if (tm && strftime(t, sizeof(t), "%H:%M:%S", tm))
+        fprintf(f, "%s ", t);
+}
+
+/* Rip @device's disc (a drive's: --eject opens its tray after), the
+ * worse of @ret and how it went. */
+static int watch_rip(struct options *o, const char *device, int ret)
+{
+    stamp(stderr);
+    fprintf(stderr, "Ripping the disc in %s\n", device);
+    int r = rip_disc(o, device);
+    if (interrupted)
+        return worse(ret, r);
+    stamp(stderr);
+    fprintf(stderr, "%s %s\n",
+            r == EXIT_SUCCESS   ? "Ripped, exactly:"
+            : r == EXIT_INEXACT ? "Ripped, not exactly:"
+                                : "Not ripped:",
+            device);
+    if (o->watch_eject) {
+        madrip_error err;
+        if (madrip_drive_eject(o->ctx, device, &err) != MADRIP_OK)
+            fprintf(stderr, "madrip: %s\n", err.message);
+    }
+    return worse(ret, r);
+}
+
+static int cmd_watch(struct options *o)
+{
+#ifdef _WIN32
+    InitializeCriticalSection(&queue.lock);
+    InitializeConditionVariable(&queue.more);
+#else
+    pthread_mutex_init(&queue.lock, NULL);
+    pthread_cond_init(&queue.more, NULL);
+#endif
+    madrip_watch_options wo;
+    madrip_watch_options_init(&wo);
+    wo.callback = watch_heard;
+    madrip_error err;
+    madrip_watch *w = madrip_watch_new(o->ctx, &wo, &err);
+    if (!w) {
+        fprintf(stderr, "madrip: %s\n", err.message);
+        return err.status == MADRIP_ERR_UNSUPPORTED ? EXIT_CANNOT
+                                                    : EXIT_FAILURE;
+    }
+    if (!o->quiet) {
+        fprintf(
+            stderr, "Watching the drives (%s)%s; Ctrl-C stops.\n",
+            madrip_watch_method_get((size_t)madrip_watch_get_method(w))->name,
+            o->watch_rip ? ", ripping each disc put in" : "");
+    }
+
+    int ret = EXIT_SUCCESS;
+    /* With --rip, the discs already in, of the drive asked for or every
+     * one: ripped first, as if just put in. */
+    if (o->watch_rip) {
+        char **drives = madrip_drive_list(o->ctx, NULL);
+        for (char **d = drives; d && *d && !interrupted; d++) {
+            if (o->device && !same_drive(o->device, *d))
+                continue;
+            madrip_drive *drive = madrip_drive_open(o->ctx, *d, NULL);
+            madrip_toc toc;
+            bool disc =
+                drive && madrip_read_toc(drive, &toc, NULL) == MADRIP_OK;
+            madrip_drive_close(drive);
+            if (disc)
+                ret = watch_rip(o, *d, ret);
+        }
+        madrip_drive_list_free(drives);
+    }
+
+    static const char *const said[] = {"disc arrived", "disc removed",
+                                       "drive added", "drive removed"};
+    while (!interrupted) {
+        struct watch_news n;
+        if (!watch_next(&n, 250))
+            continue;
+        FILE *out = o->watch_rip ? stderr : stdout;
+        if (!o->watch_rip || !o->quiet) {
+            stamp(out);
+            fprintf(out, "%s %s\n", said[n.event], n.device);
+            fflush(out);
+        }
+        if (o->watch_rip && n.event == MADRIP_WATCH_ARRIVED &&
+            (!o->device || same_drive(o->device, n.device)))
+            ret = watch_rip(o, n.device, ret);
+    }
+    madrip_watch_free(w);
+    if (queue.dropped)
+        fprintf(stderr, "madrip: %zu events came too fast to keep\n",
+                queue.dropped);
+#ifdef _WIN32
+    DeleteCriticalSection(&queue.lock);
+#else
+    pthread_cond_destroy(&queue.more);
+    pthread_mutex_destroy(&queue.lock);
+#endif
+    return ret;
 }
 
 static bool parse_level(const char *s, int *level)
@@ -1787,6 +2047,10 @@ static int run(int argc, char **argv, struct options *o)
             o->deemphasis = v;
         } else if (take(argc, argv, &i, NULL, "--data-tracks", &v)) {
             o->data_tracks = v;
+        } else if (strcmp(a, "--rip") == 0) {
+            o->watch_rip = true;
+        } else if (strcmp(a, "--eject") == 0) {
+            o->watch_eject = true;
         } else if (strcmp(a, "--single-file") == 0) {
             o->single_file = 1;
         } else if (strcmp(a, "--no-single-file") == 0) {
@@ -1918,6 +2182,23 @@ static int run(int argc, char **argv, struct options *o)
     }
     if (strcmp(command, "config") == 0)
         return cmd_config(o, argc - rest, argv + rest);
+    /* --rip and --eject are watch's; what picks a disc's release or tags,
+     * one disc's. */
+    bool watching = strcmp(command, "watch") == 0;
+    if ((o->watch_rip && !watching) || (o->watch_eject && !o->watch_rip)) {
+        fprintf(stderr, "madrip: %s\n",
+                o->watch_rip ? "--rip is for madrip watch"
+                             : "--eject is for madrip watch --rip");
+        return EXIT_USAGE;
+    }
+    if (watching && o->watch_rip &&
+        (o->release || o->search_artist || o->search_title ||
+         o->track_tag_count)) {
+        fprintf(stderr, "madrip: --release, --search-artist, "
+                        "--search-title and --track-tag are one disc's, "
+                        "not for madrip watch --rip\n");
+        return EXIT_USAGE;
+    }
     int st = load_settings(o);
     if (st != EXIT_SUCCESS)
         return st;
@@ -1949,6 +2230,8 @@ static int run(int argc, char **argv, struct options *o)
         return cmd_verify(o);
     if (strcmp(command, "repair") == 0)
         return cmd_repair(o);
+    if (strcmp(command, "watch") == 0)
+        return cmd_watch(o);
 
     fprintf(stderr, "madrip: unknown command \"%s\"\n", command);
     usage(stderr);
