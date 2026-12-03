@@ -68,6 +68,7 @@ struct TagEdits {
 Q_DECLARE_METATYPE(DiscInfo)
 Q_DECLARE_METATYPE(TrackResult)
 Q_DECLARE_METATYPE(TagEdits)
+Q_DECLARE_METATYPE(madrip_drive_info)
 
 /*
  * A rip session (madrip/rip.h) on a thread of its own: the window asks
@@ -141,6 +142,10 @@ signals:
      * session kept, for ripOverwriting(), or let go by readDisc() or
      * eject(). */
     void exists(const QString &error);
+    /* The rip found the drive's read offset from the disc (it is not in
+     * AccurateRip's list): @drive's to keep, as its [drive.MODEL] offset.
+     * Before ripped or failed, the session let go. */
+    void offsetFound(const madrip_drive_info &drive, int offset);
 
 private:
     static bool onProgress(void *opaque, int track, int32_t done,

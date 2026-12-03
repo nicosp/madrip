@@ -124,6 +124,7 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
 
     /* The tool bar: where from, and what to do. */
     QToolBar *bar = addToolBar(tr("Rip"));
+    bar->setObjectName(QStringLiteral("toolbar")); /* for saveState() */
     bar->setMovable(false);
     drives_->setMinimumContentsLength(24);
     drives_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
@@ -431,6 +432,7 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     qRegisterMetaType<DiscInfo>();
     qRegisterMetaType<TrackResult>();
     qRegisterMetaType<TagEdits>();
+    qRegisterMetaType<madrip_drive_info>();
     qRegisterMetaType<QVector<int>>();
     /* Playing a track: started, where it is, stopped or failed. */
     player_ = new Player(ctx_, this);
@@ -463,6 +465,8 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     connect(this, &MainWindow::requestRipOverwriting, worker_,
             &RipWorker::ripOverwriting);
     connect(worker_, &RipWorker::exists, this, &MainWindow::onExists);
+    connect(worker_, &RipWorker::offsetFound, this,
+            &MainWindow::onOffsetFound);
     connect(this, &MainWindow::requestReconfigure, worker_,
             &RipWorker::reconfigure);
     connect(worker_, &RipWorker::reconfigured, this,
@@ -1475,7 +1479,25 @@ void MainWindow::editSettings()
         writePath = QString::fromUtf8(user);
         free(user);
     }
-    SettingsDialog dialog(ctx_, readPath, writePath, this);
+    /* The drive chosen (or the default drive), for its own settings: not
+     * a disc image's, nor in the tests, which touch no drive. */
+    QString device = drives_->currentData().toString();
+    madrip_drive_info info{};
+    bool hasDrive = false;
+    if (readsByItself_ && !QFileInfo(device).isFile()) {
+        QByteArray d = device.toUtf8();
+        if (madrip_drive *drive = madrip_drive_open(
+                ctx_, d.isEmpty() ? nullptr : d.constData(), nullptr)) {
+            hasDrive = madrip_drive_get_info(drive, &info, nullptr) ==
+                           MADRIP_OK &&
+                       (info.vendor[0] || info.model[0]);
+            if (device.isEmpty())
+                device = QString::fromUtf8(madrip_drive_device(drive));
+            madrip_drive_close(drive);
+        }
+    }
+    SettingsDialog dialog(ctx_, readPath, writePath, this,
+                          hasDrive ? &info : nullptr, device);
     if (dialog.exec() != QDialog::Accepted)
         return;
     /* The disc read stays: the session takes the new settings (the
@@ -1614,6 +1636,35 @@ void MainWindow::onFailed(const QString &error, bool cancelled)
     }
 }
 
+void MainWindow::onOffsetFound(const madrip_drive_info &drive, int offset)
+{
+    char section[160], value[16];
+    madrip_error err;
+    QString name = QStringLiteral("%1 %2")
+                       .arg(QString::fromUtf8(drive.vendor),
+                            QString::fromUtf8(drive.model))
+                       .trimmed();
+    if (noConfig_ ||
+        !madrip_settings_drive_section(&drive, section, sizeof(section)))
+        return;
+    snprintf(value, sizeof(value), "%d", offset);
+    if (madrip_settings_save(settings_, ctx_, section, "offset", value,
+                             &err) != MADRIP_OK) {
+        onMessage(MADRIP_LOG_WARNING,
+                  tr("The read offset found, %1, was not saved: %2")
+                      .arg(offset)
+                      .arg(QString::fromUtf8(err.message)));
+        return;
+    }
+    onMessage(MADRIP_LOG_INFO,
+              tr("Read offset %1 saved for %2, its own setting in %3.")
+                  .arg(offset > 0 ? QStringLiteral("+%1").arg(offset)
+                                  : QString::number(offset))
+                  .arg(name)
+                  .arg(QString::fromUtf8(
+                      madrip_settings_path(settings_, nullptr))));
+}
+
 void MainWindow::onExists(const QString &error)
 {
     if (bulkRipping_) {
@@ -1634,9 +1685,17 @@ void MainWindow::onExists(const QString &error)
         emit requestRipOverwriting(ripTracks_, edits());
         return;
     }
-    /* The session is kept: another naming in Settings, and Rip again. */
+    /* As asked, not a failure: the session is kept, for another naming
+     * in Settings, and Rip again. */
     canRip_ = true;
-    onFailed(error, false);
+    setBusy(false);
+    for (int row = 0; row < table_->rowCount(); row++) {
+        QTableWidgetItem *s = table_->item(row, Status);
+        if (s && (s->text() == tr("Waiting") ||
+                  s->text().startsWith(tr("Ripping"))))
+            s->setText(QString());
+    }
+    onMessage(MADRIP_LOG_INFO, tr("Not ripped: %1.").arg(error));
     statusBar()->showMessage(tr("Not ripped: the files are there already. "
                                 "Settings, Output, changes their names, "
                                 "or writes over them."));
@@ -1732,6 +1791,8 @@ void MainWindow::showBulk()
         statusBar()->addPermanentWidget(bulkLabel_);
     }
     bulkLabel_->setVisible(bulk_);
+    /* On while the window is not watched: said in its title too. */
+    setWindowTitle(bulk_ ? tr("madrip (Bulk Rip)") : QStringLiteral("madrip"));
     QString text = tr("Bulk Rip: %n ripped", nullptr, bulkDone_);
     if (bulkFailed_)
         text += tr(", %n not", nullptr, bulkFailed_);

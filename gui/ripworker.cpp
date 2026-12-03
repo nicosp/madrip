@@ -411,6 +411,14 @@ void RipWorker::rip(const QVector<int> &tracks, const TagEdits &edits)
             selected[n] = true;
     madrip_error err;
     madrip_status st = madrip_rip_run(rip_, selected, &err);
+    /* An offset found from the disc: for the window to keep, once the
+     * session, which points into the settings, is let go. */
+    madrip_rip_summary found;
+    madrip_drive_info drive;
+    bool keep = madrip_rip_summary_get(rip_, &found, nullptr) == MADRIP_OK &&
+                found.offset_from == MADRIP_OFFSET_FROM_DISC &&
+                madrip_drive_get_info(madrip_rip_drive(rip_), &drive,
+                                      nullptr) == MADRIP_OK;
     if (st == MADRIP_ERR_EXISTS) {
         /* Nothing read: the session can run again, overwriting. */
         emit exists(QString::fromUtf8(err.message));
@@ -418,6 +426,8 @@ void RipWorker::rip(const QVector<int> &tracks, const TagEdits &edits)
     }
     if (st != MADRIP_OK) {
         closeSession();
+        if (keep)
+            emit offsetFound(drive, int(found.offset));
         emit failed(QString::fromUtf8(err.message),
                     st == MADRIP_ERR_CANCELLED);
         return;
@@ -440,6 +450,8 @@ void RipWorker::rip(const QVector<int> &tracks, const TagEdits &edits)
         summary += tr("; log: %1").arg(QString::fromUtf8(s.log_path));
     bool exact = s.exact == s.tracks && !s.data_misread;
     closeSession();
+    if (keep)
+        emit offsetFound(drive, int(found.offset));
     emit ripped(summary, exact);
 }
 

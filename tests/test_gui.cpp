@@ -15,6 +15,7 @@
 #include <QFile>
 #include <QVector>
 #include <QLabel>
+#include <QGroupBox>
 #include <QHeaderView>
 #include <QKeySequence>
 #include <QFileInfo>
@@ -71,6 +72,8 @@ private slots:
     void bulkRip();
     void bulkSkipAndUnreadable();
     void replaceFiles();
+    void replaceAfterBulk();
+    void driveOffsetSetting();
 };
 
 static void writeFile(const QString &path, const QByteArray &text)
@@ -1028,6 +1031,7 @@ void TestGui::bulkRip()
     bulk->trigger();
     QVERIFY(started);
     QVERIFY(w.bulk());
+    QCOMPARE(w.windowTitle(), QStringLiteral("madrip (Bulk Rip)"));
     QTRY_VERIFY_WITH_TIMEOUT(asked, 20000);
     auto *status = w.findChild<QLabel *>(QStringLiteral("bulkStatus"));
     QVERIFY(status);
@@ -1054,6 +1058,7 @@ void TestGui::bulkRip()
     bulk->trigger();
     QVERIFY(!w.bulk());
     QVERIFY(!status->isVisible());
+    QCOMPARE(w.windowTitle(), QStringLiteral("madrip"));
     QVERIFY(bulk->text().startsWith(QStringLiteral("Bulk Rip")));
     QVERIFY(log->toPlainText().contains(
         QStringLiteral("Bulk Rip ended: 1 ripped, 1 not.")));
@@ -1162,7 +1167,9 @@ void TestGui::replaceFiles()
     rip->trigger();
     QTRY_VERIFY_WITH_TIMEOUT(asked, 20000);
     QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
-    QVERIFY(log->toPlainText().contains(QStringLiteral("is there already")));
+    /* As asked: no error. */
+    QVERIFY(log->toPlainText().contains(QStringLiteral("Not ripped: ")));
+    QVERIFY(!log->toPlainText().contains(QStringLiteral("Error:")));
     QCOMPARE(album->text(), QStringLiteral("Typed Over"));
 
     asked = false;
@@ -1182,6 +1189,108 @@ void TestGui::replaceFiles()
                  .entryList({QStringLiteral("* - Typed Over.log")})
                  .size(),
              1);
+}
+
+/* Bulk Rip refuses a disc whose files are there; ended, the same disc
+ * read and ripped by hand asks whether to write over them. */
+void TestGui::replaceAfterBulk()
+{
+    QString conf = QStringLiteral("gui-work/replace2.conf");
+    writeFile(conf, "[output]\n"
+                    "format = pcm\n"
+                    "directory = gui-work/replace2\n"
+                    "naming = %tracknumber%\n"
+                    "[metadata]\n"
+                    "providers = cdtext\n"
+                    "[verify]\n"
+                    "methods = none\n");
+    MainWindow w(conf);
+    w.show();
+    auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
+    auto *read = w.findChild<QAction *>(QStringLiteral("read"));
+    auto *rip = w.findChild<QAction *>(QStringLiteral("rip"));
+    auto *bulk = w.findChild<QAction *>(QStringLiteral("bulk"));
+    QVERIFY(drives && read && rip && bulk);
+    drives->addItem(QStringLiteral("disc.cue"), image);
+    drives->setCurrentIndex(drives->count() - 1);
+    read->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
+    rip->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
+
+    read->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
+    w.startBulk(true, true);
+    auto *status = w.findChild<QLabel *>(QStringLiteral("bulkStatus"));
+    QTRY_COMPARE_WITH_TIMEOUT(
+        status->text(), QStringLiteral("Bulk Rip: 0 ripped, 1 not"), 20000);
+    bulk->trigger(); /* End Bulk Rip */
+    QVERIFY(!w.bulk());
+
+    QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 20000);
+    read->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
+    bool asked = false;
+    whenAsked(QStringLiteral("replaceDialog"), [&asked](QDialog *d) {
+        asked = true;
+        static_cast<QMessageBox *>(d)->button(QMessageBox::No)->click();
+    });
+    rip->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(asked, 20000);
+}
+
+/* Settings, Drive: the chosen drive's own read offset, [drive.MODEL]
+ * offset, shown, changed and taken out, the rest of the file kept; Find
+ * saying why it found none (a drive that is not there: no drive read). */
+void TestGui::driveOffsetSetting()
+{
+    madrip_error err;
+    madrip_ctx *ctx = madrip_ctx_new(&err);
+    QVERIFY2(ctx, err.message);
+    QString conf = QStringLiteral("gui-work/drive-offset.conf");
+    writeFile(conf, "# Mine.\n[drive.Optiarc_DVD_RW_AD-7740H]\noffset = 6\n");
+    madrip_drive_info info = {"Optiarc", "DVD RW AD-7740H", "A841"};
+    const QString id = QStringLiteral("drive.Optiarc_DVD_RW_AD-7740H/offset");
+    {
+        SettingsDialog d(ctx, conf, conf, nullptr, &info,
+                         QStringLiteral("gui-work/no-such-drive"));
+        auto *combo = d.findChild<QComboBox *>(id);
+        auto *spin = d.findChild<QSpinBox *>(id + QStringLiteral("-number"));
+        auto *group = d.findChild<QGroupBox *>(QStringLiteral("thisDrive"));
+        QVERIFY(combo && spin && group);
+        QVERIFY(group->title().contains(QStringLiteral("Optiarc DVD RW")));
+        QCOMPARE(combo->currentIndex(), 1);
+        QCOMPARE(spin->value(), 6);
+        /* Find: no such drive, so nothing found, and the value stays. */
+        auto *find = d.findChild<QPushButton *>(QStringLiteral("findOffset"));
+        auto *found = d.findChild<QLabel *>(QStringLiteral("foundOffset"));
+        QVERIFY(find && found);
+        find->click();
+        QTRY_VERIFY_WITH_TIMEOUT(find->isEnabled(), 20000);
+        QVERIFY(!found->text().isEmpty());
+        QCOMPARE(spin->value(), 6);
+        spin->setValue(48);
+        d.findChild<QDialogButtonBox *>()
+            ->button(QDialogButtonBox::Save)
+            ->click();
+    }
+    QCOMPARE(readFile(conf),
+             QByteArray("# Mine.\n[drive.Optiarc_DVD_RW_AD-7740H]\n"
+                        "offset = 48\n"));
+    {
+        SettingsDialog d(ctx, conf, conf, nullptr, &info);
+        d.findChild<QComboBox *>(id)->setCurrentIndex(0); /* not set */
+        d.findChild<QDialogButtonBox *>()
+            ->button(QDialogButtonBox::Save)
+            ->click();
+    }
+    QVERIFY(!readFile(conf).contains("offset"));
+    {
+        /* No drive given (a disc image chosen): no row. */
+        SettingsDialog d(ctx, conf, conf);
+        QVERIFY(!d.findChild<QGroupBox *>(QStringLiteral("thisDrive")));
+    }
+    madrip_ctx_free(ctx);
 }
 
 int main(int argc, char **argv)

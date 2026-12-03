@@ -122,6 +122,8 @@ private slots:
     /* The rip refused, its files there already: write over them, if
      * asked to (not in Bulk Rip, which goes on to the next disc). */
     void onExists(const QString &error);
+    /* A rip found @drive's read offset from the disc: saved as its own. */
+    void onOffsetFound(const madrip_drive_info &drive, int offset);
     void onChecked(const QString &summary, bool ok);
     /* Ask which rip (and, to repair, where to), then do it. */
     void askVerify();

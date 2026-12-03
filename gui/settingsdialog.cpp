@@ -26,15 +26,19 @@
 #include <QMap>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QScrollArea>
+#include <QThread>
 #include <QSpinBox>
 #include <QSet>
 #include <QTabWidget>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <madrip/core.h>
+#include <madrip/accuraterip.h>
 #include <madrip/watch.h>
 #include <madrip-app/config.h>
+#include <madrip-app/settings.h>
 
 namespace {
 
@@ -108,10 +112,20 @@ QString str(const char *s)
 } // namespace
 
 SettingsDialog::SettingsDialog(madrip_ctx *ctx, const QString &readPath,
-                               const QString &writePath, QWidget *parent)
+                               const QString &writePath, QWidget *parent,
+                               const madrip_drive_info *drive,
+                               const QString &device)
     : QDialog(parent), ctx_(ctx), writePath_(writePath),
-      tabs_(new QTabWidget(this)), tags_(new QPlainTextEdit(this))
+      tabs_(new QTabWidget(this)), tags_(new QPlainTextEdit(this)),
+      device_(device)
 {
+    char section[160];
+    if (drive &&
+        madrip_settings_drive_section(drive, section, sizeof(section))) {
+        hasDrive_ = true;
+        drive_ = *drive;
+        driveSection_ = QString::fromUtf8(section);
+    }
     setWindowTitle(tr("Settings"));
     madrip_error err;
     QByteArray path = (readPath.isEmpty() ? writePath : readPath).toUtf8();
@@ -154,7 +168,19 @@ SettingsDialog::SettingsDialog(madrip_ctx *ctx, const QString &readPath,
                      "naming names the cue sheet and the log, beside the "
                      "first track.</p>")),
         tr("Naming"));
-    tabs_->addTab(schemaTab({QStringLiteral("drive")}), tr("Drive"));
+    /* The drive: every drive's settings, then the chosen one's own. */
+    {
+        auto *page = new QWidget;
+        auto *v = new QVBoxLayout(page);
+        v->setContentsMargins(0, 0, 0, 0);
+        QWidget *all = schemaTab({QStringLiteral("drive")});
+        all->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+        v->addWidget(all);
+        if (hasDrive_)
+            v->addWidget(driveRow());
+        v->addStretch();
+        tabs_->addTab(page, tr("Drive"));
+    }
     /* Metadata: which providers, in what order; then each one's options. */
     {
         auto *metadata = new QWidget;
@@ -209,7 +235,181 @@ SettingsDialog::SettingsDialog(madrip_ctx *ctx, const QString &readPath,
 
 SettingsDialog::~SettingsDialog()
 {
+    /* Find reads with the window's context: done before it can go. */
+    if (finder_)
+        finder_->wait();
     madrip_config_free(config_);
+}
+
+QWidget *SettingsDialog::driveRow()
+{
+    QString name = QStringLiteral("%1 %2")
+                       .arg(QString::fromUtf8(drive_.vendor),
+                            QString::fromUtf8(drive_.model))
+                       .trimmed();
+    auto *box = new QGroupBox(tr("This drive: %1").arg(name));
+    box->setObjectName(QStringLiteral("thisDrive"));
+    auto *form = new QFormLayout(box);
+    QByteArray s = driveSection_.toUtf8();
+    QString current = str(madrip_config_get(config_, s.constData(), "offset"));
+
+    /* Not set (the offset above, AccurateRip's list or the disc), or a
+     * number: [drive.MODEL] offset. */
+    const madrip_config_key *k = madrip_config_schema_find("drive", "offset");
+    Field f;
+    f.section = driveSection_;
+    f.key = QStringLiteral("offset");
+    f.combo = new QComboBox;
+    f.combo->setObjectName(driveSection_ + QStringLiteral("/offset"));
+    f.combo->addItem(tr("Not set: as for every drive"), QString());
+    f.combo->addItem(tr("A number:"), QStringLiteral("#"));
+    f.spin = new QSpinBox;
+    f.spin->setObjectName(driveSection_ + QStringLiteral("/offset-number"));
+    f.spin->setRange(int(k ? k->min : -MADRIP_MAX_OFFSET),
+                     int(k ? k->max : MADRIP_MAX_OFFSET));
+    f.spin->setAlignment(Qt::AlignRight);
+    bool ok;
+    int n = current.toInt(&ok);
+    f.spin->setValue(ok ? n : 0);
+    f.combo->setCurrentIndex(ok ? 1 : 0);
+    QSpinBox *spin = f.spin;
+    QComboBox *combo = f.combo;
+    auto follow = [spin, combo] {
+        spin->setEnabled(combo->currentData() == QLatin1String("#"));
+    };
+    connect(f.combo, &QComboBox::currentIndexChanged, this, follow);
+    follow();
+    find_ = new QPushButton(tr("Find from the disc"));
+    find_->setObjectName(QStringLiteral("findOffset"));
+    find_->setToolTip(tr("Read the disc in the drive, which AccurateRip "
+                         "must know, and AccurateRip's list of drives"));
+    connect(find_, &QPushButton::clicked, this, &SettingsDialog::findOffset);
+    auto *row = new QWidget;
+    auto *h = new QHBoxLayout(row);
+    h->setContentsMargins(0, 0, 0, 0);
+    h->addWidget(f.combo, 1);
+    h->addWidget(f.spin);
+    h->addWidget(find_);
+    auto *label = new QLabel(tr("Read offset:"));
+    label->setToolTip(tr("This drive's read offset in samples, over the one "
+                         "above for every drive and AccurateRip's list. A "
+                         "rip that finds it from the disc saves it here."));
+    form->addRow(label, row);
+    found_ = new QLabel;
+    found_->setObjectName(QStringLiteral("foundOffset"));
+    found_->setWordWrap(true);
+    form->addRow(QString(), found_);
+    driveField_ = int(fields_.size());
+    fields_.push_back(f);
+    return box;
+}
+
+/* Find the read offset of @device's drive, as madrip offset does: from
+ * the disc, if AccurateRip knows it and its tracks agree; else
+ * AccurateRip's list of drives.  On a thread of Find's. */
+static SettingsDialog::FoundOffset findDriveOffset(madrip_ctx *ctx,
+                                                   const QByteArray &device,
+                                                   const QByteArray &server)
+{
+    SettingsDialog::FoundOffset r;
+    const char *srv = server.isEmpty() ? nullptr : server.constData();
+    madrip_error err;
+    madrip_drive *drive = madrip_drive_open(
+        ctx, device.isEmpty() ? nullptr : device.constData(), &err);
+    if (!drive) {
+        r.how = QString::fromUtf8(err.message);
+        return r;
+    }
+    madrip_drive_info info;
+    bool listed = false;
+    int32_t listedOffset = 0;
+    uint32_t submissions = 0;
+    if (madrip_drive_get_info(drive, &info, nullptr) == MADRIP_OK)
+        madrip_offset_lookup(ctx, &info, srv, nullptr, nullptr, &listed,
+                             &listedOffset, &submissions, nullptr);
+    madrip_toc toc;
+    QString disc;
+    if (madrip_read_toc(drive, &toc, &err) != MADRIP_OK) {
+        disc = QCoreApplication::translate("SettingsDialog",
+                                           "no disc to read");
+    } else if (madrip_accuraterip *db = madrip_accuraterip_fetch(
+                   ctx, &toc, srv, nullptr, nullptr, &err)) {
+        madrip_offset_candidate c[8];
+        size_t n = 0;
+        if (!madrip_accuraterip_pressings(db))
+            disc = QCoreApplication::translate(
+                "SettingsDialog", "AccurateRip does not know this disc");
+        else if (madrip_offset_detect(drive, &toc, db, nullptr, c, 8, &n,
+                                      &err) != MADRIP_OK)
+            disc = QString::fromUtf8(err.message);
+        else if (n && c[0].tracks >= 2 &&
+                 !(n > 1 && c[1].tracks == c[0].tracks)) {
+            r.found = true;
+            r.offset = int(c[0].offset);
+            r.how = QCoreApplication::translate(
+                "SettingsDialog", "Found from this disc: %n tracks "
+                                  "agree.",
+                nullptr, c[0].tracks);
+        } else {
+            disc = QCoreApplication::translate(
+                "SettingsDialog", "this disc's pressings do not agree");
+        }
+        madrip_accuraterip_free(db);
+    } else {
+        disc = QString::fromUtf8(err.message);
+    }
+    madrip_drive_close(drive);
+    if (!r.found && listed) {
+        r.found = true;
+        r.offset = int(listedOffset);
+        r.how = QCoreApplication::translate(
+                    "SettingsDialog", "From AccurateRip's list of drives "
+                                      "(%1 submissions); the disc: %2.")
+                    .arg(submissions)
+                    .arg(disc);
+    } else if (!r.found) {
+        r.how = QCoreApplication::translate(
+                    "SettingsDialog", "Not found: the drive is not in "
+                                      "AccurateRip's list, and %1.")
+                    .arg(disc);
+    }
+    return r;
+}
+
+void SettingsDialog::findOffset()
+{
+    if (finder_)
+        return;
+    find_->setEnabled(false);
+    found_->setText(tr("Reading the disc…"));
+    QByteArray device = device_.toUtf8();
+    QByteArray server = str(madrip_config_get(config_, "accuraterip", "server"))
+                            .toUtf8();
+    madrip_ctx *ctx = ctx_;
+    QPointer<SettingsDialog> self(this);
+    finder_ = QThread::create([ctx, device, server, self] {
+        FoundOffset r = findDriveOffset(ctx, device, server);
+        QMetaObject::invokeMethod(
+            qApp,
+            [self, r] {
+                if (self)
+                    self->showFound(r);
+            },
+            Qt::QueuedConnection);
+    });
+    connect(finder_, &QThread::finished, finder_, &QObject::deleteLater);
+    finder_->start();
+}
+
+void SettingsDialog::showFound(const SettingsDialog::FoundOffset &r)
+{
+    find_->setEnabled(true);
+    found_->setText(r.how);
+    if (!r.found || driveField_ < 0)
+        return;
+    Field &f = fields_[driveField_];
+    f.combo->setCurrentIndex(1);
+    f.spin->setValue(r.offset);
 }
 
 QWidget *SettingsDialog::schemaTab(const QStringList &sections,

@@ -7,6 +7,7 @@
 #define MADRIP_GUI_SETTINGSDIALOG_H
 
 #include <QDialog>
+#include <QPointer>
 #include <QString>
 #include <QVector>
 
@@ -16,10 +17,13 @@
 class QCheckBox;
 class QComboBox;
 class QFormLayout;
+class QLabel;
 class QLineEdit;
 class QListWidget;
 class QPlainTextEdit;
+class QPushButton;
 class QSpinBox;
+class QThread;
 class QTabWidget;
 class QWidget;
 
@@ -37,10 +41,20 @@ class SettingsDialog : public QDialog
     Q_OBJECT
 
 public:
-    /* Read @readPath (empty or missing: nothing yet) and save to
-     * @writePath. */
-    SettingsDialog(madrip_ctx *ctx, const QString &readPath,
-                   const QString &writePath, QWidget *parent = nullptr);
+  /* Read @readPath (empty or missing: nothing yet) and save to
+   * @writePath.  @drive, if given, is the drive chosen (@device): its
+   * own settings, [drive.MODEL], are on the Drive tab too. */
+  SettingsDialog(madrip_ctx *ctx, const QString &readPath,
+                 const QString &writePath, QWidget *parent = nullptr,
+                 const madrip_drive_info *drive = nullptr,
+                 const QString &device = QString());
+
+  /* What Find from the disc found: an offset, and how; or why not. */
+  struct FoundOffset {
+      bool found = false;
+      int offset = 0;
+      QString how;
+  };
     ~SettingsDialog() override;
 
 protected:
@@ -50,6 +64,10 @@ protected:
 
 private slots:
     void save();
+    /* The drive's read offset, found on a thread of its own, the disc
+     * read: into its field, not saved till Save is. */
+    void findOffset();
+    void showFound(const SettingsDialog::FoundOffset &found);
 
 private:
     struct Field {
@@ -74,6 +92,8 @@ private:
                        const QStringList &skip = {},
                        const QString &intro = {});
     QWidget *optionsTab(bool formats);
+    /* The chosen drive's own settings, under the Drive tab's. */
+    QWidget *driveRow();
     void addOptionRows(QFormLayout *form, const QString &section,
                        const char *options);
     QString value(const Field &f) const;
@@ -84,6 +104,14 @@ private:
     QTabWidget *tabs_;
     QVector<Field> fields_;
     QPlainTextEdit *tags_;
+    bool hasDrive_ = false;
+    madrip_drive_info drive_{};
+    QString device_;
+    QString driveSection_;          /* "drive.Optiarc_DVD_RW_AD-7740H" */
+    int driveField_ = -1;           /* its offset's, in fields_ */
+    QPushButton *find_ = nullptr;
+    QLabel *found_ = nullptr;
+    QPointer<QThread> finder_;      /* Find's, while it runs */
 };
 
 #endif
