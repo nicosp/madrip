@@ -19,7 +19,9 @@ command: madrip-gui
 finish-args:
   # The CD drive.
   - --device=all
-  # MusicBrainz, AccurateRip, the CTDB and the Cover Art Archive.
+  # MusicBrainz, AccurateRip, the CTDB and the Cover Art Archive; and the
+  # kernel's events of discs put in (netlink, which the sandbox's own
+  # network namespace would not have), as udev cannot be seen here.
   - --share=network
   - --share=ipc
   - --socket=wayland

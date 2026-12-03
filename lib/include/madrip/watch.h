@@ -121,7 +121,10 @@ typedef struct madrip_watch madrip_watch;
 
 /**
  * Start watching every drive, those plugged in later too, by the first of
- * the methods that starts.  The context must outlive the watch.  NULL if
+ * the methods that starts.  The context must outlive the watch, and its
+ * log handler (madrip_ctx_set_log_handler()) is called from the watch's
+ * thread too, as the watch lists and asks the drives: it must take
+ * messages from any thread.  NULL if
  * it fails, with why in @p err: MADRIP_ERR_UNSUPPORTED where none can be
  * had, saying why each could not (not available here; udev not running;
  * the kernel not polling a drive, as /sys/block/srN/events_poll_msecs
