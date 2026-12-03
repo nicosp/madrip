@@ -44,8 +44,8 @@ feeding. `-d` keeps it to one drive. What picks one disc's release or
 tags (`--release`, `--search-artist`, `--search-title`, `--track-tag`) is
 refused with `--rip`. Instead, when a disc matches several releases, or
 one not by its disc ID, `madrip watch --rip` lists them and asks which
-tags it (Enter takes the disc ID's, 0 none). Without a terminal to ask,
-it takes the disc ID's, as `madrip rip` does without `--release`. A disc
+tags it, as `madrip rip` does (Enter takes the disc ID's, 0 none).
+Without a terminal to ask, it takes the disc ID's. A disc
 whose files are there already is not ripped (see [File names](#file-names)),
 and a disc ripped at the start is not ripped again when its own news
 comes late.
@@ -140,16 +140,18 @@ read error is, makes the track not exact.
 
 `madrip rip` looks the disc up with each provider in `-m` (default:
 `musicbrainz,cdtext`) and tags with the first release that matches the
-MusicBrainz disc ID exactly, or the disc's CD-Text. Releases MusicBrainz
-finds only by a close TOC are listed by `madrip lookup` and used only when
-picked with `--release N`. A provider that fails (no network, say) is
-reported and skipped. The tags are those MusicBrainz Picard writes, so the
+MusicBrainz disc ID exactly, or the disc's CD-Text. At a terminal, where
+several releases are found, or one only by a close TOC, it lists them and
+asks which tags the disc (Enter takes the disc ID's, 0 none); `--release
+N` picks one without asking, as a script must, where releases found only
+by a close TOC are used only when picked so. A provider that fails (no
+network, say) is reported and skipped. The tags are those MusicBrainz Picard writes, so the
 two agree.
 
 For a disc its ID does not find (or not as the right release),
 `--search-artist NAME` and `--search-title TITLE` search MusicBrainz too:
 `madrip lookup` lists the releases found with a disc of as many tracks,
-after the rest, and `--release N` rips with one. In the window, **Search…**
+after the rest; `madrip rip` asks which, or `--release N` rips with one. In the window, **Search…**
 beside the releases asks for the artist and title (the album's, to start
 with) and chooses the first release found.
 
@@ -238,11 +240,17 @@ from): `%field%` for tags, `[...]` for parts that need a field to be there,
 between directories. The default:
 
 ```
-$if2(%album artist%,Unknown Artist)/$if2(%album%,Unknown Album)/$if($greater(%totaldiscs%,1),%discnumber%-)%tracknumber%[ - %title%]
+$if2(%album artist%,Unknown Artist)/$if2(%album%,Unknown Album '['%musicbrainz_discid%']')/$if($greater(%totaldiscs%,1),%discnumber%-)%tracknumber%[ - %title%]
 ```
 
 gives `Five/Invincible/07 - Mr Z.flac`, or `.../2-07 - Title.flac` on the
-second disc of a set. A `/` in a tag is only a character; what file systems
+second disc of a set. A disc no database knows (or with no network to
+ask) is named by its MusicBrainz disc ID, `%musicbrainz_discid%`, which
+any template may use: `Unknown Artist/Unknown Album
+[KG.NY06lnFMeS7Ks1mw0UPzgJX4-]/07.flac`, its cue sheet and log
+`Unknown Artist - Unknown Album [KG.NY06lnFMeS7Ks1mw0UPzgJX4-]`. So two
+such discs never share a folder, and Bulk Rip and `madrip watch --rip`
+can rip a pile of them. A `/` in a tag is only a character; what file systems
 refuse (`\ : * ? " < > |`, Windows' reserved names, trailing dots) becomes
 `_`. With several formats, each has its own directory: `out/flac/Five/...`.
 
@@ -250,8 +258,7 @@ A rip never writes over files that are there already. If any file it
 would write is there (a track's, the one file's, the hidden track's, a
 data track's, or the log, a rip of some tracks' named for them), it is
 refused before the disc is read, and the files are left as they were.
-Two discs no database knows are both `Unknown Artist/Unknown Album`, so
-the second is not ripped over the first. A cover image already there is
+A cover image already there is
 kept, and the rip goes on. `--overwrite` (or `overwrite = true` under
 `[output]`, or **Settings**, Output) writes over them, to rip a disc
 again; the window asks whether to, and keeps the tags typed over.
