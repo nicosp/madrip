@@ -9,6 +9,12 @@ project('madrip', 'c',
     'cpp_std=c++17',
     'warning_level=3',
     'buildtype=debugoptimized',
+    # Released libraries built from their wraps, whose warnings (hundreds,
+    # with MSVC) are their own to fix: not shown.  libcdio's and
+    # paranoia's are, as madrip's changes go upstream there.
+    'flac:warning_level=0',
+    'opus:warning_level=0',
+    'ogg:warning_level=0',
   ],
 )
 
