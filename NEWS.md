@@ -33,6 +33,8 @@ Windows and macOS.
     (udev or the kernel's own events, as in a Flatpak; DiskArbitration;
     Windows), by the ways the settings list, in order:
     `madrip_watch` in the library;
+  - Bulk Rip, which rips each disc put in, asks which release where
+    several match, and opens the tray after each;
   - choosing a release, editing the tags, ticking all or some tracks,
     ripping, verifying and repairing;
   - playing a track before ripping it;
@@ -45,7 +47,11 @@ Windows and macOS.
   - light and dark, its own icons (Lucide's) where the desktop has none;
     a draft Greek translation.
 - **`madrip watch`:** discs and drives as they come; with `--rip`, each
-  disc put in ripped, and with `--eject`, ejected once done, for the next.
+  disc put in ripped, which release asked where several match, and with
+  `--eject`, ejected once done, for the next.
+- **Files are never written over:** a rip whose files are there already
+  is refused before the disc is read, unless `--overwrite` (or the
+  setting) says to.
 - **Packages:** for Windows a zip and an installer (MSI), for macOS an
   app on a disk image, for Linux a Flatpak; and the source with the
   libraries it needs that are not released yet.

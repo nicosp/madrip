@@ -42,8 +42,13 @@ a time (a disc already in when it starts goes first); `--eject` opens the
 tray once each is done, for the next, so a pile of discs needs only
 feeding. `-d` keeps it to one drive. What picks one disc's release or
 tags (`--release`, `--search-artist`, `--search-title`, `--track-tag`) is
-refused with `--rip`: when a disc matches several releases, the one found
-by disc ID is used, as `madrip rip` does without `--release`.
+refused with `--rip`. Instead, when a disc matches several releases, or
+one not by its disc ID, `madrip watch --rip` lists them and asks which
+tags it (Enter takes the disc ID's, 0 none). Without a terminal to ask,
+it takes the disc ID's, as `madrip rip` does without `--release`. A disc
+whose files are there already is not ripped (see [File names](#file-names)),
+and a disc ripped at the start is not ripped again when its own news
+comes late.
 
 madrip hears of discs from the system, and never polls the drives:
 
@@ -240,6 +245,14 @@ gives `Five/Invincible/07 - Mr Z.flac`, or `.../2-07 - Title.flac` on the
 second disc of a set. A `/` in a tag is only a character; what file systems
 refuse (`\ : * ? " < > |`, Windows' reserved names, trailing dots) becomes
 `_`. With several formats, each has its own directory: `out/flac/Five/...`.
+
+A rip never writes over files that are there already: if any of its
+tracks' files (or its one file), or a whole rip's log, is there, it is
+refused before the disc is read, and the files are left as they were.
+Two discs no database knows are both `Unknown Artist/Unknown Album`, so
+the second is not ripped over the first. `--overwrite` (or
+`overwrite = true` under `[output]`, or **Settings**, Output in the
+window) writes over them, to rip a disc again.
 
 ```sh
 madrip rip -n '%artist% - %album%/%tracknumber%. %title%'
@@ -448,6 +461,15 @@ unplugged come and go from the list. **Settings**, Window, **Notice
 discs** lists this system's ways in the order tried (on Linux udev, then
 the kernel's events); none ticked, it does not, and **Refresh** reads a
 disc put in.
+
+**Bulk Rip…**, in the menu (☰), rips a pile of discs: each one read from
+then on is ripped, every audio track, and its tray opened after (unless
+that is unticked), for the next. Where several releases match a disc, or
+one not by its disc ID, the window asks which tags it, or skips the disc.
+A disc whose files are there already is not ripped; the status bar
+counts the discs ripped and not. **Stop** stops the disc being ripped,
+and Bulk Rip with it; **End Bulk Rip**, in the menu, ends it after the
+disc being ripped.
 The window comes back as it was left: its size and place, the split
 between the tracks and the log, the columns, and the drive or disc image
 chosen last, kept in `window.ini` beside the configuration file
