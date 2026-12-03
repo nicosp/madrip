@@ -776,6 +776,59 @@ def main():
         assert 'close TOC' in text and 'Which release tags it (1-1, 0 for ' \
             'none; Enter: 0)?' in text, text
         assert '01 - One.pcm' in audio(out3), audio(out3)
+    # A rip stopped part way, gone on with: the tracks whose lossless
+    # files AccurateRip vouches for are kept, the rest ripped again.
+    resumed = os.path.join(work, 'resumed')
+    def rip_resumed(*more, formats='wav,pcm'):
+        return subprocess.run(
+            [madrip, 'rip', '-d', cue, '-o', resumed, '-f', formats,
+             '-m', 'none', '-n', '%tracknumber%', *ar, *nocaa,
+             '--verify', 'accuraterip', *more],
+            capture_output=True, text=True, encoding='utf-8')
+    pr = rip_resumed()
+    assert pr.returncode == 0, pr.stderr
+    track = {n: os.path.join(resumed, 'wav', f'0{n}.wav') for n in (1, 2, 3)}
+    pcm = {n: os.path.join(resumed, 'pcm', f'0{n}.pcm') for n in (1, 2, 3)}
+    first = {n: os.path.getmtime(track[n]) for n in (1, 2, 3)}
+    with open(track[1], 'rb') as f:
+        whole = f.read()
+    with open(track[2], 'r+b') as f:  # cut short, as a rip killed mid-write
+        f.truncate(len(whole) // 3)
+    os.remove(pcm[3])  # never written
+    pr = rip_resumed()
+    assert pr.returncode == 1, pr.stderr  # without --resume: refused
+    assert '--resume keeps the tracks' in pr.stderr, pr.stderr
+    pr = rip_resumed('--resume')
+    assert pr.returncode == 0, pr.stderr
+    assert 'track 1: kept from the rip before' in pr.stderr, pr.stderr
+    assert 'track 2: kept' not in pr.stderr and \
+        'track 3: kept' not in pr.stderr, pr.stderr
+    assert 'Track 01: kept from the rip before, not read again' in pr.stderr
+    assert pr.stderr.count('AccurateRip: accurate') == 3, pr.stderr
+    assert 'AccurateRip: 3 of 3 tracks accurate' in pr.stderr, pr.stderr
+    assert os.path.getmtime(track[1]) == first[1]  # its audio not written
+    assert os.path.getsize(track[2]) == len(whole) or \
+        os.path.getsize(track[2]) > len(whole) // 3
+    assert os.path.exists(pcm[3])
+    log = next(os.path.join(resumed, 'wav', f)
+               for f in os.listdir(os.path.join(resumed, 'wav'))
+               if f.endswith('.log'))
+    with open(log, encoding='utf-8') as f:
+        text = f.read()
+    assert text.count('Kept:         from the rip before') == 1, text
+    # A lossy rip has no audio to check: nothing kept, all ripped again.
+    if 'mp3' in subprocess.run([madrip, 'formats'], capture_output=True,
+                               text=True).stdout:
+        pr = rip_resumed('--resume', formats='mp3')
+        assert pr.returncode == 0, pr.stderr
+        pr = rip_resumed('--resume', formats='mp3')
+        assert pr.returncode == 0, pr.stderr
+        assert 'kept from the rip before' not in pr.stderr, pr.stderr
+    # Nothing a database vouches for: nothing kept.
+    pr = rip_resumed('--resume', '--accuraterip-server', f'{base}/unknown-ar')
+    assert pr.returncode == 0, pr.stderr
+    assert 'kept from the rip before' not in pr.stderr, pr.stderr
+
     # AccurateRip knowing it otherwise: the rip is not verified, and says
     # so with exit status 3.
     contra = work + '-contradicted'

@@ -477,6 +477,8 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     connect(this, &MainWindow::requestRip, worker_, &RipWorker::rip);
     connect(this, &MainWindow::requestRipOverwriting, worker_,
             &RipWorker::ripOverwriting);
+    connect(this, &MainWindow::requestRipResuming, worker_,
+            &RipWorker::ripResuming);
     connect(worker_, &RipWorker::exists, this, &MainWindow::onExists);
     connect(worker_, &RipWorker::offsetFound, this,
             &MainWindow::onOffsetFound);
@@ -1714,12 +1716,27 @@ void MainWindow::onExists(const QString &error)
     }
     QMessageBox box(QMessageBox::Question, tr("Files there already"),
                     tr("The rip's files are there already: nothing was "
-                       "read.\n\n%1\n\nWrite over them?")
+                       "read.\n\n%1\n\nWrite over them? Or, for a rip "
+                       "that was stopped, keep the tracks whose files "
+                       "AccurateRip or the CTDB vouches for, and rip the "
+                       "rest again?")
                         .arg(error),
                     QMessageBox::Yes | QMessageBox::No, this);
     box.setObjectName(QStringLiteral("replaceDialog"));
+    QPushButton *resume =
+        box.addButton(tr("Keep the finished tracks"), QMessageBox::AcceptRole);
+    resume->setObjectName(QStringLiteral("resume"));
     box.setDefaultButton(QMessageBox::No);
-    if (box.exec() == QMessageBox::Yes) {
+    box.exec();
+    if (box.clickedButton() == resume) {
+        onMessage(MADRIP_LOG_INFO,
+                  tr("Going on with the rip there already: the tracks the "
+                     "databases vouch for are kept."));
+        statusBar()->showMessage(tr("Ripping…"));
+        emit requestRipResuming(ripTracks_, edits());
+        return;
+    }
+    if (box.clickedButton() == box.button(QMessageBox::Yes)) {
         onMessage(MADRIP_LOG_INFO,
                   tr("Writing over the files there already."));
         statusBar()->showMessage(tr("Ripping…"));

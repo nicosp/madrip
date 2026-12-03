@@ -14,6 +14,7 @@
 #include <time.h>
 
 #include "internal.h"
+#include "ripfiles.h"
 
 #include <madrip/rip.h>
 #include <madrip/core.h>
@@ -38,6 +39,7 @@ struct ripped {
     char *paths[MADRIP_RIP_MAX_FORMATS];
     madrip_read_stats stats; /* pub.stats */
     madrip_rip_track pub;
+    int kept_from; /* pub.kept: the lossless file whose audio was checked */
 };
 
 struct madrip_rip {
@@ -1658,6 +1660,99 @@ static bool databases_vouch(madrip_rip *r, int n, const madrip_track *t,
     return false;
 }
 
+/* With resume: track @n's files, all there already, kept if the first
+ * lossless one holds the track's audio, as the databases' rips have it.
+ * Its checksums then to @done.  Nothing kept for a track to be
+ * de-emphasised, whose files' audio is not the disc's. */
+static bool keep_files(madrip_rip *r, int n, const madrip_track *t,
+                       struct ripped *done, uint64_t frames)
+{
+    if (!r->o.resume || r->image || r->to_stdout || n == 0 ||
+        !databases_know(r) || t->preemphasis ||
+        r->o.deemphasis == MADRIP_DEEMPHASIS_FORCE)
+        return false;
+    int lossless = -1;
+    for (size_t i = 0; i < r->output_count; i++) {
+        int64_t age;
+        if (!done->paths[i] || !madrip_file_age(done->paths[i], &age))
+            return false;
+        const char *name = madrip_output_encoder(r->outputs[i])->name;
+        if (lossless < 0 &&
+            (strcmp(name, "flac") == 0 || strcmp(name, "wav") == 0 ||
+             strcmp(name, "pcm") == 0))
+            lossless = (int)i;
+    }
+    if (lossless < 0)
+        return false;
+    struct cue_file cf;
+    memset(&cf, 0, sizeof(cf));
+    cf.path = done->paths[lossless];
+    snprintf(cf.type, sizeof(cf.type), "%s",
+             strcmp(madrip_output_encoder(r->outputs[lossless])->name,
+                    "pcm") == 0
+                 ? "BINARY"
+                 : "WAVE");
+    cf.has_audio = true;
+    madrip_error e;
+    madrip_checksum c;
+    checksum_start(r, n, frames, &c);
+    if (ripfiles_probe(&cf, &e) != MADRIP_OK || cf.frames != frames ||
+        ripfiles_read_file(&cf, madrip_checksum_sink, &c, &e) != MADRIP_OK)
+        return false;
+    madrip_checksums sums;
+    madrip_checksum_result(&c, &sums);
+    r->cap_track = -1; /* no other pressing's: only the databases' own */
+    if (!databases_vouch(r, n, t, &sums))
+        return false;
+    done->pub.sums = sums;
+    done->kept_from = lossless;
+    return true;
+}
+
+/* A kept track: its ReplayGain from its file, its tags written again,
+ * checked as a read track is. */
+static madrip_status finish_kept(madrip_rip *r, int n, const madrip_track *t,
+                                 struct ripped *done, struct progress *p,
+                                 madrip_error *err)
+{
+    madrip_rip_track *pub = &done->pub;
+    pub->kept = true;
+    madrip_status st = MADRIP_OK;
+    if (r->rg) {
+        struct cue_file cf;
+        memset(&cf, 0, sizeof(cf));
+        cf.path = done->paths[done->kept_from];
+        snprintf(cf.type, sizeof(cf.type), "%s",
+                 strcmp(madrip_output_encoder(r->outputs[done->kept_from])
+                            ->name,
+                        "pcm") == 0
+                     ? "BINARY"
+                     : "WAVE");
+        cf.has_audio = true;
+        if ((st = madrip_replaygain_start_track(r->rg, err)) != MADRIP_OK ||
+            (st = ripfiles_probe(&cf, err)) != MADRIP_OK ||
+            (st = ripfiles_read_file(&cf, madrip_replaygain_sink, r->rg,
+                                     err)) != MADRIP_OK ||
+            (st = madrip_replaygain_end_track(r->rg, &pub->gain, err)) !=
+                MADRIP_OK)
+            return st;
+        madrip_gain_to_tags(&pub->gain, false, r->o.true_peak, done->tags);
+    }
+    update_tags(r, done);
+    p->pass = p->passes;
+    if (!on_progress(p, t->length, t->length))
+        return madrip_set_error(err, MADRIP_ERR_CANCELLED, "stopped");
+    if ((st = verify_track(r, n, t, pub, err)) != MADRIP_OK)
+        return st;
+    say(r, MADRIP_LOG_INFO,
+        "track %d: kept from the rip before: its files are there, their "
+        "audio as the databases' rips",
+        n);
+    if (r->cb.track_done)
+        r->cb.track_done(r->cb.opaque, pub);
+    return MADRIP_OK;
+}
+
 static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
                                bool *silent, madrip_error *err)
 {
@@ -1700,6 +1795,10 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
     /* The reads: the plain one, then paranoia's if it is needed, each
      * its half; or paranoia's alone. */
     struct progress progress = {r, n, 0, plain ? 2 : 1, true};
+    if (keep_files(r, n, t, done, frames)) {
+        *silent = pub->sums.silent;
+        return finish_kept(r, n, t, done, &progress, err);
+    }
     struct track_read first = {0}, second = {0};
     const struct track_read *use = &first;
     remove_stale_reads(r, r->to_stdout || !done->paths[0] ? "madrip-track"
@@ -2260,7 +2359,11 @@ static void build_log(const madrip_rip *r, text *t)
             else
                 textf(t, ": not in the database\n");
         }
-        if (d->plain && !d->plain_failed)
+        if (d->kept)
+            textf(t, "  Kept:         from the rip before, not read again: "
+                     "its files were there, their audio as the databases' "
+                     "rips\n");
+        else if (d->plain && !d->plain_failed)
             textf(t,
                   "  Paranoia:     not needed: read plainly%s, and the "
                   "databases' rips vouch for it\n",
@@ -2966,7 +3069,8 @@ static void note_taken_in(struct taken *t, const char *dir, const char *name,
 static madrip_status check_unwritten(madrip_rip *r, const bool *chosen,
                                      bool whole, madrip_error *err)
 {
-    if (r->o.overwrite || r->to_stdout)
+    if (r->o.overwrite || r->to_stdout ||
+        (r->o.resume && !r->o.single_file))
         return MADRIP_OK;
     char *name = NULL;
     madrip_status st = album_file_name(r, &name, err);

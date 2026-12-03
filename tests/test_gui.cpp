@@ -1195,6 +1195,25 @@ void TestGui::replaceFiles()
                  .entryList({QStringLiteral("* - Typed Over.log")})
                  .size(),
              1);
+
+    /* Gone on with: no database asked here, so nothing kept, all ripped
+     * again. */
+    read->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
+    asked = false;
+    whenAsked(QStringLiteral("replaceDialog"), [&asked](QDialog *d) {
+        asked = true;
+        d->findChild<QPushButton *>(QStringLiteral("resume"))->click();
+    });
+    rip->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(asked, 20000);
+    QTRY_VERIFY_WITH_TIMEOUT(
+        log->toPlainText().contains(QStringLiteral("Going on with the rip")),
+        20000);
+    QTRY_VERIFY_WITH_TIMEOUT(
+        w.statusBar()->currentMessage().startsWith(QStringLiteral("Done")),
+        30000);
+    QVERIFY(!log->toPlainText().contains(QStringLiteral("kept from the rip")));
 }
 
 /* Bulk Rip refuses a disc whose files are there; ended, the same disc

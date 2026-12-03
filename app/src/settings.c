@@ -588,6 +588,7 @@ static madrip_status rip_options(madrip_settings *s, madrip_rip_options *o,
     o->album_naming = madrip_settings_get(s, "output", "album-naming", NULL);
     o->single_file = madrip_settings_get_bool(s, "output", "single-file");
     o->overwrite = madrip_settings_get_bool(s, "output", "overwrite");
+    o->resume = madrip_settings_get_bool(s, "output", "resume");
     v = madrip_settings_get(s, "output", "deemphasis", NULL);
     o->deemphasis = v && same_word(v, "never")   ? MADRIP_DEEMPHASIS_NEVER
                     : v && same_word(v, "force") ? MADRIP_DEEMPHASIS_FORCE

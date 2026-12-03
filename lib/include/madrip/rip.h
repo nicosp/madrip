@@ -152,6 +152,9 @@ typedef struct madrip_rip_track {
      * images): the drive's answer to madrip_rip_options.speed, which it
      * may round to a speed of its own or ignore. */
     float speed;
+    /** Not read: its files, there already, were kept
+     * (madrip_rip_options.resume), their audio as the databases' rips. */
+    bool kept;
 } madrip_rip_track;
 
 /** What a session tells its caller as it goes, for madrip_rip_new():
@@ -262,6 +265,14 @@ typedef struct madrip_rip_options {
      * anything is read (MADRIP_ERR_EXISTS): two discs found in no
      * database are named alike.  A cover image already there is kept. */
     bool overwrite;
+    /** Go on with a rip that was stopped: a track whose files are all
+     * there already is kept, not read again, if one of them is lossless
+     * (FLAC, WAV or raw PCM) and its audio is as AccurateRip's or the
+     * CTDB's rips (madrip_rip_track.kept); its tags are written again.
+     * Every other file is written over, as with overwrite: a track's
+     * that is not kept, the log, the cue sheet, data tracks'.  Not with
+     * single_file, whose one file is never kept. */
+    bool resume;
     /** One file per format for the whole disc, named by @p album_naming,
      * beside its cue sheet and log, instead of one per track: from what
      * is before track 1's INDEX 01, if anything, to the end of the audio

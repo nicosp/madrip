@@ -154,6 +154,8 @@ void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
                        .arg(t->stats->drift);
     else
         r.status = RipWorker::tr("Not verified");
+    if (t->kept)
+        r.status += RipWorker::tr(", kept from the rip before");
     if (t->stats->cache_errors)
         r.status += RipWorker::tr(", paranoia checked the drive's cache");
     if (t->deemphasized)
@@ -460,11 +462,24 @@ void RipWorker::rip(const QVector<int> &tracks, const TagEdits &edits)
 void RipWorker::ripOverwriting(const QVector<int> &tracks,
                                const TagEdits &edits)
 {
+    ripOnce(tracks, edits, &madrip_rip_options::overwrite);
+}
+
+void RipWorker::ripResuming(const QVector<int> &tracks, const TagEdits &edits)
+{
+    ripOnce(tracks, edits, &madrip_rip_options::resume);
+}
+
+/* rip() with @flag of the options set: for this rip, which is the
+ * session's last. */
+void RipWorker::ripOnce(const QVector<int> &tracks, const TagEdits &edits,
+                        bool madrip_rip_options::*flag)
+{
     if (!rip_) {
         emit failed(tr("Read the disc first."), false);
         return;
     }
-    options_.overwrite = true;
+    options_.*flag = true;
     madrip_error err;
     if (madrip_rip_set_options(rip_, &options_, &err) != MADRIP_OK) {
         closeSession();

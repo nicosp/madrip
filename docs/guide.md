@@ -315,6 +315,16 @@ kept, and the rip goes on. `--overwrite` (or `overwrite = true` under
 `[output]`, or **Settings**, Output) writes over them, to rip a disc
 again; the window asks whether to, and keeps the tags typed over.
 
+`--resume` goes on with a rip that was stopped, by Ctrl-C, a crash or a
+full disk: a track whose files are all there is kept, not read again,
+when one of them is lossless (FLAC, WAV or PCM), holds the whole track,
+and AccurateRip or the CTDB vouches for its audio. Every other track is
+ripped again, written over; the log and cue sheet are written for the
+whole rip, each kept track marked `Kept: from the rip before`. A lossy
+rip, or a disc no database knows, has nothing that can be checked, so
+nothing is kept. In the window, the question about files there already
+offers **Keep the finished tracks**.
+
 ```sh
 madrip rip -n '%artist% - %album%/%tracknumber%. %title%'
 madrip rip -n '[%date% - ]%album%/%tracknumber%'

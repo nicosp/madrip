@@ -74,6 +74,10 @@ void ripfiles_cue_free(struct cue *c);
 madrip_status ripfiles_parse_cue(const char *path, char *text, struct cue *c,
                                  madrip_error *err);
 
+/* What @cf is (its path, type and has_audio set): its kind, length and
+ * where its samples begin. */
+madrip_status ripfiles_probe(struct cue_file *cf, madrip_error *err);
+
 /* All of @cf's samples to @sink, as 16-bit stereo; a non-zero return from
  * it stops. */
 madrip_status ripfiles_read_file(struct cue_file *cf,

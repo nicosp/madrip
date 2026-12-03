@@ -52,6 +52,9 @@ Windows and macOS.
 - **Files are never written over:** a rip whose files are there already
   is refused before the disc is read, unless `--overwrite` (or the
   setting) says to.
+- **Going on with a stopped rip:** `--resume` (in the window, Keep the
+  finished tracks) keeps the tracks whose lossless files AccurateRip or
+  the CTDB vouches for, and rips the rest again.
 - **A disc no database knows** is named by its MusicBrainz disc ID,
   `Unknown Album [DISCID]`, so two such discs never share a folder;
   `%musicbrainz_discid%` is there for any template.

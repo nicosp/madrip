@@ -740,6 +740,11 @@ static madrip_status file_probe(struct cue_file *cf, madrip_error *err)
                             "verified)", cf->path);
 }
 
+madrip_status ripfiles_probe(struct cue_file *cf, madrip_error *err)
+{
+    return file_probe(cf, err);
+}
+
 /* All of @cf's samples to @sink. */
 madrip_status ripfiles_parse_cue(const char *path, char *text, struct cue *c,
                                  madrip_error *err)

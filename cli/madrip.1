@@ -298,6 +298,18 @@ before the disc is read, and the files are left as they were: two discs
 no database knows are named alike.
 A cover image already there is kept.
 .TP
+.BR \-\-resume ", " \-\-no-resume
+Go on with a rip that was stopped, or not (the default).
+A track whose files are all there already is kept, not read again, if
+one of them is lossless (FLAC, WAV or raw PCM), holds the whole track,
+and AccurateRip or the CTDB vouches for its audio; its tags are written
+again.
+Every other track is ripped again, its files written over, as are the
+log, the cue sheet and data tracks.
+A lossy rip, a disc no database knows, and
+.B \-\-single-file
+keep nothing.
+.TP
 .BR \-T ", " \-\-tag " \fIKEY\fB=\fIVALUE\fR"
 Tag every track, over what the metadata says, such as
 .BR COMMENT=Ripped .

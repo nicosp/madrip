@@ -93,6 +93,7 @@ struct options {
     const char *ctdb_server;            /* NULL: the real one */
     int single_file;                    /* -1, 0 or 1: --[no-]single-file */
     int overwrite; /* -1, 0 or 1: --[no-]overwrite */
+    int resume;    /* -1, 0 or 1: --[no-]resume */
     const char *verify;                 /* --verify LIST */
     const char *verify_methods;         /* [verify] methods, as read */
     const char *verify_cue;             /* madrip verify CUE */
@@ -222,6 +223,9 @@ static void usage(FILE *f)
         "      --[no-]overwrite  write over a rip's files already there,\n"
         "                        or leave them, the disc not ripped (the\n"
         "                        default)\n"
+        "      --[no-]resume     go on with a rip that was stopped: keep\n"
+        "                        the tracks whose lossless files the\n"
+        "                        databases vouch for, rip the rest again\n"
         "  -T, --tag KEY=VALUE   tag every track, such as ARTIST=Someone; it\n"
         "                        overrides what the metadata says\n"
         "      --track-tag N:KEY=VALUE  tag track N so, over everything;\n"
@@ -1461,7 +1465,9 @@ static int rip_disc(struct options *o, const char *device)
                 madrip_drive_get_info(madrip_rip_drive(rip), &found_drive,
                                       NULL) == MADRIP_OK;
     if (st == MADRIP_ERR_EXISTS)
-        fprintf(stderr, "madrip: %s; --overwrite writes over them\n",
+        fprintf(stderr, "madrip: %s; --resume keeps the tracks the databases "
+                        "vouch for and rips the rest, --overwrite writes "
+                        "over them\n",
                 err.message);
     else if (st != MADRIP_OK)
         fprintf(stderr, "madrip: %s\n", err.message);
@@ -1805,6 +1811,7 @@ static int load_settings(struct options *o)
                           : "sample"},
         {"output", "single-file", tri(o->single_file)},
         {"output", "overwrite", tri(o->overwrite)},
+        {"output", "resume", tri(o->resume)},
         {"output", "deemphasis", o->deemphasis},
         {"output", "data-tracks", o->data_tracks},
         {"cover", "enabled", tri(o->cover_art)},
@@ -2140,6 +2147,10 @@ static int run(int argc, char **argv, struct options *o)
             o->overwrite = 1;
         } else if (strcmp(a, "--no-overwrite") == 0) {
             o->overwrite = 0;
+        } else if (strcmp(a, "--resume") == 0) {
+            o->resume = 1;
+        } else if (strcmp(a, "--no-resume") == 0) {
+            o->resume = 0;
         } else if (strcmp(a, "--single-file") == 0) {
             o->single_file = 1;
         } else if (strcmp(a, "--no-single-file") == 0) {
@@ -2343,6 +2354,7 @@ int main(int argc, char **argv)
     o.quiet = -1;
     o.single_file = -1;
     o.overwrite = -1;
+    o.resume = -1;
     o.plain_first = -1;
     o.cover_art = -1;
     o.cover_embed = -1;

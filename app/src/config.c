@@ -796,6 +796,12 @@ static const madrip_config_key schema[] = {
      "tracks' files, or whose log, are there already is not ripped, and "
      "the files are left as they were: two discs no database knows are "
      "named alike."},
+    {"output", "resume", MADRIP_CONFIG_BOOL, NULL, 0, 0, "false",
+     "--resume, --no-resume",
+     "Go on with a rip that was stopped: a track whose files are there "
+     "already is kept if one of them is lossless (FLAC, WAV, PCM) and "
+     "AccurateRip or the CTDB vouches for its audio; the rest is ripped "
+     "again, written over."},
     {"output", "album-naming", MADRIP_CONFIG_TEMPLATE, NULL, 0, 0,
      MADRIP_TEMPLATE_ALBUM_DEFAULT, "--album-naming",
      "The cue sheet's and log's names, next to the first track."},

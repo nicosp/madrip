@@ -81,11 +81,16 @@ char *madrip_app_report_track(const madrip_rip_track *t, bool replaygain)
         return b.s;
     }
     const madrip_read_stats *stats = t->stats;
-    add(&b, "Track %02d: %d sectors", t->number, stats->sectors);
-    if (stats->read_errors || stats->fixups || stats->drift)
-        add(&b, ", %u read errors, %u fixups, %u drift", stats->read_errors,
-            stats->fixups, stats->drift);
-    add(&b, "%s\n", stats->skips ? "" : ", ok");
+    if (t->kept) {
+        add(&b, "Track %02d: kept from the rip before, not read again\n",
+            t->number);
+    } else {
+        add(&b, "Track %02d: %d sectors", t->number, stats->sectors);
+        if (stats->read_errors || stats->fixups || stats->drift)
+            add(&b, ", %u read errors, %u fixups, %u drift",
+                stats->read_errors, stats->fixups, stats->drift);
+        add(&b, "%s\n", stats->skips ? "" : ", ok");
+    }
     if (stats->cache_errors)
         add(&b, "          Paranoia: the drive answered from its cache "
                 "(%u times)\n",

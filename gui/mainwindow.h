@@ -89,6 +89,8 @@ public:
     void requestRip(const QVector<int> &tracks, const TagEdits &edits);
     void requestRipOverwriting(const QVector<int> &tracks,
                                const TagEdits &edits);
+    void requestRipResuming(const QVector<int> &tracks,
+                            const TagEdits &edits);
     void requestReconfigure();
     void requestEject(const QString &device);
     void requestSearch(const QString &artist, const QString &title);

@@ -392,6 +392,15 @@ static void test_kept(madrip_ctx *ctx)
                                   "Given.log is there already: "));
         madrip_rip_free(rip);
     }
+    /* Its one file is never kept: resume does not write over it. */
+    o.resume = true;
+    CHECK_NEW(rip, madrip_rip_new(ctx, &o, &cb, &err), err);
+    if (rip) {
+        CHECK_OK(madrip_rip_open(rip, &err), err);
+        CHECK(madrip_rip_run(rip, NULL, &err) == MADRIP_ERR_EXISTS);
+        madrip_rip_free(rip);
+    }
+    o.resume = false;
     CHECK(!exists("rip-work/whole/Unknown Artist - Given.pcm"));
     /* Some tracks, named otherwise: only their log, named for them, is
      * there already. */
