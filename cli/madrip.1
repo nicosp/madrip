@@ -328,8 +328,11 @@ Tag with the
 release
 .B madrip lookup
 shows, instead of the first that matches the disc ID.
-A release that matches the disc's TOC only closely is not used without
-it.
+Without it, where standard input and error are a terminal and several
+releases are found, or one that matches the disc's TOC only closely,
+they are listed and which tags the disc is asked (Enter takes the disc
+ID's, 0 none); elsewhere, as in a script, a release that matches only
+closely is not used.
 .TP
 .BI \-\-search-artist " NAME"
 .TQ

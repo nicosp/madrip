@@ -231,7 +231,8 @@ static void usage(FILE *f)
         "  -M, --metadata-option P:N=V  set provider P's option N to V, such\n"
         "                        as musicbrainz:server=https://...\n"
         "      --release N       use the Nth release lookup shows (default:\n"
-        "                        the first that matches the disc ID)\n"
+        "                        asked at a terminal if several are found,\n"
+        "                        else the first that matches the disc ID)\n"
         "      --search-artist NAME, --search-title TITLE  also search\n"
         "                        MusicBrainz by them (lookup lists what is\n"
         "                        found after the rest; --release picks)\n"
@@ -1234,15 +1235,18 @@ static bool read_line(char *line, int size)
     return fgets(line, size, stdin) && !interrupted;
 }
 
-/* madrip watch --rip: the releases found, more than one or one not the
- * disc's for sure, and which to tag with asked, at a terminal (else the
- * disc ID's, as madrip rip takes).  MADRIP_ERR_CANCELLED on Ctrl-C or
- * the input's end. */
+/* madrip rip and watch --rip, without --release: the releases found,
+ * more than one or one not the disc's for sure, listed and which to tag
+ * with asked, where standard input and error are a terminal (else the
+ * disc ID's, if one is).  MADRIP_ERR_CANCELLED on Ctrl-C or the input's
+ * end. */
 static madrip_status ask_release(madrip_rip *rip, madrip_error *err)
 {
     size_t total = madrip_rip_release_count(rip);
     const madrip_release *chosen = madrip_rip_chosen(rip);
-    if (total == 0 || (total == 1 && chosen) || !isatty(fileno(stdin)))
+    /* A terminal to ask at, and to say it on. */
+    if (total == 0 || (total == 1 && chosen) || !isatty(fileno(stdin)) ||
+        !isatty(fileno(stderr)))
         return MADRIP_OK;
     size_t given = 0; /* 0: none */
     fprintf(stderr, "\n");
@@ -1338,7 +1342,8 @@ static int rip_disc(struct options *o, const char *device)
     st = madrip_rip_lookup(rip, &err);
     if (st == MADRIP_OK)
         st = search(o, rip, &err);
-    if (st == MADRIP_OK && o->watch_rip)
+    /* Which release, asked at a terminal unless --release says. */
+    if (st == MADRIP_OK && o->release <= 0)
         st = ask_release(rip, &err);
     if (st == MADRIP_OK && o->track_tag_count) {
         int ret = set_track_tags(o, rip);

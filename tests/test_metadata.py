@@ -39,6 +39,36 @@ def audio(directory):
                   if not f.endswith(('.cue', '.log', '.png', '.jpg')))
 
 
+def rip_at_terminal(args, answer):
+    """Run madrip with standard input and error a terminal (a pty), and
+    give @answer once it asks: what it wrote there."""
+    import pty
+    import select
+    master, slave = pty.openpty()
+    p = subprocess.Popen(args, stdin=slave, stderr=slave,
+                         stdout=subprocess.DEVNULL)
+    os.close(slave)
+    seen, answered = b'', False
+    while True:
+        ready, _, _ = select.select([master], [], [], 30)
+        if not ready:
+            p.kill()
+            raise AssertionError(seen.decode(errors='replace'))
+        try:
+            chunk = os.read(master, 4096)
+        except OSError:  # the child is gone: the pty is closed
+            break
+        if not chunk:
+            break
+        seen += chunk
+        if not answered and b'Which release' in seen:
+            os.write(master, answer)
+            answered = True
+    os.close(master)
+    assert p.wait() == 0, seen.decode(errors='replace')
+    return seen.decode(errors='replace')
+
+
 def png(width, height):
     """A small PNG, red, for the fake Cover Art Archive."""
     import zlib
@@ -711,6 +741,19 @@ def main():
     assert p.returncode == 0, p.stderr
     assert 'only close ones' in p.stderr, p.stderr
     assert 'AccurateRip does not know this disc yet' in p.stderr, p.stderr
+    # At a terminal, which release is asked: the close one, 1, chosen.
+    if os.name != 'nt':
+        out3 = os.path.join(work, 'asked')
+        text = rip_at_terminal(
+            [madrip, 'rip', '-d', cue, '-o', out3, '-t', '1', '-f', 'pcm',
+             '-n', '%tracknumber%[ - %title%]',
+             '--accuraterip-server', f'{base}/unknown-ar',
+             '--ctdb-server', f'{base}/unknown-ctdb', *nocaa,
+             '-m', 'musicbrainz', '-M', f'musicbrainz:server={base}/toc',
+             '-M', 'musicbrainz:interval=0'], b'1\n')
+        assert 'close TOC' in text and 'Which release tags it (1-1, 0 for ' \
+            'none; Enter: 0)?' in text, text
+        assert '01 - One.pcm' in audio(out3), audio(out3)
     # AccurateRip knowing it otherwise: the rip is not verified, and says
     # so with exit status 3.
     contra = work + '-contradicted'
