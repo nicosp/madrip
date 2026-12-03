@@ -2072,7 +2072,7 @@ static void build_log(const madrip_rip *r, text *t)
         textf(t, " (%s %s %s)", info.vendor, info.model, info.revision);
     textf(t, "\n%-16s%+d samples (%s)\n", "Read offset:", (int)r->offset,
           r->offset_source);
-    if (madrip_drive_get_max_read(r->drive) < MADRIP_MAX_READ_SECTORS)
+    if (r->drive->max_read > 0)
         textf(t, "%-16s%d sectors at a time (this drive's own setting)\n",
               "Reads:", madrip_drive_get_max_read(r->drive));
     textf(t, "%-16s%s", "Paranoia:", paranoia_name(o->paranoia, image));

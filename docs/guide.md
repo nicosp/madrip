@@ -97,11 +97,12 @@ drive.Optiarc_DVD_RW_AD-7740H.offset 48` sets one by hand. In the window,
 disc**, which fills it in. One configuration file holds it all, so it goes
 where the file goes.
 
-### A drive that hangs or fails while reading
+### A drive's read size
 
-madrip asks a drive for at most 26 sectors (61,152 bytes) in one read,
-under the 64 KiB most drives take. A drive that fails or hangs on reads
-that size, as some USB drives and adapters do, can be given less:
+madrip asks a drive for 26 sectors (61,152 bytes) in one read, under the
+64 KiB most drives and systems take. A drive that fails or hangs on reads
+that size, as some USB drives and adapters do, can be given less; one
+that takes more can be given more:
 
 ```ini
 [drive.Optiarc_DVD_RW_AD-7740H]
@@ -110,9 +111,12 @@ max-read = 16
 
 `madrip config set drive.Optiarc_DVD_RW_AD-7740H.max-read 16` sets it, and
 in the window, **Settings**, Drive has it as the drive's read size. From 8
-to 26 sectors; `default`, or none, is 26. Smaller reads are slower, not
-less accurate. Every read of the drive keeps to it, paranoia's too, and
-the log says so, on its `Reads:` line.
+to 52 sectors; `default`, or none, is 26. Smaller reads are slower, not
+less accurate. Over 27 is over 64 KiB, which many drives and systems
+refuse; Linux sends a USB drive at most 120 KiB, 52 sectors, in one
+command. Every read of the drive keeps to it, in bytes (reads with C2
+pointers have larger sectors, so fewer of them), paranoia's too, and the
+log says so, on its `Reads:` line.
 
 Each track can be checked against the AccurateRip database: accurate, with
 how many other rips agree (v2 and v1 checksums counted apart), not

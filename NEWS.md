@@ -60,10 +60,11 @@ Windows and macOS.
   AccurateRip's list) is saved there by itself, `madrip offset --save`
   saves the one it finds, `madrip drives` shows it, and the window's
   Settings, Drive has it, with Find from the disc.
-- **A drive's own read size**, `[drive.MODEL] max-read`: the most
-  sectors (8 to 26) a read asks for, for a drive that fails or hangs on
-  madrip's own 26, as some USB drives do on reads over 64 KiB. Every read
-  keeps to it: a rip, `madrip offset`, playing a track, and Find.
+- **A drive's own read size**, `[drive.MODEL] max-read`: the sectors a
+  read asks for, 8 to 52 (26 by default, under 64 KiB). Less for a drive
+  that fails or hangs on madrip's own, as some USB drives do on reads over
+  64 KiB; more for one that takes them. Every read keeps to it: a rip,
+  `madrip offset`, playing a track, and Find.
 - **The release asked:** `madrip rip` at a terminal lists the releases
   found, where there are several, and asks which tags the disc.
 - **Packages:** for Windows a zip and an installer (MSI), for macOS an

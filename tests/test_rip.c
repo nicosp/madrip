@@ -426,6 +426,14 @@ static bool most_8(void *opaque, const madrip_drive_info *drive, int *sectors)
     return true;
 }
 
+static bool most_52(void *opaque, const madrip_drive_info *drive, int *sectors)
+{
+    (void)opaque;
+    (void)drive;
+    *sectors = 52;
+    return true;
+}
+
 static bool most_too_many(void *opaque, const madrip_drive_info *drive,
                           int *sectors)
 {
@@ -441,15 +449,24 @@ static char *slurp_text(const char *path);
  * madrip does not take is not, and the rip goes on. */
 static void test_max_read(madrip_ctx *ctx)
 {
-    for (int pass = 0; pass < 2; pass++) {
+    static const struct {
+        bool (*most)(void *, const madrip_drive_info *, int *);
+        const char *dir;
+        const char *said; /* the log's line, or NULL for none */
+    } passes[] = {
+        {most_8, "rip-work/most-8", "8 sectors at a time"},
+        {most_52, "rip-work/most-52", "52 sectors at a time"},
+        {most_too_many, "rip-work/most-bad", NULL},
+    };
+    for (size_t pass = 0; pass < sizeof(passes) / sizeof(passes[0]); pass++) {
         madrip_error err;
         madrip_rip_options o;
         struct seen s = {0};
-        options(&o, &s, pass ? "rip-work/most-bad" : "rip-work/most");
+        options(&o, &s, passes[pass].dir);
         o.formats = "pcm";
         o.providers = "none";
         o.paranoia = MADRIP_PARANOIA_FULL;
-        o.drive_max_read = pass ? most_too_many : most_8;
+        o.drive_max_read = passes[pass].most;
         madrip_rip *rip = NULL;
         CHECK_NEW(rip, madrip_rip_new(ctx, &o, NULL, &err), err);
         if (!rip)
@@ -462,9 +479,12 @@ static void test_max_read(madrip_ctx *ctx)
         char *log = sum.log_path ? slurp_text(sum.log_path) : NULL;
         CHECK(log != NULL);
         if (log) {
-            bool said = strstr(log, "Reads:          8 sectors at a time "
-                                    "(this drive's own setting)") != NULL;
-            CHECK(pass ? !said && !strstr(log, "Reads:") : said);
+            char want[96];
+            snprintf(want, sizeof(want),
+                     "%-16s%s (this drive's own setting)", "Reads:",
+                     passes[pass].said ? passes[pass].said : "");
+            CHECK(passes[pass].said ? strstr(log, want) != NULL
+                                    : strstr(log, "Reads:") == NULL);
         }
         free(log);
         madrip_rip_free(rip);

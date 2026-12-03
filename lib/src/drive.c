@@ -239,13 +239,16 @@ madrip_status madrip_drive_set_max_read(madrip_drive *drive, int sectors,
 int madrip_drive_get_max_read(const madrip_drive *drive)
 {
     return drive && drive->max_read > 0 ? drive->max_read
-                                        : MADRIP_MAX_READ_SECTORS;
+                                        : MADRIP_DEFAULT_READ_SECTORS;
 }
 
-int madrip_drive_chunk(const madrip_drive *drive, int chunk)
+int madrip_drive_chunk(const madrip_drive *drive, int chunk, int sector_bytes)
 {
-    int most = madrip_drive_get_max_read(drive);
-    return most < chunk ? most : chunk;
+    if (!drive || drive->max_read <= 0)
+        return chunk;
+    /* As many bytes as that many sectors of audio. */
+    int n = (int)((long)drive->max_read * MADRIP_SECTOR_BYTES / sector_bytes);
+    return n > 0 ? n : 1;
 }
 
 bool madrip_drive_is_image(const madrip_drive *drive)

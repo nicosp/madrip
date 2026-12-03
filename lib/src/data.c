@@ -237,9 +237,9 @@ madrip_status madrip_read_data_track(madrip_drive *d, const madrip_toc *toc,
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "track %d has no sectors", number);
 
-    const int32_t chunk = madrip_drive_chunk(d, CHUNK);
-    unsigned char *buf = malloc((size_t)CHUNK * RAW);
-    unsigned char *out = malloc((size_t)CHUNK * RAW);
+    const int32_t chunk = madrip_drive_chunk(d, CHUNK, RAW);
+    unsigned char *buf = malloc((size_t)chunk * RAW);
+    unsigned char *out = malloc((size_t)chunk * RAW);
     if (!buf || !out) {
         free(buf);
         free(out);

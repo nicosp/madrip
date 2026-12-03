@@ -311,9 +311,9 @@ QWidget *SettingsDialog::driveRow()
     m.combo = new QComboBox;
     m.combo->setObjectName(driveSection_ + QStringLiteral("/max-read"));
     m.combo->addItem(tr("madrip's own: %n sectors", nullptr,
-                        MADRIP_MAX_READ_SECTORS),
+                        MADRIP_DEFAULT_READ_SECTORS),
                      QString());
-    m.combo->addItem(tr("At most:"), QStringLiteral("#"));
+    m.combo->addItem(tr("A number:"), QStringLiteral("#"));
     m.spin = new QSpinBox;
     m.spin->setObjectName(driveSection_ + QStringLiteral("/max-read-number"));
     m.spin->setRange(MADRIP_MIN_READ_SECTORS, MADRIP_MAX_READ_SECTORS);
@@ -321,7 +321,7 @@ QWidget *SettingsDialog::driveRow()
     m.spin->setAlignment(Qt::AlignRight);
     n = most.toInt(&ok);
     ok = ok && n >= MADRIP_MIN_READ_SECTORS && n <= MADRIP_MAX_READ_SECTORS;
-    m.spin->setValue(ok ? n : MADRIP_MAX_READ_SECTORS);
+    m.spin->setValue(ok ? n : MADRIP_DEFAULT_READ_SECTORS);
     m.combo->setCurrentIndex(ok ? 1 : 0);
     QSpinBox *mostSpin = m.spin;
     QComboBox *mostCombo = m.combo;
@@ -337,9 +337,10 @@ QWidget *SettingsDialog::driveRow()
     mh->addWidget(m.spin);
     auto *mostLabel = new QLabel(tr("Read size:"));
     mostLabel->setToolTip(
-        tr("The most sectors (2,352 bytes each) the drive is asked for in "
-           "one read. Lower it for a drive that fails or hangs while "
-           "reading: smaller reads are slower, but no less accurate."));
+        tr("The sectors (2,352 bytes each) the drive is asked for in one "
+           "read. Lower it for a drive that fails or hangs while reading: "
+           "smaller reads are slower, but no less accurate. Over 27 is "
+           "over 64 KiB, which many drives and systems refuse."));
     form->addRow(mostLabel, mostRow);
     maxReadField_ = int(fields_.size());
     fields_.push_back(m);

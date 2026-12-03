@@ -225,31 +225,36 @@ MADRIP_API madrip_status madrip_drive_set_speed(madrip_drive *drive,
                                                 int speed,
                                                 madrip_error *err);
 
-/** madrip_drive_set_max_read(): the most a read asks for, and the
- * default: 26 sectors of audio (61,152 bytes), under the 64 KiB a single
- * READ CD takes on most drives. */
-#define MADRIP_MAX_READ_SECTORS 26
+/** What a read asks for, unless madrip_drive_set_max_read() says
+ * otherwise: 26 sectors of audio (61,152 bytes), under the 64 KiB a
+ * single READ CD takes on most drives and systems. */
+#define MADRIP_DEFAULT_READ_SECTORS 26
 /** The least madrip_drive_set_max_read() takes: 8 sectors (18,816
  * bytes), what Linux once read at most.  Paranoia matches reads over
  * their edges, and cannot with much smaller ones. */
 #define MADRIP_MIN_READ_SECTORS 8
+/** The most madrip_drive_set_max_read() takes: 52 sectors (122,304
+ * bytes), under the 120 KiB Linux sends a USB drive in one command. */
+#define MADRIP_MAX_READ_SECTORS 52
 
 /**
- * Read at most @p sectors sectors with each command the drive is sent,
- * from MADRIP_MIN_READ_SECTORS to MADRIP_MAX_READ_SECTORS; 0 sets
- * madrip's default back.  For
- * a drive that fails or hangs on reads madrip's size takes elsewhere:
- * smaller reads are slower, but not less accurate.  Every read through
- * @p drive keeps to it: audio, with paranoia or without, its C2 pointers
- * and data tracks.  Disc images take it but need none.
+ * Read at most @p sectors sectors of audio with each command the drive
+ * is sent, from MADRIP_MIN_READ_SECTORS to MADRIP_MAX_READ_SECTORS; 0
+ * sets madrip's default, MADRIP_DEFAULT_READ_SECTORS, back.  Less, for a
+ * drive that fails or hangs on reads that size: smaller reads are
+ * slower, but not less accurate.  More, for a drive and system that take
+ * reads over 64 KiB: a read too large for either fails, or can hang the
+ * drive.  Every read through @p drive keeps to it, in bytes: audio, with
+ * paranoia or without, with C2 pointers (fewer sectors, as each is
+ * larger) and data tracks.  Disc images take it but need none.
  * MADRIP_ERR_INVALID_ARGUMENT outside that range.
  */
 MADRIP_API madrip_status madrip_drive_set_max_read(madrip_drive *drive,
                                                    int sectors,
                                                    madrip_error *err);
 
-/** The most sectors a read of @p drive asks for: what
- * madrip_drive_set_max_read() set, else MADRIP_MAX_READ_SECTORS. */
+/** The most sectors of audio a read of @p drive asks for: what
+ * madrip_drive_set_max_read() set, else MADRIP_DEFAULT_READ_SECTORS. */
 MADRIP_API int madrip_drive_get_max_read(const madrip_drive *drive);
 
 /** What the drive reports about itself (SCSI's INQUIRY: 8, 16 and 4

@@ -729,9 +729,10 @@ static const madrip_config_key drive_own[] = {
     {"drive.MODEL", "max-read", MADRIP_CONFIG_INT, "default",
      MADRIP_MIN_READ_SECTORS,
      MADRIP_MAX_READ_SECTORS, "default", NULL,
-     "The most sectors (2,352 bytes of audio each) the drive is asked for "
-     "in one read, from 8, for a drive that fails or hangs on madrip's "
-     "own; default reads 26 (61,152 bytes)."},
+     "The sectors (2,352 bytes of audio each) the drive is asked for in "
+     "one read, from 8 to 52; default reads 26 (61,152 bytes), under the "
+     "64 KiB most drives and systems take. Less for a drive that fails "
+     "or hangs on that; more only for one, and a system, that take it."},
 };
 
 static const madrip_config_key schema[] = {

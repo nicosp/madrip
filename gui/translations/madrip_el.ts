@@ -1177,13 +1177,14 @@ Write over them?</source>
 <context>
     <name>SettingsDialog</name>
     <message>
-        <location filename="../settingsdialog.cpp" line="652"/>
+        <location filename="../settingsdialog.cpp" line="653"/>
         <source>Default (the system&apos;s)</source>
         <translation type="unfinished">Προεπιλογή (του συστήματος)</translation>
     </message>
     <message>
         <location filename="../settingsdialog.cpp" line="265"/>
-        <location filename="../settingsdialog.cpp" line="685"/>
+        <location filename="../settingsdialog.cpp" line="316"/>
+        <location filename="../settingsdialog.cpp" line="686"/>
         <source>A number:</source>
         <translation type="unfinished">Ένας αριθμός:</translation>
     </message>
@@ -1198,7 +1199,7 @@ Write over them?</source>
         <translation type="unfinished">&lt;p&gt;Τα αρχεία ονομάζονται από ένα πρότυπο, με τη μορφοποίηση τίτλων του foobar2000· &lt;b&gt;/&lt;/b&gt; ανάμεσα σε φακέλους. Οι αλλαγές γραμμής είναι μόνο για την ανάγνωση: παραλείπονται.&lt;/p&gt;&lt;p&gt;&lt;b&gt;%field%&lt;/b&gt;: η τιμή μιας ετικέτας, όπως %title%, %artist%, %album%, %album artist% (ο καλλιτέχνης του άλμπουμ, αλλιώς του κομματιού), %tracknumber% (δύο ψηφία), %totaltracks%, %discnumber%, %totaldiscs%, %date%, %originaldate%, %genre%, %label%, %catalognumber%, %barcode%, %isrc%, %releasecountry%, %media%, ή οποιαδήποτε άλλη, με το όνομά της, όπως %musicbrainz_albumid%. Μια ετικέτα που λείπει δίνει ?.&lt;br&gt;&lt;b&gt;[...]&lt;/b&gt;: κρατιέται μόνο αν υπάρχει ένα πεδίο μέσα του: το [%discnumber%-]%tracknumber% δίνει 1-07 ή 07.&lt;br&gt;&lt;b&gt;$function(...)&lt;/b&gt;: $if(c,then,else), $if2(a,else), $greater(n,m), $num(n,digits), $left(s,n), $replace(s,a,b), $lower(s), $upper(s), $caps(s) και άλλες, όπως τις έχει το foobar2000.&lt;br&gt;&lt;b&gt;&apos;text&apos;&lt;/b&gt;: όπως είναι, για τα % $ [ ] ( ) , &apos;.&lt;/p&gt;&lt;p&gt;Ό,τι δεν δέχεται ένα σύστημα αρχείων γίνεται _. Η ονομασία άλμπουμ ονομάζει το cue sheet και το αρχείο καταγραφής, δίπλα στο πρώτο κομμάτι.&lt;/p&gt;</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="610"/>
+        <location filename="../settingsdialog.cpp" line="611"/>
         <source>Tried in this order: drag them, or use the arrows.</source>
         <translation type="unfinished">Δοκιμάζονται με αυτή τη σειρά: σύρετέ τα ή χρησιμοποιήστε τα βέλη.</translation>
     </message>
@@ -1240,9 +1241,9 @@ Write over them?</source>
     <message>
         <location filename="../settingsdialog.cpp" line="129"/>
         <location filename="../settingsdialog.cpp" line="133"/>
-        <location filename="../settingsdialog.cpp" line="966"/>
-        <location filename="../settingsdialog.cpp" line="991"/>
-        <location filename="../settingsdialog.cpp" line="1057"/>
+        <location filename="../settingsdialog.cpp" line="967"/>
+        <location filename="../settingsdialog.cpp" line="992"/>
+        <location filename="../settingsdialog.cpp" line="1058"/>
         <source>Settings</source>
         <translation type="unfinished">Ρυθμίσεις</translation>
     </message>
@@ -1272,25 +1273,30 @@ Write over them?</source>
         <translation type="unfinished">Αποθηκεύτηκε στο %1</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="498"/>
+        <location filename="../settingsdialog.cpp" line="340"/>
+        <source>The sectors (2,352 bytes each) the drive is asked for in one read. Lower it for a drive that fails or hangs while reading: smaller reads are slower, but no less accurate. Over 27 is over 64 KiB, which many drives and systems refuse.</source>
+        <translation type="unfinished">Οι τομείς (2.352 byte ο καθένας) που ζητούνται από τη μονάδα σε μία ανάγνωση. Μειώστε το για μια μονάδα που αποτυγχάνει ή κολλάει στην ανάγνωση: οι μικρότερες αναγνώσεις είναι πιο αργές, αλλά όχι λιγότερο ακριβείς. Πάνω από 27 είναι πάνω από 64 KiB, που πολλές μονάδες και συστήματα αρνούνται.</translation>
+    </message>
+    <message>
+        <location filename="../settingsdialog.cpp" line="499"/>
         <source>not set</source>
         <translation type="unfinished">δεν έχει οριστεί</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="624"/>
+        <location filename="../settingsdialog.cpp" line="625"/>
         <source>Earlier</source>
         <translation type="unfinished">Νωρίτερα</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="624"/>
+        <location filename="../settingsdialog.cpp" line="625"/>
         <source>Later</source>
         <translation type="unfinished">Αργότερα</translation>
     </message>
     <message>
         <location filename="../settingsdialog.cpp" line="88"/>
-        <location filename="../settingsdialog.cpp" line="682"/>
-        <location filename="../settingsdialog.cpp" line="715"/>
-        <location filename="../settingsdialog.cpp" line="857"/>
+        <location filename="../settingsdialog.cpp" line="683"/>
+        <location filename="../settingsdialog.cpp" line="716"/>
+        <location filename="../settingsdialog.cpp" line="858"/>
         <source>Default (%1)</source>
         <translation type="unfinished">Προεπιλογή (%1)</translation>
     </message>
@@ -1333,11 +1339,6 @@ Write over them?</source>
         </translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="316"/>
-        <source>At most:</source>
-        <translation type="unfinished">Το πολύ:</translation>
-    </message>
-    <message>
         <location filename="../settingsdialog.cpp" line="320"/>
         <source> sectors</source>
         <translation type="unfinished"> τομείς</translation>
@@ -1348,22 +1349,17 @@ Write over them?</source>
         <translation type="unfinished">Μέγεθος ανάγνωσης:</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="340"/>
-        <source>The most sectors (2,352 bytes each) the drive is asked for in one read. Lower it for a drive that fails or hangs while reading: smaller reads are slower, but no less accurate.</source>
-        <translation type="unfinished">Οι περισσότεροι τομείς (2.352 byte ο καθένας) που ζητούνται από τη μονάδα σε μία ανάγνωση. Μειώστε το για μια μονάδα που αποτυγχάνει ή κολλάει στην ανάγνωση: οι μικρότερες αναγνώσεις είναι πιο αργές, αλλά όχι λιγότερο ακριβείς.</translation>
-    </message>
-    <message>
-        <location filename="../settingsdialog.cpp" line="378"/>
+        <location filename="../settingsdialog.cpp" line="379"/>
         <source>no disc to read</source>
         <translation type="unfinished">δεν υπάρχει δίσκος για ανάγνωση</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="385"/>
+        <location filename="../settingsdialog.cpp" line="386"/>
         <source>AccurateRip does not know this disc</source>
         <translation type="unfinished">το AccurateRip δεν γνωρίζει αυτόν τον δίσκο</translation>
     </message>
     <message numerus="yes">
-        <location filename="../settingsdialog.cpp" line="394"/>
+        <location filename="../settingsdialog.cpp" line="395"/>
         <source>Found from this disc: %n tracks agree.</source>
         <translation type="unfinished">
             <numerusform>Βρέθηκε από αυτόν τον δίσκο: συμφωνεί %n κομμάτι.</numerusform>
@@ -1371,67 +1367,67 @@ Write over them?</source>
         </translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="399"/>
+        <location filename="../settingsdialog.cpp" line="400"/>
         <source>this disc&apos;s pressings do not agree</source>
         <translation type="unfinished">οι εκδόσεις αυτού του δίσκου δεν συμφωνούν</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="410"/>
+        <location filename="../settingsdialog.cpp" line="411"/>
         <source>From AccurateRip&apos;s list of drives (%1 submissions); the disc: %2.</source>
         <translation type="unfinished">Από τη λίστα μονάδων του AccurateRip (%1 υποβολές)· ο δίσκος: %2.</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="416"/>
+        <location filename="../settingsdialog.cpp" line="417"/>
         <source>Not found: the drive is not in AccurateRip&apos;s list, and %1.</source>
         <translation type="unfinished">Δεν βρέθηκε: η μονάδα δεν είναι στη λίστα του AccurateRip, και %1.</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="429"/>
+        <location filename="../settingsdialog.cpp" line="430"/>
         <source>Reading the disc…</source>
         <translation type="unfinished">Ανάγνωση του δίσκου…</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="549"/>
+        <location filename="../settingsdialog.cpp" line="550"/>
         <source>Kernel events</source>
         <translation type="unfinished">Συμβάντα πυρήνα</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="747"/>
+        <location filename="../settingsdialog.cpp" line="748"/>
         <source>…</source>
         <translation type="unfinished">…</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="754"/>
+        <location filename="../settingsdialog.cpp" line="755"/>
         <source>Directory</source>
         <translation type="unfinished">Φάκελος</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="756"/>
+        <location filename="../settingsdialog.cpp" line="757"/>
         <source>Disc image</source>
         <translation type="unfinished">Είδωλο δίσκου</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="757"/>
+        <location filename="../settingsdialog.cpp" line="758"/>
         <source>Disc images (*.cue *.bin *.toc *.nrg)</source>
         <translation type="unfinished">Είδωλα δίσκων (*.cue *.bin *.toc *.nrg)</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="907"/>
+        <location filename="../settingsdialog.cpp" line="908"/>
         <source>%1 (not in this build)</source>
         <translation type="unfinished">%1 (δεν περιλαμβάνεται σε αυτή την έκδοση)</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="967"/>
+        <location filename="../settingsdialog.cpp" line="968"/>
         <source>%1: %2</source>
         <translation type="unfinished">%1: %2</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="992"/>
+        <location filename="../settingsdialog.cpp" line="993"/>
         <source>Tags: &quot;%1&quot; is not KEY=VALUE with a tag&apos;s name</source>
         <translation type="unfinished">Ετικέτες: το &quot;%1&quot; δεν είναι KEY=VALUE με όνομα ετικέτας</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="1058"/>
+        <location filename="../settingsdialog.cpp" line="1059"/>
         <source>The settings cannot be saved: %1</source>
         <translation type="unfinished">Οι ρυθμίσεις δεν αποθηκεύονται: %1</translation>
     </message>
