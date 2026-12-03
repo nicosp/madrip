@@ -80,7 +80,7 @@
     <message>
         <location filename="../mainwindow.cpp" line="126"/>
         <location filename="../mainwindow.cpp" line="143"/>
-        <location filename="../mainwindow.cpp" line="1821"/>
+        <location filename="../mainwindow.cpp" line="1847"/>
         <source>Rip</source>
         <translation type="unfinished">Αντιγραφή</translation>
     </message>
@@ -135,7 +135,7 @@
         <translation type="unfinished">Τερματισμός</translation>
     </message>
     <message numerus="yes">
-        <location filename="../mainwindow.cpp" line="1228"/>
+        <location filename="../mainwindow.cpp" line="1235"/>
         <source>%n sectors of 2048 bytes</source>
         <translation type="unfinished">
             <numerusform>%n τομέας των 2048 byte</numerusform>
@@ -170,12 +170,12 @@ Settings, Output, Directory changes it</source>
         <translation type="unfinished">Επιλογή μόνο του κομματιού %1</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1282"/>
+        <location filename="../mainwindow.cpp" line="1289"/>
         <source>Tick every track</source>
         <translation type="unfinished">Επιλογή κάθε κομματιού</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1281"/>
+        <location filename="../mainwindow.cpp" line="1288"/>
         <source>Untick every track</source>
         <translation type="unfinished">Αποεπιλογή κάθε κομματιού</translation>
     </message>
@@ -186,7 +186,7 @@ Settings, Output, Directory changes it</source>
         <translation type="unfinished">Μενού</translation>
     </message>
     <message numerus="yes">
-        <location filename="../mainwindow.cpp" line="1443"/>
+        <location filename="../mainwindow.cpp" line="1469"/>
         <source>Ripping %n tracks…</source>
         <translation type="unfinished">
             <numerusform>Rip %n κομματιού…</numerusform>
@@ -194,12 +194,12 @@ Settings, Output, Directory changes it</source>
         </translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1547"/>
+        <location filename="../mainwindow.cpp" line="1573"/>
         <source>Ripping track %1 (%2 of %3): %4% of the rip</source>
         <translation type="unfinished">Rip κομματιού %1 (%2 από %3): %4% του rip</translation>
     </message>
     <message numerus="yes">
-        <location filename="../mainwindow.cpp" line="1556"/>
+        <location filename="../mainwindow.cpp" line="1582"/>
         <source>, about %n min left</source>
         <translation type="unfinished">
             <numerusform>, περίπου %n λεπτό ακόμα</numerusform>
@@ -207,17 +207,17 @@ Settings, Output, Directory changes it</source>
         </translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1557"/>
+        <location filename="../mainwindow.cpp" line="1583"/>
         <source>, under a minute left</source>
         <translation type="unfinished">, λιγότερο από ένα λεπτό ακόμα</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1518"/>
+        <location filename="../mainwindow.cpp" line="1544"/>
         <source>Settings saved.</source>
         <translation type="unfinished">Οι ρυθμίσεις αποθηκεύτηκαν.</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1514"/>
+        <location filename="../mainwindow.cpp" line="1540"/>
         <source>Settings saved. The metadata providers changed: Refresh looks the disc up with them.</source>
         <translation type="unfinished">Οι ρυθμίσεις αποθηκεύτηκαν. Οι πάροχοι μεταδεδομένων άλλαξαν: η Ανανέωση αναζητά τον δίσκο με αυτούς.</translation>
     </message>
@@ -234,8 +234,8 @@ Settings, Output, Directory changes it</source>
     <message>
         <location filename="../mainwindow.cpp" line="521"/>
         <location filename="../mainwindow.cpp" line="776"/>
-        <location filename="../mainwindow.cpp" line="1032"/>
-        <location filename="../mainwindow.cpp" line="1611"/>
+        <location filename="../mainwindow.cpp" line="1039"/>
+        <location filename="../mainwindow.cpp" line="1637"/>
         <source>Insert an audio CD, or open a disc image.</source>
         <translation type="unfinished">Βάλτε ένα CD ήχου ή ανοίξτε ένα είδωλο δίσκου.</translation>
     </message>
@@ -255,12 +255,12 @@ Settings, Output, Directory changes it</source>
         <translation type="unfinished">Το κομμάτι %1 δεν μπορεί να αναπαραχθεί: %2</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1312"/>
+        <location filename="../mainwindow.cpp" line="1338"/>
         <source>Play track %1</source>
         <translation type="unfinished">Αναπαραγωγή κομματιού %1</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1311"/>
+        <location filename="../mainwindow.cpp" line="1337"/>
         <source>Stop playing track %1</source>
         <translation type="unfinished">Διακοπή αναπαραγωγής κομματιού %1</translation>
     </message>
@@ -271,13 +271,13 @@ Settings, Output, Directory changes it</source>
     </message>
     <message>
         <location filename="../mainwindow.cpp" line="154"/>
-        <location filename="../mainwindow.cpp" line="1776"/>
+        <location filename="../mainwindow.cpp" line="1802"/>
         <source>Bulk Rip…</source>
         <translation type="unfinished">Μαζική αντιγραφή…</translation>
     </message>
     <message>
         <location filename="../mainwindow.cpp" line="155"/>
-        <location filename="../mainwindow.cpp" line="1777"/>
+        <location filename="../mainwindow.cpp" line="1803"/>
         <source>Rip each disc put in, one after another, and open the tray after each</source>
         <translation type="unfinished">Αντιγραφή κάθε δίσκου που μπαίνει, τον ένα μετά τον άλλο, με άνοιγμα της θήκης μετά από τον καθένα</translation>
     </message>
@@ -422,43 +422,43 @@ Settings, Output, Directory changes it</source>
         <translation type="unfinished">Προεπιλεγμένη μονάδα δίσκου</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="977"/>
+        <location filename="../mainwindow.cpp" line="984"/>
         <source>Open a disc image</source>
         <translation type="unfinished">Άνοιγμα ειδώλου δίσκου</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="978"/>
+        <location filename="../mainwindow.cpp" line="985"/>
         <source>Disc images (*.cue *.bin *.toc *.nrg);;All files (*)</source>
         <translation type="unfinished">Είδωλα δίσκων (*.cue *.bin *.toc *.nrg);;Όλα τα αρχεία (*)</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1011"/>
+        <location filename="../mainwindow.cpp" line="1018"/>
         <source>Ejecting…</source>
         <translation type="unfinished">Εξαγωγή…</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1031"/>
+        <location filename="../mainwindow.cpp" line="1038"/>
         <source>Bulk Rip: put in the next disc.</source>
         <translation type="unfinished">Μαζική αντιγραφή: βάλτε τον επόμενο δίσκο.</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1033"/>
+        <location filename="../mainwindow.cpp" line="1040"/>
         <source>Ejected: put in the next disc.</source>
         <translation type="unfinished">Εξήχθη: βάλτε τον επόμενο δίσκο.</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1034"/>
+        <location filename="../mainwindow.cpp" line="1041"/>
         <source>Ejected</source>
         <translation type="unfinished">Ο δίσκος εξήχθη</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1041"/>
-        <location filename="../mainwindow.cpp" line="1042"/>
+        <location filename="../mainwindow.cpp" line="1048"/>
+        <location filename="../mainwindow.cpp" line="1049"/>
         <source>Reading the disc…</source>
         <translation type="unfinished">Ανάγνωση του δίσκου…</translation>
     </message>
     <message numerus="yes">
-        <location filename="../mainwindow.cpp" line="1061"/>
+        <location filename="../mainwindow.cpp" line="1068"/>
         <source>%1: %n audio tracks</source>
         <translation type="unfinished">
             <numerusform>%1: %n κομμάτι ήχου</numerusform>
@@ -466,68 +466,68 @@ Settings, Output, Directory changes it</source>
         </translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1064"/>
+        <location filename="../mainwindow.cpp" line="1071"/>
         <source>No release matches the disc ID: choose one above, or none.</source>
         <translation type="unfinished">Καμία κυκλοφορία δεν αντιστοιχεί στο αναγνωριστικό του δίσκου: επιλέξτε μία παραπάνω, ή καμία.</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1074"/>
+        <location filename="../mainwindow.cpp" line="1081"/>
         <source>No release: tag with what the disc says</source>
         <translation type="unfinished">Χωρίς κυκλοφορία: ετικέτες από ό,τι λέει ο δίσκος</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1078"/>
+        <location filename="../mainwindow.cpp" line="1085"/>
         <source>, search</source>
         <translation type="unfinished">, αναζήτηση</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1080"/>
+        <location filename="../mainwindow.cpp" line="1087"/>
         <source>, close TOC only</source>
         <translation type="unfinished">, μόνο παρόμοιος TOC</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1087"/>
+        <location filename="../mainwindow.cpp" line="1094"/>
         <source>Search MusicBrainz</source>
         <translation type="unfinished">Αναζήτηση στο MusicBrainz</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1091"/>
+        <location filename="../mainwindow.cpp" line="1098"/>
         <source>Artist:</source>
         <translation type="unfinished">Καλλιτέχνης:</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1092"/>
+        <location filename="../mainwindow.cpp" line="1099"/>
         <source>Title:</source>
         <translation type="unfinished">Τίτλος:</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1093"/>
+        <location filename="../mainwindow.cpp" line="1100"/>
         <source>Releases with a disc of as many tracks as this one are listed with the others.</source>
         <translation type="unfinished">Οι κυκλοφορίες με δίσκο ίδιου αριθμού κομματιών με αυτόν εμφανίζονται μαζί με τις άλλες.</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1097"/>
+        <location filename="../mainwindow.cpp" line="1104"/>
         <source>Search</source>
         <translation type="unfinished">Αναζήτηση</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1108"/>
+        <location filename="../mainwindow.cpp" line="1115"/>
         <source>A search needs an artist or a title.</source>
         <translation type="unfinished">Η αναζήτηση χρειάζεται καλλιτέχνη ή τίτλο.</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1112"/>
+        <location filename="../mainwindow.cpp" line="1119"/>
         <source>Searching MusicBrainz…</source>
         <translation type="unfinished">Αναζήτηση στο MusicBrainz…</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1124"/>
-        <location filename="../mainwindow.cpp" line="1125"/>
+        <location filename="../mainwindow.cpp" line="1131"/>
+        <location filename="../mainwindow.cpp" line="1132"/>
         <source>Search: %1</source>
         <translation type="unfinished">Αναζήτηση: %1</translation>
     </message>
     <message numerus="yes">
-        <location filename="../mainwindow.cpp" line="1129"/>
+        <location filename="../mainwindow.cpp" line="1136"/>
         <source>The search found %n release(s)</source>
         <translation type="unfinished">
             <numerusform>Η αναζήτηση βρήκε %n κυκλοφορία</numerusform>
@@ -535,108 +535,108 @@ Settings, Output, Directory changes it</source>
         </translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1181"/>
+        <location filename="../mainwindow.cpp" line="1188"/>
         <source>Ripped with track 1: as track 0 if it is audio, the cue sheet&apos;s PREGAP if silence</source>
         <translation type="unfinished">Αντιγράφεται με το κομμάτι 1: ως κομμάτι 0 αν είναι ήχος, ως PREGAP του cue sheet αν είναι σιωπή</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1191"/>
+        <location filename="../mainwindow.cpp" line="1198"/>
         <source>Data: kept %1, beside the log</source>
         <translation type="unfinished">Δεδομένα: φυλάσσονται ως %1, δίπλα στο αρχείο καταγραφής</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1204"/>
+        <location filename="../mainwindow.cpp" line="1211"/>
         <source>(data)</source>
         <translation type="unfinished">(δεδομένα)</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1210"/>
+        <location filename="../mainwindow.cpp" line="1217"/>
         <source>Hidden track (before track 1)</source>
         <translation type="unfinished">Κρυφό κομμάτι (πριν από το κομμάτι 1)</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1218"/>
+        <location filename="../mainwindow.cpp" line="1225"/>
         <source>Double-click to change it</source>
         <translation type="unfinished">Διπλό κλικ για αλλαγή</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1414"/>
+        <location filename="../mainwindow.cpp" line="1440"/>
         <source>One file holds the whole disc: every track is ripped.</source>
         <translation type="unfinished">Ένα αρχείο περιέχει όλο τον δίσκο: αντιγράφονται όλα τα κομμάτια.</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1428"/>
-        <location filename="../mainwindow.cpp" line="1589"/>
-        <location filename="../mainwindow.cpp" line="1616"/>
-        <location filename="../mainwindow.cpp" line="1694"/>
+        <location filename="../mainwindow.cpp" line="1454"/>
+        <location filename="../mainwindow.cpp" line="1615"/>
+        <location filename="../mainwindow.cpp" line="1642"/>
+        <location filename="../mainwindow.cpp" line="1720"/>
         <source>Waiting</source>
         <translation type="unfinished">Σε αναμονή</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1434"/>
+        <location filename="../mainwindow.cpp" line="1460"/>
         <source>Tick the tracks to rip.</source>
         <translation type="unfinished">Επιλέξτε τα κομμάτια για αντιγραφή.</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1442"/>
-        <location filename="../mainwindow.cpp" line="1684"/>
+        <location filename="../mainwindow.cpp" line="1468"/>
+        <location filename="../mainwindow.cpp" line="1710"/>
         <source>Ripping…</source>
         <translation type="unfinished">Αντιγραφή…</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1452"/>
+        <location filename="../mainwindow.cpp" line="1478"/>
         <source>Stopping…</source>
         <translation type="unfinished">Διακοπή…</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1460"/>
-        <location filename="../mainwindow.cpp" line="1475"/>
+        <location filename="../mainwindow.cpp" line="1486"/>
+        <location filename="../mainwindow.cpp" line="1501"/>
         <source>Settings</source>
         <translation type="unfinished">Ρυθμίσεις</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1461"/>
+        <location filename="../mainwindow.cpp" line="1487"/>
         <source>madrip-gui was started with --no-config: there is no file to change.</source>
         <translation type="unfinished">Το madrip-gui ξεκίνησε με --no-config: δεν υπάρχει αρχείο για αλλαγή.</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1538"/>
+        <location filename="../mainwindow.cpp" line="1564"/>
         <source>Ripping %1%</source>
         <translation type="unfinished">Αντιγραφή %1%</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1579"/>
+        <location filename="../mainwindow.cpp" line="1605"/>
         <source>No match</source>
         <translation type="unfinished">Καμία αντιστοιχία</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1592"/>
+        <location filename="../mainwindow.cpp" line="1618"/>
         <source>In the file, as track 1&apos;s pregap</source>
         <translation type="unfinished">Στο αρχείο, ως pregap του κομματιού 1</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1593"/>
+        <location filename="../mainwindow.cpp" line="1619"/>
         <source>Silence: the cue sheet&apos;s PREGAP</source>
         <translation type="unfinished">Σιωπή: το PREGAP του cue sheet</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1597"/>
+        <location filename="../mainwindow.cpp" line="1623"/>
         <source>Done: %1</source>
         <translation type="unfinished">Ολοκληρώθηκε: %1</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1598"/>
+        <location filename="../mainwindow.cpp" line="1624"/>
         <source>Done, not exact: %1</source>
         <translation type="unfinished">Ολοκληρώθηκε, όχι ακριβώς: %1</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1618"/>
+        <location filename="../mainwindow.cpp" line="1644"/>
         <source>Stopped</source>
         <translation type="unfinished">Διακόπηκε</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1621"/>
-        <location filename="../mainwindow.cpp" line="1622"/>
+        <location filename="../mainwindow.cpp" line="1647"/>
+        <location filename="../mainwindow.cpp" line="1648"/>
         <source>Stopped.</source>
         <translation type="unfinished">Διακόπηκε.</translation>
     </message>
@@ -661,34 +661,34 @@ Settings, Output, Directory changes it</source>
         <translation type="unfinished">Επισκευή μιας κατεστραμμένης αντιγραφής από τα δεδομένα ισοτιμίας της CTDB, σε δικό της κατάλογο</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1590"/>
-        <location filename="../mainwindow.cpp" line="1617"/>
-        <location filename="../mainwindow.cpp" line="1695"/>
+        <location filename="../mainwindow.cpp" line="1616"/>
+        <location filename="../mainwindow.cpp" line="1643"/>
+        <location filename="../mainwindow.cpp" line="1721"/>
         <source>Ripping</source>
         <translation type="unfinished">Αντιγραφή</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1633"/>
+        <location filename="../mainwindow.cpp" line="1659"/>
         <source>Bulk Rip: the disc could not be read.</source>
         <translation type="unfinished">Μαζική αντιγραφή: ο δίσκος δεν διαβάστηκε.</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1654"/>
+        <location filename="../mainwindow.cpp" line="1680"/>
         <source>The read offset found, %1, was not saved: %2</source>
         <translation type="unfinished">Η μετατόπιση ανάγνωσης που βρέθηκε, %1, δεν αποθηκεύτηκε: %2</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1660"/>
+        <location filename="../mainwindow.cpp" line="1686"/>
         <source>Read offset %1 saved for %2, its own setting in %3.</source>
         <translation type="unfinished">Η μετατόπιση ανάγνωσης %1 αποθηκεύτηκε για τη μονάδα %2, ως δική της ρύθμιση στο %3.</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1674"/>
+        <location filename="../mainwindow.cpp" line="1700"/>
         <source>Files there already</source>
         <translation type="unfinished">Τα αρχεία υπάρχουν ήδη</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1675"/>
+        <location filename="../mainwindow.cpp" line="1701"/>
         <source>The rip&apos;s files are there already: nothing was read.
 
 %1
@@ -701,77 +701,77 @@ Write over them?</source>
 Να αντικατασταθούν;</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1683"/>
+        <location filename="../mainwindow.cpp" line="1709"/>
         <source>Writing over the files there already.</source>
         <translation type="unfinished">Αντικατάσταση των αρχείων που υπάρχουν ήδη.</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1698"/>
+        <location filename="../mainwindow.cpp" line="1724"/>
         <source>Not ripped: %1.</source>
         <translation type="unfinished">Δεν αντιγράφηκε: %1.</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1699"/>
+        <location filename="../mainwindow.cpp" line="1725"/>
         <source>Not ripped: the files are there already. Settings, Output, changes their names, or writes over them.</source>
         <translation type="unfinished">Δεν αντιγράφηκε: τα αρχεία υπάρχουν ήδη. Στις Ρυθμίσεις, Έξοδος, αλλάζουν τα ονόματά τους ή αντικαθίστανται.</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1715"/>
+        <location filename="../mainwindow.cpp" line="1741"/>
         <source>Bulk Rip</source>
         <translation type="unfinished">Μαζική αντιγραφή</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1718"/>
+        <location filename="../mainwindow.cpp" line="1744"/>
         <source>Each audio CD put in is read, looked up and ripped, every audio track of it, as the settings say. Where several releases match, or one not by its disc ID, you are asked which tags it. Files already there are not written over: that disc is not ripped.</source>
         <translation type="unfinished">Κάθε CD ήχου που μπαίνει διαβάζεται, αναζητείται και αντιγράφεται, με όλα τα κομμάτια ήχου του, όπως ορίζουν οι ρυθμίσεις. Όπου ταιριάζουν πολλές κυκλοφορίες, ή μία όχι με βάση το αναγνωριστικό του δίσκου, ερωτάστε ποια θα δώσει τις ετικέτες. Αρχεία που υπάρχουν ήδη δεν αντικαθίστανται: εκείνος ο δίσκος δεν αντιγράφεται.</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1727"/>
+        <location filename="../mainwindow.cpp" line="1753"/>
         <source>Discs put in are not noticed here (Settings, Window): Refresh reads each one.</source>
         <translation type="unfinished">Οι δίσκοι που μπαίνουν δεν γίνονται αντιληπτοί εδώ (Ρυθμίσεις, Παράθυρο): η Ανανέωση διαβάζει τον καθένα.</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1732"/>
+        <location filename="../mainwindow.cpp" line="1758"/>
         <source>Open the tray when each disc is done</source>
         <translation type="unfinished">Άνοιγμα της θήκης όταν τελειώνει κάθε δίσκος</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1738"/>
+        <location filename="../mainwindow.cpp" line="1764"/>
         <source>Rip the disc read now first</source>
         <translation type="unfinished">Πρώτα αντιγραφή του δίσκου που διαβάστηκε τώρα</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1744"/>
+        <location filename="../mainwindow.cpp" line="1770"/>
         <source>Start</source>
         <translation type="unfinished">Έναρξη</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1758"/>
+        <location filename="../mainwindow.cpp" line="1784"/>
         <source>End Bulk Rip</source>
         <translation type="unfinished">Τέλος μαζικής αντιγραφής</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1759"/>
+        <location filename="../mainwindow.cpp" line="1785"/>
         <source>Rip no more discs as they are put in</source>
         <translation type="unfinished">Να μην αντιγράφονται πια οι δίσκοι που μπαίνουν</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1762"/>
+        <location filename="../mainwindow.cpp" line="1788"/>
         <source>Bulk Rip: each disc put in is ripped, and its tray opened after.</source>
         <translation type="unfinished">Μαζική αντιγραφή: κάθε δίσκος που μπαίνει αντιγράφεται και μετά ανοίγει η θήκη του.</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1764"/>
+        <location filename="../mainwindow.cpp" line="1790"/>
         <source>Bulk Rip: each disc put in is ripped.</source>
         <translation type="unfinished">Μαζική αντιγραφή: κάθε δίσκος που μπαίνει αντιγράφεται.</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1768"/>
+        <location filename="../mainwindow.cpp" line="1794"/>
         <source>Bulk Rip: put in a disc.</source>
         <translation type="unfinished">Μαζική αντιγραφή: βάλτε έναν δίσκο.</translation>
     </message>
     <message numerus="yes">
-        <location filename="../mainwindow.cpp" line="1779"/>
+        <location filename="../mainwindow.cpp" line="1805"/>
         <source>Bulk Rip ended: %n ripped</source>
         <translation type="unfinished">
             <numerusform>Τέλος μαζικής αντιγραφής: %n αντιγράφηκε</numerusform>
@@ -779,8 +779,8 @@ Write over them?</source>
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../mainwindow.cpp" line="1781"/>
-        <location filename="../mainwindow.cpp" line="1798"/>
+        <location filename="../mainwindow.cpp" line="1807"/>
+        <location filename="../mainwindow.cpp" line="1824"/>
         <source>, %n not</source>
         <translation type="unfinished">
             <numerusform>, %n όχι</numerusform>
@@ -788,12 +788,12 @@ Write over them?</source>
         </translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1795"/>
+        <location filename="../mainwindow.cpp" line="1821"/>
         <source>madrip (Bulk Rip)</source>
         <translation type="unfinished">madrip (Μαζική αντιγραφή)</translation>
     </message>
     <message numerus="yes">
-        <location filename="../mainwindow.cpp" line="1796"/>
+        <location filename="../mainwindow.cpp" line="1822"/>
         <source>Bulk Rip: %n ripped</source>
         <translation type="unfinished">
             <numerusform>Μαζική αντιγραφή: %n αντιγράφηκε</numerusform>
@@ -801,73 +801,73 @@ Write over them?</source>
         </translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1806"/>
+        <location filename="../mainwindow.cpp" line="1832"/>
         <source>Which release?</source>
         <translation type="unfinished">Ποια κυκλοφορία;</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1810"/>
+        <location filename="../mainwindow.cpp" line="1836"/>
         <source>No release matches the disc ID. Which tags the disc?</source>
         <translation type="unfinished">Καμία κυκλοφορία δεν ταιριάζει με το αναγνωριστικό του δίσκου. Ποια θα δώσει τις ετικέτες;</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1811"/>
+        <location filename="../mainwindow.cpp" line="1837"/>
         <source>Several releases match the disc. Which tags it?</source>
         <translation type="unfinished">Πολλές κυκλοφορίες ταιριάζουν με τον δίσκο. Ποια θα δώσει τις ετικέτες;</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1822"/>
+        <location filename="../mainwindow.cpp" line="1848"/>
         <source>Skip this disc</source>
         <translation type="unfinished">Παράλειψη αυτού του δίσκου</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1849"/>
+        <location filename="../mainwindow.cpp" line="1875"/>
         <source>Bulk Rip: the disc was skipped.</source>
         <translation type="unfinished">Μαζική αντιγραφή: ο δίσκος παραλείφθηκε.</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1860"/>
+        <location filename="../mainwindow.cpp" line="1886"/>
         <source>Bulk Rip: not ripped: %1</source>
         <translation type="unfinished">Μαζική αντιγραφή: δεν αντιγράφηκε: %1</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1892"/>
+        <location filename="../mainwindow.cpp" line="1918"/>
         <source>Verify a rip: its cue sheet</source>
         <translation type="unfinished">Επαλήθευση αντιγραφής: το cue sheet της</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1893"/>
-        <location filename="../mainwindow.cpp" line="1904"/>
+        <location filename="../mainwindow.cpp" line="1919"/>
+        <location filename="../mainwindow.cpp" line="1930"/>
         <source>Cue sheets (*.cue)</source>
         <translation type="unfinished">Cue sheets (*.cue)</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1903"/>
+        <location filename="../mainwindow.cpp" line="1929"/>
         <source>Repair a rip: its cue sheet</source>
         <translation type="unfinished">Επισκευή αντιγραφής: το cue sheet της</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1909"/>
+        <location filename="../mainwindow.cpp" line="1935"/>
         <source>Where the repaired rip goes (its own directory)</source>
         <translation type="unfinished">Πού πηγαίνει η επισκευασμένη αντιγραφή (δικός της κατάλογος)</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1914"/>
+        <location filename="../mainwindow.cpp" line="1940"/>
         <source>Repair</source>
         <translation type="unfinished">Επισκευή</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1915"/>
+        <location filename="../mainwindow.cpp" line="1941"/>
         <source>The repaired rip needs a directory of its own: the rip itself is left as it is.</source>
         <translation type="unfinished">Η επισκευασμένη αντιγραφή χρειάζεται δικό της κατάλογο: η ίδια η αντιγραφή μένει ως έχει.</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1926"/>
+        <location filename="../mainwindow.cpp" line="1952"/>
         <source>Verifying %1…</source>
         <translation type="unfinished">Επαλήθευση του %1…</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1934"/>
+        <location filename="../mainwindow.cpp" line="1960"/>
         <source>Repairing %1…</source>
         <translation type="unfinished">Επισκευή του %1…</translation>
     </message>
@@ -875,27 +875,27 @@ Write over them?</source>
 <context>
     <name>Player</name>
     <message>
-        <location filename="../player.cpp" line="179"/>
+        <location filename="../player.cpp" line="180"/>
         <source>%1 Hz, %2 channels</source>
         <translation type="unfinished">%1 Hz, %2 κανάλια</translation>
     </message>
     <message>
-        <location filename="../player.cpp" line="206"/>
+        <location filename="../player.cpp" line="207"/>
         <source>The sound output would not play CD audio (44.1 kHz, 16-bit stereo); it plays %1.</source>
         <translation type="unfinished">Η έξοδος ήχου δεν δέχτηκε ήχο CD (44,1 kHz, στερεοφωνικό 16 bit)· παίζει %1.</translation>
     </message>
     <message>
-        <location filename="../player.cpp" line="300"/>
+        <location filename="../player.cpp" line="303"/>
         <source>The sound output would not play CD audio (44.1 kHz, 16-bit stereo); it plays %1 Hz, %2 channels.</source>
         <translation type="unfinished">Η έξοδος ήχου δεν δέχτηκε ήχο CD (44,1 kHz, στερεοφωνικό 16 bit)· παίζει %1 Hz, %2 κανάλια.</translation>
     </message>
     <message>
-        <location filename="../player.cpp" line="172"/>
+        <location filename="../player.cpp" line="173"/>
         <source>There is no sound output to play to.</source>
         <translation type="unfinished">Δεν υπάρχει έξοδος ήχου για αναπαραγωγή.</translation>
     </message>
     <message>
-        <location filename="../player.cpp" line="364"/>
+        <location filename="../player.cpp" line="367"/>
         <source>madrip was built without playback.</source>
         <translation type="unfinished">Το madrip χτίστηκε χωρίς αναπαραγωγή.</translation>
     </message>
@@ -1177,13 +1177,13 @@ Write over them?</source>
 <context>
     <name>SettingsDialog</name>
     <message>
-        <location filename="../settingsdialog.cpp" line="603"/>
+        <location filename="../settingsdialog.cpp" line="652"/>
         <source>Default (the system&apos;s)</source>
         <translation type="unfinished">Προεπιλογή (του συστήματος)</translation>
     </message>
     <message>
         <location filename="../settingsdialog.cpp" line="265"/>
-        <location filename="../settingsdialog.cpp" line="636"/>
+        <location filename="../settingsdialog.cpp" line="685"/>
         <source>A number:</source>
         <translation type="unfinished">Ένας αριθμός:</translation>
     </message>
@@ -1198,7 +1198,7 @@ Write over them?</source>
         <translation type="unfinished">&lt;p&gt;Τα αρχεία ονομάζονται από ένα πρότυπο, με τη μορφοποίηση τίτλων του foobar2000· &lt;b&gt;/&lt;/b&gt; ανάμεσα σε φακέλους. Οι αλλαγές γραμμής είναι μόνο για την ανάγνωση: παραλείπονται.&lt;/p&gt;&lt;p&gt;&lt;b&gt;%field%&lt;/b&gt;: η τιμή μιας ετικέτας, όπως %title%, %artist%, %album%, %album artist% (ο καλλιτέχνης του άλμπουμ, αλλιώς του κομματιού), %tracknumber% (δύο ψηφία), %totaltracks%, %discnumber%, %totaldiscs%, %date%, %originaldate%, %genre%, %label%, %catalognumber%, %barcode%, %isrc%, %releasecountry%, %media%, ή οποιαδήποτε άλλη, με το όνομά της, όπως %musicbrainz_albumid%. Μια ετικέτα που λείπει δίνει ?.&lt;br&gt;&lt;b&gt;[...]&lt;/b&gt;: κρατιέται μόνο αν υπάρχει ένα πεδίο μέσα του: το [%discnumber%-]%tracknumber% δίνει 1-07 ή 07.&lt;br&gt;&lt;b&gt;$function(...)&lt;/b&gt;: $if(c,then,else), $if2(a,else), $greater(n,m), $num(n,digits), $left(s,n), $replace(s,a,b), $lower(s), $upper(s), $caps(s) και άλλες, όπως τις έχει το foobar2000.&lt;br&gt;&lt;b&gt;&apos;text&apos;&lt;/b&gt;: όπως είναι, για τα % $ [ ] ( ) , &apos;.&lt;/p&gt;&lt;p&gt;Ό,τι δεν δέχεται ένα σύστημα αρχείων γίνεται _. Η ονομασία άλμπουμ ονομάζει το cue sheet και το αρχείο καταγραφής, δίπλα στο πρώτο κομμάτι.&lt;/p&gt;</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="561"/>
+        <location filename="../settingsdialog.cpp" line="610"/>
         <source>Tried in this order: drag them, or use the arrows.</source>
         <translation type="unfinished">Δοκιμάζονται με αυτή τη σειρά: σύρετέ τα ή χρησιμοποιήστε τα βέλη.</translation>
     </message>
@@ -1240,9 +1240,9 @@ Write over them?</source>
     <message>
         <location filename="../settingsdialog.cpp" line="129"/>
         <location filename="../settingsdialog.cpp" line="133"/>
-        <location filename="../settingsdialog.cpp" line="917"/>
-        <location filename="../settingsdialog.cpp" line="942"/>
-        <location filename="../settingsdialog.cpp" line="1008"/>
+        <location filename="../settingsdialog.cpp" line="966"/>
+        <location filename="../settingsdialog.cpp" line="991"/>
+        <location filename="../settingsdialog.cpp" line="1057"/>
         <source>Settings</source>
         <translation type="unfinished">Ρυθμίσεις</translation>
     </message>
@@ -1272,25 +1272,25 @@ Write over them?</source>
         <translation type="unfinished">Αποθηκεύτηκε στο %1</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="449"/>
+        <location filename="../settingsdialog.cpp" line="498"/>
         <source>not set</source>
         <translation type="unfinished">δεν έχει οριστεί</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="575"/>
+        <location filename="../settingsdialog.cpp" line="624"/>
         <source>Earlier</source>
         <translation type="unfinished">Νωρίτερα</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="575"/>
+        <location filename="../settingsdialog.cpp" line="624"/>
         <source>Later</source>
         <translation type="unfinished">Αργότερα</translation>
     </message>
     <message>
         <location filename="../settingsdialog.cpp" line="88"/>
-        <location filename="../settingsdialog.cpp" line="633"/>
-        <location filename="../settingsdialog.cpp" line="666"/>
-        <location filename="../settingsdialog.cpp" line="808"/>
+        <location filename="../settingsdialog.cpp" line="682"/>
+        <location filename="../settingsdialog.cpp" line="715"/>
+        <location filename="../settingsdialog.cpp" line="857"/>
         <source>Default (%1)</source>
         <translation type="unfinished">Προεπιλογή (%1)</translation>
     </message>
@@ -1324,18 +1324,46 @@ Write over them?</source>
         <source>This drive&apos;s read offset in samples, over the one above for every drive and AccurateRip&apos;s list. A rip that finds it from the disc saves it here.</source>
         <translation type="unfinished">Η μετατόπιση ανάγνωσης αυτής της μονάδας σε δείγματα, πάνω από εκείνη για κάθε μονάδα και τη λίστα του AccurateRip. Μια αντιγραφή που τη βρίσκει από τον δίσκο την αποθηκεύει εδώ.</translation>
     </message>
+    <message numerus="yes">
+        <location filename="../settingsdialog.cpp" line="313"/>
+        <source>madrip&apos;s own: %n sectors</source>
+        <translation type="unfinished">
+            <numerusform>Του madrip: %n τομέας</numerusform>
+            <numerusform>Του madrip: %n τομείς</numerusform>
+        </translation>
+    </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="333"/>
+        <location filename="../settingsdialog.cpp" line="316"/>
+        <source>At most:</source>
+        <translation type="unfinished">Το πολύ:</translation>
+    </message>
+    <message>
+        <location filename="../settingsdialog.cpp" line="320"/>
+        <source> sectors</source>
+        <translation type="unfinished"> τομείς</translation>
+    </message>
+    <message>
+        <location filename="../settingsdialog.cpp" line="338"/>
+        <source>Read size:</source>
+        <translation type="unfinished">Μέγεθος ανάγνωσης:</translation>
+    </message>
+    <message>
+        <location filename="../settingsdialog.cpp" line="340"/>
+        <source>The most sectors (2,352 bytes each) the drive is asked for in one read. Lower it for a drive that fails or hangs while reading: smaller reads are slower, but no less accurate.</source>
+        <translation type="unfinished">Οι περισσότεροι τομείς (2.352 byte ο καθένας) που ζητούνται από τη μονάδα σε μία ανάγνωση. Μειώστε το για μια μονάδα που αποτυγχάνει ή κολλάει στην ανάγνωση: οι μικρότερες αναγνώσεις είναι πιο αργές, αλλά όχι λιγότερο ακριβείς.</translation>
+    </message>
+    <message>
+        <location filename="../settingsdialog.cpp" line="378"/>
         <source>no disc to read</source>
         <translation type="unfinished">δεν υπάρχει δίσκος για ανάγνωση</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="340"/>
+        <location filename="../settingsdialog.cpp" line="385"/>
         <source>AccurateRip does not know this disc</source>
         <translation type="unfinished">το AccurateRip δεν γνωρίζει αυτόν τον δίσκο</translation>
     </message>
     <message numerus="yes">
-        <location filename="../settingsdialog.cpp" line="349"/>
+        <location filename="../settingsdialog.cpp" line="394"/>
         <source>Found from this disc: %n tracks agree.</source>
         <translation type="unfinished">
             <numerusform>Βρέθηκε από αυτόν τον δίσκο: συμφωνεί %n κομμάτι.</numerusform>
@@ -1343,67 +1371,67 @@ Write over them?</source>
         </translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="354"/>
+        <location filename="../settingsdialog.cpp" line="399"/>
         <source>this disc&apos;s pressings do not agree</source>
         <translation type="unfinished">οι εκδόσεις αυτού του δίσκου δεν συμφωνούν</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="365"/>
+        <location filename="../settingsdialog.cpp" line="410"/>
         <source>From AccurateRip&apos;s list of drives (%1 submissions); the disc: %2.</source>
         <translation type="unfinished">Από τη λίστα μονάδων του AccurateRip (%1 υποβολές)· ο δίσκος: %2.</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="371"/>
+        <location filename="../settingsdialog.cpp" line="416"/>
         <source>Not found: the drive is not in AccurateRip&apos;s list, and %1.</source>
         <translation type="unfinished">Δεν βρέθηκε: η μονάδα δεν είναι στη λίστα του AccurateRip, και %1.</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="384"/>
+        <location filename="../settingsdialog.cpp" line="429"/>
         <source>Reading the disc…</source>
         <translation type="unfinished">Ανάγνωση του δίσκου…</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="500"/>
+        <location filename="../settingsdialog.cpp" line="549"/>
         <source>Kernel events</source>
         <translation type="unfinished">Συμβάντα πυρήνα</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="698"/>
+        <location filename="../settingsdialog.cpp" line="747"/>
         <source>…</source>
         <translation type="unfinished">…</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="705"/>
+        <location filename="../settingsdialog.cpp" line="754"/>
         <source>Directory</source>
         <translation type="unfinished">Φάκελος</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="707"/>
+        <location filename="../settingsdialog.cpp" line="756"/>
         <source>Disc image</source>
         <translation type="unfinished">Είδωλο δίσκου</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="708"/>
+        <location filename="../settingsdialog.cpp" line="757"/>
         <source>Disc images (*.cue *.bin *.toc *.nrg)</source>
         <translation type="unfinished">Είδωλα δίσκων (*.cue *.bin *.toc *.nrg)</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="858"/>
+        <location filename="../settingsdialog.cpp" line="907"/>
         <source>%1 (not in this build)</source>
         <translation type="unfinished">%1 (δεν περιλαμβάνεται σε αυτή την έκδοση)</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="918"/>
+        <location filename="../settingsdialog.cpp" line="967"/>
         <source>%1: %2</source>
         <translation type="unfinished">%1: %2</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="943"/>
+        <location filename="../settingsdialog.cpp" line="992"/>
         <source>Tags: &quot;%1&quot; is not KEY=VALUE with a tag&apos;s name</source>
         <translation type="unfinished">Ετικέτες: το &quot;%1&quot; δεν είναι KEY=VALUE με όνομα ετικέτας</translation>
     </message>
     <message>
-        <location filename="../settingsdialog.cpp" line="1009"/>
+        <location filename="../settingsdialog.cpp" line="1058"/>
         <source>The settings cannot be saved: %1</source>
         <translation type="unfinished">Οι ρυθμίσεις δεν αποθηκεύονται: %1</translation>
     </message>

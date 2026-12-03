@@ -159,7 +159,8 @@ bool Player::available()
     return true;
 }
 
-void Player::play(const QString &device, int track, int start, int sectors)
+void Player::play(const QString &device, int track, int start, int sectors,
+                  int maxRead)
 {
     stopAndWait();
 
@@ -220,11 +221,13 @@ void Player::play(const QString &device, int track, int start, int sectors)
     QByteArray dev = device.toUtf8();
     madrip_ctx *ctx = ctx_;
     s->reader = QThread::create([this, s, id, ctx, dev, start, sectors,
-                                 track] {
+                                 track, maxRead] {
         madrip_error err{};
         madrip_drive *drive = madrip_drive_open(
             ctx, dev.isEmpty() ? nullptr : dev.constData(), &err);
         madrip_status st = drive ? MADRIP_OK : err.status;
+        if (drive && maxRead > 0)
+            madrip_drive_set_max_read(drive, maxRead, nullptr);
         if (drive) {
             struct Ctx {
                 State *s;
@@ -359,7 +362,7 @@ bool Player::available()
     return false;
 }
 
-void Player::play(const QString &, int track, int, int)
+void Player::play(const QString &, int track, int, int, int)
 {
     emit failed(track, tr("madrip was built without playback."));
 }

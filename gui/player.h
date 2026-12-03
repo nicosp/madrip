@@ -40,8 +40,10 @@ public:
 public slots:
     /* Play @sectors sectors from @start of @device (a drive or an
      * image) as track @track: started, then position as it plays, then
-     * stopped (or failed). */
-    void play(const QString &device, int track, int start, int sectors);
+     * stopped (or failed).  @maxRead: the most sectors a read of the
+     * drive asks for, its own setting; 0 for madrip's own. */
+    void play(const QString &device, int track, int start, int sectors,
+              int maxRead = 0);
     /* Stop playing: stopped.  The reading ends soon after. */
     void stop();
     /* Stop, and wait for the reading to end, so the drive is free. */

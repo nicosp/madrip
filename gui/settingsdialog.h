@@ -109,6 +109,7 @@ private:
     QString device_;
     QString driveSection_;          /* "drive.Optiarc_DVD_RW_AD-7740H" */
     int driveField_ = -1;           /* its offset's, in fields_ */
+    int maxReadField_ = -1;         /* its max-read's, in fields_ */
     QPushButton *find_ = nullptr;
     QLabel *found_ = nullptr;
     QPointer<QThread> finder_;      /* Find's, while it runs */

@@ -301,6 +301,48 @@ QWidget *SettingsDialog::driveRow()
     form->addRow(QString(), found_);
     driveField_ = int(fields_.size());
     fields_.push_back(f);
+
+    /* madrip's own, or at most a number of sectors: [drive.MODEL]
+     * max-read, for a drive that fails or hangs on madrip's reads. */
+    QString most = str(madrip_config_get(config_, s.constData(), "max-read"));
+    Field m;
+    m.section = driveSection_;
+    m.key = QStringLiteral("max-read");
+    m.combo = new QComboBox;
+    m.combo->setObjectName(driveSection_ + QStringLiteral("/max-read"));
+    m.combo->addItem(tr("madrip's own: %n sectors", nullptr,
+                        MADRIP_MAX_READ_SECTORS),
+                     QString());
+    m.combo->addItem(tr("At most:"), QStringLiteral("#"));
+    m.spin = new QSpinBox;
+    m.spin->setObjectName(driveSection_ + QStringLiteral("/max-read-number"));
+    m.spin->setRange(MADRIP_MIN_READ_SECTORS, MADRIP_MAX_READ_SECTORS);
+    m.spin->setSuffix(tr(" sectors"));
+    m.spin->setAlignment(Qt::AlignRight);
+    n = most.toInt(&ok);
+    ok = ok && n >= MADRIP_MIN_READ_SECTORS && n <= MADRIP_MAX_READ_SECTORS;
+    m.spin->setValue(ok ? n : MADRIP_MAX_READ_SECTORS);
+    m.combo->setCurrentIndex(ok ? 1 : 0);
+    QSpinBox *mostSpin = m.spin;
+    QComboBox *mostCombo = m.combo;
+    auto followMost = [mostSpin, mostCombo] {
+        mostSpin->setEnabled(mostCombo->currentData() == QLatin1String("#"));
+    };
+    connect(m.combo, &QComboBox::currentIndexChanged, this, followMost);
+    followMost();
+    auto *mostRow = new QWidget;
+    auto *mh = new QHBoxLayout(mostRow);
+    mh->setContentsMargins(0, 0, 0, 0);
+    mh->addWidget(m.combo, 1);
+    mh->addWidget(m.spin);
+    auto *mostLabel = new QLabel(tr("Read size:"));
+    mostLabel->setToolTip(
+        tr("The most sectors (2,352 bytes each) the drive is asked for in "
+           "one read. Lower it for a drive that fails or hangs while "
+           "reading: smaller reads are slower, but no less accurate."));
+    form->addRow(mostLabel, mostRow);
+    maxReadField_ = int(fields_.size());
+    fields_.push_back(m);
     return box;
 }
 
@@ -309,7 +351,8 @@ QWidget *SettingsDialog::driveRow()
  * AccurateRip's list of drives.  On a thread of Find's. */
 static SettingsDialog::FoundOffset findDriveOffset(madrip_ctx *ctx,
                                                    const QByteArray &device,
-                                                   const QByteArray &server)
+                                                   const QByteArray &server,
+                                                   int maxRead)
 {
     SettingsDialog::FoundOffset r;
     const char *srv = server.isEmpty() ? nullptr : server.constData();
@@ -320,6 +363,8 @@ static SettingsDialog::FoundOffset findDriveOffset(madrip_ctx *ctx,
         r.how = QString::fromUtf8(err.message);
         return r;
     }
+    if (maxRead > 0)
+        madrip_drive_set_max_read(drive, maxRead, nullptr);
     madrip_drive_info info;
     bool listed = false;
     int32_t listedOffset = 0;
@@ -385,10 +430,14 @@ void SettingsDialog::findOffset()
     QByteArray device = device_.toUtf8();
     QByteArray server = str(madrip_config_get(config_, "accuraterip", "server"))
                             .toUtf8();
+    /* Read as the drive's read size is set here, saved or not. */
+    int maxRead = maxReadField_ >= 0
+                      ? value(fields_[maxReadField_]).toInt()
+                      : 0;
     madrip_ctx *ctx = ctx_;
     QPointer<SettingsDialog> self(this);
-    finder_ = QThread::create([ctx, device, server, self] {
-        FoundOffset r = findDriveOffset(ctx, device, server);
+    finder_ = QThread::create([ctx, device, server, self, maxRead] {
+        FoundOffset r = findDriveOffset(ctx, device, server, maxRead);
         QMetaObject::invokeMethod(
             qApp,
             [self, r] {

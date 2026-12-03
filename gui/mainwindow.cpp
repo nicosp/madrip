@@ -924,6 +924,7 @@ void MainWindow::refreshDrives()
          * tip.  Only the device where the drive will not say. */
         for (char **d = devices; *d; d++) {
             QString device = QString::fromUtf8(*d), label = device, tip;
+            char section[160] = "";
             madrip_drive_info info;
             if (madrip_drive *drive = madrip_drive_open(ctx_, *d, nullptr)) {
                 if (madrip_drive_get_info(drive, &info, nullptr) ==
@@ -938,10 +939,16 @@ void MainWindow::refreshDrives()
                     label = QStringLiteral("%1 (%2)").arg(model, device);
                     tip = QStringLiteral("%1 %2").arg(
                         model, QString::fromUtf8(info.revision).trimmed());
+                    if (!madrip_settings_drive_section(&info, section,
+                                                       sizeof(section)))
+                        section[0] = '\0';
                 }
                 madrip_drive_close(drive);
             }
             drives_->addItem(label, device);
+            if (section[0])
+                drives_->setItemData(drives_->count() - 1,
+                                     QString::fromUtf8(section), SectionRole);
             if (!tip.isEmpty())
                 drives_->setItemData(drives_->count() - 1, tip.trimmed(),
                                      Qt::ToolTipRole);
@@ -1290,7 +1297,26 @@ void MainWindow::togglePlay(int row)
         return;
     }
     /* The hidden track: from the disc's start to track 1's. */
-    player_->play(disc_.device, t.number, t.hidden ? 0 : t.start, t.sectors);
+    player_->play(disc_.device, t.number, t.hidden ? 0 : t.start, t.sectors,
+                  driveMaxRead(disc_.device));
+}
+
+/* @device's drive's own max-read, [drive.MODEL] max-read; 0 if none. */
+int MainWindow::driveMaxRead(const QString &device) const
+{
+    int i = device.isEmpty() ? drives_->currentIndex()
+                             : drives_->findData(device);
+    QString section = i >= 0 ? drives_->itemData(i, SectionRole).toString()
+                             : QString();
+    if (section.isEmpty() || !settings_)
+        return 0;
+    const char *v = madrip_settings_get(settings_, section.toUtf8().constData(),
+                                        "max-read", nullptr);
+    bool ok = false;
+    int n = v ? QString::fromUtf8(v).toInt(&ok) : 0;
+    return ok && n >= MADRIP_MIN_READ_SECTORS && n <= MADRIP_MAX_READ_SECTORS
+               ? n
+               : 0;
 }
 
 void MainWindow::showPlaying()

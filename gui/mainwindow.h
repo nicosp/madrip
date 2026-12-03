@@ -148,6 +148,9 @@ private:
     void showTracks();
     /* Play the track in @row, or stop it if it is playing. */
     void togglePlay(int row);
+    int driveMaxRead(const QString &device) const;
+    /* The drives' list: each drive's own settings' section. */
+    static constexpr int SectionRole = Qt::UserRole + 1;
     /* The play buttons as the player is: ■ on the one playing. */
     void showPlaying();
     /* Tick the tracks that @tick says to, of those the user may tick. */

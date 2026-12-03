@@ -1270,21 +1270,45 @@ void TestGui::driveOffsetSetting()
         QVERIFY(!found->text().isEmpty());
         QCOMPARE(spin->value(), 6);
         spin->setValue(48);
+        /* Its read size: madrip's own, then at most a number, from 8. */
+        const QString most =
+            QStringLiteral("drive.Optiarc_DVD_RW_AD-7740H/max-read");
+        auto *mostCombo = d.findChild<QComboBox *>(most);
+        auto *mostSpin =
+            d.findChild<QSpinBox *>(most + QStringLiteral("-number"));
+        QVERIFY(mostCombo && mostSpin);
+        QCOMPARE(mostCombo->currentIndex(), 0);
+        QVERIFY(!mostSpin->isEnabled());
+        QCOMPARE(mostSpin->value(), MADRIP_MAX_READ_SECTORS);
+        QCOMPARE(mostSpin->minimum(), MADRIP_MIN_READ_SECTORS);
+        mostCombo->setCurrentIndex(1);
+        QVERIFY(mostSpin->isEnabled());
+        mostSpin->setValue(16);
         d.findChild<QDialogButtonBox *>()
             ->button(QDialogButtonBox::Save)
             ->click();
     }
     QCOMPARE(readFile(conf),
              QByteArray("# Mine.\n[drive.Optiarc_DVD_RW_AD-7740H]\n"
-                        "offset = 48\n"));
+                        "offset = 48\nmax-read = 16\n"));
     {
         SettingsDialog d(ctx, conf, conf, nullptr, &info);
+        QCOMPARE(d.findChild<QSpinBox *>(QStringLiteral(
+                                             "drive.Optiarc_DVD_RW_AD-7740H/"
+                                             "max-read-number"))
+                     ->value(),
+                 16);
         d.findChild<QComboBox *>(id)->setCurrentIndex(0); /* not set */
+        d.findChild<QComboBox *>(QStringLiteral(
+                                     "drive.Optiarc_DVD_RW_AD-7740H/"
+                                     "max-read"))
+            ->setCurrentIndex(0); /* madrip's own */
         d.findChild<QDialogButtonBox *>()
             ->button(QDialogButtonBox::Save)
             ->click();
     }
     QVERIFY(!readFile(conf).contains("offset"));
+    QVERIFY(!readFile(conf).contains("max-read"));
     {
         /* No drive given (a disc image chosen): no row. */
         SettingsDialog d(ctx, conf, conf);
