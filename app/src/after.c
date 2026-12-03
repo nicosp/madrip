@@ -14,7 +14,7 @@
 #include <string.h>
 
 #ifdef _WIN32
-#include <process.h>
+#include <wchar.h>
 #include <windows.h>
 #else
 #include <spawn.h>
@@ -197,6 +197,19 @@ static wchar_t *wide(const char *s)
     return w;
 }
 
+/* Whether "NAME=..." @entry's name is one of @over's, in UTF-8. */
+static bool overridden_wide(const wchar_t *entry, char *const *over)
+{
+    int len = WideCharToMultiByte(CP_UTF8, 0, entry, -1, NULL, 0, NULL, NULL);
+    char *u = len > 0 ? malloc((size_t)len) : NULL;
+    bool r = u &&
+             WideCharToMultiByte(CP_UTF8, 0, entry, -1, u, len, NULL, NULL) ==
+                 len &&
+             overridden(u, over);
+    free(u);
+    return r;
+}
+
 int madrip_after_run(const char *command, char *const *environment,
                      madrip_error *err)
 {
@@ -204,56 +217,94 @@ int madrip_after_run(const char *command, char *const *environment,
         app_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no command");
         return -1;
     }
-    /* The process's environment, wide, with @environment's over it. */
-    size_t have = 0, add = 0;
-    while (_wenviron && _wenviron[have])
-        have++;
-    while (environment && environment[add])
-        add++;
-    wchar_t **env = calloc(have + add + 1, sizeof(*env));
-    size_t n = 0;
-    bool ok = env != NULL;
-    for (size_t i = 0; ok && i < add; i++)
-        ok = (env[n++] = wide(environment[i])) != NULL;
-    for (size_t i = 0; ok && i < have; i++) {
-        /* Names compared in UTF-8, as @environment has them. */
-        int len = WideCharToMultiByte(CP_UTF8, 0, _wenviron[i], -1, NULL, 0,
-                                      NULL, NULL);
-        char *u = len > 0 ? malloc((size_t)len) : NULL;
-        if (u && WideCharToMultiByte(CP_UTF8, 0, _wenviron[i], -1, u, len,
-                                     NULL, NULL) == len &&
-            !overridden(u, environment))
-            env[n++] = _wenviron[i];
-        free(u);
+    /* The environment block: the process's (as Windows has it, whatever
+     * the C runtime has made of it), less what @environment sets, then
+     * @environment; "NAME=VALUE" strings, ending in an empty one. */
+    wchar_t *own = GetEnvironmentStringsW();
+    size_t size = 1;
+    for (const wchar_t *e = own; e && *e; e += wcslen(e) + 1)
+        size += wcslen(e) + 1;
+    wchar_t **add = NULL;
+    size_t count = 0;
+    while (environment && environment[count])
+        count++;
+    bool ok = (add = calloc(count + 1, sizeof(*add))) != NULL;
+    for (size_t i = 0; ok && i < count; i++)
+        if ((ok = (add[i] = wide(environment[i])) != NULL))
+            size += wcslen(add[i]) + 1;
+    wchar_t *block = ok ? malloc(size * sizeof(*block)) : NULL;
+    size_t at = 0;
+    if (block) {
+        for (const wchar_t *e = own; e && *e; e += wcslen(e) + 1) {
+            /* The per-drive "=C:" entries have no name: kept. */
+            if (*e != L'=' && overridden_wide(e, environment))
+                continue;
+            size_t n = wcslen(e) + 1;
+            memcpy(block + at, e, n * sizeof(*block));
+            at += n;
+        }
+        for (size_t i = 0; i < count; i++) {
+            size_t n = wcslen(add[i]) + 1;
+            memcpy(block + at, add[i], n * sizeof(*block));
+            at += n;
+        }
+        block[at] = L'\0';
     }
-    /* cmd /s /c "COMMAND": the outer quotes taken off, the rest as is. */
+    if (own)
+        FreeEnvironmentStringsW(own);
+    for (size_t i = 0; add && i < count; i++)
+        free(add[i]);
+    free(add);
+
+    /* cmd /d /s /c "COMMAND": with /s the outer quotes are taken off and
+     * the rest is the command, as typed. */
+    wchar_t shell[MAX_PATH];
+    DWORD got = GetEnvironmentVariableW(L"COMSPEC", shell, MAX_PATH);
+    if (!got || got >= MAX_PATH)
+        wcscpy(shell, L"cmd.exe");
     size_t len = strlen(command) + 3;
     char *quoted = malloc(len);
     if (quoted)
         snprintf(quoted, len, "\"%s\"", command);
-    wchar_t *line = quoted ? wide(quoted) : NULL;
+    wchar_t *cmd = quoted ? wide(quoted) : NULL;
     free(quoted);
-    int status = -1;
-    if (ok && line) {
-        const wchar_t *argv[] = {L"cmd.exe", L"/d", L"/s", L"/c", line, NULL};
-        const wchar_t *shell = _wgetenv(L"COMSPEC");
-        intptr_t r = _wspawnvpe(_P_WAIT, shell ? shell : L"cmd.exe", argv,
-                                (const wchar_t *const *)env);
-        if (r == -1)
-            app_error(err, MADRIP_ERR_UNSUPPORTED, "cannot run \"%s\": %s",
-                      command, strerror(errno));
-        else
-            status = (int)r;
-    } else {
-        app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    wchar_t *line = NULL;
+    if (cmd) {
+        size_t n = wcslen(shell) + wcslen(cmd) + 16;
+        if ((line = malloc(n * sizeof(*line))))
+            swprintf(line, n, L"\"%ls\" /d /s /c %ls", shell, cmd);
     }
+    free(cmd);
+    if (!block || !line) {
+        free(block);
+        free(line);
+        app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return -1;
+    }
+
+    STARTUPINFOW si;
+    PROCESS_INFORMATION pi;
+    memset(&si, 0, sizeof(si));
+    si.cb = sizeof(si);
+    BOOL started = CreateProcessW(NULL, line, NULL, NULL, TRUE,
+                                  CREATE_UNICODE_ENVIRONMENT, block, NULL,
+                                  &si, &pi);
+    DWORD error = GetLastError();
+    free(block);
     free(line);
-    for (size_t i = 0; env && i < add && env[i]; i++)
-        free(env[i]);
-    free(env);
-    if (status >= 0)
-        app_clear_error(err);
-    return status;
+    if (!started) {
+        app_error(err, MADRIP_ERR_UNSUPPORTED,
+                  "cannot run \"%s\": Windows error %lu", command,
+                  (unsigned long)error);
+        return -1;
+    }
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    DWORD code = 0;
+    GetExitCodeProcess(pi.hProcess, &code);
+    CloseHandle(pi.hProcess);
+    CloseHandle(pi.hThread);
+    app_clear_error(err);
+    return (int)code;
 }
 
 #else
