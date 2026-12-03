@@ -125,7 +125,8 @@ typedef struct madrip_repair_report {
  * Repair the rip of @c options->cue.  A report whatever the outcome,
  * which it gives; an error if the rip cannot be read, the CTDB cannot be
  * asked, or the repaired rip cannot be written (nothing is left in
- * out_dir then).
+ * out_dir then); MADRIP_ERR_EXISTS, before anything is written, if a file
+ * of the repaired rip is in out_dir already.
  * @return the report, which madrip_repair_report_free() frees, or NULL:
  *   why in @p err.
  */

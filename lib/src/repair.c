@@ -533,7 +533,7 @@ static madrip_status write_rip(const madrip_repair_options *o,
         if (!p)
             st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
         else if (exists(p))
-            st = madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+            st = madrip_set_error(err, MADRIP_ERR_EXISTS,
                                   "%s is there already: the repaired rip "
                                   "needs a directory of its own",
                                   p);
