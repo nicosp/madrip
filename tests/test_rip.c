@@ -418,6 +418,59 @@ static void test_kept(madrip_ctx *ctx)
     madrip_tags_free(tags);
 }
 
+static bool most_8(void *opaque, const madrip_drive_info *drive, int *sectors)
+{
+    (void)opaque;
+    (void)drive;
+    *sectors = 8;
+    return true;
+}
+
+static bool most_too_many(void *opaque, const madrip_drive_info *drive,
+                          int *sectors)
+{
+    (void)opaque;
+    (void)drive;
+    *sectors = MADRIP_MAX_READ_SECTORS + 1;
+    return true;
+}
+
+static char *slurp_text(const char *path);
+
+/* The drive's own most sectors a read: taken, and said in the log; one
+ * madrip does not take is not, and the rip goes on. */
+static void test_max_read(madrip_ctx *ctx)
+{
+    for (int pass = 0; pass < 2; pass++) {
+        madrip_error err;
+        madrip_rip_options o;
+        struct seen s = {0};
+        options(&o, &s, pass ? "rip-work/most-bad" : "rip-work/most");
+        o.formats = "pcm";
+        o.providers = "none";
+        o.paranoia = MADRIP_PARANOIA_FULL;
+        o.drive_max_read = pass ? most_too_many : most_8;
+        madrip_rip *rip = NULL;
+        CHECK_NEW(rip, madrip_rip_new(ctx, &o, NULL, &err), err);
+        if (!rip)
+            return;
+        CHECK_OK(madrip_rip_open(rip, &err), err);
+        CHECK_OK(madrip_rip_run(rip, NULL, &err), err);
+        madrip_rip_summary sum;
+        madrip_rip_summary_get(rip, &sum, NULL);
+        CHECK(sum.tracks == 3 && sum.exact == 3);
+        char *log = sum.log_path ? slurp_text(sum.log_path) : NULL;
+        CHECK(log != NULL);
+        if (log) {
+            bool said = strstr(log, "Reads:          8 sectors at a time "
+                                    "(this drive's own setting)") != NULL;
+            CHECK(pass ? !said && !strstr(log, "Reads:") : said);
+        }
+        free(log);
+        madrip_rip_free(rip);
+    }
+}
+
 static void test_cancel(madrip_ctx *ctx)
 {
     madrip_error err;
@@ -749,6 +802,7 @@ int main(int argc, char **argv)
     test_some(ctx);
     test_whole(ctx);
     test_kept(ctx);
+    test_max_read(ctx);
     test_cancel(ctx);
     test_edits(ctx);
     test_unwritable(ctx);

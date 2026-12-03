@@ -655,6 +655,31 @@ int main(int argc, char **argv)
     }
     check_track(drive, &toc, 2, MADRIP_PARANOIA_OVERLAP);
     check_offsets(drive, &toc);
+
+    /* A drive's most a read asks for: the same audio, in smaller reads,
+     * with paranoia or without; 0 is madrip's own again. */
+    CHECK(madrip_drive_get_max_read(drive) == MADRIP_MAX_READ_SECTORS);
+    CHECK(madrip_drive_get_max_read(NULL) == MADRIP_MAX_READ_SECTORS);
+    CHECK(madrip_drive_set_max_read(drive, MADRIP_MAX_READ_SECTORS + 1,
+                                    &err) == MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_drive_set_max_read(drive, -1, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_drive_set_max_read(drive, MADRIP_MIN_READ_SECTORS - 1,
+                                    &err) == MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_drive_set_max_read(NULL, 4, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    static const int most[] = {MADRIP_MIN_READ_SECTORS, 13,
+                                MADRIP_MAX_READ_SECTORS};
+    for (size_t k = 0; k < sizeof(most) / sizeof(most[0]); k++) {
+        CHECK_OK(madrip_drive_set_max_read(drive, most[k], &err), err);
+        CHECK(madrip_drive_get_max_read(drive) == most[k]);
+        for (int n = 1; n <= 3; n++) {
+            check_track(drive, &toc, n, MADRIP_PARANOIA_OFF);
+            check_track(drive, &toc, n, MADRIP_PARANOIA_FULL);
+        }
+    }
+    CHECK_OK(madrip_drive_set_max_read(drive, 0, &err), err);
+    CHECK(madrip_drive_get_max_read(drive) == MADRIP_MAX_READ_SECTORS);
     check_errors(drive, &toc);
     check_sizes(drive, &toc);
     check_contexts();

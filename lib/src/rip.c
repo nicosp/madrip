@@ -513,6 +513,19 @@ madrip_status madrip_rip_open(madrip_rip *r, madrip_error *err)
     madrip_error e;
     if (!(r->drive = madrip_drive_open(r->ctx, r->o.device, &e)))
         return madrip_error_forward(err, &e);
+    madrip_drive_info info;
+    int most = 0;
+    if (r->o.drive_max_read &&
+        madrip_drive_get_info(r->drive, &info, &e) == MADRIP_OK &&
+        r->o.drive_max_read(r->o.configure_opaque, &info, &most)) {
+        if (madrip_drive_set_max_read(r->drive, most, &e) == MADRIP_OK)
+            say(r, MADRIP_LOG_INFO,
+                "reading at most %d sectors at a time (this drive's own "
+                "setting)", madrip_drive_get_max_read(r->drive));
+        else
+            say(r, MADRIP_LOG_WARNING, "this drive's own max-read: %s",
+                e.message);
+    }
     madrip_status st = madrip_read_toc(r->drive, &r->toc, err);
     if (st != MADRIP_OK) {
         madrip_drive_close(r->drive);
@@ -2059,6 +2072,9 @@ static void build_log(const madrip_rip *r, text *t)
         textf(t, " (%s %s %s)", info.vendor, info.model, info.revision);
     textf(t, "\n%-16s%+d samples (%s)\n", "Read offset:", (int)r->offset,
           r->offset_source);
+    if (madrip_drive_get_max_read(r->drive) < MADRIP_MAX_READ_SECTORS)
+        textf(t, "%-16s%d sectors at a time (this drive's own setting)\n",
+              "Reads:", madrip_drive_get_max_read(r->drive));
     textf(t, "%-16s%s", "Paranoia:", paranoia_name(o->paranoia, image));
     if (strcmp(paranoia_name(o->paranoia, image), "off") != 0)
         textf(t, ", %d retries", o->max_retries > 0 ? o->max_retries : 20);

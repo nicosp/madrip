@@ -222,6 +222,32 @@ madrip_status madrip_drive_set_speed(madrip_drive *drive, int speed,
     return MADRIP_OK;
 }
 
+madrip_status madrip_drive_set_max_read(madrip_drive *drive, int sectors,
+                                        madrip_error *err)
+{
+    if (!drive || sectors < 0 || sectors > MADRIP_MAX_READ_SECTORS ||
+        (sectors > 0 && sectors < MADRIP_MIN_READ_SECTORS))
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no drive, or not %d to %d sectors a read",
+                                MADRIP_MIN_READ_SECTORS,
+                                MADRIP_MAX_READ_SECTORS);
+    drive->max_read = sectors;
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
+
+int madrip_drive_get_max_read(const madrip_drive *drive)
+{
+    return drive && drive->max_read > 0 ? drive->max_read
+                                        : MADRIP_MAX_READ_SECTORS;
+}
+
+int madrip_drive_chunk(const madrip_drive *drive, int chunk)
+{
+    int most = madrip_drive_get_max_read(drive);
+    return most < chunk ? most : chunk;
+}
+
 bool madrip_drive_is_image(const madrip_drive *drive)
 {
     return drive && drive->is_image;

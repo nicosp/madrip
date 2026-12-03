@@ -237,6 +237,7 @@ madrip_status madrip_read_data_track(madrip_drive *d, const madrip_toc *toc,
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "track %d has no sectors", number);
 
+    const int32_t chunk = madrip_drive_chunk(d, CHUNK);
     unsigned char *buf = malloc((size_t)CHUNK * RAW);
     unsigned char *out = malloc((size_t)CHUNK * RAW);
     if (!buf || !out) {
@@ -277,7 +278,7 @@ madrip_status madrip_read_data_track(madrip_drive *d, const madrip_toc *toc,
     const int32_t run_out = 2;
     bool stop = false;
     for (int32_t lsn = t->start; lsn < end && !stop && st == MADRIP_OK;) {
-        uint32_t n = (uint32_t)(end - lsn < CHUNK ? end - lsn : CHUNK);
+        uint32_t n = (uint32_t)(end - lsn < chunk ? end - lsn : chunk);
         if (!read_retried(d, raw ? read_raw : read_user, raw ? RAW : USER,
                           buf, lsn, n, retries, &res, &bad)) {
             if (!raw && bad >= end - run_out) {

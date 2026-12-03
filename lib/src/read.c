@@ -16,8 +16,8 @@
 
 
 /* Sectors per read without paranoia: 26 is what most drives take in one
- * READ CD command (64 KiB). */
-#define DIRECT_CHUNK 26
+ * READ CD command (64 KiB); a drive's own most can be less. */
+#define DIRECT_CHUNK MADRIP_MAX_READ_SECTORS
 
 #define SAMPLES_PER_SECTOR (MADRIP_FRAMES_PER_SECTOR * MADRIP_CHANNELS)
 
@@ -180,10 +180,11 @@ static madrip_status read_direct(madrip_drive *drive, int32_t start,
                                ? MADRIP_OK
                                : madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
                                                   "out of memory");
+        const int32_t chunk = madrip_drive_chunk(drive, C2_CHUNK);
         uint32_t flagged = 0;
         int32_t done = 0;
         while (st == MADRIP_OK && done < length) {
-            int32_t n = length - done < C2_CHUNK ? length - done : C2_CHUNK;
+            int32_t n = length - done < chunk ? length - done : chunk;
             if (!read_c2(drive, raw, samples, start + done, n, &flagged)) {
                 if (done == 0) {
                     /* The drive says it gives them, but will not: plain
@@ -219,10 +220,10 @@ static madrip_status read_direct(madrip_drive *drive, int32_t start,
     if (!buf)
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
 
+    const int32_t chunk = madrip_drive_chunk(drive, DIRECT_CHUNK);
     madrip_status st = MADRIP_OK;
     for (int32_t done = 0; done < length && st == MADRIP_OK;) {
-        int32_t n = length - done < DIRECT_CHUNK ? length - done
-                                                  : DIRECT_CHUNK;
+        int32_t n = length - done < chunk ? length - done : chunk;
         if (cdio_read_audio_sectors(drive->cdio, buf, start + done,
                                     (uint32_t)n) != DRIVER_OP_SUCCESS) {
             if (sh->o->stats)
@@ -309,6 +310,7 @@ static madrip_status open_cdda(madrip_drive *drive, madrip_error *err)
                                 drive->device);
     }
     drive->cdda = cdda;
+    drive->cdda_nsectors = cdda->nsectors;
     return MADRIP_OK;
 }
 
@@ -320,6 +322,11 @@ static madrip_status read_paranoia(madrip_drive *drive, int32_t start,
     if (st != MADRIP_OK)
         return st;
 
+    /* Paranoia reads as many sectors at a time as it took the drive to
+     * take, and no more than the drive's own most. */
+    int most = drive->cdda_nsectors > 0 ? drive->cdda_nsectors
+                                        : MADRIP_MAX_READ_SECTORS;
+    drive->cdda->nsectors = madrip_drive_chunk(drive, most);
     cdrom_paranoia_t *p = cdio_paranoia_init(drive->cdda);
     if (!p)
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,

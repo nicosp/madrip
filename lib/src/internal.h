@@ -50,7 +50,13 @@ struct madrip_drive {
     cdrom_drive_t *cdda;
     madrip_subchannel subchannel; /* found out on first use */
     int c2;                       /* -1 no C2 pointers, 1 yes, 0 not known */
+    int max_read;                 /* sectors per command; 0 the default */
+    int cdda_nsectors;            /* paranoia's own, as it opened */
 };
+
+/* The most sectors a read of @drive asks for, and no more than @chunk:
+ * what a read path takes at most of its own. */
+int madrip_drive_chunk(const madrip_drive *drive, int chunk);
 
 /* printf's formats are C99's: GCC checks MinGW's printf against
  * Microsoft's instead (no %zu) unless told gnu_printf, which is what

@@ -210,6 +210,13 @@ typedef struct madrip_rip_options {
      * configure_opaque; NULL: none known. */
     bool (*drive_offset)(void *opaque, const madrip_drive_info *drive,
                          int32_t *offset);
+    /** The most sectors a read of @p drive asks for at a time
+     * (madrip_drive_set_max_read()): true and *@p sectors if the caller
+     * knows one, for a drive that fails or hangs on madrip's default
+     * (libmadrip-app: its [drive.MODEL] section's max-read).  Called with
+     * configure_opaque when the disc is opened; NULL: none known. */
+    bool (*drive_max_read)(void *opaque, const madrip_drive_info *drive,
+                           int *sectors);
     int paranoia;        /**< MADRIP_PARANOIA_*, or -1: full for drives,
                               off for images */
     int max_retries;     /**< 0: 20 */
