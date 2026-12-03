@@ -1753,14 +1753,16 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
         MADRIP_OK)
         return st;
     if (pub->stats->cache_errors)
-        say(r, MADRIP_LOG_WARNING, "track %d: paranoia found the drive "
-                                   "answering from its cache (%u times): "
-                                   "some of its checks were not of the disc",
+        say(r, MADRIP_LOG_WARNING,
+            "track %d: paranoia found the drive "
+            "answering from its cache (%u times): "
+            "some of its checks were not of the disc",
             n, pub->stats->cache_errors);
     if (pub->stats->skips)
-        say(r, MADRIP_LOG_WARNING, "track %d: %u sectors could not be read "
-                                   "back the same and were skipped: the rip "
-                                   "is not exact",
+        say(r, MADRIP_LOG_WARNING,
+            "track %d: %u sectors could not be read "
+            "back the same and were skipped: the rip "
+            "is not exact",
             n, pub->stats->skips);
     if (r->cb.track_done)
         r->cb.track_done(r->cb.opaque, pub);
@@ -2119,16 +2121,18 @@ static void build_log(const madrip_rip *r, text *t)
         textf(t, "\nTrack %02d\n", d->number);
         for (size_t k = 0; k < d->path_count; k++)
             textf(t, "  File:         %s\n", d->paths[k]);
-        textf(t, "  Read:         %d sectors, %u read errors, %u fixups, "
-                 "%u drift, %u skipped\n",
+        textf(t,
+              "  Read:         %d sectors, %u read errors, %u fixups, "
+              "%u drift, %u skipped\n",
               d->stats->sectors, d->stats->read_errors, d->stats->fixups,
               d->stats->drift, d->stats->skips);
         if (d->speed > 0)
             textf(t, "  Speed:        %.1fx\n", (double)d->speed);
         if (d->stats->cache_errors)
-            textf(t, "  Cache:        paranoia found the drive answering "
-                     "from its cache (%u times): some of its checks were "
-                     "not of the disc\n",
+            textf(t,
+                  "  Cache:        paranoia found the drive answering "
+                  "from its cache (%u times): some of its checks were "
+                  "not of the disc\n",
                   d->stats->cache_errors);
         exact += track_exact(d);
         textf(t, "  CRC32:        %08X\n", d->sums.crc32);
@@ -2163,8 +2167,9 @@ static void build_log(const madrip_rip *r, text *t)
                 textf(t, ": not in the database\n");
         }
         if (d->plain && !d->plain_failed)
-            textf(t, "  Paranoia:     not needed: read plainly%s, and the "
-                     "databases' rips vouch for it\n",
+            textf(t,
+                  "  Paranoia:     not needed: read plainly%s, and the "
+                  "databases' rips vouch for it\n",
                   d->stats->c2 ? ", its C2 pointers flagging no sector" : "");
         else if (d->plain_failed && d->plain_c2_sectors)
             textf(t, "  First read:   plain, CRC32 %08X, C2 pointers "
