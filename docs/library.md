@@ -27,6 +27,13 @@ drives, the TOC and reading. See `lib/include/madrip/madrip.h`. In short:
   ReplayGain, the cue sheet and the log, with callbacks for progress,
   messages, cancelling and each track done. It takes plain options;
   libmadrip-app fills them from the settings;
+- a watch (`madrip/watch.h`) reports discs put in and taken out, and
+  drives plugged in and unplugged, from the system's own notifications
+  (udev's events or the kernel's on Linux, DiskArbitration on macOS,
+  `WM_DEVICECHANGE` on Windows), by the first of the caller's methods
+  that can be had, on a thread of its own. It never polls: where none can
+  be had it fails, saying why, and a caller that wants discs noticed
+  anyway polls itself;
 - the audio goes to a sink callback exactly as read, so encoders and the
   analyses are sinks too: a `madrip_writer` encodes one track to several
   outputs at once, and a `madrip_tee` feeds it, the checksums and the

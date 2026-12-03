@@ -24,12 +24,41 @@ madrip rip -m cdtext                 # CD-Text only, no network
 madrip offset                        # the drive's read offset
 madrip rip --offset 48               # instead of looking it up
 madrip formats                       # formats, providers and options
+madrip watch                         # discs and drives, as they come
+madrip watch --rip --eject           # rip each disc put in, then eject it
 ```
 
 `-p off|overlap|full` sets paranoia (full for drives, off for images, which
 read back the same every time). If paranoia has to skip a sector it cannot
 read back the same, madrip says so and exits with status 3: the rip is not
 exact.
+
+## Watching for discs
+
+`madrip watch` prints each disc put in and taken out, and each drive
+plugged in and unplugged, till Ctrl-C. With `--rip` it rips every disc
+put in as `madrip rip` would, with the same options and settings, one at
+a time (a disc already in when it starts goes first); `--eject` opens the
+tray once each is done, for the next, so a pile of discs needs only
+feeding. `-d` keeps it to one drive. What picks one disc's release or
+tags (`--release`, `--search-artist`, `--search-title`, `--track-tag`) is
+refused with `--rip`: when a disc matches several releases, the one found
+by disc ID is used, as `madrip rip` does without `--release`.
+
+madrip hears of discs from the system, and never polls the drives:
+
+- on Linux, from udev's events, once udev has read the disc; or, where
+  udev is not running or cannot be seen (in a Flatpak), from the kernel's
+  own events, which come a few seconds sooner. Both come from the
+  kernel's polling of the drive, which udev's rules turn on (every 2 s):
+  if a drive's `/sys/block/srN/events_poll_msecs` is 0, there are none,
+  and madrip says so;
+- on macOS, from DiskArbitration; a drive without a disc has no device
+  there, so it is "plugged in" with each disc and "unplugged" with it;
+- on Windows, from the `WM_DEVICECHANGE` messages it sends windows.
+
+Where none can be had, `madrip watch` says why each could not and exits
+with status 4.
 
 ## Read offset and AccurateRip
 
@@ -412,6 +441,13 @@ track's row shows how far it is, its reads and then the writing of its
 files.
 
 **Eject** opens the drive's tray (`madrip eject` on the command line).
+The window notices discs as `madrip watch` does: a disc put in the drive
+chosen (any, with the default drive) is read, if the window is not busy,
+or once it is done; one taken out clears the list; drives plugged in and
+unplugged come and go from the list. **Settings**, Window, **Notice
+discs** lists this system's ways in the order tried (on Linux udev, then
+the kernel's events); none ticked, it does not, and **Refresh** reads a
+disc put in.
 The window comes back as it was left: its size and place, the split
 between the tracks and the log, the columns, and the drive or disc image
 chosen last, kept in `window.ini` beside the configuration file

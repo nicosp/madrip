@@ -19,6 +19,10 @@ built on, `libmadrip`.
   CDs.
 - **A checksummed log**, `madrip verify` to check a rip again later, and
   `madrip repair` to fix a damaged rip from the CTDB's parity data.
+- **Discs noticed as they are put in**, from the system (udev, the
+  kernel, DiskArbitration, Windows), never by polling: the window reads
+  each, and `madrip watch --rip --eject` rips a pile of them, one after
+  another.
 
 madrip is young: its first release is on its way ([NEWS.md](NEWS.md)).
 `libmadrip`'s API may change before 1.0. On Linux it has ripped real

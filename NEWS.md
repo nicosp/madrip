@@ -44,6 +44,8 @@ Windows and macOS.
     disc again;
   - light and dark, its own icons (Lucide's) where the desktop has none;
     a draft Greek translation.
+- **`madrip watch`:** discs and drives as they come; with `--rip`, each
+  disc put in ripped, and with `--eject`, ejected once done, for the next.
 - **Packages:** for Windows a zip and an installer (MSI), for macOS an
   app on a disk image, for Linux a Flatpak; and the source with the
   libraries it needs that are not released yet.
