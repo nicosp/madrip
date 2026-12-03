@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # The public headers, installed; docs/meson.build's reference reads them.
-madrip_app_headers = files('madrip-app.h', 'export.h', 'config.h',
-                           'report.h', 'settings.h')
+madrip_app_headers = files('madrip-app.h', 'export.h', 'after.h',
+                           'config.h', 'report.h', 'settings.h')
 install_headers(madrip_app_headers, subdir: 'madrip-app')

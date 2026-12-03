@@ -382,6 +382,38 @@ against its EDC, and each file (raw or ISO) against the log's CRC32; a
 data track kept as its files is not. A data track not as it was ripped
 makes the exit status 3, as an audio track does.
 
+## After each rip
+
+`--after COMMAND` (or `after = COMMAND` under `[output]`, or **Settings**,
+Output) runs a command after each rip that finishes, through the shell
+(`sh -c`, or `cmd /c` on Windows), `madrip watch --rip`'s too: to import
+the rip into a music library, copy it to a server, or send a
+notification. What the rip made is in the command's environment, never
+pasted into its text, so no tag can change what it does:
+
+| Variable | |
+|---|---|
+| `MADRIP_DIR` | the directory of the log (the first format's) |
+| `MADRIP_LOG`, `MADRIP_CUE` | the log and the cue sheet (empty if none) |
+| `MADRIP_FILES` | every file of the rip's tracks, one a line |
+| `MADRIP_EXIT` | 0, or 3: not every track exact, or one a database contradicts |
+| `MADRIP_TRACKS`, `MADRIP_VERIFIED`, `MADRIP_UNVERIFIED`, `MADRIP_CONTRADICTED` | tracks ripped, and verified by a database or not |
+| `MADRIP_DISCID`, `MADRIP_RELEASE` | MusicBrainz's disc ID, and the release's ID |
+| `MADRIP_ARTIST`, `MADRIP_ALBUM` | the release's album artist and title |
+| `MADRIP_DEVICE` | the drive or image read |
+
+```sh
+madrip rip --after 'beet import -q "$MADRIP_DIR"'
+madrip rip --after '[ "$MADRIP_EXIT" = 0 ] && rsync -a "$MADRIP_DIR" nas:music/'
+```
+
+`madrip` waits for it, and it has the terminal, so it can ask questions;
+its exit status is said if it is not 0, and madrip's own stays the
+rip's. The window runs it without waiting and shows its output in the
+log; it has no terminal there, so a command that asks (as `beet import`
+does without `-q`) gets no answer. Closing the window stops a command
+still running.
+
 ## Repairing a rip
 
 `madrip repair ALBUM.cue -o DIR` repairs a finished rip from the CUETools

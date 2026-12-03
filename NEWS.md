@@ -74,6 +74,10 @@ Windows and macOS.
 - **Adding a disc to MusicBrainz:** for a disc whose ID MusicBrainz does
   not know, its page that adds it, in the messages, the log and
   `madrip lookup`; in the window, Add to MusicBrainz….
+- **A command after each rip:** `--after COMMAND`, what the rip made in
+  its environment (`MADRIP_DIR`, `MADRIP_LOG`, `MADRIP_FILES`,
+  `MADRIP_EXIT`...), never in its text: to import into beets, copy to a
+  server.
 - **The release asked:** `madrip rip` at a terminal lists the releases
   found, where there are several, and asks which tags the disc.
 - **Packages:** for Windows a zip and an installer (MSI), for macOS an

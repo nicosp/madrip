@@ -203,7 +203,7 @@ foreach h : ['core.h', 'madrip.h', 'export.h', 'tags.h', 'encode.h',
              'repair.h', 'version.h']
   public_headers += 'madrip/' + h
 endforeach
-foreach h : ['madrip-app.h', 'export.h', 'config.h', 'report.h',
+foreach h : ['madrip-app.h', 'export.h', 'after.h', 'config.h', 'report.h',
              'settings.h']
   public_headers += 'madrip-app/' + h
 endforeach

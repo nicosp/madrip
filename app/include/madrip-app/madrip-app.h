@@ -16,6 +16,7 @@
 
 #include <madrip/madrip.h>
 #include <madrip-app/export.h>
+#include <madrip-app/after.h>
 #include <madrip-app/config.h>
 #include <madrip-app/report.h>
 #include <madrip-app/settings.h>

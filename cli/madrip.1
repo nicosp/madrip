@@ -246,6 +246,39 @@ or
 .I Unknown Album [DISCID]
 as above).
 .TP
+.BI \-\-after " COMMAND"
+Run
+.I COMMAND
+through the shell
+.RB ( sh ,
+or
+.B cmd
+on Windows) after each rip that finishes, with
+.BR "madrip watch \-\-rip" 's
+too; madrip waits for it, and it has the terminal.
+What the rip made is in its environment, never in its text:
+.B MADRIP_DIR
+(the log's directory),
+.BR MADRIP_LOG ,
+.B MADRIP_CUE
+(empty if none),
+.B MADRIP_FILES
+(the tracks' files, one a line),
+.B MADRIP_EXIT
+(0, or 3 as below),
+.BR MADRIP_TRACKS ,
+.BR MADRIP_VERIFIED ,
+.BR MADRIP_UNVERIFIED ,
+.BR MADRIP_CONTRADICTED ,
+.B MADRIP_DISCID
+(MusicBrainz's),
+.BR MADRIP_RELEASE ,
+.BR MADRIP_ARTIST ,
+.B MADRIP_ALBUM
+(the release's, empty without one) and
+.BR MADRIP_DEVICE .
+Its exit status is said if not 0; madrip's own is the rip's.
+.TP
 .BI \-\-deemphasis " MODE"
 What to do with audio mastered with pre-emphasis, which the TOC or the Q
 sub-channel flags, and few players undo:

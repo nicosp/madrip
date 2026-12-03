@@ -126,6 +126,9 @@ private slots:
     void onExists(const QString &error);
     /* A rip found @drive's read offset from the disc: saved as its own. */
     void onOffsetFound(const madrip_drive_info &drive, int offset);
+    /* [output] after's command, run as the rip finished: its output to
+     * the log as it comes, then how it ended. */
+    void onRunAfter(const QString &command, const QStringList &environment);
     void onChecked(const QString &summary, bool ok);
     /* Ask which rip (and, to repair, where to), then do it. */
     void askVerify();

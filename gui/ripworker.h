@@ -151,6 +151,9 @@ signals:
      * AccurateRip's list): @drive's to keep, as its [drive.MODEL] offset.
      * Before ripped or failed, the session let go. */
     void offsetFound(const madrip_drive_info &drive, int offset);
+    /* A rip done, and [output] after set: @command to run, with
+     * @environment ("NAME=VALUE", madrip_after_environment()'s). */
+    void runAfter(const QString &command, const QStringList &environment);
 
 private:
     static bool onProgress(void *opaque, int track, int32_t done,

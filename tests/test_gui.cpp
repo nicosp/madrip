@@ -1142,6 +1142,7 @@ void TestGui::replaceFiles()
                     "format = pcm\n"
                     "directory = gui-work/replace\n"
                     "naming = %tracknumber%\n"
+                    "after = echo after-ran\n"
                     "[metadata]\n"
                     "providers = cdtext\n"
                     "[verify]\n"
@@ -1161,6 +1162,12 @@ void TestGui::replaceFiles()
     rip->trigger();
     QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
     QVERIFY(QFileInfo::exists(QStringLiteral("gui-work/replace/01.pcm")));
+    /* [output] after: run once the rip is done, its output in the log. */
+    QTRY_VERIFY_WITH_TIMEOUT(log->toPlainText().contains(
+                                 QStringLiteral("echo after-ran: done.")),
+                             20000);
+    /* "Running echo after-ran", its output, and "...: done." */
+    QCOMPARE(log->toPlainText().count(QStringLiteral("after-ran")), 3);
 
     read->trigger();
     QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);

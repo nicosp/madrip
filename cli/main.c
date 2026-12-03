@@ -77,6 +77,7 @@ struct options {
     const char *formats;
     const char *naming;                 /* -n TEMPLATE */
     const char *album_naming;           /* --album-naming TEMPLATE */
+    const char *after;                  /* --after COMMAND */
     const char *settings[MAX_SETTINGS]; /* -O FORMAT:NAME=VALUE */
     int setting_count;
     madrip_tags *tags;                  /* -T KEY=VALUE */
@@ -210,6 +211,9 @@ static void usage(FILE *f)
         "      --album-naming T  the cue sheet's and log's names, next to\n"
         "                        the first track (default: %%album artist%%\n"
         "                        - %%album%%, or Unknown Album [disc ID])\n"
+        "      --after COMMAND   run COMMAND through the shell after each\n"
+        "                        rip, MADRIP_DIR, MADRIP_LOG, MADRIP_FILES\n"
+        "                        and more in its environment\n"
         "      --deemphasis MODE  pre-emphasised audio: auto (the default)\n"
         "                        de-emphasises flagged tracks, never keeps\n"
         "                        them as read, force does every track\n"
@@ -1370,6 +1374,31 @@ static madrip_status ask_release(madrip_rip *rip, madrip_error *err)
     }
 }
 
+/* [output] after, --after: its command, run after the rip, which says
+ * what it made in the command's environment.  Its failing does not
+ * change the rip's exit status: it is said. */
+static void run_after(const struct options *o, const madrip_rip *rip)
+{
+    if (!o->after || !*o->after)
+        return;
+    char **env = madrip_after_environment(rip);
+    if (!env) {
+        fprintf(stderr, "madrip: --after: out of memory\n");
+        return;
+    }
+    if (!o->quiet)
+        fprintf(stderr, "madrip: running %s\n", o->after);
+    fflush(stdout);
+    fflush(stderr);
+    madrip_error err;
+    int status = madrip_after_run(o->after, env, &err);
+    madrip_after_environment_free(env);
+    if (status < 0)
+        fprintf(stderr, "madrip: --after: %s\n", err.message);
+    else if (status)
+        fprintf(stderr, "madrip: %s exited with %d\n", o->after, status);
+}
+
 static int rip_disc(struct options *o, const char *device)
 {
     madrip_error err;
@@ -1496,6 +1525,7 @@ static int rip_disc(struct options *o, const char *device)
         fprintf(stderr, "Verified: %d of %d tracks%s\n", sum.verified,
                 sum.verified + sum.unverified,
                 sum.contradicted ? "; a database contradicts some" : "");
+    run_after(o, rip);
     madrip_rip_free(rip);
     if (keep)
         save_drive_offset(o, &found_drive, found.offset);
@@ -1800,6 +1830,7 @@ static int load_settings(struct options *o)
         {"output", "format", o->formats},
         {"output", "naming", o->naming},
         {"output", "album-naming", o->album_naming},
+        {"output", "after", o->after},
         {"metadata", "providers", o->metadata},
         {"accuraterip", "server", o->accuraterip_server},
         {"verify", "methods", o->verify},
@@ -1877,6 +1908,7 @@ static int load_settings(struct options *o)
     o->formats = madrip_settings_get(st, "output", "format", NULL);
     o->naming = madrip_settings_get(st, "output", "naming", NULL);
     o->album_naming = madrip_settings_get(st, "output", "album-naming", NULL);
+    o->after = madrip_settings_get(st, "output", "after", NULL);
     o->metadata = madrip_settings_get(st, "metadata", "providers", &source);
     o->metadata_by_default = source == MADRIP_SETTING_DEFAULT;
     o->accuraterip_server = madrip_settings_get(st, "accuraterip", "server",
@@ -2197,6 +2229,8 @@ static int run(int argc, char **argv, struct options *o)
             o->settings[o->setting_count++] = v;
         } else if (take(argc, argv, &i, NULL, "--album-naming", &v)) {
             o->album_naming = v;
+        } else if (take(argc, argv, &i, NULL, "--after", &v)) {
+            o->after = v;
         } else if (take(argc, argv, &i, "-n", "--naming", &v)) {
             o->naming = v;
         } else if (take(argc, argv, &i, "-m", "--metadata", &v)) {

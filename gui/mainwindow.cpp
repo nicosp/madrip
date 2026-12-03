@@ -25,6 +25,7 @@
 #include <QEvent>
 #include <QFileInfo>
 #include <QToolButton>
+#include <QProcess>
 #include <QPushButton>
 #include <QFontDatabase>
 #include <QFormLayout>
@@ -482,6 +483,7 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     connect(worker_, &RipWorker::exists, this, &MainWindow::onExists);
     connect(worker_, &RipWorker::offsetFound, this,
             &MainWindow::onOffsetFound);
+    connect(worker_, &RipWorker::runAfter, this, &MainWindow::onRunAfter);
     connect(this, &MainWindow::requestReconfigure, worker_,
             &RipWorker::reconfigure);
     connect(worker_, &RipWorker::reconfigured, this,
@@ -634,6 +636,12 @@ void MainWindow::setUpApplication()
 
 MainWindow::~MainWindow()
 {
+    /* [output] after's commands still running are stopped with the
+     * window, which they no longer report to. */
+    for (QProcess *p : findChildren<QProcess *>(QStringLiteral("after"))) {
+        disconnect(p, nullptr, this, nullptr);
+        delete p;
+    }
     if (worker_)
         worker_->cancel();
     thread_.quit();
@@ -1706,6 +1714,60 @@ void MainWindow::onOffsetFound(const madrip_drive_info &drive, int offset)
                   .arg(name)
                   .arg(QString::fromUtf8(
                       madrip_settings_path(settings_, nullptr))));
+}
+
+void MainWindow::onRunAfter(const QString &command,
+                            const QStringList &environment)
+{
+    auto *p = new QProcess(this);
+    p->setObjectName(QStringLiteral("after"));
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    for (const QString &e : environment) {
+        qsizetype eq = e.indexOf(QLatin1Char('='));
+        if (eq > 0)
+            env.insert(e.left(eq), e.mid(eq + 1));
+    }
+    p->setProcessEnvironment(env);
+    p->setProcessChannelMode(QProcess::MergedChannels);
+#ifdef Q_OS_WIN
+    p->setProgram(qEnvironmentVariable("COMSPEC", QStringLiteral("cmd.exe")));
+    p->setNativeArguments(QStringLiteral("/d /s /c \"%1\"").arg(command));
+#else
+    p->setProgram(QStringLiteral("/bin/sh"));
+    p->setArguments({QStringLiteral("-c"), command});
+#endif
+    connect(p, &QProcess::readyRead, this, [this, p] {
+        while (p->canReadLine())
+            onMessage(MADRIP_LOG_INFO,
+                      QString::fromLocal8Bit(p->readLine()).trimmed());
+    });
+    connect(p, &QProcess::finished, this,
+            [this, p, command](int code, QProcess::ExitStatus how) {
+                QString rest = QString::fromLocal8Bit(p->readAll()).trimmed();
+                if (!rest.isEmpty())
+                    onMessage(MADRIP_LOG_INFO, rest);
+                if (how != QProcess::NormalExit)
+                    onMessage(MADRIP_LOG_WARNING,
+                              tr("%1 stopped: %2").arg(command, p->errorString()));
+                else if (code)
+                    onMessage(MADRIP_LOG_WARNING,
+                              tr("%1 exited with %2").arg(command).arg(code));
+                else
+                    onMessage(MADRIP_LOG_INFO, tr("%1: done.").arg(command));
+                p->deleteLater();
+            });
+    connect(p, &QProcess::errorOccurred, this,
+            [this, p, command](QProcess::ProcessError e) {
+                if (e != QProcess::FailedToStart)
+                    return;
+                onMessage(MADRIP_LOG_WARNING, tr("Cannot run %1: %2")
+                                                  .arg(command, p->errorString()));
+                p->deleteLater();
+            });
+    onMessage(MADRIP_LOG_INFO, tr("Running %1").arg(command));
+    p->start();
+    /* No terminal to answer it: what it reads ends at once. */
+    p->closeWriteChannel();
 }
 
 void MainWindow::onExists(const QString &error)

@@ -17,6 +17,7 @@
 #include <madrip/rip.h>
 #include <madrip/verify.h>
 #include <madrip/repair.h>
+#include <madrip-app/after.h>
 #include <madrip-app/settings.h>
 #include <madrip-app/report.h>
 
@@ -453,10 +454,24 @@ void RipWorker::rip(const QVector<int> &tracks, const TagEdits &edits)
     if (s.log_path)
         summary += tr("; log: %1").arg(QString::fromUtf8(s.log_path));
     bool exact = s.exact == s.tracks && !s.data_misread;
+    /* [output] after: its command, for the window to run, with what the
+     * rip made, while the session still knows it. */
+    QString after = QString::fromUtf8(
+        madrip_settings_get(settings_, "output", "after", nullptr));
+    QStringList afterEnv;
+    if (!after.trimmed().isEmpty()) {
+        if (char **env = madrip_after_environment(rip_)) {
+            for (char **v = env; *v; v++)
+                afterEnv << QString::fromUtf8(*v);
+            madrip_after_environment_free(env);
+        }
+    }
     closeSession();
     if (keep)
         emit offsetFound(drive, int(found.offset));
     emit ripped(summary, exact);
+    if (!after.trimmed().isEmpty() && !afterEnv.isEmpty())
+        emit runAfter(after, afterEnv);
 }
 
 void RipWorker::ripOverwriting(const QVector<int> &tracks,

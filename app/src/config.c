@@ -796,6 +796,11 @@ static const madrip_config_key schema[] = {
      "tracks' files, or whose log, are there already is not ripped, and "
      "the files are left as they were: two discs no database knows are "
      "named alike."},
+    {"output", "after", MADRIP_CONFIG_STRING, NULL, 0, 0, "", "--after",
+     "A command run after each rip, through the shell (sh, or cmd on "
+     "Windows): what the rip made is in its environment, MADRIP_DIR, "
+     "MADRIP_LOG, MADRIP_CUE, MADRIP_FILES, MADRIP_EXIT and more, never in "
+     "the command's text.  None if empty."},
     {"output", "resume", MADRIP_CONFIG_BOOL, NULL, 0, 0, "false",
      "--resume, --no-resume",
      "Go on with a rip that was stopped: a track whose files are there "

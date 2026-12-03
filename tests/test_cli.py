@@ -6,6 +6,7 @@ test_cli.py MADRIP DISC.cue DISC.bin WORKDIR [FLAC [METAFLAC]]
 FLAC and METAFLAC, the reference tools, are optional: given, they check
 madrip's FLAC files independently of the libFLAC madrip links."""
 
+import json
 import os
 import re
 import shutil
@@ -521,6 +522,48 @@ def check_verify_none(madrip, cue, work):
         assert b'verify' in p.stderr, p.stderr
 
 
+def check_after(madrip, cue, work):
+    """--after: the command run after the rip, through the shell, what the
+    rip made in its environment; its failure said, the rip's status kept."""
+    out = os.path.join(work, 'after')
+    seen = os.path.join(work, 'after-seen.json')
+    script = os.path.join(work, 'after.py')
+    write_text(script, 'import json, os, sys\n'
+                       'json.dump({k: v for k, v in os.environ.items()\n'
+                       '           if k.startswith("MADRIP_")},\n'
+                       '          open(sys.argv[1], "w", encoding="utf-8"))\n')
+    command = f'"{sys.executable}" "{script}" "{seen}"'
+    p = run(madrip, 'rip', '-m', 'none', '--verify', 'none', '-f', 'pcm,wav',
+            '-n', '%tracknumber%', '-d', cue, '-o', out, '--after', command)
+    assert f'madrip: running {command}'.encode() in p.stderr, p.stderr
+    with open(seen, encoding='utf-8') as f:
+        env = json.load(f)
+    log = os.path.join(out, 'pcm', f'Unknown Artist - {UA}.log')
+    assert env['MADRIP_EXIT'] == '0', env
+    assert env['MADRIP_TRACKS'] == '3', env
+    same = os.path.normpath  # madrip's paths are /-separated everywhere
+    assert same(env['MADRIP_LOG']) == same(log), (env, log)
+    assert same(env['MADRIP_DIR']) == same(os.path.join(out, 'pcm')), env
+    assert same(env['MADRIP_CUE']) == same(log[:-4] + '.cue'), env
+    files = [same(f) for f in env['MADRIP_FILES'].split('\n')]
+    assert len(files) == 6 and same(os.path.join(out, 'wav', '03.wav')) in \
+        files, files
+    assert env['MADRIP_DISCID'] == 'KG.NY06lnFMeS7Ks1mw0UPzgJX4-', env
+    assert env['MADRIP_RELEASE'] == '' and env['MADRIP_ALBUM'] == '', env
+    assert env['MADRIP_DEVICE'] == cue, env
+    assert env['MADRIP_VERIFIED'] == '0' and env['MADRIP_UNVERIFIED'] == '0'
+    # A command that fails is said; the rip's status is its own.
+    p = run(madrip, 'rip', '-m', 'none', '--verify', 'none', '-f', 'pcm',
+            '-t', '1', '--overwrite', '-n', '%tracknumber%', '-d', cue,
+            '-o', out, '--after', 'exit 5')
+    assert b'exit 5 exited with 5' in p.stderr, p.stderr
+    # Not run for a rip that did not happen.
+    p = run(madrip, 'rip', '-m', 'none', '--verify', 'none', '-f', 'pcm',
+            '-t', '1', '-n', '%tracknumber%', '-d', cue, '-o', out,
+            '--after', 'exit 5', expect=1)
+    assert b'exited with' not in p.stderr, p.stderr
+
+
 def check_watch(madrip, cue):
     """madrip watch: its options only where they belong; started, it says
     how it watches, and Ctrl-C stops it (where Python can send one).  No
@@ -823,6 +866,7 @@ def main():
     check_deemphasis(madrip, cue, work, track_bytes)
     check_track_tags(madrip, cue, work)
     check_verify_none(madrip, cue, work)
+    check_after(madrip, cue, work)
     check_stale_reads(madrip, cue, work)
     check_data_tracks(madrip, cue, work)
     check_silent(madrip, cue, work, track_bytes)
