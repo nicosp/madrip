@@ -411,6 +411,11 @@ void RipWorker::rip(const QVector<int> &tracks, const TagEdits &edits)
             selected[n] = true;
     madrip_error err;
     madrip_status st = madrip_rip_run(rip_, selected, &err);
+    if (st == MADRIP_ERR_EXISTS) {
+        /* Nothing read: the session can run again, overwriting. */
+        emit exists(QString::fromUtf8(err.message));
+        return;
+    }
     if (st != MADRIP_OK) {
         closeSession();
         emit failed(QString::fromUtf8(err.message),
@@ -436,6 +441,23 @@ void RipWorker::rip(const QVector<int> &tracks, const TagEdits &edits)
     bool exact = s.exact == s.tracks && !s.data_misread;
     closeSession();
     emit ripped(summary, exact);
+}
+
+void RipWorker::ripOverwriting(const QVector<int> &tracks,
+                               const TagEdits &edits)
+{
+    if (!rip_) {
+        emit failed(tr("Read the disc first."), false);
+        return;
+    }
+    options_.overwrite = true;
+    madrip_error err;
+    if (madrip_rip_set_options(rip_, &options_, &err) != MADRIP_OK) {
+        closeSession();
+        emit failed(QString::fromUtf8(err.message), false);
+        return;
+    }
+    rip(tracks, edits);
 }
 
 /* ------------------------------------------------------------------ */

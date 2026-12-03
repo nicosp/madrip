@@ -460,6 +460,9 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     connect(this, &MainWindow::requestRead, worker_, &RipWorker::readDisc);
     connect(this, &MainWindow::requestChoose, worker_, &RipWorker::choose);
     connect(this, &MainWindow::requestRip, worker_, &RipWorker::rip);
+    connect(this, &MainWindow::requestRipOverwriting, worker_,
+            &RipWorker::ripOverwriting);
+    connect(worker_, &RipWorker::exists, this, &MainWindow::onExists);
     connect(this, &MainWindow::requestReconfigure, worker_,
             &RipWorker::reconfigure);
     connect(worker_, &RipWorker::reconfigured, this,
@@ -1034,11 +1037,14 @@ void MainWindow::readDisc()
     statusBar()->showMessage(tr("Reading the disc…"));
     showPlaceholder(tr("Reading the disc…"));
     progress_->setRange(0, 0); /* busy, for as long as it takes */
-    emit requestRead(drives_->currentData().toString());
+    reading_ = true;
+    readDevice_ = drives_->currentData().toString();
+    emit requestRead(readDevice_);
 }
 
 void MainWindow::onDiscRead(const DiscInfo &disc)
 {
+    reading_ = false;
     disc_ = disc;
     canRip_ = true;
     fillReleases();
@@ -1576,6 +1582,8 @@ void MainWindow::onRipped(const QString &summary, bool exact)
 
 void MainWindow::onFailed(const QString &error, bool cancelled)
 {
+    bool read = reading_;
+    reading_ = false;
     setBusy(false);
     if (table_->rowCount() == 0)
         showPlaceholder(cancelled ? tr("Insert an audio CD, or open a disc "
@@ -1597,7 +1605,41 @@ void MainWindow::onFailed(const QString &error, bool cancelled)
     } else if (bulkRipping_) {
         bulkFailed_++;
         bulkFinished();
+    } else if (bulk_ && read && !cancelled) {
+        /* Not a disc it can read: the next, all the same. */
+        onMessage(MADRIP_LOG_WARNING,
+                  tr("Bulk Rip: the disc could not be read."));
+        bulkFailed_++;
+        bulkFinished();
     }
+}
+
+void MainWindow::onExists(const QString &error)
+{
+    if (bulkRipping_) {
+        onFailed(error, false); /* counted, and the tray opened */
+        return;
+    }
+    QMessageBox box(QMessageBox::Question, tr("Files there already"),
+                    tr("The rip's files are there already: nothing was "
+                       "read.\n\n%1\n\nWrite over them?")
+                        .arg(error),
+                    QMessageBox::Yes | QMessageBox::No, this);
+    box.setObjectName(QStringLiteral("replaceDialog"));
+    box.setDefaultButton(QMessageBox::No);
+    if (box.exec() == QMessageBox::Yes) {
+        onMessage(MADRIP_LOG_INFO,
+                  tr("Writing over the files there already."));
+        statusBar()->showMessage(tr("Ripping…"));
+        emit requestRipOverwriting(ripTracks_, edits());
+        return;
+    }
+    /* The session is kept: another naming in Settings, and Rip again. */
+    canRip_ = true;
+    onFailed(error, false);
+    statusBar()->showMessage(tr("Not ripped: the files are there already. "
+                                "Settings, Output, changes their names, "
+                                "or writes over them."));
 }
 
 /* ------------------------------------------------------------------ */
@@ -1768,8 +1810,10 @@ void MainWindow::bulkFinished()
     if (!bulk_)
         return;
     /* The drive it was read from, the default drive chosen or not. */
-    QString device = disc_.device.isEmpty() ? drives_->currentData().toString()
-                                            : disc_.device;
+    QString device = !disc_.device.isEmpty() ? disc_.device
+                     : !readDevice_.isEmpty()
+                         ? readDevice_
+                         : drives_->currentData().toString();
     /* A disc image has no tray. */
     if (bulkEject_ && !busy_ && !QFileInfo(device).isFile())
         QTimer::singleShot(0, this, [this, device] {

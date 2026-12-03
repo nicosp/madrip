@@ -20,6 +20,7 @@
 #include <QFileInfo>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSpinBox>
@@ -68,6 +69,8 @@ private slots:
     void verifyAndRepair();
     void discNotices();
     void bulkRip();
+    void bulkSkipAndUnreadable();
+    void replaceFiles();
 };
 
 static void writeFile(const QString &path, const QByteArray &text)
@@ -1057,6 +1060,126 @@ void TestGui::bulkRip()
     QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
     QTest::qWait(200);
     QVERIFY(rip->isEnabled()); /* not ripping */
+}
+
+/* Bulk Rip: a disc skipped at the release question, and one that cannot
+ * be read, each counted as not ripped, and Bulk Rip going on. */
+void TestGui::bulkSkipAndUnreadable()
+{
+    QString conf = QStringLiteral("gui-work/bulk2.conf");
+    writeFile(conf, "[output]\n"
+                    "format = pcm\n"
+                    "directory = gui-work/bulk2\n"
+                    "naming = %tracknumber%\n"
+                    "[metadata]\n"
+                    "providers = cdtext\n"
+                    "[verify]\n"
+                    "methods = none\n");
+    QString broken = QStringLiteral("gui-work/broken.cue");
+    writeFile(broken, "FILE \"nowhere.bin\" BINARY\n  TRACK 01 AUDIO\n");
+    MainWindow w(conf);
+    w.show();
+    auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
+    auto *release = w.findChild<QComboBox *>(QStringLiteral("release"));
+    auto *read = w.findChild<QAction *>(QStringLiteral("read"));
+    auto *rip = w.findChild<QAction *>(QStringLiteral("rip"));
+    auto *log = w.findChild<QPlainTextEdit *>(QStringLiteral("log"));
+    QVERIFY(drives && release && read && rip && log);
+    drives->addItem(QStringLiteral("disc.cue"), image);
+    drives->setCurrentIndex(drives->count() - 1);
+    read->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
+
+    /* Skipped: no release, as asked. */
+    release->setCurrentIndex(0);
+    bool asked = false;
+    whenAsked(QStringLiteral("releaseDialog"), [&asked](QDialog *d) {
+        asked = true;
+        d->reject();
+    });
+    w.startBulk(true, true);
+    QVERIFY(asked);
+    auto *status = w.findChild<QLabel *>(QStringLiteral("bulkStatus"));
+    QVERIFY(status);
+    QCOMPARE(status->text(), QStringLiteral("Bulk Rip: 0 ripped, 1 not"));
+    QVERIFY(log->toPlainText().contains(
+        QStringLiteral("Bulk Rip: the disc was skipped.")));
+    QVERIFY(!QFileInfo::exists(QStringLiteral("gui-work/bulk2/01.pcm")));
+
+    /* A disc that cannot be read: counted, and Bulk Rip goes on. */
+    drives->addItem(QStringLiteral("broken.cue"), broken);
+    drives->setCurrentIndex(drives->count() - 1);
+    QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 20000);
+    read->trigger();
+    QTRY_COMPARE_WITH_TIMEOUT(
+        status->text(), QStringLiteral("Bulk Rip: 0 ripped, 2 not"), 20000);
+    QVERIFY(log->toPlainText().contains(
+        QStringLiteral("Bulk Rip: the disc could not be read.")));
+    QVERIFY(w.bulk());
+    w.endBulk();
+}
+
+/* A rip whose files are there: asked whether to write over them.  No
+ * leaves Rip to try again, the session kept; yes rips over them, the
+ * tags typed over kept. */
+void TestGui::replaceFiles()
+{
+    QString conf = QStringLiteral("gui-work/replace.conf");
+    writeFile(conf, "[output]\n"
+                    "format = pcm\n"
+                    "directory = gui-work/replace\n"
+                    "naming = %tracknumber%\n"
+                    "[metadata]\n"
+                    "providers = cdtext\n"
+                    "[verify]\n"
+                    "methods = none\n");
+    MainWindow w(conf);
+    w.show();
+    auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
+    auto *read = w.findChild<QAction *>(QStringLiteral("read"));
+    auto *rip = w.findChild<QAction *>(QStringLiteral("rip"));
+    auto *log = w.findChild<QPlainTextEdit *>(QStringLiteral("log"));
+    auto *album = w.findChild<QLineEdit *>(QStringLiteral("album"));
+    QVERIFY(drives && read && rip && log && album);
+    drives->addItem(QStringLiteral("disc.cue"), image);
+    drives->setCurrentIndex(drives->count() - 1);
+    read->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
+    rip->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
+    QVERIFY(QFileInfo::exists(QStringLiteral("gui-work/replace/01.pcm")));
+
+    read->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
+    album->setText(QStringLiteral("Typed Over"));
+    bool asked = false;
+    whenAsked(QStringLiteral("replaceDialog"), [&asked](QDialog *d) {
+        asked = true;
+        static_cast<QMessageBox *>(d)->button(QMessageBox::No)->click();
+    });
+    rip->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(asked, 20000);
+    QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
+    QVERIFY(log->toPlainText().contains(QStringLiteral("is there already")));
+    QCOMPARE(album->text(), QStringLiteral("Typed Over"));
+
+    asked = false;
+    whenAsked(QStringLiteral("replaceDialog"), [&asked](QDialog *d) {
+        asked = true;
+        static_cast<QMessageBox *>(d)->button(QMessageBox::Yes)->click();
+    });
+    rip->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(asked, 20000);
+    QTRY_VERIFY_WITH_TIMEOUT(
+        w.statusBar()->currentMessage().startsWith(QStringLiteral("Done")),
+        30000);
+    QVERIFY(log->toPlainText().contains(
+        QStringLiteral("Writing over the files there already.")));
+    /* The log named with the album typed over. */
+    QCOMPARE(QDir(QStringLiteral("gui-work/replace"))
+                 .entryList({QStringLiteral("* - Typed Over.log")})
+                 .size(),
+             1);
 }
 
 int main(int argc, char **argv)

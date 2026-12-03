@@ -87,6 +87,8 @@ public:
     void requestRead(const QString &device);
     void requestChoose(int index);
     void requestRip(const QVector<int> &tracks, const TagEdits &edits);
+    void requestRipOverwriting(const QVector<int> &tracks,
+                               const TagEdits &edits);
     void requestReconfigure();
     void requestEject(const QString &device);
     void requestSearch(const QString &artist, const QString &title);
@@ -117,6 +119,9 @@ private slots:
     void onTrackDone(const TrackResult &track);
     void onRipped(const QString &summary, bool exact);
     void onFailed(const QString &error, bool cancelled);
+    /* The rip refused, its files there already: write over them, if
+     * asked to (not in Bulk Rip, which goes on to the next disc). */
+    void onExists(const QString &error);
     void onChecked(const QString &summary, bool ok);
     /* Ask which rip (and, to repair, where to), then do it. */
     void askVerify();
@@ -214,6 +219,8 @@ private:
     bool bulk_ = false;            /* Bulk Rip on */
     bool bulkEject_ = true;        /* its tray opened after each disc */
     bool bulkRipping_ = false;     /* a disc of Bulk Rip's being ripped */
+    bool reading_ = false;         /* a disc being read (readDisc()) */
+    QString readDevice_;           /* the drive read, as chosen then */
     int bulkDone_ = 0, bulkFailed_ = 0;
     QLabel *bulkLabel_ = nullptr;  /* "Bulk Rip: 2 discs", in the status bar */
 };

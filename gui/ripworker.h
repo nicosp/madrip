@@ -99,6 +99,8 @@ public slots:
     /* Rip the tracks numbered, with @edits over the release's tags, then
      * let the session go: trackDone for each, then ripped or failed. */
     void rip(const QVector<int> &tracks, const TagEdits &edits);
+    /* rip(), writing over the files there already, after exists. */
+    void ripOverwriting(const QVector<int> &tracks, const TagEdits &edits);
     /* The settings changed (and were read again): the session takes them,
      * keeping the disc, its releases and the tags edited; reconfigured,
      * or, where they will not do, the session let go and why. */
@@ -135,6 +137,10 @@ signals:
     /* verifyRip's or repairRip's verdict: @ok, all is well. */
     void checked(const QString &summary, bool ok);
     void failed(const QString &error, bool cancelled);
+    /* rip() refused, its files there already (@error says which): the
+     * session kept, for ripOverwriting(), or let go by readDisc() or
+     * eject(). */
+    void exists(const QString &error);
 
 private:
     static bool onProgress(void *opaque, int track, int32_t done,
