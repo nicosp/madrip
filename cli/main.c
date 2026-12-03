@@ -1367,8 +1367,12 @@ static int rip_disc(struct options *o, const char *device)
         st = madrip_rip_run(rip, o->tracks ? selected : NULL, &err);
     if (report.show && report.last_percent >= 0)
         fprintf(stderr, "\r");
-    if (st != MADRIP_OK) {
+    if (st == MADRIP_ERR_EXISTS)
+        fprintf(stderr, "madrip: %s; --overwrite writes over them\n",
+                err.message);
+    else if (st != MADRIP_OK)
         fprintf(stderr, "madrip: %s\n", err.message);
+    if (st != MADRIP_OK) {
         madrip_rip_free(rip);
         return exit_status(st);
     }

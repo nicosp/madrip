@@ -374,9 +374,15 @@ static void test_kept(madrip_ctx *ctx)
         CHECK(strstr(err.message, "rip-work/whole/01.pcm is there already "
                                   "(and 3 more of the rip's files)"));
         CHECK(s.progress == 0);
+        /* Refused before reading: the session runs again, overwriting. */
+        o.overwrite = true;
+        CHECK_OK(madrip_rip_set_options(rip, &o, &err), err);
+        CHECK_OK(madrip_rip_run(rip, NULL, &err), err);
+        CHECK(s.progress > 0);
         madrip_rip_free(rip);
     }
     /* One file for the disc, which is not there; its log is. */
+    o.overwrite = false;
     o.single_file = true;
     CHECK_NEW(rip, madrip_rip_new(ctx, &o, &cb, &err), err);
     if (rip) {
@@ -387,6 +393,28 @@ static void test_kept(madrip_ctx *ctx)
         madrip_rip_free(rip);
     }
     CHECK(!exists("rip-work/whole/Unknown Artist - Given.pcm"));
+    /* Some tracks, named otherwise: only their log, named for them, is
+     * there already. */
+    o.single_file = false;
+    bool two[MADRIP_MAX_TRACKS + 1] = {false};
+    two[2] = true;
+    for (int pass = 0; pass < 2; pass++) {
+        o.naming = pass ? "b%tracknumber%" : "a%tracknumber%";
+        o.overwrite = pass == 0;
+        CHECK_NEW(rip, madrip_rip_new(ctx, &o, &cb, &err), err);
+        if (!rip)
+            break;
+        CHECK_OK(madrip_rip_open(rip, &err), err);
+        if (pass == 0) {
+            CHECK_OK(madrip_rip_run(rip, two, &err), err);
+        } else {
+            CHECK(madrip_rip_run(rip, two, &err) == MADRIP_ERR_EXISTS);
+            CHECK(strstr(err.message, "rip-work/whole/Unknown Artist - Given "
+                                      "(track 2).log is there already: "));
+            CHECK(!exists("rip-work/whole/b02.pcm"));
+        }
+        madrip_rip_free(rip);
+    }
     madrip_tags_free(tags);
 }
 

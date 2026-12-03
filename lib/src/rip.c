@@ -1067,9 +1067,8 @@ static madrip_status fetch_cover(madrip_rip *r, madrip_error *err)
     return MADRIP_OK;
 }
 
-/* The cover beside the log, in @dir. */
-/* The front cover beside the rip; for some of the tracks (@partial),
- * only where there is none yet: a whole rip's stays. */
+/* The front cover beside the rip, in @dir: only where there is none yet
+ * (a whole rip's, or one put there), unless overwrite. */
 static madrip_status save_cover(madrip_rip *r, const char *dir, bool partial,
                                 madrip_error *err)
 {
@@ -1082,9 +1081,13 @@ static madrip_status save_cover(madrip_rip *r, const char *dir, bool partial,
     if (!path)
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     snprintf(path, n, "%s/%s.%s", dir, r->o.cover_file, ext);
-    FILE *there = partial ? madrip_fopen(path, "rb") : NULL;
+    /* One there already (a rip's of some of the tracks, or the user's
+     * own) is kept, unless overwrite. */
+    FILE *there = partial || !r->o.overwrite ? madrip_fopen(path, "rb") : NULL;
     if (there) {
         fclose(there);
+        if (!partial)
+            say(r, MADRIP_LOG_INFO, "%s is there already: kept", path);
         free(path);
         return MADRIP_OK;
     }
@@ -2644,20 +2647,11 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
 /* " (track 56)", " (tracks 3, 7-9, 56)": the tracks a rip of some of
  * them took, for its log's name, so that it leaves a whole rip's log
  * be.  " (14 tracks)" where the list would make too long a file name. */
-static char *tracks_note(const madrip_rip *r, size_t name_len)
+static char *tracks_note_of(const bool *took, size_t name_len)
 {
-    bool took[MADRIP_MAX_TRACKS + 1] = {false};
     int count = 0;
-    for (int i = 0; i < r->ripped_count; i++)
-        if (r->ripped[i].pub.number > 0 && !took[r->ripped[i].pub.number]) {
-            took[r->ripped[i].pub.number] = true;
-            count++;
-        }
-    for (int i = 0; i < r->data_count; i++)
-        if (!took[r->data[i].pub.number]) {
-            took[r->data[i].pub.number] = true;
-            count++;
-        }
+    for (int n = 1; n <= MADRIP_MAX_TRACKS; n++)
+        count += took[n];
     text t = {0};
     textf(&t, " (track%s ", count == 1 ? "" : "s");
     bool first = true;
@@ -2685,6 +2679,16 @@ static char *tracks_note(const madrip_rip *r, size_t name_len)
         return NULL;
     }
     return t.s;
+}
+
+static char *tracks_note(const madrip_rip *r, size_t name_len)
+{
+    bool took[MADRIP_MAX_TRACKS + 1] = {false};
+    for (int i = 0; i < r->ripped_count; i++)
+        took[r->ripped[i].pub.number] = r->ripped[i].pub.number > 0;
+    for (int i = 0; i < r->data_count; i++)
+        took[r->data[i].pub.number] = true;
+    return tracks_note_of(took, name_len);
 }
 
 static madrip_status write_reports(madrip_rip *r, bool whole,
@@ -2855,11 +2859,23 @@ static void note_taken(struct taken *t, char *path)
     }
 }
 
+/* @dir/@name@suffix, noted if it is there. */
+static void note_taken_in(struct taken *t, const char *dir, const char *name,
+                          const char *suffix)
+{
+    size_t n = strlen(dir) + strlen(name) + strlen(suffix) + 2;
+    char *path = malloc(n);
+    if (path)
+        snprintf(path, n, "%s/%s%s", dir, name, suffix);
+    note_taken(t, path);
+}
+
 /* The files the rip would write, refused if any is there already (unless
  * overwrite), before anything is read: two discs no database knows are
- * named alike.  The tracks' (or the one file's), and a whole rip's log
- * beside the first; not a hidden track's or a data track's, named as
- * those are. */
+ * named alike.  Each chosen track's in each format (or the one file),
+ * the hidden track's if there may be one, each data track's however it
+ * ends up kept, and the log beside the first, named for the tracks if
+ * they are some.  Not the cover, which save_cover() leaves be. */
 static madrip_status check_unwritten(madrip_rip *r, const bool *chosen,
                                      bool whole, madrip_error *err)
 {
@@ -2867,45 +2883,101 @@ static madrip_status check_unwritten(madrip_rip *r, const bool *chosen,
         return MADRIP_OK;
     char *name = NULL;
     madrip_status st = album_file_name(r, &name, err);
+    if (st != MADRIP_OK)
+        return st;
+    /* Some tracks: the log's name says which, as write_reports() has it. */
+    char *log_name = NULL;
+    if (!whole) {
+        bool took[MADRIP_MAX_TRACKS + 1] = {false};
+        bool data = r->o.data_tracks != MADRIP_DATA_NONE;
+        for (int n = 1; n <= MADRIP_MAX_TRACKS; n++) {
+            const madrip_track *t = madrip_toc_track(&r->toc, n);
+            took[n] = chosen[n] && t && (t->audio || data);
+        }
+        char *note = tracks_note_of(took, strlen(name));
+        size_t n = note ? strlen(name) + strlen(note) + 1 : 0;
+        if (note && (log_name = malloc(n)))
+            snprintf(log_name, n, "%s%s", name, note);
+        free(note);
+        if (!log_name) {
+            free(name);
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        }
+    }
+    /* Track 0, ripped (and kept unless silent) with track 1. */
+    const madrip_track *first = &r->toc.tracks[0];
+    bool hidden = !r->o.single_file && r->toc.track_count && first->audio &&
+                  first->start > 0 && first->number == r->first_audio &&
+                  chosen[first->number];
     struct taken taken = {NULL, 0};
+    char *data_dir = NULL; /* beside the first format's log */
     for (size_t i = 0; i < r->output_count && st == MADRIP_OK; i++) {
         const madrip_encoder_info *enc = madrip_output_encoder(r->outputs[i]);
-        char *first = NULL;
+        char *beside = NULL; /* the first file: the log goes beside it */
         if (r->o.single_file) {
             size_t n =
                 strlen(r->dirs[i]) + strlen(name) + strlen(enc->extension) + 3;
-            if ((first = malloc(n)))
-                snprintf(first, n, "%s/%s.%s", r->dirs[i], name,
+            if ((beside = malloc(n)))
+                snprintf(beside, n, "%s/%s.%s", r->dirs[i], name,
                          enc->extension);
-            note_taken(&taken, first ? madrip_strdup(first) : NULL);
+            note_taken(&taken, beside ? madrip_strdup(beside) : NULL);
         }
-        for (int n = 1;
+        for (int n = hidden ? 0 : 1;
              n <= MADRIP_MAX_TRACKS && !r->o.single_file && st == MADRIP_OK;
              n++) {
+            madrip_track zero = {0};
             const madrip_track *t = madrip_toc_track(&r->toc, n);
-            if (!chosen[n] || !t->audio)
+            if (n == 0) {
+                zero.number = 0;
+                zero.audio = true;
+                t = &zero;
+            } else if (!chosen[n] || !t->audio) {
                 continue;
+            }
             madrip_tags *tags = track_tags(r, t);
+            if (tags && n == 0 && !madrip_tags_get(tags, "TITLE") &&
+                !madrip_tags_set(tags, "TITLE", "Hidden track")) {
+                madrip_tags_free(tags);
+                tags = NULL;
+            }
             char *path = NULL;
             st = tags ? track_path(r, i, tags, &path, err)
                       : madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
                                          "out of memory");
             madrip_tags_free(tags);
-            if (st == MADRIP_OK && !first)
-                first = madrip_strdup(path);
+            if (st == MADRIP_OK && n > 0 && !beside)
+                beside = madrip_strdup(path);
             note_taken(&taken, path);
         }
-        if (st == MADRIP_OK && whole && first) {
-            char *dir = dir_of(first);
-            size_t n = dir ? strlen(dir) + strlen(name) + 6 : 0;
-            char *log = dir ? malloc(n) : NULL;
-            if (log)
-                snprintf(log, n, "%s/%s.log", dir, name);
+        char *dir = beside ? dir_of(beside) : NULL;
+        if (st == MADRIP_OK && dir)
+            note_taken_in(&taken, dir, log_name ? log_name : name, ".log");
+        if (i == 0)
+            data_dir = dir;
+        else
             free(dir);
-            note_taken(&taken, log);
-        }
-        free(first);
+        free(beside);
     }
+    /* Data tracks: raw, an ISO, or a directory, as they turn out. */
+    if (!data_dir && st == MADRIP_OK)
+        data_dir = album_dir(r);
+    for (int n = 1; n <= MADRIP_MAX_TRACKS && st == MADRIP_OK && data_dir &&
+                    r->o.data_tracks != MADRIP_DATA_NONE;
+         n++) {
+        const madrip_track *t = madrip_toc_track(&r->toc, n);
+        if (!chosen[n] || !t || t->audio)
+            continue;
+        char suffix[32];
+        for (int k = 0; k < 3; k++) {
+            snprintf(suffix, sizeof(suffix), " - Track %02d%s", n,
+                     k == 0   ? ".bin"
+                     : k == 1 ? ".iso"
+                              : "");
+            note_taken_in(&taken, data_dir, name, suffix);
+        }
+    }
+    free(data_dir);
+    free(log_name);
     free(name);
     if (st == MADRIP_OK && taken.first) {
         char more[48] = "";
@@ -2929,8 +3001,9 @@ madrip_status madrip_rip_run(madrip_rip *r, const bool *selected,
     if (r->ran)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "this rip has been run already");
-    r->ran = true;
 
+    /* What is refused before anything is read leaves the session to run
+     * again: another selection, or overwrite set. */
     bool chosen[MADRIP_MAX_TRACKS + 1] = {false};
     int count = 0;
     for (int n = 1; n <= MADRIP_MAX_TRACKS; n++) {
@@ -2972,6 +3045,7 @@ madrip_status madrip_rip_run(madrip_rip *r, const bool *selected,
     madrip_status st = check_unwritten(r, chosen, whole_chosen, err);
     if (st != MADRIP_OK)
         return st;
+    r->ran = true;
     for (size_t i = 0; i < r->output_count && !r->to_stdout; i++) {
         char *dot = join_dir(r->dirs[i], ".");
         st = dot ? madrip_path_make_parents(dot, err) : MADRIP_ERR_NO_MEMORY;

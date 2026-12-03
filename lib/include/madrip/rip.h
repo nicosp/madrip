@@ -243,10 +243,10 @@ typedef struct madrip_rip_options {
     /** The cue sheet's and log's; NULL: MADRIP_TEMPLATE_ALBUM_DEFAULT. */
     const char *album_naming;
     /** Write over files already there.  Without it (the default), a rip
-     * whose tracks' files, or one file, or whose whole rip's log, are
-     * there already is refused before anything is read
-     * (MADRIP_ERR_EXISTS): two discs found in no database are named
-     * alike. */
+     * any of whose files is there already (a track's, the one file's, the
+     * hidden track's, a data track's, or its log) is refused before
+     * anything is read (MADRIP_ERR_EXISTS): two discs found in no
+     * database are named alike.  A cover image already there is kept. */
     bool overwrite;
     /** One file per format for the whole disc, named by @p album_naming,
      * beside its cue sheet and log, instead of one per track: from what
@@ -415,7 +415,10 @@ MADRIP_API madrip_status madrip_rip_set_track_tags(madrip_rip *rip,
  * MADRIP_ERR_INVALID_ARGUMENT for a track that is not an audio track of
  * the disc, MADRIP_ERR_EXISTS for files there already (without
  * madrip_rip_options.overwrite), MADRIP_ERR_CANCELLED,
- * and what reading, writing and the reports fail with.
+ * and what reading, writing and the reports fail with.  Those refused
+ * before anything is read (a selection not on the disc, files there
+ * already) leave the session to run again: with other tracks, or after
+ * madrip_rip_set_options() with overwrite.
  */
 MADRIP_API madrip_status madrip_rip_run(madrip_rip *rip, const bool *selected,
                                         madrip_error *err);

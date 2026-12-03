@@ -168,6 +168,14 @@ def check_htoa(madrip, cue, work, disc):
     log = read_file(out, name + '.log').decode()
     assert 'Before track 1: 00:01.25 of audio: ripped as track 0' in log, log
     assert 'has none of what is before track 1' in log, log
+    # Its file alone left there: not written over, nothing read.
+    for f in os.listdir(out):
+        if f != '00.pcm':
+            os.remove(os.path.join(out, f))
+    p = run(madrip, *base, '-d', os.path.join(here, 'htoa.cue'), '-o', out,
+            expect=1)
+    assert '00.pcm is there already: ' in p.stderr.decode(), p.stderr
+    assert os.listdir(out) == ['00.pcm'], os.listdir(out)
 
     out = os.path.join(work, 'htoa-silent')
     run(madrip, *base, '-d', os.path.join(here, 'htoa-silent.cue'), '-o', out)
@@ -289,6 +297,16 @@ def check_data_tracks(madrip, cue, work):
         assert not [f for f in os.listdir(out)
                     if f.endswith(('.iso', '.part')) or 'Track 04' in f and
                     not f.endswith('.bin')], os.listdir(out)
+        # The data track's file alone left there: not written over.
+        for f in os.listdir(out):
+            if not f.endswith('.bin'):
+                os.remove(os.path.join(out, f))
+        p = run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none',
+                '-f', 'pcm', '-n', '%tracknumber%', '--data-tracks', kind,
+                '-d', os.path.join(os.path.dirname(cue), 'hybrid.cue'),
+                '-o', out, expect=1)
+        assert 'Track 04.bin is there already: ' in p.stderr.decode(), \
+            p.stderr
     # A Mac hybrid as Toast made them, its HFS volume where its map says:
     # an ISO in either mode, which mounts as either side.
     for kind in ('iso', 'directory'):
@@ -672,7 +690,11 @@ COMMENT = from the config
                                                'format = pcm\n')
     p = run(madrip, 'config', 'path', env=env)
     assert p.stdout.decode().strip() == mine, p.stdout
-    run(madrip, *rip, env=env)
+    # The log, "(track 1).log", is the last rip's: refused, then written
+    # over.
+    p = run(madrip, *rip, env=env, expect=1)
+    assert f'{name} is there already' in p.stderr.decode(), p.stderr
+    run(madrip, *rip, '--overwrite', env=env)
     assert 'mine01.pcm' in files_under(music), files_under(music)
 
     # madrip config: its changes keep the file as it was otherwise.
@@ -860,6 +882,7 @@ def main():
             cue, '-t', '1-2', '-f', 'pcm', '-o', out, '-n', '%tracknumber%',
             expect=1)
     assert b'01.pcm is there already (and 1 more' in q.stderr, q.stderr
+    assert b'--overwrite writes over them' in q.stderr, q.stderr
     assert 'Unknown Artist - Unknown Album (tracks 1-2).log' not in \
         os.listdir(out), os.listdir(out)
     assert read('some', '01.pcm') == before
