@@ -26,7 +26,12 @@ drives, the TOC and reading. See `lib/include/madrip/madrip.h`. In short:
   release), AccurateRip and the read offset, every track to every format,
   ReplayGain, the cue sheet and the log, with callbacks for progress,
   messages, cancelling and each track done. It takes plain options;
-  libmadrip-app fills them from the settings;
+  libmadrip-app fills them from the settings. It never writes over a
+  file: before anything is read, `madrip_rip_run()` works out every file
+  the rip would write and fails with `MADRIP_ERR_EXISTS` if one is
+  there, naming it. That leaves the session to run again after
+  `madrip_rip_set_options()` with `overwrite`, as the window does when
+  asked to replace the files;
 - a watch (`madrip/watch.h`) reports discs put in and taken out, and
   drives plugged in and unplugged, from the system's own notifications
   (udev's events or the kernel's on Linux, DiskArbitration on macOS,

@@ -246,13 +246,15 @@ second disc of a set. A `/` in a tag is only a character; what file systems
 refuse (`\ : * ? " < > |`, Windows' reserved names, trailing dots) becomes
 `_`. With several formats, each has its own directory: `out/flac/Five/...`.
 
-A rip never writes over files that are there already: if any of its
-tracks' files (or its one file), or a whole rip's log, is there, it is
+A rip never writes over files that are there already. If any file it
+would write is there (a track's, the one file's, the hidden track's, a
+data track's, or the log, a rip of some tracks' named for them), it is
 refused before the disc is read, and the files are left as they were.
 Two discs no database knows are both `Unknown Artist/Unknown Album`, so
-the second is not ripped over the first. `--overwrite` (or
-`overwrite = true` under `[output]`, or **Settings**, Output in the
-window) writes over them, to rip a disc again.
+the second is not ripped over the first. A cover image already there is
+kept, and the rip goes on. `--overwrite` (or `overwrite = true` under
+`[output]`, or **Settings**, Output) writes over them, to rip a disc
+again; the window asks whether to, and keeps the tags typed over.
 
 ```sh
 madrip rip -n '%artist% - %album%/%tracknumber%. %title%'
@@ -466,8 +468,9 @@ disc put in.
 then on is ripped, every audio track, and its tray opened after (unless
 that is unticked), for the next. Where several releases match a disc, or
 one not by its disc ID, the window asks which tags it, or skips the disc.
-A disc whose files are there already is not ripped; the status bar
-counts the discs ripped and not. **Stop** stops the disc being ripped,
+A disc whose files are there already, or that cannot be read, is not
+ripped, and its tray opened all the same; the status bar counts the
+discs ripped and not. **Stop** stops the disc being ripped,
 and Bulk Rip with it; **End Bulk Rip**, in the menu, ends it after the
 disc being ripped.
 The window comes back as it was left: its size and place, the split
