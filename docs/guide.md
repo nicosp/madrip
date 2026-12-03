@@ -97,6 +97,23 @@ drive.Optiarc_DVD_RW_AD-7740H.offset 48` sets one by hand. In the window,
 disc**, which fills it in. One configuration file holds it all, so it goes
 where the file goes.
 
+### A drive that hangs or fails while reading
+
+madrip asks a drive for at most 26 sectors (61,152 bytes) in one read,
+under the 64 KiB most drives take. A drive that fails or hangs on reads
+that size, as some USB drives and adapters do, can be given less:
+
+```ini
+[drive.Optiarc_DVD_RW_AD-7740H]
+max-read = 16
+```
+
+`madrip config set drive.Optiarc_DVD_RW_AD-7740H.max-read 16` sets it, and
+in the window, **Settings**, Drive has it as the drive's read size. From 8
+to 26 sectors; `default`, or none, is 26. Smaller reads are slower, not
+less accurate. Every read of the drive keeps to it, paranoia's too, and
+the log says so, on its `Reads:` line.
+
 Each track can be checked against the AccurateRip database: accurate, with
 how many other rips agree (v2 and v1 checksums counted apart), not
 matching, or not in the database (see `--verify` below). Enhanced CDs
@@ -437,7 +454,7 @@ COMMENT = ripped with madrip
 
 `[format.NAME]` holds a format's options (`-O`), `[metadata.NAME]` a
 provider's (`-M`), `[drive.MODEL]` a drive's own settings (its read
-offset; see [Read offset](#read-offset-and-accuraterip)), and `[tags]`
+offset and read size; see [Read offset](#read-offset-and-accuraterip)), and `[tags]`
 tags for every rip, which `-T` overrides.
 `madrip config` lists every setting with its option, default and what it
 is set to; `madrip config set output.format flac,mp3`, `get`, `add` (one
