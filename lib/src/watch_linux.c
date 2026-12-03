@@ -157,11 +157,27 @@ static void listed_name(madrip_watch *w, const char *node, char *name,
     madrip_drive_list_free(list);
 }
 
+/* Events lost, the socket's buffer full (ENOBUFS): the drives looked at
+ * again, what changed told.  Not polling: once, when the system says. */
+static void catch_up(madrip_watch *w)
+{
+    madrip_log(w->ctx, MADRIP_LOG_INFO,
+               "watch: events lost; the drives looked at again");
+    madrip_watch_look(w, true, has_disc);
+    remember_nodes(w);
+}
+
 #ifdef MADRIP_HAVE_UDEV
 static void udev_receive(madrip_watch *w, struct udev_monitor *monitor)
 {
     struct udev_device *dev;
-    while ((dev = udev_monitor_receive_device(monitor))) {
+    for (;;) {
+        errno = 0;
+        if (!(dev = udev_monitor_receive_device(monitor))) {
+            if (errno == ENOBUFS)
+                catch_up(w);
+            return;
+        }
         const char *cdrom = udev_device_get_property_value(dev, "ID_CDROM");
         const char *node = udev_device_get_devnode(dev);
         const char *action = udev_device_get_action(dev);
@@ -236,6 +252,10 @@ static void kernel_receive(madrip_watch *w, int sock)
         msg.msg_iov = &iov;
         msg.msg_iovlen = 1;
         ssize_t len = recvmsg(sock, &msg, MSG_DONTWAIT);
+        if (len < 0 && errno == ENOBUFS) {
+            catch_up(w);
+            continue;
+        }
         if (len <= 0)
             return;
         /* The kernel's only: no process's posing as it. */
