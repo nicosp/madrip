@@ -46,8 +46,10 @@
 #include <madrip/repair.h>
 #include <madrip/watch.h>
 
+#include "watchqueue.h"
+
 #ifndef _WIN32
-#include <pthread.h>
+#include <poll.h>
 #endif
 
 enum { EXIT_USAGE = 2, EXIT_INEXACT = 3, EXIT_CANNOT = 4 };
@@ -1213,6 +1215,71 @@ static int set_track_tags(const struct options *o, madrip_rip *rip)
 }
 
 /* Rip the disc in @device, or in the settings' drive if NULL. */
+/* A line from standard input into @line; false at its end, or on Ctrl-C
+ * (which a read would not see, a signal() restarting it). */
+static bool read_line(char *line, int size)
+{
+#ifndef _WIN32
+    for (;;) {
+        if (interrupted)
+            return false;
+        struct pollfd p = {STDIN_FILENO, POLLIN, 0};
+        int n = poll(&p, 1, 250);
+        if (n > 0)
+            break;
+        if (n < 0 && errno != EINTR)
+            return false;
+    }
+#endif
+    return fgets(line, size, stdin) && !interrupted;
+}
+
+/* madrip watch --rip: the releases found, more than one or one not the
+ * disc's for sure, and which to tag with asked, at a terminal (else the
+ * disc ID's, as madrip rip takes).  MADRIP_ERR_CANCELLED on Ctrl-C or
+ * the input's end. */
+static madrip_status ask_release(madrip_rip *rip, madrip_error *err)
+{
+    size_t total = madrip_rip_release_count(rip);
+    const madrip_release *chosen = madrip_rip_chosen(rip);
+    if (total == 0 || (total == 1 && chosen) || !isatty(fileno(stdin)))
+        return MADRIP_OK;
+    size_t given = 0; /* 0: none */
+    fprintf(stderr, "\n");
+    for (size_t i = 0; i < total; i++) {
+        const madrip_release *r = madrip_rip_release_at(rip, i);
+        if (r == chosen)
+            given = i + 1;
+        fprintf(stderr, "%2lu. [%s, %s] %s\n", (unsigned long)i + 1,
+                madrip_release_provider(r),
+                madrip_release_exact(r) ? "disc ID" : "close TOC",
+                madrip_release_description(r));
+    }
+    for (;;) {
+        fprintf(stderr,
+                "Which release tags it (1-%lu, 0 for none; Enter: "
+                "%lu)? ",
+                (unsigned long)total, (unsigned long)given);
+        fflush(stderr);
+        char line[64];
+        if (!read_line(line, sizeof(line))) {
+            fprintf(stderr, "\n");
+            err->status = MADRIP_ERR_CANCELLED;
+            snprintf(err->message, sizeof(err->message), "no release chosen");
+            return err->status;
+        }
+        char *end;
+        unsigned long n = strtoul(line, &end, 10);
+        while (*end == ' ' || *end == '\t' || *end == '\r' || *end == '\n')
+            end++;
+        if (line[0] == '\n' || line[0] == '\r')
+            n = given;
+        else if (*end || end == line || n > total)
+            continue;
+        return madrip_rip_choose(rip, n ? n - 1 : SIZE_MAX, err);
+    }
+}
+
 static int rip_disc(struct options *o, const char *device)
 {
     madrip_error err;
@@ -1269,6 +1336,8 @@ static int rip_disc(struct options *o, const char *device)
     st = madrip_rip_lookup(rip, &err);
     if (st == MADRIP_OK)
         st = search(o, rip, &err);
+    if (st == MADRIP_OK && o->watch_rip)
+        st = ask_release(rip, &err);
     if (st == MADRIP_OK && o->track_tag_count) {
         int ret = set_track_tags(o, rip);
         if (ret != EXIT_SUCCESS) {
@@ -1334,117 +1403,14 @@ static int cmd_rip(struct options *o)
 /* madrip watch                                                          */
 /* --------------------------------------------------------------------- */
 
-/* What the watch's thread hands the main one: events, in order, a disc
- * put in dropped if it is taken out before it is seen to. */
-#define WATCH_QUEUE 32
-
-struct watch_news {
-    madrip_watch_event event;
-    char device[512];
-};
-
-static struct watch_queue {
-#ifdef _WIN32
-    CRITICAL_SECTION lock;
-    CONDITION_VARIABLE more;
-#else
-    pthread_mutex_t lock;
-    pthread_cond_t more;
-#endif
-    struct watch_news news[WATCH_QUEUE];
-    size_t count;
-    size_t dropped;
-} queue;
-
-static void queue_lock(void)
-{
-#ifdef _WIN32
-    EnterCriticalSection(&queue.lock);
-#else
-    pthread_mutex_lock(&queue.lock);
-#endif
-}
-
-static void queue_unlock(void)
-{
-#ifdef _WIN32
-    LeaveCriticalSection(&queue.lock);
-#else
-    pthread_mutex_unlock(&queue.lock);
-#endif
-}
+static struct watch_queue queue;
 
 /* On the watch's thread. */
 static void watch_heard(void *opaque, madrip_watch_event event,
                         const char *device)
 {
     (void)opaque;
-    queue_lock();
-    if (event == MADRIP_WATCH_REMOVED) {
-        /* A disc put in and out before it was seen to: not to rip. */
-        for (size_t i = 0; i < queue.count; i++) {
-            if (queue.news[i].event == MADRIP_WATCH_ARRIVED &&
-                strcmp(queue.news[i].device, device) == 0) {
-                memmove(&queue.news[i], &queue.news[i + 1],
-                        (queue.count - i - 1) * sizeof(queue.news[0]));
-                queue.count--;
-                i--;
-            }
-        }
-    }
-    if (queue.count < WATCH_QUEUE) {
-        struct watch_news *n = &queue.news[queue.count++];
-        n->event = event;
-        snprintf(n->device, sizeof(n->device), "%s", device);
-    } else {
-        queue.dropped++;
-    }
-#ifdef _WIN32
-    WakeConditionVariable(&queue.more);
-#else
-    pthread_cond_signal(&queue.more);
-#endif
-    queue_unlock();
-}
-
-/* The next news, false if none came in @ms (to see to Ctrl-C). */
-static bool watch_next(struct watch_news *out, int ms)
-{
-    queue_lock();
-    if (!queue.count) {
-#ifdef _WIN32
-        SleepConditionVariableCS(&queue.more, &queue.lock, (DWORD)ms);
-#else
-        struct timespec until;
-        clock_gettime(CLOCK_REALTIME, &until);
-        until.tv_nsec += (long)ms * 1000000L;
-        until.tv_sec += until.tv_nsec / 1000000000L;
-        until.tv_nsec %= 1000000000L;
-        pthread_cond_timedwait(&queue.more, &queue.lock, &until);
-#endif
-    }
-    bool got = queue.count > 0;
-    if (got) {
-        *out = queue.news[0];
-        memmove(&queue.news[0], &queue.news[1],
-                (queue.count - 1) * sizeof(queue.news[0]));
-        queue.count--;
-    }
-    queue_unlock();
-    return got;
-}
-
-/* Whether @a and @b are one drive: /dev/cdrom and /dev/sr0 are. */
-static bool same_drive(const char *a, const char *b)
-{
-#ifdef _WIN32
-    return _stricmp(a, b) == 0;
-#else
-    if (strcmp(a, b) == 0)
-        return true;
-    char ra[4096], rb[4096];
-    return realpath(a, ra) && realpath(b, rb) && strcmp(ra, rb) == 0;
-#endif
+    watch_queue_put(&queue, event, device);
 }
 
 /* The worse of two exit statuses: failing over inexact over success. */
@@ -1471,6 +1437,7 @@ static int watch_rip(struct options *o, const char *device, int ret)
     stamp(stderr);
     fprintf(stderr, "Ripping the disc in %s\n", device);
     int r = rip_disc(o, device);
+    watch_queue_ripped(&queue, device);
     if (interrupted)
         return worse(ret, r);
     stamp(stderr);
@@ -1489,13 +1456,7 @@ static int watch_rip(struct options *o, const char *device, int ret)
 
 static int cmd_watch(struct options *o)
 {
-#ifdef _WIN32
-    InitializeCriticalSection(&queue.lock);
-    InitializeConditionVariable(&queue.more);
-#else
-    pthread_mutex_init(&queue.lock, NULL);
-    pthread_cond_init(&queue.more, NULL);
-#endif
+    watch_queue_init(&queue);
     madrip_watch_options wo;
     madrip_watch_options_init(&wo);
     wo.callback = watch_heard;
@@ -1503,6 +1464,7 @@ static int cmd_watch(struct options *o)
     madrip_watch *w = madrip_watch_new(o->ctx, &wo, &err);
     if (!w) {
         fprintf(stderr, "madrip: %s\n", err.message);
+        watch_queue_destroy(&queue);
         return err.status == MADRIP_ERR_UNSUPPORTED ? EXIT_CANNOT
                                                     : EXIT_FAILURE;
     }
@@ -1519,7 +1481,7 @@ static int cmd_watch(struct options *o)
     if (o->watch_rip) {
         char **drives = madrip_drive_list(o->ctx, NULL);
         for (char **d = drives; d && *d && !interrupted; d++) {
-            if (o->device && !same_drive(o->device, *d))
+            if (o->device && !watch_same_drive(o->device, *d))
                 continue;
             madrip_drive *drive = madrip_drive_open(o->ctx, *d, NULL);
             madrip_toc toc;
@@ -1536,7 +1498,7 @@ static int cmd_watch(struct options *o)
                                        "drive added", "drive removed"};
     while (!interrupted) {
         struct watch_news n;
-        if (!watch_next(&n, 250))
+        if (!watch_queue_next(&queue, &n, 250))
             continue;
         FILE *out = o->watch_rip ? stderr : stdout;
         if (!o->watch_rip || !o->quiet) {
@@ -1544,20 +1506,30 @@ static int cmd_watch(struct options *o)
             fprintf(out, "%s %s\n", said[n.event], n.device);
             fflush(out);
         }
-        if (o->watch_rip && n.event == MADRIP_WATCH_ARRIVED &&
-            (!o->device || same_drive(o->device, n.device)))
+        if (!o->watch_rip)
+            continue;
+        switch (watch_queue_action(&queue, &n, o->device)) {
+        case WATCH_RIP:
             ret = watch_rip(o, n.device, ret);
+            break;
+        case WATCH_RIPPED_ALREADY:
+            /* Its arrival come after the rip started: the disc ripped
+             * at the start, put in just before. */
+            if (!o->quiet) {
+                stamp(stderr);
+                fprintf(stderr, "Ripped already, not taken out since: %s\n",
+                        n.device);
+            }
+            break;
+        case WATCH_NOTHING:
+            break;
+        }
     }
     madrip_watch_free(w);
     if (queue.dropped)
         fprintf(stderr, "madrip: %zu events came too fast to keep\n",
                 queue.dropped);
-#ifdef _WIN32
-    DeleteCriticalSection(&queue.lock);
-#else
-    pthread_cond_destroy(&queue.more);
-    pthread_mutex_destroy(&queue.lock);
-#endif
+    watch_queue_destroy(&queue);
     return ret;
 }
 

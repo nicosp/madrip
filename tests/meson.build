@@ -32,6 +32,17 @@ test_watch = executable('test_watch', 'test_watch.c',
   override_options: strict_options)
 test('watch', test_watch)
 
+# madrip watch's queue (cli/watchqueue.c), alone: libmadrip's header for
+# its events, nothing of it linked.
+test_watchqueue = executable('test_watchqueue', 'test_watchqueue.c',
+  files('../cli/watchqueue.c'),
+  include_directories: include_directories('../cli'),
+  dependencies: [dependency('threads'),
+                 madrip_dep.partial_dependency(compile_args: true,
+                                               includes: true)],
+  override_options: strict_options)
+test('watchqueue', test_watchqueue)
+
 if flac_dep.found()
   test_encode = executable('test_encode', 'test_encode.c',
   override_options: strict_options,
