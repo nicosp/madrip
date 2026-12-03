@@ -20,7 +20,8 @@ Windows and macOS.
   once; ReplayGain 2.0; tags as MusicBrainz Picard writes them, from
   MusicBrainz or CD-Text; cover art from the Cover Art Archive; file
   names from templates.
-- **The whole disc:** a cue sheet with the pregaps, hidden tracks before
+- **The whole disc:** a cue sheet with the pregaps and index points
+  (INDEX 02 to 99, from the Q sub-channel), hidden tracks before
   track 1, pre-emphasis, Enhanced and mixed-mode CDs' data tracks (raw,
   ISO or their files; a Mac hybrid an ISO that mounts as either side),
   and a checksummed log.  A rip of some tracks names its log for them,

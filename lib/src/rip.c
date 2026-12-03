@@ -2312,6 +2312,21 @@ static void build_log(const madrip_rip *r, text *t)
         textf(t, "  %-5s  %s\n", k->audio ? "audio" : "data", k->isrc);
     }
     textf(t, "Lead-out %6d\n", r->toc.leadout);
+    /* Index points after INDEX 01, where tracks have them: each one's
+     * sector, and how far into its track. */
+    bool indexes = false;
+    for (int i = 0; i < r->toc.track_count; i++) {
+        const madrip_track *k = &r->toc.tracks[i];
+        for (int x = 0; x < k->index_count; x++) {
+            if (!indexes)
+                textf(t, "\nIndex points after INDEX 01:\n");
+            indexes = true;
+            textf(t, "  Track %2d, INDEX %02d: sector %6d, ", k->number,
+                  x + 2, (int)k->index_starts[x]);
+            text_duration(t, k->index_starts[x] - k->start);
+            textf(t, " into it\n");
+        }
+    }
 
     int exact = 0;
     for (int i = 0; i < r->ripped_count; i++) {

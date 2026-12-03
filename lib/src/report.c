@@ -309,6 +309,18 @@ static madrip_status cue_header(madrip_strbuf *bp, const madrip_toc *toc,
 }
 
 /* A track's lines but its indexes: TRACK, TITLE, PERFORMER, ISRC, FLAGS. */
+/* @t's INDEX 02 on, where its file (which begins at sector @file_start)
+ * has them. */
+static void index_points(madrip_strbuf *b, const madrip_track *t,
+                         int32_t file_start)
+{
+    for (int i = 0; i < t->index_count; i++) {
+        madrip_strbuf_addf(b, "    INDEX %02d ", i + 2);
+        msf(b, t->index_starts[i] - file_start);
+        madrip_strbuf_add(b, "\r\n");
+    }
+}
+
 static void cue_track(madrip_strbuf *bp, const madrip_track *t,
                       const madrip_tags *tags, bool deemphasized)
 {
@@ -466,6 +478,7 @@ madrip_status madrip_cue_write(const char *path, const madrip_toc *toc,
             madrip_strbuf_addf(&b, " %s\r\n", file_type(file->path));
         }
         madrip_strbuf_add(&b, "    INDEX 01 00:00:00\r\n");
+        index_points(&b, t, t->start);
         prev = t;
         f++;
     }
@@ -539,6 +552,7 @@ madrip_status madrip_cue_write_image(const char *path, const madrip_toc *toc,
         madrip_strbuf_add(&b, "    INDEX 01 ");
         msf(&b, t->start - start);
         madrip_strbuf_add(&b, "\r\n");
+        index_points(&b, t, start);
         first = false;
     }
     if (b.failed) {

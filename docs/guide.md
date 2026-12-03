@@ -357,7 +357,12 @@ artist% - %album%`), madrip writes for each format:
   CATALOG, ISRC, FLAGS, PERFORMER and TITLE, REM GENRE, DATE and DISCID;
   UTF-8 without a byte order mark, lines ending in CR LF. The pregaps come
   from the Q sub-channel (raw P-W if the drive gives it, else formatted
-  Q), or from a disc image's own cue sheet;
+  Q), or from a disc image's own cue sheet. So do index points after
+  INDEX 01 (INDEX 02 to 99, which some classical and live discs have
+  between movements or songs within a track): one Q frame near each
+  track's end says whether it has any, and each one's start is then
+  found; a frame next to one that cannot be read leaves it a sector
+  early or late, which madrip says;
 - a log of what madrip did and found: the drive, the read offset and where
   it came from, paranoia, the disc's IDs, the release, the TOC with its
   pregaps, then for each track its files, how the reading went (errors,

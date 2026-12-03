@@ -177,6 +177,73 @@ static int in_pregap_near(madrip_drive *d, lsn_t lsn, lsn_t lo, lsn_t end,
     return -1;
 }
 
+/* The index of @lsn, in track @number, from its own Q frame: -1 if it
+ * cannot be read, or holds an MCN or ISRC (a neighbour's would say the
+ * index of @lsn only if no index began between them). */
+static int index_at(madrip_drive *d, lsn_t lsn, int number, int retries)
+{
+    for (int i = 0; i <= retries; i++) {
+        qframe f;
+        if (!read_q(d, d->subchannel, lsn, &f))
+            continue;
+        if (f.adr != 1 || f.track != number)
+            return -1;
+        return f.index;
+    }
+    return -1;
+}
+
+/* Track @t's index points after INDEX 01, in [@t->start, @end): the index
+ * of a sector near its end says how many there are (most tracks have
+ * none, which that one read tells); each one's start is then halved down
+ * to, indexes only rising within a track.  A sector whose frame cannot be
+ * read is passed over for the nearest that can. */
+static void read_indexes(madrip_drive *d, madrip_track *t, lsn_t end,
+                         int retries)
+{
+    t->index_count = 0;
+    lsn_t last = end - 3; /* the frames after it may be the next track's */
+    if (last <= t->start)
+        return;
+    int top = index_at(d, last, t->number, retries);
+    if (top <= 1)
+        return;
+    if (top > MADRIP_MAX_INDEXES + 1)
+        top = MADRIP_MAX_INDEXES + 1;
+    lsn_t lo = t->start; /* its index is below the one looked for */
+    for (int idx = 2; idx <= top; idx++) {
+        lsn_t hi = last; /* its index is the one looked for, or above */
+        bool lost = false;
+        while (hi - lo > 1 && !lost) {
+            /* The first readable frame from the middle up, else down. */
+            lsn_t mid = lo + (hi - lo) / 2, at = -1;
+            int r = -1;
+            for (lsn_t k = mid; k < hi && r < 0; k++)
+                if ((r = index_at(d, k, t->number, retries)) >= 0)
+                    at = k;
+            for (lsn_t k = mid - 1; k > lo && r < 0; k--)
+                if ((r = index_at(d, k, t->number, retries)) >= 0)
+                    at = k;
+            if (r < 0)
+                lost = true; /* nothing between them can be read */
+            else if (r >= idx)
+                hi = at;
+            else
+                lo = at;
+        }
+        if (lost)
+            madrip_log(d->ctx, MADRIP_LOG_WARNING,
+                       "%s: track %d: INDEX %02d begins at sector %d to %d, "
+                       "the Q sub-channel between unreadable: placed at %d",
+                       d->device, t->number, idx, (int)lo + 1, (int)hi,
+                       (int)hi);
+        t->index_starts[t->index_count++] = hi;
+        madrip_log(d->ctx, MADRIP_LOG_INFO, "%s: track %d: INDEX %02d at %d",
+                   d->device, t->number, idx, (int)hi);
+        lo = hi - 1;
+    }
+}
+
 madrip_subchannel madrip_drive_subchannel(const madrip_drive *drive)
 {
     return drive ? drive->subchannel : MADRIP_SUBCHANNEL_UNKNOWN;
@@ -301,6 +368,28 @@ madrip_status madrip_read_pregaps(madrip_drive *drive, madrip_toc *toc,
                        "around its pregap", drive->device, t->number);
         else
             t->pregap = hi;
+    }
+
+    /* Index points after INDEX 01: each audio track's, up to the next
+     * one's pregap, or its INDEX 01, or the audio's end. */
+    for (int i = 0; i < toc->track_count; i++) {
+        madrip_track *t = &toc->tracks[i];
+        if (!t->audio)
+            continue;
+        if (options && options->progress &&
+            !options->progress(options->progress_opaque, i,
+                               toc->track_count))
+            return madrip_set_error(err, MADRIP_ERR_CANCELLED, "cancelled");
+        lsn_t end = t->start + t->length;
+        if (i + 1 < toc->track_count) {
+            const madrip_track *next = &toc->tracks[i + 1];
+            if (next->audio && next->pregap > t->start &&
+                next->pregap < next->start)
+                end = next->pregap;
+            else if (!next->audio && next->start - 11400 > t->start)
+                end = next->start - 11400; /* an Enhanced CD's session gap */
+        }
+        read_indexes(drive, t, end, retries);
     }
     madrip_clear_error(err);
     return MADRIP_OK;

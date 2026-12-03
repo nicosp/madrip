@@ -29,8 +29,9 @@ subchannel.toc and subchannel.bin are a cdrdao image with raw P-W
 sub-channel data after each sector (cdrdao read-cd --read-subchan
 rw_raw), as a drive gives it: SUB_TRACKS, its Q frames giving each
 sector's track, index and position, track 3 pre-emphasised in Q only
-(the TOC says it is not), an MCN frame every SUB_MCN sectors, and the
-frames at SUB_DAMAGED with a bad CRC.
+(the TOC says it is not), index points after INDEX 01 at SUB_INDEXES, an
+MCN frame every SUB_MCN sectors, and the frames at SUB_DAMAGED with a bad
+CRC.
 """
 
 import os
@@ -49,7 +50,10 @@ SYNC = b'\x00' + b'\xff' * 10 + b'\x00'
 # a two-second pregap, track 3 with an odd one of 33 frames.
 SUB_TRACKS = [(0, 0, 300), (300, 450, 1467), (1467, 1500, 2200)]
 SUB_MCN = 97  # every 97th sector's Q frame is the MCN's
-SUB_DAMAGED = (449, 1499)  # the last of each pregap
+# The last of each pregap, and before each of track 2's index points.
+SUB_DAMAGED = (449, 1499, 899, 1199)
+# Index points after INDEX 01, by track number: their first sectors.
+SUB_INDEXES = {2: (900, 1200), 3: (2000,)}
 
 
 def msf(sector):
@@ -282,7 +286,8 @@ def q_frame(lsn):
             bytes([0, bcd(lsn % 75)])
     else:
         control = 1 if number == 3 else 0  # pre-emphasis, in Q only
-        index = 0 if lsn < index1 else 1
+        index = 0 if lsn < index1 else \
+            1 + sum(lsn >= i for i in SUB_INDEXES.get(number, ()))
         rel = index1 - lsn if index == 0 else lsn - index1
         q = bytes([control << 4 | 1, bcd(number), index]) + bcd_msf(rel) + \
             b'\0' + bcd_msf(lsn + 150)

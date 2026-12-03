@@ -277,6 +277,9 @@ MADRIP_API madrip_status madrip_drive_get_info(madrip_drive *drive,
 /* Table of contents                                                   */
 /* ------------------------------------------------------------------ */
 
+/** A track's index points after INDEX 01, at most: INDEX 02 to 99. */
+#define MADRIP_MAX_INDEXES 98
+
 /** A track, as the table of contents gives it. */
 typedef struct madrip_track {
     int number;          /**< 1 to 99. */
@@ -297,6 +300,12 @@ typedef struct madrip_track {
      * give it with the TOC; for drives, madrip_read_pregaps() reads it.
      */
     int32_t pregap;
+    /** How many index points it has after INDEX 01 (most tracks none):
+     * index_starts[0] is INDEX 02's LSN, [1] INDEX 03's, and so on.  An
+     * index the disc skips has the next one's start.  For drives,
+     * madrip_read_pregaps() reads them from the Q sub-channel. */
+    int index_count;
+    int32_t index_starts[MADRIP_MAX_INDEXES]; /**< INDEX 02 on */
 } madrip_track;
 
 /** A disc's table of contents. */

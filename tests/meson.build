@@ -11,7 +11,8 @@ image = custom_target('test-image',
            'misread.cue', 'misread.bin',
            # Taken by place in this list: new ones go last.
            'hybrid-hfs.cue', 'hybrid-hfs.bin'],
-  command: [python, files('make_image.py'), '@OUTDIR@'],
+  command: [python, '@INPUT@', '@OUTDIR@'],
+  input: files('make_image.py'), # made again when it changes
 )
 
 test_lib = executable('test_lib', 'test_lib.c', dependencies: madrip_dep,

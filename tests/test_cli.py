@@ -564,6 +564,29 @@ def check_after(madrip, cue, work):
     assert b'exited with' not in p.stderr, p.stderr
 
 
+def check_indexes(madrip, cue, work):
+    """Index points after INDEX 01, from the Q sub-channel of
+    make_image.py's subchannel.toc: in the cue sheet, from each track's
+    file's start, and in the log."""
+    toc = os.path.join(os.path.dirname(cue), 'subchannel.toc')
+    out = os.path.join(work, 'indexes')
+    p = run(madrip, 'rip', '-m', 'none', '--verify', 'none', '-f', 'pcm',
+            '-n', '%tracknumber%', '-d', toc, '-o', out)
+    assert b'INDEX 02 begins at sector 899 to 900' in p.stderr, p.stderr
+    name = f'Unknown Artist - {unknown_album(madrip, toc)}'
+    sheet = read_file(out, f'{name}.cue').decode()
+    assert ('FILE "02.pcm" BINARY\r\n    INDEX 01 00:00:00\r\n'
+            '    INDEX 02 00:06:00\r\n    INDEX 03 00:10:00\r\n') in sheet, \
+        sheet
+    assert ('FILE "03.pcm" BINARY\r\n    INDEX 01 00:00:00\r\n'
+            '    INDEX 02 00:06:50\r\n') in sheet, sheet
+    log = read_file(out, f'{name}.log').decode()
+    assert 'Track  2, INDEX 03: sector   1200, 00:10.00 into it' in log, log
+    # A cue sheet with them is read back as ever.
+    run(madrip, 'verify', '--verify', 'none',
+        os.path.join(out, f'{name}.cue'))
+
+
 def check_watch(madrip, cue):
     """madrip watch: its options only where they belong; started, it says
     how it watches, and Ctrl-C stops it (where Python can send one).  No
@@ -867,6 +890,7 @@ def main():
     check_track_tags(madrip, cue, work)
     check_verify_none(madrip, cue, work)
     check_after(madrip, cue, work)
+    check_indexes(madrip, cue, work)
     check_stale_reads(madrip, cue, work)
     check_data_tracks(madrip, cue, work)
     check_silent(madrip, cue, work, track_bytes)
