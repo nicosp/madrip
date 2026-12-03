@@ -27,7 +27,10 @@ madrip's defaults; see
 .SH COMMANDS
 .TP
 .B drives
-List the CD drives.
+List the CD drives: each one's device, vendor, model and firmware, and the
+section of its own settings,
+.BR [drive. \fIMODEL\fB] ,
+with its read offset if one is saved.
 .TP
 .B toc
 Print the disc's table of contents: its tracks with their starts, lengths,
@@ -43,8 +46,13 @@ Read the audio tracks to files.
 Look the disc up, and show its IDs and the releases found.
 .TP
 .B offset
-Find the drive's read offset: from AccurateRip's list of drives, and from
-the disc in it, if AccurateRip knows it.
+Find the drive's read offset: its own setting, AccurateRip's list of
+drives, and the disc in it, if AccurateRip knows it.
+With
+.BR \-\-save ,
+save the offset found as the drive's own,
+.BR [drive. \fIMODEL\fB] " offset" :
+the disc's, if its tracks agree, else the list's.
 .TP
 .BI verify " CUE"
 Verify a rip from its files, no disc needed: the audio of each track the
@@ -139,10 +147,12 @@ The tracks to rip, such as
 every audio track if not given.
 .TP
 .BR \-\-offset " \fIN\fR|" auto
-The drive's read offset in samples.
+The read offset in samples, for every drive.
 .B auto
-(the default) takes it from AccurateRip's list of drives, or else finds it
-from the disc; images need none.
+(the default) takes the drive's own,
+.BR [drive. \fIMODEL\fB] " offset" ,
+else AccurateRip's list of drives, else finds it from the disc, and then
+saves it as the drive's own; images need none.
 .TP
 .BR \-p ", " \-\-paranoia " \fILEVEL\fR"
 How hard to check what is read:
@@ -404,6 +414,11 @@ For
 .BR verify :
 the rip's log, if not the one beside the cue sheet.
 Only madrip's logs are read.
+.TP
+.B \-\-save
+For
+.BR offset :
+save the offset found as the drive's own.
 .TP
 .B \-\-rip
 For

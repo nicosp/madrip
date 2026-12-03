@@ -98,6 +98,7 @@ struct options {
     const char *verify_cue;             /* madrip verify CUE */
     const char *verify_log;             /* --log FILE */
     const char *repair_cue;             /* madrip repair CUE */
+    bool offset_save; /* madrip offset --save */
     bool watch_rip; /* madrip watch --rip */
     bool watch_eject; /* --eject, with it */
     bool output_given;                  /* -o: not the setting's */
@@ -271,6 +272,8 @@ static void usage(FILE *f)
         f,
         "      --log FILE        verify: the rip's log, if not the one\n"
         "                        beside the cue sheet\n"
+        "      --save            offset: save the offset found as the\n"
+        "                        drive's own, [drive.MODEL] offset\n"
         "      --rip             watch: rip each disc put in\n"
         "      --eject           watch --rip: eject each disc once ripped,\n"
         "                        for the next\n"
@@ -319,6 +322,32 @@ static int open_drive(const struct options *o, madrip_drive **drive)
     return EXIT_SUCCESS;
 }
 
+/* Save @offset as @drive's own read offset, [drive.MODEL] offset, in the
+ * configuration file, saying so; not with --no-config. */
+static bool save_drive_offset(const struct options *o,
+                              const madrip_drive_info *drive, int32_t offset)
+{
+    char section[160], value[16];
+    madrip_error err;
+    if (o->no_config || !o->rip_settings ||
+        !madrip_settings_drive_section(drive, section, sizeof(section)))
+        return false;
+    snprintf(value, sizeof(value), "%d", (int)offset);
+    fflush(stdout); /* what was found, before what became of it */
+    if (madrip_settings_save(o->rip_settings, o->ctx, section, "offset", value,
+                             &err) != MADRIP_OK) {
+        fprintf(stderr, "madrip: the read offset was not saved: %s\n",
+                err.message);
+        return false;
+    }
+    fprintf(stderr,
+            "madrip: read offset %+d saved for %s %s: %s.offset in "
+            "%s\n",
+            (int)offset, drive->vendor, drive->model, section,
+            madrip_settings_path(o->rip_settings, NULL));
+    return true;
+}
+
 static int cmd_drives(const struct options *o)
 {
     madrip_error err;
@@ -334,9 +363,23 @@ static int cmd_drives(const struct options *o)
         printf("%s", *d);
         madrip_drive *drive = madrip_drive_open(o->ctx, *d, NULL);
         if (drive) {
+            char section[160];
             if (madrip_drive_get_info(drive, &info, NULL) == MADRIP_OK &&
-                info.vendor[0])
+                info.vendor[0]) {
                 printf("\t%s %s %s", info.vendor, info.model, info.revision);
+                /* Its own settings' section, and its offset if saved. */
+                if (madrip_settings_drive_section(&info, section,
+                                                  sizeof(section))) {
+                    const char *v =
+                        o->rip_settings
+                            ? madrip_settings_get(o->rip_settings, section,
+                                                  "offset", NULL)
+                            : NULL;
+                    printf("\t[%s]", section);
+                    if (v)
+                        printf(" offset %s", v);
+                }
+            }
             madrip_drive_close(drive);
         }
         printf("\n");
@@ -632,31 +675,40 @@ static int cmd_offset(const struct options *o)
     madrip_error err;
     madrip_drive_info info;
     madrip_toc toc;
-    if (madrip_drive_get_info(drive, &info, &err) == MADRIP_OK &&
-        info.vendor[0]) {
-        bool found = false;
-        int32_t offset = 0;
+    bool known = madrip_drive_get_info(drive, &info, &err) == MADRIP_OK &&
+                 info.vendor[0];
+    /* What --save saves: the disc's, if sure, else the list's. */
+    bool listed = false, sure = false;
+    int32_t listed_offset = 0, disc_offset = 0;
+    if (known) {
         uint32_t submissions = 0;
+        char section[160];
         printf("Drive: %s %s %s\n", info.vendor, info.model, info.revision);
+        if (madrip_settings_drive_section(&info, section, sizeof(section))) {
+            const char *own = o->rip_settings
+                                  ? madrip_settings_get(o->rip_settings,
+                                                        section, "offset", NULL)
+                                  : NULL;
+            printf("Its own setting: %s.offset = %s\n", section,
+                   own ? own : "(none)");
+        }
         if (madrip_offset_lookup(o->ctx, &info, o->accuraterip_server,
-                                 cancel_lookup, NULL, &found, &offset,
+                                 cancel_lookup, NULL, &listed, &listed_offset,
                                  &submissions, &err) != MADRIP_OK)
             fprintf(stderr, "madrip: %s\n", err.message);
-        else if (found)
+        else if (listed)
             printf("AccurateRip's list: %+d samples (%u submissions)\n",
-                   offset, submissions);
+                   listed_offset, submissions);
         else
             printf("AccurateRip's list: not listed\n");
     }
 
+    madrip_accuraterip *db = NULL;
     if (madrip_read_toc(drive, &toc, &err) != MADRIP_OK) {
         printf("No disc to find the offset from: %s\n", err.message);
-        madrip_drive_close(drive);
-        return EXIT_SUCCESS;
-    }
-    madrip_accuraterip *db = madrip_accuraterip_fetch(
-        o->ctx, &toc, o->accuraterip_server, cancel_lookup, NULL, &err);
-    if (!db) {
+    } else if (!(db = madrip_accuraterip_fetch(o->ctx, &toc,
+                                               o->accuraterip_server,
+                                               cancel_lookup, NULL, &err))) {
         fprintf(stderr, "madrip: %s\n", err.message);
         ret = EXIT_FAILURE;
     } else if (!madrip_accuraterip_pressings(db)) {
@@ -679,6 +731,8 @@ static int cmd_offset(const struct options *o)
             printf("From this disc (%lu pressings in AccurateRip):\n",
                    (unsigned long)madrip_accuraterip_pressings(db));
             print_candidates(c, n, stdout);
+            sure = c[0].tracks >= 2 && !(n > 1 && c[1].tracks == c[0].tracks);
+            disc_offset = c[0].offset;
             if (n > 1)
                 printf("Other pressings put the audio elsewhere on their "
                        "discs, so one disc\ncannot tell them from the "
@@ -688,6 +742,26 @@ static int cmd_offset(const struct options *o)
     }
     madrip_accuraterip_free(db);
     madrip_drive_close(drive);
+    if (o->offset_save) {
+        if (!known) {
+            fprintf(stderr, "madrip: the drive does not say what it is: "
+                            "nothing to save it under\n");
+            ret = EXIT_FAILURE;
+        } else if (o->no_config) {
+            fprintf(stderr, "madrip: --save: --no-config leaves no "
+                            "configuration file to save to\n");
+            ret = EXIT_USAGE;
+        } else if (sure || listed) {
+            if (!save_drive_offset(o, &info,
+                                   sure ? disc_offset : listed_offset))
+                ret = EXIT_FAILURE;
+        } else {
+            fprintf(stderr, "madrip: no offset found for sure: nothing "
+                            "saved (another disc AccurateRip knows may "
+                            "tell)\n");
+            ret = ret == EXIT_SUCCESS ? EXIT_FAILURE : ret;
+        }
+    }
     return ret;
 }
 
@@ -1372,13 +1446,24 @@ static int rip_disc(struct options *o, const char *device)
         st = madrip_rip_run(rip, o->tracks ? selected : NULL, &err);
     if (report.show && report.last_percent >= 0)
         fprintf(stderr, "\r");
+    /* An offset found from this disc, the drive not in AccurateRip's
+     * list: kept for it, for discs AccurateRip does not know. */
+    madrip_rip_summary found;
+    madrip_drive_info found_drive;
+    bool keep = madrip_rip_summary_get(rip, &found, NULL) == MADRIP_OK &&
+                found.offset_from == MADRIP_OFFSET_FROM_DISC &&
+                madrip_drive_get_info(madrip_rip_drive(rip), &found_drive,
+                                      NULL) == MADRIP_OK;
     if (st == MADRIP_ERR_EXISTS)
         fprintf(stderr, "madrip: %s; --overwrite writes over them\n",
                 err.message);
     else if (st != MADRIP_OK)
         fprintf(stderr, "madrip: %s\n", err.message);
+    /* Saved once the rip, which points into the settings, is gone. */
     if (st != MADRIP_OK) {
         madrip_rip_free(rip);
+        if (keep)
+            save_drive_offset(o, &found_drive, found.offset);
         return exit_status(st);
     }
 
@@ -1400,6 +1485,8 @@ static int rip_disc(struct options *o, const char *device)
                 sum.verified + sum.unverified,
                 sum.contradicted ? "; a database contradicts some" : "");
     madrip_rip_free(rip);
+    if (keep)
+        save_drive_offset(o, &found_drive, found.offset);
     return sum.exact < sum.tracks || sum.contradicted || sum.data_misread
                ? EXIT_INEXACT
                : EXIT_SUCCESS;
@@ -2041,6 +2128,8 @@ static int run(int argc, char **argv, struct options *o)
             o->watch_rip = true;
         } else if (strcmp(a, "--eject") == 0) {
             o->watch_eject = true;
+        } else if (strcmp(a, "--save") == 0) {
+            o->offset_save = true;
         } else if (strcmp(a, "--overwrite") == 0) {
             o->overwrite = 1;
         } else if (strcmp(a, "--no-overwrite") == 0) {
@@ -2179,6 +2268,10 @@ static int run(int argc, char **argv, struct options *o)
     /* --rip and --eject are watch's; what picks a disc's release or tags,
      * one disc's. */
     bool watching = strcmp(command, "watch") == 0;
+    if (o->offset_save && strcmp(command, "offset") != 0) {
+        fprintf(stderr, "madrip: --save is for madrip offset\n");
+        return EXIT_USAGE;
+    }
     if ((o->watch_rip && !watching) || (o->watch_eject && !o->watch_rip)) {
         fprintf(stderr, "madrip: %s\n",
                 o->watch_rip ? "--rip is for madrip watch"
