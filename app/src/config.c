@@ -778,6 +778,12 @@ static const madrip_config_key schema[] = {
      "--single-file, --no-single-file",
      "One file per format for the whole disc, named as the cue sheet and "
      "log beside it, instead of one per track."},
+    {"output", "overwrite", MADRIP_CONFIG_BOOL, NULL, 0, 0, "false",
+     "--overwrite, --no-overwrite",
+     "Write over a rip's files already there.  Otherwise a disc whose "
+     "tracks' files, or whose log, are there already is not ripped, and "
+     "the files are left as they were: two discs no database knows are "
+     "named alike."},
     {"output", "album-naming", MADRIP_CONFIG_TEMPLATE, NULL, 0, 0,
      MADRIP_TEMPLATE_ALBUM_DEFAULT, "--album-naming",
      "The cue sheet's and log's names, next to the first track."},

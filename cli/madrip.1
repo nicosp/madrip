@@ -270,6 +270,14 @@ beside it, with a cue sheet of every track's place in it; or one per track
 It takes no
 .BR \-t .
 .TP
+.BR \-\-overwrite ", " \-\-no-overwrite
+Write over the files of a rip that are there already, or not (the
+default).
+Without it, a rip any of whose tracks' files (or one file), or whose
+whole rip's log, is there already is refused before the disc is read,
+and the files are left as they were: two discs no database knows are
+named alike.
+.TP
 .BR \-T ", " \-\-tag " \fIKEY\fB=\fIVALUE\fR"
 Tag every track, over what the metadata says, such as
 .BR COMMENT=Ripped .

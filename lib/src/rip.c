@@ -1303,50 +1303,54 @@ static madrip_status verify_track(madrip_rip *r, int n,
     return MADRIP_OK;
 }
 
+/* Format @i's file for a track tagged @tags, from the naming template. */
+static madrip_status track_path(const madrip_rip *r, size_t i,
+                                const madrip_tags *tags, char **path,
+                                madrip_error *err)
+{
+    *path = NULL;
+    if (r->to_stdout) {
+        if (!(*path = madrip_strdup("-")))
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return MADRIP_OK;
+    }
+    /* For the name only: %codec% (foobar2000's) and %format%
+     * (cyanrip's), "FLAC" or "MP3". */
+    const madrip_encoder_info *enc = madrip_output_encoder(r->outputs[i]);
+    char codec[16];
+    size_t k = 0;
+    for (; enc->name[k] && k < sizeof(codec) - 1; k++)
+        codec[k] = (char)toupper((unsigned char)enc->name[k]);
+    codec[k] = '\0';
+    madrip_tags *naming_tags = madrip_tags_copy(tags);
+    if (!naming_tags || !madrip_tags_set(naming_tags, "CODEC", codec) ||
+        !madrip_tags_set(naming_tags, "FORMAT", codec)) {
+        madrip_tags_free(naming_tags);
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    }
+    char *name = NULL;
+    madrip_status st = madrip_template_path(r->naming, naming_tags, &name, err);
+    madrip_tags_free(naming_tags);
+    if (st != MADRIP_OK)
+        return st;
+    size_t n = strlen(r->dirs[i]) + strlen(name) + strlen(enc->extension) + 3;
+    if ((*path = malloc(n)))
+        snprintf(*path, n, "%s/%s.%s", r->dirs[i], name, enc->extension);
+    free(name);
+    return *path ? MADRIP_OK
+                 : madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+}
+
 /* Each format's file for track @n, made from the naming template. */
 static madrip_status track_paths(madrip_rip *r, struct ripped *done,
                                  madrip_error *err)
 {
     for (size_t i = 0; i < r->output_count; i++) {
-        if (r->to_stdout) {
-            done->paths[i] = madrip_strdup("-");
-            if (!done->paths[i])
-                return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                        "out of memory");
-            continue;
-        }
-        /* For the name only: %codec% (foobar2000's) and %format%
-         * (cyanrip's), "FLAC" or "MP3". */
-        const madrip_encoder_info *enc = madrip_output_encoder(r->outputs[i]);
-        char codec[16];
-        size_t k = 0;
-        for (; enc->name[k] && k < sizeof(codec) - 1; k++)
-            codec[k] = (char)toupper((unsigned char)enc->name[k]);
-        codec[k] = '\0';
-        madrip_tags *naming_tags = madrip_tags_copy(done->tags);
-        if (!naming_tags || !madrip_tags_set(naming_tags, "CODEC", codec) ||
-            !madrip_tags_set(naming_tags, "FORMAT", codec)) {
-            madrip_tags_free(naming_tags);
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                    "out of memory");
-        }
-        char *name = NULL;
-        madrip_status st = madrip_template_path(r->naming, naming_tags, &name,
-                                                err);
-        madrip_tags_free(naming_tags);
+        madrip_status st = track_path(r, i, done->tags, &done->paths[i], err);
         if (st != MADRIP_OK)
             return st;
-        size_t n = strlen(r->dirs[i]) + strlen(name) + strlen(enc->extension) +
-                   3;
-        done->paths[i] = malloc(n);
-        if (done->paths[i])
-            snprintf(done->paths[i], n, "%s/%s.%s", r->dirs[i], name,
-                     enc->extension);
-        free(name);
-        if (!done->paths[i])
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                    "out of memory");
-        if ((st = madrip_path_make_parents(done->paths[i], err)) != MADRIP_OK)
+        if (!r->to_stdout &&
+            (st = madrip_path_make_parents(done->paths[i], err)) != MADRIP_OK)
             return st;
     }
     return MADRIP_OK;
@@ -2832,6 +2836,90 @@ static madrip_status write_reports(madrip_rip *r, bool whole,
 /* --------------------------------------------------------------------- */
 /* The rip                                                                */
 
+/* What a rip's files there already come to: the first, and how many
+ * more. */
+struct taken {
+    char *first;
+    int more;
+};
+
+/* Note @path (taken over) if it is there. */
+static void note_taken(struct taken *t, char *path)
+{
+    int64_t age;
+    if (path && madrip_file_age(path, &age) && !t->first)
+        t->first = path;
+    else {
+        t->more += path && madrip_file_age(path, &age);
+        free(path);
+    }
+}
+
+/* The files the rip would write, refused if any is there already (unless
+ * overwrite), before anything is read: two discs no database knows are
+ * named alike.  The tracks' (or the one file's), and a whole rip's log
+ * beside the first; not a hidden track's or a data track's, named as
+ * those are. */
+static madrip_status check_unwritten(madrip_rip *r, const bool *chosen,
+                                     bool whole, madrip_error *err)
+{
+    if (r->o.overwrite || r->to_stdout)
+        return MADRIP_OK;
+    char *name = NULL;
+    madrip_status st = album_file_name(r, &name, err);
+    struct taken taken = {NULL, 0};
+    for (size_t i = 0; i < r->output_count && st == MADRIP_OK; i++) {
+        const madrip_encoder_info *enc = madrip_output_encoder(r->outputs[i]);
+        char *first = NULL;
+        if (r->o.single_file) {
+            size_t n =
+                strlen(r->dirs[i]) + strlen(name) + strlen(enc->extension) + 3;
+            if ((first = malloc(n)))
+                snprintf(first, n, "%s/%s.%s", r->dirs[i], name,
+                         enc->extension);
+            note_taken(&taken, first ? madrip_strdup(first) : NULL);
+        }
+        for (int n = 1;
+             n <= MADRIP_MAX_TRACKS && !r->o.single_file && st == MADRIP_OK;
+             n++) {
+            const madrip_track *t = madrip_toc_track(&r->toc, n);
+            if (!chosen[n] || !t->audio)
+                continue;
+            madrip_tags *tags = track_tags(r, t);
+            char *path = NULL;
+            st = tags ? track_path(r, i, tags, &path, err)
+                      : madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
+                                         "out of memory");
+            madrip_tags_free(tags);
+            if (st == MADRIP_OK && !first)
+                first = madrip_strdup(path);
+            note_taken(&taken, path);
+        }
+        if (st == MADRIP_OK && whole && first) {
+            char *dir = dir_of(first);
+            size_t n = dir ? strlen(dir) + strlen(name) + 6 : 0;
+            char *log = dir ? malloc(n) : NULL;
+            if (log)
+                snprintf(log, n, "%s/%s.log", dir, name);
+            free(dir);
+            note_taken(&taken, log);
+        }
+        free(first);
+    }
+    free(name);
+    if (st == MADRIP_OK && taken.first) {
+        char more[48] = "";
+        if (taken.more)
+            snprintf(more, sizeof(more), " (and %d more of the rip's files)",
+                     taken.more);
+        st = madrip_set_error(err, MADRIP_ERR_EXISTS,
+                              "%s is there already%s: it is not written over",
+                              taken.first, more);
+    }
+    free(taken.first);
+    return st;
+}
+
 madrip_status madrip_rip_run(madrip_rip *r, const bool *selected,
                              madrip_error *err)
 {
@@ -2871,7 +2959,19 @@ madrip_status madrip_rip_run(madrip_rip *r, const bool *selected,
                                 "several of pcm",
                                 madrip_output_encoder(r->outputs[0])->name);
 
-    madrip_status st;
+    /* A whole rip: every track of the audio session. */
+    bool whole_chosen = true;
+    for (int i = 0, audio = 0; i < r->toc.track_count; i++) {
+        if (r->toc.tracks[i].audio) {
+            audio = 1;
+            whole_chosen = whole_chosen && chosen[r->toc.tracks[i].number];
+        } else if (audio) {
+            break;
+        }
+    }
+    madrip_status st = check_unwritten(r, chosen, whole_chosen, err);
+    if (st != MADRIP_OK)
+        return st;
     for (size_t i = 0; i < r->output_count && !r->to_stdout; i++) {
         char *dot = join_dir(r->dirs[i], ".");
         st = dot ? madrip_path_make_parents(dot, err) : MADRIP_ERR_NO_MEMORY;

@@ -33,6 +33,8 @@ const char *madrip_status_string(madrip_status status)
         return "no such file, directory or drive";
     case MADRIP_ERR_WRITE:
         return "cannot write";
+    case MADRIP_ERR_EXISTS:
+        return "a file is there already";
     }
     return "unknown error";
 }

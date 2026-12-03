@@ -148,6 +148,8 @@ static void options(madrip_rip_options *o, struct seen *s, const char *dir)
     o->providers = "cdtext";
     o->verify_count = 0; /* no database: no network */
     o->deemphasis = MADRIP_DEEMPHASIS_NEVER; /* track 2's, compared */
+    /* The directories are the last run's: test_kept() leaves them be. */
+    o->overwrite = true;
 }
 
 static unsigned char *read_all(const char *path, size_t *size)
@@ -343,6 +345,48 @@ static void test_whole(madrip_ctx *ctx)
         CHECK(exists("rip-work/whole/Unknown Artist - Given.cue"));
         madrip_rip_free(rip);
     }
+    madrip_tags_free(tags);
+}
+
+/* A rip's files there already (test_whole()'s): not written over
+ * without overwrite, and nothing read. */
+static void test_kept(madrip_ctx *ctx)
+{
+    madrip_error err;
+    madrip_rip_options o;
+    struct seen s = {0};
+    options(&o, &s, "rip-work/whole");
+    o.formats = "pcm";
+    o.providers = "none";
+    o.overwrite = false;
+    madrip_tags *tags = madrip_tags_new();
+    madrip_tags_set(tags, "ALBUM", "Given");
+    o.tags = tags;
+    madrip_rip_callbacks cb;
+    madrip_rip_callbacks_init(&cb);
+    cb.opaque = &s;
+    cb.progress = on_progress;
+    madrip_rip *rip = NULL;
+    CHECK_NEW(rip, madrip_rip_new(ctx, &o, &cb, &err), err);
+    if (rip) {
+        CHECK_OK(madrip_rip_open(rip, &err), err);
+        CHECK(madrip_rip_run(rip, NULL, &err) == MADRIP_ERR_EXISTS);
+        CHECK(strstr(err.message, "rip-work/whole/01.pcm is there already "
+                                  "(and 3 more of the rip's files)"));
+        CHECK(s.progress == 0);
+        madrip_rip_free(rip);
+    }
+    /* One file for the disc, which is not there; its log is. */
+    o.single_file = true;
+    CHECK_NEW(rip, madrip_rip_new(ctx, &o, &cb, &err), err);
+    if (rip) {
+        CHECK_OK(madrip_rip_open(rip, &err), err);
+        CHECK(madrip_rip_run(rip, NULL, &err) == MADRIP_ERR_EXISTS);
+        CHECK(strstr(err.message, "rip-work/whole/Unknown Artist - "
+                                  "Given.log is there already: "));
+        madrip_rip_free(rip);
+    }
+    CHECK(!exists("rip-work/whole/Unknown Artist - Given.pcm"));
     madrip_tags_free(tags);
 }
 
@@ -676,6 +720,7 @@ int main(int argc, char **argv)
     test_options(ctx);
     test_some(ctx);
     test_whole(ctx);
+    test_kept(ctx);
     test_cancel(ctx);
     test_edits(ctx);
     test_unwritable(ctx);

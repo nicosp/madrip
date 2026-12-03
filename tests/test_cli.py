@@ -854,8 +854,18 @@ def main():
         '-t', '1,3', '-f', 'pcm', '-o', out, '-n', '%tracknumber%')
     assert 'Unknown Artist - Unknown Album (tracks 1, 3).log' in \
         os.listdir(out), os.listdir(out)
+    # Tracks ripped already: not written over, without --overwrite.
+    before = read('some', '01.pcm')
+    q = run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none', '-d',
+            cue, '-t', '1-2', '-f', 'pcm', '-o', out, '-n', '%tracknumber%',
+            expect=1)
+    assert b'01.pcm is there already (and 1 more' in q.stderr, q.stderr
+    assert 'Unknown Artist - Unknown Album (tracks 1-2).log' not in \
+        os.listdir(out), os.listdir(out)
+    assert read('some', '01.pcm') == before
     run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none', '-d', cue,
-        '-t', '1-2', '-f', 'pcm', '-o', out, '-n', '%tracknumber%')
+        '-t', '1-2', '-f', 'pcm', '-o', out, '-n', '%tracknumber%',
+        '--overwrite')
     assert 'Unknown Artist - Unknown Album (tracks 1-2).log' in \
         os.listdir(out), os.listdir(out)
     assert b'no cue sheet' in p.stderr, p.stderr

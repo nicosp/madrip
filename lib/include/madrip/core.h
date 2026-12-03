@@ -74,6 +74,9 @@ typedef enum madrip_status {
     /** Writing one of madrip's own files failed (the disk full, an I/O
      * error...); not a caller's sink, which is MADRIP_ERR_SINK. */
     MADRIP_ERR_WRITE,
+    /** A file to be written is there already, and is not to be written
+     * over (madrip_rip_options.overwrite). */
+    MADRIP_ERR_EXISTS,
 } madrip_status;
 
 /** Where an error is reported.  Optional: pass NULL to ignore details. */

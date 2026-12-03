@@ -242,6 +242,12 @@ typedef struct madrip_rip_options {
     const char *naming;
     /** The cue sheet's and log's; NULL: MADRIP_TEMPLATE_ALBUM_DEFAULT. */
     const char *album_naming;
+    /** Write over files already there.  Without it (the default), a rip
+     * whose tracks' files, or one file, or whose whole rip's log, are
+     * there already is refused before anything is read
+     * (MADRIP_ERR_EXISTS): two discs found in no database are named
+     * alike. */
+    bool overwrite;
     /** One file per format for the whole disc, named by @p album_naming,
      * beside its cue sheet and log, instead of one per track: from what
      * is before track 1's INDEX 01, if anything, to the end of the audio
@@ -407,7 +413,8 @@ MADRIP_API madrip_status madrip_rip_set_track_tags(madrip_rip *rip,
  * read with sectors skipped does not stop the rip:
  * madrip_rip_summary_get() says how many were exact.  Errors:
  * MADRIP_ERR_INVALID_ARGUMENT for a track that is not an audio track of
- * the disc, MADRIP_ERR_CANCELLED,
+ * the disc, MADRIP_ERR_EXISTS for files there already (without
+ * madrip_rip_options.overwrite), MADRIP_ERR_CANCELLED,
  * and what reading, writing and the reports fail with.
  */
 MADRIP_API madrip_status madrip_rip_run(madrip_rip *rip, const bool *selected,

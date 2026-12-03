@@ -90,6 +90,7 @@ struct options {
     const char *accuraterip_server;     /* NULL: the real one */
     const char *ctdb_server;            /* NULL: the real one */
     int single_file;                    /* -1, 0 or 1: --[no-]single-file */
+    int overwrite; /* -1, 0 or 1: --[no-]overwrite */
     const char *verify;                 /* --verify LIST */
     const char *verify_methods;         /* [verify] methods, as read */
     const char *verify_cue;             /* madrip verify CUE */
@@ -215,6 +216,9 @@ static void usage(FILE *f)
         "      --[no-]single-file  one file per format for the whole disc,\n"
         "                        named as the cue sheet, or one per track\n"
         "                        (the default)\n"
+        "      --[no-]overwrite  write over a rip's files already there,\n"
+        "                        or leave them, the disc not ripped (the\n"
+        "                        default)\n"
         "  -T, --tag KEY=VALUE   tag every track, such as ARTIST=Someone; it\n"
         "                        overrides what the metadata says\n"
         "      --track-tag N:KEY=VALUE  tag track N so, over everything;\n"
@@ -1720,8 +1724,11 @@ static int load_settings(struct options *o)
         {"ctdb", "server", o->ctdb_server},
         {"replaygain", "enabled", tri(o->replaygain)},
         {"replaygain", "peak",
-         o->true_peak < 0 ? NULL : o->true_peak ? "true" : "sample"},
+         o->true_peak < 0 ? NULL
+         : o->true_peak   ? "true"
+                          : "sample"},
         {"output", "single-file", tri(o->single_file)},
+        {"output", "overwrite", tri(o->overwrite)},
         {"output", "deemphasis", o->deemphasis},
         {"output", "data-tracks", o->data_tracks},
         {"cover", "enabled", tri(o->cover_art)},
@@ -2051,6 +2058,10 @@ static int run(int argc, char **argv, struct options *o)
             o->watch_rip = true;
         } else if (strcmp(a, "--eject") == 0) {
             o->watch_eject = true;
+        } else if (strcmp(a, "--overwrite") == 0) {
+            o->overwrite = 1;
+        } else if (strcmp(a, "--no-overwrite") == 0) {
+            o->overwrite = 0;
         } else if (strcmp(a, "--single-file") == 0) {
             o->single_file = 1;
         } else if (strcmp(a, "--no-single-file") == 0) {
@@ -2249,6 +2260,7 @@ int main(int argc, char **argv)
     o.true_peak = -1;
     o.quiet = -1;
     o.single_file = -1;
+    o.overwrite = -1;
     o.plain_first = -1;
     o.cover_art = -1;
     o.cover_embed = -1;
