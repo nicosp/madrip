@@ -18,6 +18,20 @@ test_lib = executable('test_lib', 'test_lib.c', dependencies: madrip_dep,
   override_options: strict_options)
 test('lib', test_lib, args: [image[0], image[1], image[18]])
 
+# The watch's logic, lib/src/watch.c built alone with what it takes from
+# the rest of the library stood in for: no drive touched.
+watch_headers = []
+foreach d : deps
+  watch_headers += d.partial_dependency(compile_args: true, includes: true)
+endforeach
+test_watch = executable('test_watch', 'test_watch.c',
+  files('../lib/src/watch.c'),
+  include_directories: [madrip_inc, include_directories('../lib/src')],
+  c_args: lib_args,
+  dependencies: watch_headers,
+  override_options: strict_options)
+test('watch', test_watch)
+
 if flac_dep.found()
   test_encode = executable('test_encode', 'test_encode.c',
   override_options: strict_options,
