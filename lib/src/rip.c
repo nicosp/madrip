@@ -66,6 +66,7 @@ struct madrip_rip {
     madrip_replaygain *rg;  /* NULL without ReplayGain */
     int32_t offset;
     char offset_source[96];
+    madrip_offset_from offset_from;
     struct ripped ripped[MADRIP_MAX_TRACKS + 1]; /* a track 0 too */
     int ripped_count;
     int accurate, checked, silent;
@@ -926,14 +927,17 @@ static void checksum_start(const madrip_rip *r, int n, uint64_t frames,
 static madrip_status resolve_offset(madrip_rip *r, madrip_error *err)
 {
     r->offset = 0;
+    r->offset_from = MADRIP_OFFSET_FROM_NONE;
     snprintf(r->offset_source, sizeof(r->offset_source),
              "unknown, so 0: AccurateRip cannot match");
     if (!r->o.offset_auto) {
         r->offset = r->o.offset;
+        r->offset_from = MADRIP_OFFSET_FROM_GIVEN;
         snprintf(r->offset_source, sizeof(r->offset_source), "given");
         return MADRIP_OK;
     }
     if (madrip_drive_is_image(r->drive)) {
+        r->offset_from = MADRIP_OFFSET_FROM_IMAGE;
         snprintf(r->offset_source, sizeof(r->offset_source),
                  "a disc image needs none");
         return MADRIP_OK;
@@ -943,7 +947,23 @@ static madrip_status resolve_offset(madrip_rip *r, madrip_error *err)
     madrip_drive_info info;
     bool found = false;
     uint32_t submissions = 0;
-    if (madrip_drive_get_info(r->drive, &info, &e) == MADRIP_OK) {
+    bool known = madrip_drive_get_info(r->drive, &info, &e) == MADRIP_OK;
+    /* The drive's own, as the caller keeps it. */
+    int32_t own = 0;
+    if (known && r->o.drive_offset &&
+        r->o.drive_offset(r->o.configure_opaque, &info, &own) &&
+        own >= -MADRIP_MAX_OFFSET && own <= MADRIP_MAX_OFFSET) {
+        r->offset = own;
+        r->offset_from = MADRIP_OFFSET_FROM_DRIVE;
+        snprintf(r->offset_source, sizeof(r->offset_source),
+                 "this drive's own setting");
+        say(r, MADRIP_LOG_INFO,
+            "read offset %+d samples (this drive's own "
+            "setting)",
+            (int)r->offset);
+        return MADRIP_OK;
+    }
+    if (known) {
         madrip_status st = madrip_offset_lookup(
             r->ctx, &info, r->o.accuraterip_server, cancelled, r, &found,
             &r->offset, &submissions, &e);
@@ -953,6 +973,7 @@ static madrip_status resolve_offset(madrip_rip *r, madrip_error *err)
             say(r, MADRIP_LOG_WARNING, "%s", e.message);
     }
     if (found) {
+        r->offset_from = MADRIP_OFFSET_FROM_LIST;
         snprintf(r->offset_source, sizeof(r->offset_source),
                  "AccurateRip's list of drives, %u submissions", submissions);
         say(r, MADRIP_LOG_INFO, "read offset %+d samples (AccurateRip's "
@@ -977,6 +998,9 @@ static madrip_status resolve_offset(madrip_rip *r, madrip_error *err)
             say(r, MADRIP_LOG_WARNING, "%s", e.message);
         } else if (n && c[0].tracks >= 2) {
             r->offset = c[0].offset;
+            r->offset_from = n > 1 && c[1].tracks == c[0].tracks
+                                 ? MADRIP_OFFSET_FROM_DISC_UNSURE
+                                 : MADRIP_OFFSET_FROM_DISC;
             snprintf(r->offset_source, sizeof(r->offset_source),
                      "found from this disc: %d tracks agree", c[0].tracks);
             say(r, MADRIP_LOG_INFO, "read offset %+d samples (found from "
@@ -3209,6 +3233,7 @@ madrip_status madrip_rip_summary_get_sized(const madrip_rip *r,
     s->ctdb_accurate = r->ctdb_accurate;
     s->offset = r->offset;
     s->offset_source = r->offset_source;
+    s->offset_from = r->offset_from;
     s->album_gain = r->album_gain;
     s->album = r->album;
     s->cue_sheet = r->cue_sheet;

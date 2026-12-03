@@ -200,9 +200,16 @@ typedef struct madrip_rip_options {
 
     /* The drive. */
     const char *device;  /**< NULL or "": the default drive */
-    bool offset_auto;    /**< AccurateRip's list of drives, else found
-                              from the disc, else 0; 0 for images */
+    /** The drive's own offset, from drive_offset, else AccurateRip's
+     * list of drives, else found from the disc, else 0; 0 for images. */
+    bool offset_auto;
     int32_t offset;      /**< samples, without offset_auto */
+    /** With offset_auto, the drive's own read offset, before AccurateRip's
+     * list is asked: true and *@p offset if the caller knows one for
+     * @p drive (libmadrip-app: its [drive.MODEL] section).  Called with
+     * configure_opaque; NULL: none known. */
+    bool (*drive_offset)(void *opaque, const madrip_drive_info *drive,
+                         int32_t *offset);
     int paranoia;        /**< MADRIP_PARANOIA_*, or -1: full for drives,
                               off for images */
     int max_retries;     /**< 0: 20 */
@@ -423,6 +430,22 @@ MADRIP_API madrip_status madrip_rip_set_track_tags(madrip_rip *rip,
 MADRIP_API madrip_status madrip_rip_run(madrip_rip *rip, const bool *selected,
                                         madrip_error *err);
 
+/** Where a rip's read offset came from: madrip_rip_summary.offset_from. */
+typedef enum madrip_offset_from {
+    /** Not known: 0, and AccurateRip cannot match. */
+    MADRIP_OFFSET_FROM_NONE,
+    MADRIP_OFFSET_FROM_IMAGE, /**< a disc image, which needs none */
+    MADRIP_OFFSET_FROM_GIVEN, /**< the options' (offset_auto false) */
+    MADRIP_OFFSET_FROM_DRIVE, /**< the drive's own (drive_offset) */
+    MADRIP_OFFSET_FROM_LIST, /**< AccurateRip's list of drives */
+    /** Found from this disc, which a caller may keep for the drive (it
+     * was not in AccurateRip's list): most of its tracks agree. */
+    MADRIP_OFFSET_FROM_DISC,
+    /** Found from this disc, but other pressings of it give other
+     * offsets as often: the likeliest is used, and not worth keeping. */
+    MADRIP_OFFSET_FROM_DISC_UNSURE,
+} madrip_offset_from;
+
 /** What a rip came to, for madrip_rip_summary_get().  It may grow in
  * later versions, which is why it has its size. */
 typedef struct madrip_rip_summary {
@@ -454,6 +477,7 @@ typedef struct madrip_rip_summary {
                                  says: not exact */
     /** The first format's log, or NULL if none was written. */
     const char *log_path;
+    madrip_offset_from offset_from; /**< where offset came from */
 } madrip_rip_summary;
 
 /**
