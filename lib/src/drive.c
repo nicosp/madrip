@@ -290,6 +290,8 @@ int madrip_drive_get_max_read(const madrip_drive *drive)
     if (drive && drive->system_max &&
         (long)most * MADRIP_SECTOR_BYTES > drive->system_max)
         most = (int)(drive->system_max / MADRIP_SECTOR_BYTES);
+    if (drive && drive->fallback && most > drive->fallback)
+        most = drive->fallback;
     return most > 0 ? most : 1;
 }
 
@@ -300,6 +302,9 @@ int madrip_drive_chunk(const madrip_drive *drive, int chunk, int sector_bytes)
         n = (int)((long)drive->max_read * MADRIP_SECTOR_BYTES / sector_bytes);
     if (drive && drive->system_max && (long)n * sector_bytes > drive->system_max)
         n = (int)(drive->system_max / sector_bytes);
+    if (drive && drive->fallback &&
+        (long)n * sector_bytes > (long)drive->fallback * MADRIP_SECTOR_BYTES)
+        n = (int)((long)drive->fallback * MADRIP_SECTOR_BYTES / sector_bytes);
     return n > 0 ? n : 1;
 }
 

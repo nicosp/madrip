@@ -117,9 +117,18 @@ refuse; Linux sends a USB drive at most 120 KiB, 52 sectors, in one
 command. On Linux madrip reads the drive's own limit
 (`/sys/block/sr0/queue/max_hw_sectors_kb`): a read size over it is
 refused, naming it, and where it is under 26 sectors madrip's reads keep
-under it by themselves. Every read of the drive keeps to it, in bytes (reads with C2
-pointers have larger sectors, so fewer of them), paranoia's too, and the
-log says so, on its `Reads:` line.
+under it by themselves. Every read of the drive keeps to it, paranoia's
+too, and the log says so, on its `Reads:` line. (Reads with C2 pointers,
+and data tracks' raw reads, go through libcdio's READ CD, which never
+asks for more than 16 sectors at once; a size under 16 makes them
+smaller too.)
+
+A read that fails is tried again, and if it fails again, in smaller
+reads, down to 8 sectors. If those all read, the drive takes no reads
+that size: madrip reads no more than that for the rest of the rip, says
+so (`reads of 26 sectors failed, of 13 did not`), and the log's `Reads:`
+line too. It is not saved: set `max-read` to keep it. A sector that
+cannot be read at any size is a read error, as before.
 
 Each track can be checked against the AccurateRip database: accurate, with
 how many other rips agree (v2 and v1 checksums counted apart), not

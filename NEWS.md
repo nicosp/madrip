@@ -67,7 +67,10 @@ Windows and macOS.
   read asks for, 8 to 52 (26 by default, under 64 KiB). Less for a drive
   that fails or hangs on madrip's own, as some USB drives do on reads over
   64 KiB; more for one that takes them. Every read keeps to it: a rip,
-  `madrip offset`, playing a track, and Find.
+  `madrip offset`, playing a track, and Find. A read that fails is tried
+  again in smaller reads, which the rest of the rip keeps to if they
+  work; on Linux a size over what the system passes the drive is
+  refused.
 - **Adding a disc to MusicBrainz:** for a disc whose ID MusicBrainz does
   not know, its page that adds it, in the messages, the log and
   `madrip lookup`; in the window, Add to MusicBrainz….

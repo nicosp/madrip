@@ -52,6 +52,9 @@ struct madrip_drive {
     int c2;                       /* -1 no C2 pointers, 1 yes, 0 not known */
     int max_read;                 /* audio sectors a command; 0 each read's own */
     long system_max;              /* bytes the system passes a command; 0 unknown */
+    /* Reads of fallback_from sectors failed where fallback's did not:
+     * reads are no larger from then on; 0 none. */
+    int fallback, fallback_from;
     int cdda_nsectors;            /* paranoia's own, as it opened */
 };
 
