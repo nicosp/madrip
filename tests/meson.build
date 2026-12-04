@@ -60,6 +60,7 @@ mp4tag_tool = executable('mp4tag_tool', 'mp4tag_tool.c',
         '../lib/src/status.c', '../lib/src/tags.c'),
   include_directories: [madrip_inc, include_directories('../lib/src')],
   c_args: ['-DMADRIP_BUILDING', '-DMADRIP_STATIC'],
+  dependencies: watch_headers, # internal.h's: libcdio's
   override_options: strict_options)
 test('mp4tags', python,
   args: [files('test_mp4tags.py'), mp4tag_tool, image[1],
