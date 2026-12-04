@@ -422,19 +422,19 @@ static void test_wav_tags(const madrip_track *t, madrip_tags *tags)
     long size, tail, len;
     unsigned char *d = check_wav(path, t, &size, &tail);
     const unsigned char *c;
-    if (d && (c = wav_chunk(d, size, tail, "LIST", &len))) {
+    c = d ? wav_chunk(d, size, tail, "LIST", &len) : NULL;
+    CHECK(c != NULL); /* the INFO list */
+    if (c) {
         CHECK(memcmp(c, "INFO", 4) == 0);
         CHECK(find_bytes(c, (size_t)len, "INAM\x06\0\0\0Caf\xc3\xa9\0", 14));
         CHECK(find_bytes(c, (size_t)len, "IART\x09\0\0\0One; Two\0", 17));
         CHECK(find_bytes(c, (size_t)len, "IPRT\x02\0\0\0\x32\0", 10));
-    } else {
-        CHECK(!"no INFO list");
     }
-    if (d && (c = wav_chunk(d, size, tail, "id3 ", &len))) {
+    c = d ? wav_chunk(d, size, tail, "id3 ", &len) : NULL;
+    CHECK(c != NULL); /* the ID3 chunk */
+    if (c) {
         CHECK(memcmp(c, "ID3\x04", 4) == 0 && id3_size(c) == (size_t)len);
         CHECK(find_bytes(c, (size_t)len, "short", 5));
-    } else {
-        CHECK(!"no ID3 chunk");
     }
     free(d);
 
