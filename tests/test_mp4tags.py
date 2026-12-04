@@ -77,7 +77,13 @@ def main():
         f.write(png(400, 250, noise=True))  # past what any moov has room for
 
     def run_tool(path, *args, expect=0):
-        p = subprocess.run([tool, path, *args], capture_output=True)
+        # The tags in a UTF-8 file: Windows' command line is not UTF-8.
+        tags = os.path.join(work, 'tags.txt')
+        with open(tags, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(''.join(a + '\n' for a in args if '=' in a))
+        rest = [a for a in args if '=' not in a]
+        p = subprocess.run([tool, path, '--tags', tags, *rest],
+                           capture_output=True)
         assert p.returncode == expect, (p.returncode, p.stderr)
         return p
 
@@ -126,7 +132,8 @@ def main():
         assert decoded(path) == pcm
         tags = probe(path)
         assert tags['title'] == 'Café', tags
-        assert tags['artist'] == 'One;Two', tags  # FFmpeg joins values
+        # Older FFmpeg gives the first value, newer joins them.
+        assert tags['artist'] in ('One', 'One;Two'), tags
         assert tags['track'] == '3/12', tags
         assert tags['disc'] == '1/2', tags
         assert tags['album_artist'] == 'The Testers', tags

@@ -4,9 +4,10 @@
  *
  * lib/src/mp4tags.c alone, for test_mp4tags.py: on every system, though
  * only macOS writes ALAC.
- *   mp4tag_tool FILE [--cover IMAGE] KEY=VALUE...
- * gives FILE those tags (a key given twice, two values) and IMAGE, a JPEG
- * or PNG, as its cover.
+ *   mp4tag_tool FILE [--cover IMAGE] [--tags TAGS] KEY=VALUE...
+ * gives FILE those tags (a key given twice, two values), and TAGS's, a
+ * UTF-8 file of KEY=VALUE lines (Windows' command line is not UTF-8), and
+ * IMAGE, a JPEG or PNG, as its cover.
  */
 
 #include <stdio.h>
@@ -46,6 +47,29 @@ int main(int argc, char **argv)
     madrip_picture picture = {0};
     int status = 1;
     for (int i = 2; tags && i < argc; i++) {
+        if (strcmp(argv[i], "--tags") == 0 && i + 1 < argc) {
+            size_t n;
+            char *text = (char *)read_all(argv[++i], &n);
+            if (!text) {
+                perror(argv[i]);
+                goto out;
+            }
+            text[n] = '\0';
+            for (char *line = strtok(text, "\n"); line;
+                 line = strtok(NULL, "\n")) {
+                char *eq = strchr(line, '=');
+                if (!eq)
+                    continue;
+                *eq = '\0';
+                if (!madrip_tags_add(tags, line, eq + 1)) {
+                    fprintf(stderr, "bad tag: %s\n", line);
+                    free(text);
+                    goto out;
+                }
+            }
+            free(text);
+            continue;
+        }
         if (strcmp(argv[i], "--cover") == 0 && i + 1 < argc) {
             image = read_all(argv[++i], &picture.size);
             picture.data = image;

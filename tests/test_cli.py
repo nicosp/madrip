@@ -197,7 +197,9 @@ def check_alac(madrip, cue, work, track_bytes):
                                             len(track_bytes(1)))
     info = subprocess.run(['afinfo', path], capture_output=True, check=True,
                           env=TOOL_ENV).stdout.decode()
-    assert 'Apple Lossless' in info or "'alac'" in info, info
+    assert 'alac' in info and 'from 16-bit source' in info, info
+    assert f'{len(track_bytes(1)) // 4} valid frames + 0 priming' in info, \
+        info
 
     # The tags, where iTunes has them.
     top = mp4_atoms(data, 0, len(data))
