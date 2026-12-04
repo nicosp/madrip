@@ -564,7 +564,7 @@ static void check_open_errors(const char *cue)
 #endif
 }
 
-/* The libraries libmadrip says it uses: itself first, the optional ones
+/* The libraries libmadrip says it uses, not itself: the optional ones
  * where this build has them. */
 static void test_components(void)
 {
@@ -573,15 +573,13 @@ static void test_components(void)
     size_t n = 0;
     for (; madrip_component_get(n, &c); n++) {
         CHECK(c.name && c.license && c.version[0]);
-        if (n == 0)
-            CHECK(strcmp(c.name, "libmadrip") == 0 &&
-                  strcmp(c.version, madrip_version()) == 0);
+        CHECK(strncmp(c.name, "libmadrip", 9) != 0);
         flac = flac || strcmp(c.name, "libFLAC") == 0;
         lame = lame || strcmp(c.name, "LAME") == 0;
         curl = curl || strcmp(c.name, "libcurl") == 0;
         cdio = cdio || strcmp(c.name, "libcdio") == 0;
     }
-    CHECK(n >= 5 && cdio); /* the five every build has */
+    CHECK(n >= 4 && cdio); /* the four every build has */
     CHECK(!madrip_component_get(n, &c));
     CHECK(!madrip_component_get(0, NULL));
     CHECK(flac == madrip_encoder_find("flac")->available);

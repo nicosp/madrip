@@ -101,9 +101,9 @@ typedef struct madrip_component {
 } madrip_component;
 
 /**
- * The @p index th library this libmadrip uses, from 0, libmadrip itself
- * first: false past the last.  Those this build left out (LAME without
- * MP3, say) are not there.
+ * The @p index th library this libmadrip uses, from 0: false past the
+ * last.  libmadrip itself is not one (madrip_version() is its version),
+ * and those this build left out (LAME without MP3, say) are not there.
  */
 MADRIP_API bool madrip_component_get(size_t index,
                                      madrip_component *component);

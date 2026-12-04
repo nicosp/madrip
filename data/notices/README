@@ -3,5 +3,6 @@ may carry, as their makers publish them, for the About box's Libraries
 tab (gui/madrip.qrc): libFLAC's COPYING.Xiph, libogg's (libFLAC's Ogg
 FLAC), libopus's, libopusenc's, libebur128's, cJSON's, libcurl's and
 LAME's (the GNU Library General Public License, version 2) COPYING or
-LICENSE; and the window's icons', Lucide's LICENSE (gui/icons).  Update
+LICENSE; libudev's (systemd's, on Linux: the GNU Lesser General Public
+License, version 2.1); and the window's icons', Lucide's LICENSE (gui/icons).  Update
 them with the wraps and the icons; Qt's is data/licences.

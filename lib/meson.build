@@ -69,7 +69,8 @@ elif host_machine.system() == 'linux'
   sources += files('src/watch_linux.c')
   if udev_dep.found()
     deps += udev_dep
-    lib_args += '-DMADRIP_HAVE_UDEV'
+    lib_args += ['-DMADRIP_HAVE_UDEV',
+                 '-DMADRIP_UDEV_VERSION="@0@"'.format(udev_dep.version())]
   endif
 else
   sources += files('src/watch_none.c')

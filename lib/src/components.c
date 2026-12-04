@@ -2,7 +2,8 @@
  * This file is part of madrip.
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * The libraries libmadrip uses, and their versions as they say them.
+ * The libraries libmadrip uses, and their versions as they say them:
+ * not itself, which is madrip's (madrip_version()).
  */
 
 #include <stdio.h>
@@ -29,11 +30,6 @@
 #include <madrip/core.h>
 
 typedef void (*version_fn)(char *out, size_t size);
-
-static void v_madrip(char *out, size_t size)
-{
-    snprintf(out, size, "%s", madrip_version());
-}
 
 static void v_libcdio(char *out, size_t size)
 {
@@ -92,6 +88,14 @@ static void v_opusenc(char *out, size_t size)
 }
 #endif
 
+#ifdef MADRIP_HAVE_UDEV
+static void v_udev(char *out, size_t size)
+{
+    /* It has no call that says: as built. */
+    snprintf(out, size, "%s", MADRIP_UDEV_VERSION);
+}
+#endif
+
 #ifdef MADRIP_HAVE_CURL
 static void v_curl(char *out, size_t size)
 {
@@ -109,7 +113,6 @@ static const struct {
     const char *license;
     version_fn version;
 } components[] = {
-    {"libmadrip", "GPL-3.0-or-later", v_madrip},
     {"libcdio", "GPL-3.0-or-later", v_libcdio},
     {"libcdio-paranoia", "GPL-3.0-or-later", v_paranoia},
 #ifdef MADRIP_HAVE_FLAC
@@ -126,6 +129,9 @@ static const struct {
     {"cJSON", "MIT", v_cjson},
 #ifdef MADRIP_HAVE_CURL
     {"libcurl", "curl", v_curl},
+#endif
+#ifdef MADRIP_HAVE_UDEV
+    {"libudev", "LGPL-2.1-or-later", v_udev},
 #endif
 };
 

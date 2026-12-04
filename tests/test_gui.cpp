@@ -576,9 +576,13 @@ void TestGui::about()
         QVERIFY(!table->item(i, 1)->text().isEmpty());
         QVERIFY(!table->item(i, 2)->text().isEmpty());
     }
-    for (const char *name : {"libmadrip", "libmadrip-app", "libcdio",
-                             "libcdio-paranoia", "libebur128", "cJSON", "Qt"})
+    for (const char *name :
+         {"libcdio", "libcdio-paranoia", "libebur128", "cJSON", "Qt"})
         QVERIFY2(names.contains(QLatin1String(name)), name);
+    /* madrip's own libraries are madrip, not libraries it uses. */
+    for (const QString &name : names)
+        QVERIFY2(!name.startsWith(QLatin1String("libmadrip")),
+                 qPrintable(name));
     /* Each one's copyright notice and license. */
     for (const QString &name : names)
         QVERIFY2(AboutDialog::notice(name).length() > 100, qPrintable(name));

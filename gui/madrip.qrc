@@ -23,6 +23,7 @@
     <file alias="libebur128">../data/notices/libebur128.txt</file>
     <file alias="cJSON">../data/notices/cJSON.txt</file>
     <file alias="libcurl">../data/notices/libcurl.txt</file>
+    <file alias="libudev">../data/notices/libudev.txt</file>
     <file alias="Lucide">../data/notices/Lucide.txt</file>
     <file alias="Qt">../data/licences/Qt.txt</file>
     <file alias="LGPL-3.0">../data/licences/LGPL-3.0.txt</file>

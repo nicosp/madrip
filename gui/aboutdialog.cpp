@@ -31,7 +31,9 @@ struct Row {
     QString name, version, license;
 };
 
-/* libmadrip's libraries, then the window's own. */
+/* The libraries by others: libmadrip's, then the window's own.
+ * libmadrip and libmadrip-app are madrip's, as the window is, and have
+ * none of their own beyond those. */
 QVector<Row> rows()
 {
     QVector<Row> r;
@@ -39,10 +41,6 @@ QVector<Row> rows()
     for (size_t i = 0; madrip_component_get(i, &c); i++)
         r.push_back({QString::fromUtf8(c.name), QString::fromUtf8(c.version),
                      QString::fromUtf8(c.license)});
-    /* libmadrip-app is built with the program, from the same sources. */
-    r.insert(1, {QStringLiteral("libmadrip-app"),
-                 QString::fromUtf8(madrip_version()),
-                 QStringLiteral("GPL-3.0-or-later")});
     r.push_back({QStringLiteral("Qt"), QString::fromLatin1(qVersion()),
                  QStringLiteral("LGPL-3.0-only")});
     /* The window's icons, where the desktop has none (gui/icons). */
@@ -51,13 +49,12 @@ QVector<Row> rows()
     return r;
 }
 
-/* The libraries by others, by name: "libcdio, ..., Qt". */
+/* The libraries by name: "libcdio, ..., Qt". */
 QString others()
 {
     QStringList names;
     for (const Row &row : rows())
-        if (!row.name.startsWith(QLatin1String("libmadrip")))
-            names << row.name;
+        names << row.name;
     return names.join(QStringLiteral(", "));
 }
 
@@ -94,9 +91,8 @@ static QString resource(const QString &path)
 
 QString AboutDialog::notice(const QString &library)
 {
-    /* madrip's own, and libcdio's: the GPL, as madrip is. */
-    if (library.startsWith(QLatin1String("libmadrip")) ||
-        library.startsWith(QLatin1String("libcdio")))
+    /* libcdio's: the GPL, as madrip's own is. */
+    if (library.startsWith(QLatin1String("libcdio")))
         return tr("%1 is free software under the GNU General Public "
                   "License, version 3 or later: the License tab has it.")
             .arg(library);
