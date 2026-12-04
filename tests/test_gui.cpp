@@ -9,6 +9,7 @@
 
 #include <QAction>
 #include <QCheckBox>
+#include <QScrollArea>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDir>
@@ -292,6 +293,12 @@ void TestGui::settingsKeepTheFile()
         QCOMPARE(level->maximum(), 8);
         QCOMPARE(level->minimum(), -1); /* 0 less one: Default (8) */
         level->setValue(5);
+        /* WAV's tags: off unless asked. */
+        auto *wavTags =
+            d.findChild<QCheckBox *>(QStringLiteral("format.wav/tags"));
+        QVERIFY(wavTags);
+        QVERIFY(!wavTags->isChecked());
+        wavTags->setChecked(true);
         auto *speed = d.findChild<QWidget *>(QStringLiteral("drive/speed"));
         QVERIFY(speed);
         auto *words = speed->findChild<QComboBox *>();
@@ -332,6 +339,7 @@ void TestGui::settingsKeepTheFile()
         QVERIFY(saved.contains("retries = 30\n"));
         QVERIFY(saved.contains("speed = 8\n"));
         QVERIFY(saved.contains("compression-level = 5\n"));
+        QVERIFY(saved.contains("[format.wav]\ntags = true\n"));
     }
 
     /* The Output and Metadata tabs, as they look. */
@@ -341,11 +349,18 @@ void TestGui::settingsKeepTheFile()
         QVERIFY(tabs);
         d.show();
         QVERIFY(QTest::qWaitForWindowExposed(&d));
-        for (const char *tab :
-             {"Output", "Naming", "Drive", "Metadata", "Verification"})
+        for (const char *tab : {"Output", "Naming", "Drive", "Metadata",
+                                "Verification", "Formats"})
             for (int i = 0; i < tabs->count(); i++)
                 if (tabs->tabText(i) == QLatin1String(tab)) {
                     tabs->setCurrentIndex(i);
+                    /* Formats: scrolled to its last, WAV. */
+                    if (auto *wav = d.findChild<QCheckBox *>(
+                            QStringLiteral("format.wav/tags"));
+                        wav && tabs->tabText(i) == QLatin1String("Formats"))
+                        if (auto *scroll = qobject_cast<QScrollArea *>(
+                                tabs->currentWidget()))
+                            scroll->ensureWidgetVisible(wav);
                     QVERIFY(d.grab().save(
                         QStringLiteral("gui-work/settings-%1.png")
                             .arg(QString::fromLatin1(tab).toLower())));
