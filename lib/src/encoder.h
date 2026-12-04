@@ -85,6 +85,12 @@ typedef struct madrip_encoder {
                "padding=4096 (0 to 1048576): bytes left in the comment "  \
                "header for tags added later\n"
 
+#define MADRIP_INFO_ALAC                                                       \
+    .name = "alac",                                                            \
+    .description = "ALAC (Apple Lossless), in .m4a, with macOS's "             \
+                   "AudioToolbox",                                             \
+    .extension = "m4a", .lossless = true, .tags = true,                        \
+    .library = "AudioToolbox (macOS only)", .options = ""
 #define MADRIP_INFO_WAV                                                        \
     .name = "wav", .description = "WAV: PCM with a RIFF header",               \
     .extension = "wav", .lossless = true, .tags = true,                        \
@@ -106,6 +112,9 @@ extern const madrip_encoder madrip_encoder_mp3;
 #endif
 #ifdef MADRIP_HAVE_OPUS
 extern const madrip_encoder madrip_encoder_opus;
+#endif
+#ifdef MADRIP_HAVE_ALAC
+extern const madrip_encoder madrip_encoder_alac;
 #endif
 
 #endif

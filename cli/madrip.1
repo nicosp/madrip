@@ -14,7 +14,7 @@ reads audio CDs exactly, and checks what it read against AccurateRip, the
 database of other people's rips of the same disc.
 It corrects the drive's read offset, reads the pregaps from the disc,
 tags the files from MusicBrainz or the disc's CD-Text, fetches cover art,
-measures ReplayGain 2.0, and writes FLAC, Opus, MP3, WAV or raw PCM,
+measures ReplayGain 2.0, and writes FLAC, Opus, MP3, ALAC (on macOS), WAV or raw PCM,
 several formats at once, with a cue sheet and a log whose last line is a
 checksum of the rest.
 .PP
@@ -203,6 +203,8 @@ The formats to write, all at once, such as
 .BR flac ,
 .BR opus ,
 .BR mp3 ,
+.B alac
+(macOS only, to .m4a),
 .B wav
 and
 .BR pcm ,

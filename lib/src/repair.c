@@ -568,6 +568,11 @@ static madrip_status write_rip(const madrip_repair_options *o,
         }
         if (a == b) {
             st = copy_file(cf->path, path, err);
+        } else if (cf->kind == FILE_ALAC) {
+            st = madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
+                                  "%s: ALAC: madrip repairs FLAC, WAV and "
+                                  "raw files",
+                                  cf->path);
         } else if (cf->kind == FILE_FLAC) {
 #ifdef MADRIP_HAVE_FLAC
             st = reencode_flac(o, cf, path, fixes + a, b - a,

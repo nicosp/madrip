@@ -25,13 +25,14 @@ static const madrip_encoder mp3_missing = {.info = {MADRIP_INFO_MP3}};
 static const madrip_encoder opus_missing = {.info = {MADRIP_INFO_OPUS}};
 #define madrip_encoder_opus opus_missing
 #endif
+#ifndef MADRIP_HAVE_ALAC
+static const madrip_encoder alac_missing = {.info = {MADRIP_INFO_ALAC}};
+#define madrip_encoder_alac alac_missing
+#endif
 
 static const madrip_encoder *const encoders[] = {
-    &madrip_encoder_flac,
-    &madrip_encoder_opus,
-    &madrip_encoder_mp3,
-    &madrip_encoder_wav,
-    &madrip_encoder_pcm,
+    &madrip_encoder_flac, &madrip_encoder_opus, &madrip_encoder_mp3,
+    &madrip_encoder_alac, &madrip_encoder_wav,  &madrip_encoder_pcm,
 };
 
 #define ENCODER_COUNT (sizeof(encoders) / sizeof(encoders[0]))
@@ -272,7 +273,8 @@ madrip_writer *madrip_writer_open(size_t count, madrip_output *const *outputs,
             st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
             break;
         }
-        s->file = s->is_stdout ? stdout : madrip_fopen(paths[i], "wb");
+        /* Read too: ALAC's writer reads back what it wrote. */
+        s->file = s->is_stdout ? stdout : madrip_fopen(paths[i], "w+b");
         if (!s->file) {
             st = madrip_file_error(err, MADRIP_ERR_WRITE, paths[i],
                                    "cannot create");

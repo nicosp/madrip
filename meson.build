@@ -270,12 +270,18 @@ if host_machine.system() == 'windows'
 elif host_machine.system() == 'darwin'
   disc_notices = 'DiskArbitration'
 endif
+if get_option('alac').enabled() and host_machine.system() != 'darwin'
+  error('ALAC is written with macOS\'s AudioToolbox: -Dalac=enabled is ' +
+        'for macOS only')
+endif
 summary({
   'libcdio': libcdio_dep.version(),
   'libcdio-paranoia': libcdio_paranoia_dep.version(),
   'FLAC': flac_dep.found(),
   'Opus (libopusenc)': opusenc_dep.found(),
   'MP3 (LAME)': lame_dep.found(),
+  'ALAC (AudioToolbox)': host_machine.system() == 'darwin' and
+                         get_option('alac').allowed(),
   'libebur128': libebur128_dep.version(),
   'Network (libcurl)': curl_dep.found(),
   'Disc notices': disc_notices,

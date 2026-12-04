@@ -500,6 +500,15 @@ apply; no peaks.
 Raw PCM is 16-bit signed, little-endian, interleaved stereo at 44.1 kHz:
 the bytes on the disc.
 
+ALAC (Apple Lossless, `-f alac`) is written on macOS only, with macOS's
+own encoder (AudioToolbox), to `.m4a` files that iTunes and Apple Music
+read; elsewhere madrip lists it as not built. Its tags are the iTunes
+ones, with Picard's names for the rest (`----:com.apple.iTunes:MusicBrainz
+Album Id` and the like) and the cover. `madrip verify` and `--resume`
+read ALAC files back, on macOS; `madrip repair` repairs FLAC, WAV and raw
+files, not ALAC. An `.m4a` file is finished by going back to its start,
+so ALAC cannot be written to standard output.
+
 WAV files are the same bytes behind a 44-byte header, with no tags, as EAC
 writes them. `-O wav:tags=true` (or `tags = true` under `[format.wav]`)
 adds tags after the samples, as dBpoweramp writes them: an ID3v2.4 chunk

@@ -14,7 +14,14 @@
 #include <madrip/core.h>
 #include <madrip/verify.h>
 
-enum file_kind { FILE_RAW_LE, FILE_RAW_BE, FILE_WAV, FILE_FLAC, FILE_SKIP };
+enum file_kind {
+    FILE_RAW_LE,
+    FILE_RAW_BE,
+    FILE_WAV,
+    FILE_FLAC,
+    FILE_ALAC, /* in an M4A file, read by macOS (enc_alac.c) */
+    FILE_SKIP
+};
 
 struct cue_file {
     char *path;            /* as a path to open */

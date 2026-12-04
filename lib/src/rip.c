@@ -1679,7 +1679,7 @@ static bool keep_files(madrip_rip *r, int n, const madrip_track *t,
         const char *name = madrip_output_encoder(r->outputs[i])->name;
         if (lossless < 0 &&
             (strcmp(name, "flac") == 0 || strcmp(name, "wav") == 0 ||
-             strcmp(name, "pcm") == 0))
+             strcmp(name, "alac") == 0 || strcmp(name, "pcm") == 0))
             lossless = (int)i;
     }
     if (lossless < 0)

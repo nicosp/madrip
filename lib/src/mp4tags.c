@@ -1,0 +1,473 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * iTunes tags (https://developer.apple.com/documentation/quicktime-file-
+ * format/metadata_item_list_atom): an MP4 file is a list of atoms, each a
+ * 32-bit big-endian size (1: a 64-bit one follows the type; 0: to the
+ * file's end), a 4-byte type, then its body.  The tags are
+ * moov/udta/meta/ilst: meta is a "full" atom, 4 bytes of version and
+ * flags before its children, a handler (hdlr, "mdir" "appl") then ilst.
+ * Each of ilst's items is an atom named for its tag holding one data atom
+ * a value: a 4-byte type (1 UTF-8, 0 binary, 13 JPEG, 14 PNG, 21 a
+ * signed integer), 4 bytes of locale, the value.  Tags iTunes has no atom
+ * for are "----" items: a mean atom ("com.apple.iTunes"), a name atom,
+ * then the data.
+ */
+
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "compat.h"
+#include "mp4tags.h"
+
+/* Picard's atoms for its tag names: text ones, and those iTunes has no
+ * atom for, by their freeform names.  Other keys are freeform, named as
+ * they are. */
+static const struct {
+    const char *key;
+    const char atom[5];
+} text_atoms[] = {
+    {"TITLE", "\xa9nam"},
+    {"ARTIST", "\xa9"
+               "ART"},
+    {"ALBUM", "\xa9"
+              "alb"},
+    {"ALBUMARTIST", "aART"},
+    {"DATE", "\xa9"
+             "day"},
+    {"GENRE", "\xa9gen"},
+    {"COMPOSER", "\xa9wrt"},
+    {"COMMENT", "\xa9"
+                "cmt"},
+    {"COPYRIGHT", "cprt"},
+    {"ENCODEDBY", "\xa9too"},
+    {"GROUPING", "\xa9grp"},
+    {"LYRICS", "\xa9lyr"},
+    {"ALBUMSORT", "soal"},
+    {"ALBUMARTISTSORT", "soaa"},
+    {"ARTISTSORT", "soar"},
+    {"TITLESORT", "sonm"},
+    {"COMPOSERSORT", "soco"},
+};
+
+static const struct {
+    const char *key;
+    const char *name;
+} freeform_names[] = {
+    {"MUSICBRAINZ_TRACKID", "MusicBrainz Track Id"},
+    {"MUSICBRAINZ_RELEASETRACKID", "MusicBrainz Release Track Id"},
+    {"MUSICBRAINZ_ALBUMID", "MusicBrainz Album Id"},
+    {"MUSICBRAINZ_ARTISTID", "MusicBrainz Artist Id"},
+    {"MUSICBRAINZ_ALBUMARTISTID", "MusicBrainz Album Artist Id"},
+    {"MUSICBRAINZ_RELEASEGROUPID", "MusicBrainz Release Group Id"},
+    {"MUSICBRAINZ_DISCID", "MusicBrainz Disc Id"},
+    {"MUSICBRAINZ_WORKID", "MusicBrainz Work Id"},
+    {"RELEASECOUNTRY", "MusicBrainz Album Release Country"},
+    {"RELEASESTATUS", "MusicBrainz Album Status"},
+    {"RELEASETYPE", "MusicBrainz Album Type"},
+    {"ORIGINALDATE", "originaldate"},
+    {"ORIGINALYEAR", "originalyear"},
+    {"REPLAYGAIN_TRACK_GAIN", "replaygain_track_gain"},
+    {"REPLAYGAIN_TRACK_PEAK", "replaygain_track_peak"},
+    {"REPLAYGAIN_ALBUM_GAIN", "replaygain_album_gain"},
+    {"REPLAYGAIN_ALBUM_PEAK", "replaygain_album_peak"},
+};
+
+#define MAX_MOOV (256u << 20) /* covers included, far more than enough */
+
+typedef struct bytes {
+    unsigned char *data;
+    size_t len, cap;
+    bool failed;
+} bytes;
+
+static void put(bytes *b, const void *p, size_t n)
+{
+    if (b->failed || n == 0)
+        return;
+    if (b->len + n > b->cap) {
+        size_t cap = b->cap ? b->cap : 4096;
+        while (cap < b->len + n)
+            cap *= 2;
+        unsigned char *d = realloc(b->data, cap);
+        if (!d) {
+            b->failed = true;
+            return;
+        }
+        b->data = d;
+        b->cap = cap;
+    }
+    memcpy(b->data + b->len, p, n);
+    b->len += n;
+}
+
+static void put_be32(bytes *b, uint32_t v)
+{
+    unsigned char p[4] = {(unsigned char)(v >> 24), (unsigned char)(v >> 16),
+                          (unsigned char)(v >> 8), (unsigned char)v};
+    put(b, p, 4);
+}
+
+static void put_be16(bytes *b, unsigned v)
+{
+    unsigned char p[2] = {(unsigned char)(v >> 8), (unsigned char)v};
+    put(b, p, 2);
+}
+
+static uint32_t be32(const unsigned char *p)
+{
+    return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 |
+           p[3];
+}
+
+static uint64_t be64(const unsigned char *p)
+{
+    return (uint64_t)be32(p) << 32 | be32(p + 4);
+}
+
+/* An atom begun: its size, filled in by end_atom. */
+static size_t begin_atom(bytes *b, const char *type)
+{
+    size_t at = b->len;
+    put_be32(b, 0);
+    put(b, type, 4);
+    return at;
+}
+
+static void end_atom(bytes *b, size_t at)
+{
+    if (b->failed)
+        return;
+    size_t n = b->len - at;
+    if (n > UINT32_MAX) {
+        b->failed = true;
+        return;
+    }
+    unsigned char *p = b->data + at;
+    p[0] = (unsigned char)(n >> 24);
+    p[1] = (unsigned char)(n >> 16);
+    p[2] = (unsigned char)(n >> 8);
+    p[3] = (unsigned char)n;
+}
+
+static void data_atom(bytes *b, uint32_t type, const void *value, size_t n)
+{
+    size_t at = begin_atom(b, "data");
+    put_be32(b, type);
+    put_be32(b, 0); /* locale */
+    put(b, value, n);
+    end_atom(b, at);
+}
+
+/* Every value of @key, a data atom each. */
+static void text_values(bytes *b, const madrip_tags *tags, const char *key)
+{
+    const char *k, *v;
+    for (size_t i = 0; madrip_tags_at(tags, i, &k, &v); i++)
+        if (strcmp(k, key) == 0)
+            data_atom(b, 1, v, strlen(v));
+}
+
+/* A whole number from 0 to @max, or -1. */
+static long number(const char *s, long max)
+{
+    long n = 0;
+    if (!s || !*s)
+        return -1;
+    for (; *s; s++) {
+        if (*s < '0' || *s > '9' || (n = n * 10 + (*s - '0')) > max)
+            return -1;
+    }
+    return n;
+}
+
+/* trkn and disk: two bytes of nothing, the number, the total, and for
+ * trkn two more. */
+static void count_item(bytes *b, const char *atom, const madrip_tags *tags,
+                       const char *key, const char *total_key, bool trkn)
+{
+    long n = number(madrip_tags_get(tags, key), 65535);
+    if (n < 0)
+        return;
+    long total = number(madrip_tags_get(tags, total_key), 65535);
+    bytes v = {0};
+    put_be16(&v, 0);
+    put_be16(&v, (unsigned)n);
+    put_be16(&v, total < 0 ? 0 : (unsigned)total);
+    if (trkn)
+        put_be16(&v, 0);
+    size_t at = begin_atom(b, atom);
+    if (v.failed)
+        b->failed = true;
+    else
+        data_atom(b, 0, v.data, v.len);
+    end_atom(b, at);
+    free(v.data);
+}
+
+static bool seen_before(const madrip_tags *tags, size_t index, const char *key)
+{
+    const char *k;
+    for (size_t i = 0; i < index && madrip_tags_at(tags, i, &k, NULL); i++)
+        if (strcmp(k, key) == 0)
+            return true;
+    return false;
+}
+
+static void put_ilst(bytes *b, const madrip_tags *tags,
+                     const madrip_picture *picture)
+{
+    size_t ilst = begin_atom(b, "ilst");
+    count_item(b, "trkn", tags, "TRACKNUMBER", "TRACKTOTAL", true);
+    count_item(b, "disk", tags, "DISCNUMBER", "DISCTOTAL", false);
+    const char *key, *value;
+    for (size_t i = 0; madrip_tags_at(tags, i, &key, &value); i++) {
+        if (seen_before(tags, i, key))
+            continue; /* all its values went into one item */
+        if (strcmp(key, "TRACKNUMBER") == 0 || strcmp(key, "TRACKTOTAL") == 0 ||
+            strcmp(key, "DISCNUMBER") == 0 || strcmp(key, "DISCTOTAL") == 0)
+            continue;
+        if (strcmp(key, "COMPILATION") == 0) {
+            unsigned char one = value[0] == '1';
+            size_t at = begin_atom(b, "cpil");
+            data_atom(b, 21, &one, 1);
+            end_atom(b, at);
+            continue;
+        }
+        if (strcmp(key, "BPM") == 0 && number(value, 32767) >= 0) {
+            bytes v = {0};
+            put_be16(&v, (unsigned)number(value, 32767));
+            size_t at = begin_atom(b, "tmpo");
+            if (!v.failed)
+                data_atom(b, 21, v.data, v.len);
+            b->failed |= v.failed;
+            end_atom(b, at);
+            free(v.data);
+            continue;
+        }
+        const char *atom = NULL;
+        for (size_t m = 0; m < sizeof(text_atoms) / sizeof(text_atoms[0]); m++)
+            if (strcmp(text_atoms[m].key, key) == 0)
+                atom = text_atoms[m].atom;
+        if (atom) {
+            size_t at = begin_atom(b, atom);
+            text_values(b, tags, key);
+            end_atom(b, at);
+            continue;
+        }
+        const char *name = key;
+        for (size_t m = 0;
+             m < sizeof(freeform_names) / sizeof(freeform_names[0]); m++)
+            if (strcmp(freeform_names[m].key, key) == 0)
+                name = freeform_names[m].name;
+        size_t at = begin_atom(b, "----");
+        size_t mean = begin_atom(b, "mean");
+        put_be32(b, 0);
+        put(b, "com.apple.iTunes", 16);
+        end_atom(b, mean);
+        size_t nm = begin_atom(b, "name");
+        put_be32(b, 0);
+        put(b, name, strlen(name));
+        end_atom(b, nm);
+        text_values(b, tags, key);
+        end_atom(b, at);
+    }
+    if (picture && picture->size) {
+        size_t at = begin_atom(b, "covr");
+        data_atom(b, strcmp(picture->mime, "image/png") == 0 ? 14 : 13,
+                  picture->data, picture->size);
+        end_atom(b, at);
+    }
+    end_atom(b, ilst);
+}
+
+static void put_meta(bytes *b, const madrip_tags *tags,
+                     const madrip_picture *picture)
+{
+    size_t meta = begin_atom(b, "meta");
+    put_be32(b, 0); /* version and flags */
+    size_t hdlr = begin_atom(b, "hdlr");
+    put_be32(b, 0);
+    put_be32(b, 0);
+    put(b, "mdirappl", 8);
+    put_be32(b, 0);
+    put_be32(b, 0);
+    put(b, "", 1);
+    end_atom(b, hdlr);
+    put_ilst(b, tags, picture);
+    end_atom(b, meta);
+}
+
+/* The atom at @p of the @n bytes there: its type, header's and whole
+ * length; false if it does not fit. */
+static bool atom_at(const unsigned char *p, size_t n, char type[4],
+                    size_t *header, size_t *size)
+{
+    if (n < 8)
+        return false;
+    uint64_t s = be32(p);
+    *header = 8;
+    if (s == 1) {
+        if (n < 16)
+            return false;
+        s = be64(p + 8);
+        *header = 16;
+    } else if (s == 0) {
+        s = n;
+    }
+    if (s < *header || s > n)
+        return false;
+    memcpy(type, p + 4, 4);
+    *size = (size_t)s;
+    return true;
+}
+
+/* @moov, its @n bytes, with a new udta's meta: the rest as it was, udta's
+ * other atoms kept. */
+static bool new_moov(const unsigned char *moov, size_t n,
+                     const madrip_tags *tags, const madrip_picture *picture,
+                     bytes *out)
+{
+    char type[4];
+    size_t header, size;
+    if (!atom_at(moov, n, type, &header, &size) || size != n)
+        return false;
+    size_t at = begin_atom(out, "moov");
+    bytes udta = {0};
+    for (size_t p = header; p < n;) {
+        size_t h, s;
+        if (!atom_at(moov + p, n - p, type, &h, &s)) {
+            free(udta.data);
+            return false;
+        }
+        if (memcmp(type, "udta", 4) != 0) {
+            put(out, moov + p, s);
+        } else {
+            /* Its atoms but meta. */
+            for (size_t q = p + h; q < p + s;) {
+                char t[4];
+                size_t h2, s2;
+                if (!atom_at(moov + q, p + s - q, t, &h2, &s2)) {
+                    free(udta.data);
+                    return false;
+                }
+                if (memcmp(t, "meta", 4) != 0)
+                    put(&udta, moov + q, s2);
+                q += s2;
+            }
+        }
+        p += s;
+    }
+    size_t u = begin_atom(out, "udta");
+    put(out, udta.data, udta.len);
+    out->failed |= udta.failed;
+    free(udta.data);
+    put_meta(out, tags, picture);
+    end_atom(out, u);
+    end_atom(out, at);
+    return true;
+}
+
+static madrip_status fail(madrip_error *err, madrip_status st, const char *path,
+                          const char *what)
+{
+    return madrip_set_error(err, st, "%s: %s", path, what);
+}
+
+madrip_status madrip_mp4_write_tags(FILE *f, const char *path,
+                                    const madrip_tags *tags,
+                                    const madrip_picture *picture,
+                                    madrip_error *err)
+{
+    int64_t size;
+    if (madrip_fseek64(f, 0, SEEK_END) != 0 || (size = madrip_ftell64(f)) < 0)
+        return fail(err, MADRIP_ERR_READ, path, "cannot seek");
+
+    /* The top-level atoms: where moov is, and whether it is the last. */
+    int64_t moov_at = -1, moov_size = 0, pos = 0;
+    bool last = false;
+    while (pos + 8 <= size) {
+        unsigned char h[16];
+        if (madrip_fseek64(f, pos, SEEK_SET) != 0 || fread(h, 1, 8, f) != 8)
+            return fail(err, MADRIP_ERR_READ, path, "cannot read");
+        int64_t n = be32(h);
+        if (n == 1) {
+            if (fread(h + 8, 1, 8, f) != 8 || be64(h + 8) > INT64_MAX)
+                return fail(err, MADRIP_ERR_PARSE, path, "not an MP4 file");
+            n = (int64_t)be64(h + 8);
+        } else if (n == 0) {
+            n = size - pos;
+        }
+        if (n < 8 || n > size - pos || (pos == 0 && memcmp(h + 4, "ftyp", 4)))
+            return fail(err, MADRIP_ERR_PARSE, path, "not an MP4 file");
+        if (memcmp(h + 4, "moov", 4) == 0) {
+            if (moov_at >= 0)
+                return fail(err, MADRIP_ERR_PARSE, path,
+                            "an MP4 file with two moov atoms");
+            moov_at = pos;
+            moov_size = n;
+        }
+        pos += n;
+        last = moov_at >= 0 && pos == size && moov_at + moov_size == size;
+    }
+    if (moov_at < 0)
+        return fail(err, MADRIP_ERR_PARSE, path, "an MP4 file without moov");
+    if (moov_size > (int64_t)MAX_MOOV)
+        return fail(err, MADRIP_ERR_UNSUPPORTED, path,
+                    "an MP4 file whose moov is too large");
+
+    unsigned char *old = malloc((size_t)moov_size);
+    if (!old)
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    if (madrip_fseek64(f, moov_at, SEEK_SET) != 0 ||
+        fread(old, 1, (size_t)moov_size, f) != (size_t)moov_size) {
+        free(old);
+        return fail(err, MADRIP_ERR_READ, path, "cannot read");
+    }
+    bytes b = {0};
+    bool parsed = new_moov(old, (size_t)moov_size, tags, picture, &b);
+    free(old);
+    madrip_status st = MADRIP_OK;
+    if (!parsed)
+        st = fail(err, MADRIP_ERR_PARSE, path, "an MP4 file's moov is damaged");
+    else if (b.failed)
+        st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    if (st != MADRIP_OK) {
+        free(b.data);
+        return st;
+    }
+
+    int64_t n = (int64_t)b.len;
+    bool ok;
+    if (last) {
+        /* Rewritten where it is, the file cut or grown to fit. */
+        ok = madrip_fseek64(f, moov_at, SEEK_SET) == 0 &&
+             fwrite(b.data, 1, b.len, f) == b.len &&
+             madrip_ftruncate64(f, moov_at + n) == 0;
+    } else if (n == moov_size || n + 8 <= moov_size) {
+        /* Where it was, a free atom after it for what is left over. */
+        bytes gap = {0};
+        if (n < moov_size) {
+            put_be32(&gap, (uint32_t)(moov_size - n));
+            put(&gap, "free", 4);
+        }
+        ok = !gap.failed && madrip_fseek64(f, moov_at, SEEK_SET) == 0 &&
+             fwrite(b.data, 1, b.len, f) == b.len &&
+             fwrite(gap.data, 1, gap.len, f) == gap.len;
+        free(gap.data);
+    } else {
+        /* At the end; where it was, a free atom of its size (its own
+         * size field, as it was, kept). */
+        int64_t type_at = moov_at + 4;
+        ok = madrip_fseek64(f, 0, SEEK_END) == 0 &&
+             fwrite(b.data, 1, b.len, f) == b.len &&
+             madrip_fseek64(f, type_at, SEEK_SET) == 0 &&
+             fwrite("free", 1, 4, f) == 4;
+    }
+    free(b.data);
+    if (!ok || fflush(f) != 0)
+        return fail(err, MADRIP_ERR_WRITE, path, "cannot write");
+    return MADRIP_OK;
+}

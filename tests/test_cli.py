@@ -154,6 +154,89 @@ def check_wav_tags(madrip, cue, work, track_bytes):
         assert re.fullmatch(r'-?\d+\.\d\d dB', str(tags['TXXX:' + key])), tags
 
 
+def mp4_atoms(data, start, end):
+    """The atoms from start to end: {type: (body's start, end)}, the last
+    of a type."""
+    out = {}
+    p = start
+    while p + 8 <= end:
+        size, kind = struct.unpack('>I4s', data[p:p + 8])
+        head = 8
+        if size == 1:
+            size, head = struct.unpack('>Q', data[p + 8:p + 16])[0], 16
+        elif size == 0:
+            size = end - p
+        assert size >= head and p + size <= end, (kind, p, size)
+        out[kind.decode('latin-1')] = (p + head, p + size)
+        p += size
+    assert p == end, (p, end)
+    return out
+
+
+def check_alac(madrip, cue, work, track_bytes):
+    """ALAC, macOS's: exactly the tracks, as Apple's own afconvert decodes
+    them; tagged, ReplayGain's added once the album's was known; and
+    madrip verify reads them back."""
+    out = os.path.join(work, 'alac')
+    run(madrip, 'rip', '-q', '-m', 'cdtext', '--verify', 'none', '-d', cue,
+        '-f', 'alac,flac', '-o', out, '-n', '%tracknumber%',
+        '-T', 'COMMENT=hello')
+    files = sorted(audio(os.path.join(out, 'alac')))
+    assert files == ['01.m4a', '02.m4a', '03.m4a'], files
+    path = os.path.join(out, 'alac', '01.m4a')
+    data = read_file(path)
+    assert data[4:8] == b'ftyp', data[:16]
+
+    # Apple's decoder: the samples exactly.
+    wav = os.path.join(work, 'alac-01.wav')
+    subprocess.run(['afconvert', '-f', 'WAVE', '-d', 'LEI16', path, wav],
+                   check=True, env=TOOL_ENV)
+    decoded = read_file(wav)
+    at = decoded.index(b'data') + 8
+    assert decoded[at:] == track_bytes(1), (len(decoded) - at,
+                                            len(track_bytes(1)))
+    info = subprocess.run(['afinfo', path], capture_output=True, check=True,
+                          env=TOOL_ENV).stdout.decode()
+    assert 'Apple Lossless' in info or "'alac'" in info, info
+
+    # The tags, where iTunes has them.
+    top = mp4_atoms(data, 0, len(data))
+    moov = mp4_atoms(data, *top['moov'])
+    udta = mp4_atoms(data, *moov['udta'])
+    meta = udta['meta']
+    ilst = mp4_atoms(data, meta[0] + 4, meta[1])['ilst']
+    items = {}
+    p = ilst[0]
+    while p < ilst[1]:
+        size = struct.unpack('>I', data[p:p + 4])[0]
+        kind = data[p + 4:p + 8].decode('latin-1')
+        body = data[p + 8:p + size]
+        if kind == '----':
+            name_at = body.index(b'name') + 8
+            name_len = struct.unpack('>I', body[name_at - 12:name_at - 8])[0]
+            kind = body[name_at:name_at - 12 + name_len].decode()
+        items[kind] = body[body.index(b'data') + 12:]
+        p += size
+    assert items['\xa9nam'] == 'First'.encode(), items
+    assert items['\xa9cmt'] == b'hello', items
+    assert items['trkn'][:6] == b'\0\0\0\x01\0\x03', items['trkn']
+    for key in ('replaygain_track_gain', 'replaygain_album_gain'):
+        assert re.fullmatch(rb'-?\d+\.\d\d dB', items[key]), items
+
+    # madrip verify, through macOS's decoder: as the log has them.
+    sheet = [f for f in os.listdir(os.path.join(out, 'alac'))
+             if f.endswith('.cue')]
+    assert len(sheet) == 1, sheet
+    err = run(madrip, 'verify', '--verify', 'none',
+              os.path.join(out, 'alac', sheet[0])).stderr.decode()
+    assert "NOT the log's" not in err and "as the log's" in err, err
+    # Standard output cannot have one: moov comes after the audio.
+    p = subprocess.run([madrip, 'rip', '-q', '-m', 'none', '--verify',
+                        'none', '-d', cue, '-t', '1', '-f', 'alac', '-o',
+                        '-'], capture_output=True)
+    assert p.returncode != 0 and b'standard output' in p.stderr, p.stderr
+
+
 def check_opus(madrip, cue, work, track_bytes):
     """Opus: gapless at 48 kHz, tagged, with R128 gains written in place,
     or the file written again when they do not fit (padding=0)."""
@@ -917,7 +1000,7 @@ def main():
     assert any(line.startswith('Copyright (C) ') for line in version), version
 
     formats = run(madrip, 'formats').stdout.decode()
-    for name in ('flac', 'opus', 'mp3', 'wav', 'pcm', 'musicbrainz',
+    for name in ('flac', 'opus', 'mp3', 'alac', 'wav', 'pcm', 'musicbrainz',
                  'cdtext'):
         assert name in formats, formats
     built = {line.split()[0] for line in formats.splitlines()
@@ -925,7 +1008,7 @@ def main():
              '(not built)' not in line}
 
     # A format this build left out is refused, saying why.
-    for name in ('flac', 'opus', 'mp3'):
+    for name in ('flac', 'opus', 'mp3', 'alac'):
         if name not in built:
             p = run(madrip, 'rip', '-m', 'none', '--verify', 'none', '-n', 'track%tracknumber%', '-d', cue,
                     '-f', name, '-o', os.path.join(work, 'x'), expect=2)
@@ -948,6 +1031,8 @@ def main():
         check_mp3(madrip, cue, work, track_bytes)
     if 'opus' in built:
         check_opus(madrip, cue, work, track_bytes)
+    if 'alac' in built:
+        check_alac(madrip, cue, work, track_bytes)
     if 'flac' not in built:
         print('FLAC is not built: skipping its checks')
         shutil.rmtree(work)

@@ -1,0 +1,33 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * iTunes tags in an MP4 file (.m4a): moov/udta/meta/ilst, with the atoms
+ * MusicBrainz Picard writes for its tag names.  Plain C, on every system,
+ * though only macOS writes ALAC.
+ */
+
+#ifndef MADRIP_MP4TAGS_H
+#define MADRIP_MP4TAGS_H
+
+#include <stdio.h>
+
+#include "internal.h"
+#include <madrip/tags.h>
+#include <madrip/encode.h>
+
+/*
+ * Replace the tags of the MP4 file open in @f, for reading and writing
+ * (@path names it in errors): its moov atom's udta gets a new meta atom of
+ * @tags, and @picture as its cover if not NULL; the rest of moov is kept.
+ * The audio is not moved: where moov is the file's last atom it is
+ * rewritten there, the file cut or grown to fit; where it is not (moov
+ * before mdat) a moov that fits takes its place, a free atom after it,
+ * and one that does not goes to the end, a free atom where it was.
+ */
+madrip_status madrip_mp4_write_tags(FILE *f, const char *path,
+                                    const madrip_tags *tags,
+                                    const madrip_picture *picture,
+                                    madrip_error *err);
+
+#endif
