@@ -2468,14 +2468,21 @@ static void build_log(const madrip_rip *r, text *t)
         textf(t, ", %d retries", o->max_retries > 0 ? o->max_retries : 20);
     {
         int passes = secure_passes(o->secure_read, o->passes);
-        textf(t,
-              "\n%-16s%s, after the disc's first pass, until %d read%s "
-              "agree%s",
-              "Secure reads:",
-              o->secure_read == MADRIP_SECURE_REREAD
-                  ? "re-read plainly (paranoia if they do not agree)"
-                  : "paranoia",
-              passes, passes == 1 ? "" : "s", passes == 1 ? "s" : "");
+        if (passes == 1)
+            textf(t,
+                  "\n%-16sparanoia, one read (a plain first read the "
+                  "databases do not vouch for: one paranoia read after "
+                  "the disc's first pass)",
+                  "Secure reads:");
+        else
+            textf(t,
+                  "\n%-16s%s, after the disc's first pass, until %d reads "
+                  "agree",
+                  "Secure reads:",
+                  o->secure_read == MADRIP_SECURE_REREAD
+                      ? "re-read plainly (paranoia if they do not agree)"
+                      : "paranoia",
+                  passes);
     }
     {
         char asked[32], paranoia[48] = "";
@@ -2696,16 +2703,18 @@ static void build_log(const madrip_rip *r, text *t)
                      "%+d from this one's",
                      d->shift_confidence, d->shift_total, (int)d->shift);
         textf(t, "  Verified:     %s%s%s\n",
-              d->verified ? (d->verified_by == MADRIP_VERIFY_ACCURATERIP
-                                 ? "by AccurateRip"
-                                 : "by the CTDB")
+              d->verified       ? (d->verified_by == MADRIP_VERIFY_ACCURATERIP
+                                       ? "by AccurateRip"
+                                       : "by the CTDB")
               : d->contradicted ? "NO: a database knows it, and none of its "
                                   "rips matches"
               : o->verify_count ? "no: no database knows it"
                                 : "no: no database asked",
               pressing,
               !d->verified && !d->contradicted && d->number
-                  ? paranoia_level(r) == MADRIP_PARANOIA_OFF
+                  ? paranoia_level(r) == MADRIP_PARANOIA_OFF ||
+                            (d->read_count &&
+                             !d->reads[d->read_count - 1].paranoia)
                         ? " (read without paranoia)"
                         : " (paranoia's read: see Read above)"
                   : "");
