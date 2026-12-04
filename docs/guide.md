@@ -435,8 +435,8 @@ track).
 
 The repaired rip goes into `DIR`, the cue sheet and every file as they
 were: WAV and raw files with the damaged samples changed, FLAC files
-encoded again with their tags and pictures, and ALAC files encoded again
-with their tags copied over as they were. It is read back to check it;
+encoded again with their tags and pictures, and ALAC and WavPack files
+encoded again with their tags copied over as they were. It is read back to check it;
 the rip itself is left as it was, and no file in `DIR` is written over.
 `madrip verify` then vouches for it.
 
@@ -517,6 +517,19 @@ with every tag and the cover, and a RIFF INFO list of the few it has
 (title, artist, album, track number, date, genre, comment, copyright).
 foobar2000, FFmpeg and Picard read the ID3 chunk; iTunes reads neither.
 The samples stay 44 bytes in, and new tags rewrite only what follows them.
+
+WavPack (`-f wavpack`, to `.wv` files, where madrip is built with
+libwavpack) is lossless, a little smaller than FLAC at its default
+`level=2` (high; 0 fast, 1 normal, 3 very high, and `extra=1` to `6` for
+more searching), with a checksum in every block, so a damaged file is
+found as such. Its tags are an APEv2 tag at the end, with Picard's names
+(`Album Artist`, `Year`, `Track` as `1/12`, `MUSICBRAINZ_ALBUMID` and the
+like) and the cover as `Cover Art (Front)`; foobar2000, Picard, FFmpeg and
+mutagen read it. `madrip verify`, `--resume` and `madrip repair` read
+WavPack files back; repair encodes one again as it was (fast, high...) and
+copies its APEv2 tag over byte for byte. Hybrid WavPack, a lossy file and
+a correction file, is not written: the lossy file alone is not the disc's
+audio.
 
 AIFF files (`-f aiff`) are the same samples big-endian, behind a 54-byte
 header, as Macs have long played them, and always tagged: an "ID3 " chunk

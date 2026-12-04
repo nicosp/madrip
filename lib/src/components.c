@@ -18,6 +18,9 @@
 #ifdef MADRIP_HAVE_MP3
 #include <lame/lame.h>
 #endif
+#ifdef MADRIP_HAVE_WAVPACK
+#include <wavpack.h>
+#endif
 #ifdef MADRIP_HAVE_CURL
 #include <curl/curl.h>
 #endif
@@ -61,6 +64,13 @@ static void v_cjson(char *out, size_t size)
 static void v_flac(char *out, size_t size)
 {
     snprintf(out, size, "%s", FLAC__VERSION_STRING);
+}
+#endif
+
+#ifdef MADRIP_HAVE_WAVPACK
+static void v_wavpack(char *out, size_t size)
+{
+    snprintf(out, size, "%s", WavpackGetLibraryVersionString());
 }
 #endif
 
@@ -117,6 +127,9 @@ static const struct {
     {"libcdio-paranoia", "GPL-3.0-or-later", v_paranoia},
 #ifdef MADRIP_HAVE_FLAC
     {"libFLAC", "BSD-3-Clause", v_flac},
+#endif
+#ifdef MADRIP_HAVE_WAVPACK
+    {"WavPack", "BSD-3-Clause", v_wavpack},
 #endif
 #ifdef MADRIP_HAVE_OPUS
     {"libopus", "BSD-3-Clause", v_opus},

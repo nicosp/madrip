@@ -16,6 +16,7 @@
   <!-- The libraries' copyright notices and licences: data/notices. -->
   <qresource prefix="/notices">
     <file alias="libFLAC">../data/notices/libFLAC.txt</file>
+    <file alias="WavPack">../data/notices/WavPack.txt</file>
     <file alias="libogg">../data/notices/libogg.txt</file>
     <file alias="libopus">../data/notices/libopus.txt</file>
     <file alias="libopusenc">../data/notices/libopusenc.txt</file>

@@ -15,7 +15,7 @@ meson install -C build
 
 It uses libcdio (2.3 or newer, the first to follow a cue sheet's FILE
 line), libcdio-paranoia, libebur128 and cJSON, and if they are there libFLAC,
-libopusenc (and libopus), LAME and libcurl, and on Linux libudev, to notice
+libwavpack, libopusenc (and libopus), LAME and libcurl, and on Linux libudev, to notice
 discs put in from udev's events (`-Dudev`; without it, from the kernel's
 alone). Each
 comes from the system if it is new enough, and otherwise from the wraps in
@@ -37,7 +37,7 @@ On Debian and Ubuntu:
 
 ```sh
 sudo apt install meson ninja-build libflac-dev libmp3lame-dev libopusenc-dev \
-  libebur128-dev libcjson-dev libcurl4-openssl-dev libudev-dev
+  libwavpack-dev libebur128-dev libcjson-dev libcurl4-openssl-dev libudev-dev
 # The window, and its translations:
 sudo apt install qt6-base-dev qt6-base-dev-tools qt6-l10n-tools qt6-multimedia-dev
 ```
@@ -56,17 +56,20 @@ still from the system on Linux, as its wrap would need OpenSSL; on Windows
 
 ```sh
 meson setup build -Ddefault_library=static \
-  --force-fallback-for=libcdio,libcdio_cdda,libcdio_paranoia,flac,lame,libebur128,libcjson
+  --force-fallback-for=libcdio,libcdio_cdda,libcdio_paranoia,flac,wavpack,lame,libebur128,libcjson
 ```
 
-Options: `-Dcli=disabled` builds only the library; `-Dflac`, `-Dopus`,
-`-Dmp3` and `-Dnetwork` (`auto` by default) take libFLAC, libopusenc, LAME
-and libcurl, and so FLAC, Opus, MP3 and MusicBrainz, or leave them out: a format or provider left out is
+Options: `-Dcli=disabled` builds only the library; `-Dflac`, `-Dwavpack`,
+`-Dopus`, `-Dmp3` and `-Dnetwork` (`auto` by default) take libFLAC,
+libwavpack, libopusenc, LAME and libcurl, and so FLAC, WavPack, Opus, MP3
+and MusicBrainz, or leave them out (WavPack's wrap is madrip's own
+Meson build of its release, in `subprojects/packagefiles/wavpack`): a format or provider left out is
 still listed by `madrip formats`, as not built, and asking for it says what
 it needs. `-Dtests=false` skips the tests. The tests rip a generated disc image and
 compare every byte, and look it up on a fake MusicBrainz on localhost, so
 they need Python 3 but no drive or network; with the reference `flac` and
-`metaflac` installed, they also check the FLAC files with those.
+`metaflac`, `wvunpack`, FFmpeg or (on macOS) `afconvert` installed, they
+also check the files with those.
 
 madrip's own code builds with every warning that points at unportable or
 undefined C (`-Wpedantic` with C11, `-Wconversion`, `-Wcast-align=strict`,

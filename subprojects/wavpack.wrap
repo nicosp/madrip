@@ -1,0 +1,10 @@
+[wrap-file]
+directory = wavpack-5.9.0
+source_url = https://github.com/dbry/WavPack/releases/download/5.9.0/wavpack-5.9.0.tar.xz
+source_filename = wavpack-5.9.0.tar.xz
+source_hash = b5291bc4e6d69ebbd3da3800c5bf4a70f19bb92679b23e09b3b612c1e648d1ff
+# upstream builds with CMake or autotools; this adds a meson.build
+patch_directory = wavpack
+
+[provide]
+wavpack = wavpack_dep

@@ -24,6 +24,9 @@
 #include "internal.h"
 #include "ripfiles.h"
 #include "alac.h"
+#ifdef MADRIP_HAVE_WAVPACK
+#include "wvpack.h"
+#endif
 #include <madrip/core.h>
 #include <madrip/verify.h>
 
@@ -779,6 +782,20 @@ static madrip_status file_probe(struct cue_file *cf, madrip_error *err)
         fclose(f);
         return st;
     }
+    if (got == 4 && memcmp(magic, "wvpk", 4) == 0) {
+        fclose(f);
+#ifdef MADRIP_HAVE_WAVPACK
+        if ((st = madrip_wavpack_probe(cf->path, &cf->frames, err)) !=
+            MADRIP_OK)
+            return st;
+        cf->kind = FILE_WAVPACK;
+        return MADRIP_OK;
+#else
+        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
+                                "%s: this build of madrip reads no WavPack",
+                                cf->path);
+#endif
+    }
     if (got == 4 && memcmp(magic, "FORM", 4) == 0) {
         rewind(f);
         st = aiff_probe(f, cf, err);
@@ -829,7 +846,7 @@ static madrip_status file_probe(struct cue_file *cf, madrip_error *err)
     fclose(f);
     return madrip_set_error(
         err, MADRIP_ERR_UNSUPPORTED,
-        "%s: not WAV, AIFF, FLAC, ALAC or raw audio (a lossy file's "
+        "%s: not WAV, AIFF, FLAC, ALAC, WavPack or raw audio (a lossy file's "
         "audio is not the disc's, and cannot be "
         "verified)",
         cf->path);
@@ -853,6 +870,10 @@ madrip_status ripfiles_read_file(struct cue_file *cf,
 {
     if (cf->kind == FILE_ALAC)
         return madrip_alac_read(cf->path, sink, opaque, err);
+#ifdef MADRIP_HAVE_WAVPACK
+    if (cf->kind == FILE_WAVPACK)
+        return madrip_wavpack_read(cf->path, sink, opaque, err);
+#endif
 #ifdef MADRIP_HAVE_FLAC
     if (cf->kind == FILE_FLAC) {
         struct flac_client c = {cf, false, 0, sink, opaque, NULL, 0, false};

@@ -103,6 +103,12 @@ if opusenc_dep.found()
   lib_args += '-DMADRIP_HAVE_OPUS'
 endif
 
+if wavpack_dep.found()
+  sources += files('src/enc_wavpack.c')
+  deps += wavpack_dep
+  lib_args += ['-DMADRIP_HAVE_WAVPACK',
+               '-DMADRIP_WAVPACK_VERSION="@0@"'.format(wavpack_dep.version())]
+endif
 if flac_dep.found()
   sources += files('src/enc_flac.c')
   deps += flac_dep

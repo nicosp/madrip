@@ -19,7 +19,8 @@ enum file_kind {
     FILE_RAW_BE,
     FILE_WAV,
     FILE_FLAC,
-    FILE_ALAC, /* in an M4A file, read by macOS (enc_alac.c) */
+    FILE_ALAC,    /* in an M4A file (enc_alac.c) */
+    FILE_WAVPACK, /* enc_wavpack.c */
     FILE_SKIP
 };
 

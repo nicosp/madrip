@@ -93,6 +93,12 @@ typedef struct madrip_encoder {
     .extension = "wav", .lossless = true, .tags = true,                        \
     .options = "tags=false: tags after the samples, an ID3v2 chunk and a "     \
                "RIFF INFO list, which few players read\n"
+#define MADRIP_INFO_WAVPACK                                                    \
+    .name = "wavpack", .description = "WavPack, lossless", .extension = "wv",  \
+    .lossless = true, .tags = true, .library = "WavPack",                      \
+    .options = "level=2 (0 to 3): 0 fast, 1 normal, 2 high, 3 very high\n"     \
+               "extra=0 (0 to 6): more searching, a little smaller, "          \
+               "slower to encode\n"
 #define MADRIP_INFO_AIFF                                                       \
     .name = "aiff", .description = "AIFF: PCM, big-endian, tagged with ID3v2", \
     .extension = "aiff", .lossless = true, .tags = true, .options = ""
@@ -107,6 +113,9 @@ extern const madrip_encoder madrip_encoder_wav;
 extern const madrip_encoder madrip_encoder_aiff;
 #ifdef MADRIP_HAVE_FLAC
 extern const madrip_encoder madrip_encoder_flac;
+#endif
+#ifdef MADRIP_HAVE_WAVPACK
+extern const madrip_encoder madrip_encoder_wavpack;
 #endif
 #ifdef MADRIP_HAVE_MP3
 extern const madrip_encoder madrip_encoder_mp3;

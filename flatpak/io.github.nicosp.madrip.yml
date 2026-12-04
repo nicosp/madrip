@@ -6,8 +6,9 @@
 #   flatpak-builder --user --install --force-clean build-dir \
 #       flatpak/io.github.nicosp.madrip.yml
 #
-# Qt 6, libcurl, FLAC, Opus and LAME come with the KDE runtime; libcdio
-# and libcdio-paranoia are the branches madrip's wraps follow, pinned:
+# Qt 6, libcurl, FLAC, Opus and LAME come with the KDE runtime;
+# libopusenc and WavPack are built here; libcdio and libcdio-paranoia are
+# the branches madrip's wraps follow, pinned:
 # their Meson builds, in the libcdio project's repositories, not yet in a
 # release (libcdio-C's export-macros, libcdio-paranoia's
 # meson-export-symbols).
@@ -106,6 +107,20 @@ modules:
         url: https://downloads.xiph.org/releases/opus/libopusenc-0.3.tar.gz
         sha256: f616d3aff9b2034547894ccb8ab56c36cf1a4acb0d922c5d7119f97bbe58642c
 
+  - name: wavpack
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_INSTALL_LIBDIR=lib
+      - -DBUILD_SHARED_LIBS=ON
+      - -DWAVPACK_BUILD_PROGRAMS=OFF
+      - -DWAVPACK_INSTALL_DOCS=OFF
+      - -DWAVPACK_INSTALL_CMAKE_MODULE=OFF
+      - -DBUILD_TESTING=OFF
+    sources:
+      - type: archive
+        url: https://github.com/dbry/WavPack/releases/download/5.9.0/wavpack-5.9.0.tar.xz
+        sha256: b5291bc4e6d69ebbd3da3800c5bf4a70f19bb92679b23e09b3b612c1e648d1ff
+
   - name: madrip
     buildsystem: meson
     config-opts:
@@ -118,6 +133,7 @@ modules:
       - -Dflac=enabled
       - -Dopus=enabled
       - -Dmp3=enabled
+      - -Dwavpack=enabled
       - -Dtests=false
     sources:
       - type: dir

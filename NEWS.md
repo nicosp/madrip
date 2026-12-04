@@ -17,7 +17,7 @@ Windows and macOS.
   parity data, other pressings' and other TOCs' entries included, into a
   directory of its own.
 - **Writing:** FLAC, Opus, MP3 (VBR or CBR), ALAC (madrip's own
-  encoder and decoder, Apple's and FFmpeg's files read too), WAV (tags after the
+  encoder and decoder, Apple's and FFmpeg's files read too), WavPack, WAV (tags after the
   samples if asked, `wav:tags=true`), AIFF (tagged with ID3v2) and raw
   PCM, several at once; ReplayGain 2.0; tags as MusicBrainz Picard writes them, from
   MusicBrainz or CD-Text; cover art from the Cover Art Archive; file

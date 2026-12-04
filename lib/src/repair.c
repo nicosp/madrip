@@ -24,6 +24,9 @@
 #include "ripfiles.h"
 #include "encoder.h"
 #include "mp4tags.h"
+#ifdef MADRIP_HAVE_WAVPACK
+#include "wvpack.h"
+#endif
 
 #include <madrip/ctdb.h>
 #include <madrip/repair.h>
@@ -478,8 +481,9 @@ static madrip_status reencode_flac(const madrip_repair_options *o,
 }
 #endif
 
-struct realac {
+struct reencode_any {
     const madrip_repair_options *o;
+    const madrip_encoder *e;
     void *stream;
     struct fix_cursor at;
     int16_t buf[2 * 4096];
@@ -487,33 +491,50 @@ struct realac {
     bool failed;
 };
 
-static int realac_feed(void *opaque, const int16_t *samples, size_t frames)
+static int reencode_any_feed(void *opaque, const int16_t *samples,
+                             size_t frames)
 {
-    struct realac *r = opaque;
+    struct reencode_any *r = opaque;
     if (r->o->cancel && r->o->cancel(r->o->cancel_opaque))
         return 1;
     while (frames && !r->failed) {
         size_t n = frames < 4096 ? frames : 4096;
         for (size_t i = 0; i < 2 * n; i++)
             r->buf[i] = fix_sample(&r->at, samples[i]);
-        r->failed = madrip_encoder_alac.write(r->stream, r->buf, n, &r->err) !=
-                    MADRIP_OK;
+        r->failed = r->e->write(r->stream, r->buf, n, &r->err) != MADRIP_OK;
         samples += 2 * n;
         frames -= n;
     }
     return r->failed;
 }
 
-/* ALAC: decoded, fixed and encoded again by macOS, its tags (moov's
- * meta, the cover in it) copied over as they were. */
-static madrip_status reencode_alac(const madrip_repair_options *o,
+/* The tags of the file at @from put into @to, written without any. */
+typedef madrip_status (*copy_tags_fn)(const char *from, FILE *to,
+                                      const char *to_path, madrip_error *err);
+
+static madrip_status copy_mp4_tags(const char *from, FILE *to,
+                                   const char *to_path, madrip_error *err)
+{
+    FILE *f = madrip_fopen(from, "rb");
+    if (!f)
+        return madrip_file_error(err, MADRIP_ERR_OPEN, from, "cannot open");
+    madrip_status st = madrip_mp4_copy_tags(f, from, to, to_path, err);
+    fclose(f);
+    return st;
+}
+
+/* A file decoded, fixed and encoded again by @e with @settings (NULL:
+ * none), untagged; then its tags copied over as they were by @copy:
+ * ALAC's (moov's meta, the cover in it) and WavPack's (its APEv2 tag). */
+static madrip_status reencode_with(const madrip_repair_options *o,
                                    struct cue_file *cf, const char *path,
                                    const ctdbfix_fix *fixes, size_t count,
-                                   uint64_t first_word, madrip_error *err)
+                                   uint64_t first_word, const madrip_encoder *e,
+                                   const void *settings, copy_tags_fn copy,
+                                   madrip_error *err)
 {
-    const madrip_encoder *e = &madrip_encoder_alac;
     madrip_status st = MADRIP_OK;
-    struct realac *r = calloc(1, sizeof(*r));
+    struct reencode_any *r = calloc(1, sizeof(*r));
     void *stream = r ? calloc(1, e->stream_size) : NULL;
     FILE *out = stream ? madrip_fopen(path, "w+b") : NULL;
     if (!stream)
@@ -523,37 +544,54 @@ static madrip_status reencode_alac(const madrip_repair_options *o,
     bool opened = false;
     if (st == MADRIP_OK) {
         r->o = o;
+        r->e = e;
         r->stream = stream;
         r->at.fixes = fixes;
         r->at.count = count;
         r->at.word = first_word;
-        st = e->open(stream, NULL, out, NULL, NULL, cf->frames, err);
+        st = e->open(stream, settings, out, NULL, NULL, cf->frames, err);
         opened = true;
     }
     if (st == MADRIP_OK) {
-        st = ripfiles_read_file(cf, realac_feed, r, err);
+        st = ripfiles_read_file(cf, reencode_any_feed, r, err);
         if (r->failed)
             st = madrip_set_error(err, r->err.status, "%s: %s", path,
                                   r->err.message);
     }
     if (st == MADRIP_OK)
         st = e->finish(stream, err);
-    if (opened)
+    if (opened && e->close)
         e->close(stream);
-    if (st == MADRIP_OK) {
-        FILE *from = madrip_fopen(cf->path, "rb");
-        st = from ? madrip_mp4_copy_tags(from, cf->path, out, path, err)
-                  : madrip_file_error(err, MADRIP_ERR_OPEN, cf->path,
-                                      "cannot open");
-        if (from)
-            fclose(from);
-    }
+    if (st == MADRIP_OK)
+        st = copy(cf->path, out, path, err);
     if (out && fclose(out) != 0 && st == MADRIP_OK)
         st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write", path);
     free(stream);
     free(r);
     return st;
 }
+
+#ifdef MADRIP_HAVE_WAVPACK
+/* WavPack: encoded again as it was (fast, high...), its APEv2 tag, the
+ * cover in it, copied byte for byte. */
+static madrip_status reencode_wavpack(const madrip_repair_options *o,
+                                      struct cue_file *cf, const char *path,
+                                      const ctdbfix_fix *fixes, size_t count,
+                                      uint64_t first_word, madrip_error *err)
+{
+    const madrip_encoder *e = &madrip_encoder_wavpack;
+    void *settings = calloc(1, e->settings_size);
+    if (!settings)
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    e->init(settings);
+    madrip_status st = madrip_wavpack_settings_of(cf->path, settings, err);
+    if (st == MADRIP_OK)
+        st = reencode_with(o, cf, path, fixes, count, first_word, e, settings,
+                           madrip_wavpack_copy_tags, err);
+    free(settings);
+    return st;
+}
+#endif
 
 /* ------------------------------------------------------------------ */
 /* Repairing                                                           */
@@ -658,8 +696,13 @@ static madrip_status write_rip(const madrip_repair_options *o,
         if (a == b) {
             st = copy_file(cf->path, path, err);
         } else if (cf->kind == FILE_ALAC) {
-            st = reencode_alac(o, cf, path, fixes + a, b - a, (uint64_t)first,
-                               err);
+            st = reencode_with(o, cf, path, fixes + a, b - a, (uint64_t)first,
+                               &madrip_encoder_alac, NULL, copy_mp4_tags, err);
+        } else if (cf->kind == FILE_WAVPACK) {
+#ifdef MADRIP_HAVE_WAVPACK
+            st = reencode_wavpack(o, cf, path, fixes + a, b - a,
+                                  (uint64_t)first, err);
+#endif
         } else if (cf->kind == FILE_FLAC) {
 #ifdef MADRIP_HAVE_FLAC
             st = reencode_flac(o, cf, path, fixes + a, b - a,

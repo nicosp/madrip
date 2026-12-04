@@ -90,6 +90,8 @@ else
 endif
 
 flac_dep = dependency('flac', version: '>= 1.3.0', required: get_option('flac'))
+wavpack_dep = dependency('wavpack', version: '>= 5.0.0',
+                         required: get_option('wavpack'))
 # LAME: lame.pc where there is one (Debian's), else the library itself,
 # else the wrap.
 lame_dep = dependency('', required: false)
@@ -161,6 +163,7 @@ libcdio_dep = libcdio_dep.as_system()
 libcdio_cdda_dep = libcdio_cdda_dep.as_system()
 libcdio_paranoia_dep = libcdio_paranoia_dep.as_system()
 flac_dep = flac_dep.as_system()
+wavpack_dep = wavpack_dep.as_system()
 lame_dep = lame_dep.as_system()
 opusenc_dep = opusenc_dep.as_system()
 opus_dep = opus_dep.as_system()
@@ -274,6 +277,7 @@ summary({
   'libcdio': libcdio_dep.version(),
   'libcdio-paranoia': libcdio_paranoia_dep.version(),
   'FLAC': flac_dep.found(),
+  'WavPack': wavpack_dep.found(),
   'Opus (libopusenc)': opusenc_dep.found(),
   'MP3 (LAME)': lame_dep.found(),
   'libebur128': libebur128_dep.version(),

@@ -105,6 +105,95 @@ def check_mp3(madrip, cue, work, track_bytes):
     assert str(tags1['TSRC']) == 'GBAYE2600001', tags1
 
 
+def check_wavpack(madrip, cue, work, track_bytes):
+    """WavPack: exactly the tracks, as FFmpeg and WavPack's own wvunpack
+    decode them, wvunpack's checks passed; an APEv2 tag with Picard's
+    names, ReplayGain's added once the album's was known; the level
+    option taken; madrip verify reads the files back; and standard
+    output, the length known before."""
+    out = os.path.join(work, 'wavpack')
+    run(madrip, 'rip', '-q', '-m', 'cdtext', '--verify', 'none', '-d', cue,
+        '-f', 'wavpack', '-o', out, '-n', '%tracknumber%', '-T',
+        'COMMENT=hello')
+    path = os.path.join(out, '01.wv')
+    data = read_file(path)
+    assert data[:4] == b'wvpk', data[:16]
+    assert b'APETAGEX' in data[-64:], data[-64:]
+    sheet = [f for f in os.listdir(out) if f.endswith('.cue')]
+    err = run(madrip, 'verify', '--verify', 'none',
+              os.path.join(out, sheet[0])).stderr.decode()
+    assert "NOT the log's" not in err and "as the log's" in err, err
+
+    ffmpeg = shutil.which('ffmpeg')
+    if ffmpeg and sys.byteorder == 'little':
+        pcm = subprocess.run([ffmpeg, '-v', 'error', '-i', path, '-f',
+                              's16le', '-'], capture_output=True, check=True,
+                             env=TOOL_ENV).stdout
+        assert pcm == track_bytes(1), (len(pcm), len(track_bytes(1)))
+    wvunpack = shutil.which('wvunpack')
+    if wvunpack:
+        p = subprocess.run([wvunpack, '-q', '-v', path], capture_output=True,
+                           env=TOOL_ENV)
+        assert p.returncode == 0, p.stderr
+        info = subprocess.run([wvunpack, '-s', path], capture_output=True,
+                              check=True, env=TOOL_ENV).stdout.decode()
+        assert 'lossless' in info and 'high' in info, info
+    try:
+        import mutagen.wavpack
+        tags = mutagen.wavpack.WavPack(path).tags
+        assert str(tags['Title']) == 'First', tags
+        assert str(tags['Track']) == '1/3', tags
+        assert str(tags['Comment']) == 'hello', tags
+        for key in ('REPLAYGAIN_TRACK_GAIN', 'REPLAYGAIN_ALBUM_GAIN'):
+            assert re.fullmatch(r'-?\d+\.\d\d dB', str(tags[key])), tags
+    except ImportError:
+        pass
+
+    # Damaged: a block's checksum catches it, as WavPack has them.
+    broken = os.path.join(work, 'wavpack-broken')
+    shutil.copytree(out, broken)
+    bad = bytearray(read_file(os.path.join(broken, '02.wv')))
+    bad[len(bad) // 2] ^= 0x10
+    with open(os.path.join(broken, '02.wv'), 'wb') as f:
+        f.write(bad)
+    p = subprocess.run([madrip, '--no-config', 'verify', '--verify', 'none',
+                        os.path.join(broken, sheet[0])], capture_output=True)
+    assert p.returncode != 0 and b'damaged' in p.stderr, p.stderr
+
+    # Fast: a WavPack file that says so, the same audio.
+    fast = os.path.join(work, 'wavpack-fast')
+    run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none', '-d', cue,
+        '-t', '1', '-f', 'wavpack', '-O', 'wavpack:level=0', '-O',
+        'wavpack:extra=2', '-o', fast, '-n', '%tracknumber%')
+    if wvunpack:
+        info = subprocess.run([wvunpack, '-s', os.path.join(fast, '01.wv')],
+                              capture_output=True, check=True,
+                              env=TOOL_ENV).stdout.decode()
+        assert 'fast' in info and 'extra' in info, info
+    p = run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none', '-d', cue,
+            '-t', '1', '-f', 'wavpack', '-O', 'wavpack:level=4', '-o', fast,
+            expect=2)
+    assert b'level is 0 to 3' in p.stderr, p.stderr
+
+    # Standard output: no going back, the length given at the start.
+    p = subprocess.run([madrip, 'rip', '-q', '-m', 'none', '--verify',
+                        'none', '-d', cue, '-t', '1', '-f', 'wavpack', '-o',
+                        '-'], capture_output=True)
+    assert p.returncode == 0, p.stderr
+    piped = os.path.join(work, 'piped.wv')
+    with open(piped, 'wb') as f:
+        f.write(p.stdout)
+    if wvunpack:
+        p = subprocess.run([wvunpack, '-q', '-v', piped], capture_output=True,
+                           env=TOOL_ENV)
+        assert p.returncode == 0, p.stderr
+    if ffmpeg and sys.byteorder == 'little':
+        pcm = subprocess.run([ffmpeg, '-v', 'error', '-i', piped, '-f',
+                              's16le', '-'], capture_output=True, check=True,
+                             env=TOOL_ENV).stdout
+        assert pcm == track_bytes(1)
+
+
 def check_aiff(madrip, cue, work, track_bytes):
     """AIFF: the samples big-endian 54 bytes in, exactly the track; an ID3
     chunk after them, which FFmpeg and mutagen read, ReplayGain's added
@@ -1071,7 +1160,8 @@ def main():
     assert any(line.startswith('Copyright (C) ') for line in version), version
 
     formats = run(madrip, 'formats').stdout.decode()
-    for name in ('flac', 'opus', 'mp3', 'alac', 'wav', 'aiff', 'pcm',
+    for name in ('flac', 'opus', 'mp3', 'alac', 'wavpack', 'wav', 'aiff',
+                 'pcm',
                  'musicbrainz',
                  'cdtext'):
         assert name in formats, formats
@@ -1080,7 +1170,7 @@ def main():
              '(not built)' not in line}
 
     # A format this build left out is refused, saying why.
-    for name in ('flac', 'opus', 'mp3', 'alac'):
+    for name in ('flac', 'opus', 'mp3', 'alac', 'wavpack'):
         if name not in built:
             p = run(madrip, 'rip', '-m', 'none', '--verify', 'none', '-n', 'track%tracknumber%', '-d', cue,
                     '-f', name, '-o', os.path.join(work, 'x'), expect=2)
@@ -1106,6 +1196,8 @@ def main():
         check_opus(madrip, cue, work, track_bytes)
     if 'alac' in built:
         check_alac(madrip, cue, work, track_bytes)
+    if 'wavpack' in built:
+        check_wavpack(madrip, cue, work, track_bytes)
     if 'flac' not in built:
         print('FLAC is not built: skipping its checks')
         shutil.rmtree(work)
