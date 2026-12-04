@@ -128,6 +128,10 @@ void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
     } else if (t->stats->skips)
         r.status = RipWorker::tr("%n sectors skipped", nullptr,
                                  static_cast<int>(t->stats->skips));
+    else if (t->secure_unresolved)
+        r.status = RipWorker::tr("Not exact: %1 of %2 reads agree")
+                       .arg(t->agreeing)
+                       .arg(t->read_count);
     else if (t->verified && t->shifted)
         r.status = RipWorker::tr("Accurate: %1, another pressing, %2 of %3")
                        .arg(t->verified_by == MADRIP_VERIFY_ACCURATERIP
@@ -157,6 +161,19 @@ void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
         r.status = RipWorker::tr("Not verified");
     if (t->kept)
         r.status += RipWorker::tr(", kept from the rip before");
+    if (t->read_count > 1 && !t->secure_unresolved) {
+        if (t->secure_fallback)
+            r.status += RipWorker::tr(", reads differed: paranoia's kept");
+        else if (t->reads_differed)
+            r.status += RipWorker::tr(", %1 of %2 reads agree")
+                            .arg(t->agreeing)
+                            .arg(t->read_count);
+        else
+            r.status += RipWorker::tr(", read the same %n times", nullptr,
+                                      t->agreeing);
+    }
+    if (t->secure_cache_risk)
+        r.status += RipWorker::tr(", a read may be the drive's cache's");
     if (t->stats->cache_errors)
         r.status += RipWorker::tr(", paranoia checked the drive's cache");
     if (t->deemphasized)

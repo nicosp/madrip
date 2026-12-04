@@ -7,9 +7,10 @@ built on, `libmadrip`.
 - **Exact reads.** It corrects the drive's read offset and checks every
   track against AccurateRip and the CUETools database (CTDB), other
   pressings' rips included. A track the databases know is read plainly
-  first, which is fast, and again with libcdio-paranoia only if they
-  don't vouch for it or the drive's C2 pointers flag an error. A track
-  they don't know is read with paranoia.
+  first, which is fast, and again only if they don't vouch for it or the
+  drive's C2 pointers flag an error: after the whole disc, with
+  libcdio-paranoia or, as EAC's Test & Copy, plainly until enough reads
+  agree. A track they don't know is read with paranoia.
 - **Several formats in one pass:** FLAC, Opus, MP3, ALAC, WavPack, WAV, AIFF and raw PCM, with
   ReplayGain 2.0.
 - **Tags** from MusicBrainz or the disc's CD-Text, as MusicBrainz Picard
@@ -65,6 +66,9 @@ madrip-gui                       # the window
 - [docs/guide.md](docs/guide.md): using madrip and the window: reading,
   verification, metadata, file names, the cue sheet and log, the
   configuration file.
+- [docs/accuracy.md](docs/accuracy.md): how madrip reads, checks and
+  corrects audio: the read offset, plain reads and C2 pointers, paranoia,
+  secure reads, AccurateRip, the CTDB, other pressings, repair.
 - [docs/building.md](docs/building.md): building, the build options, and
   the Flatpak.
 - [docs/library.md](docs/library.md): libmadrip and libmadrip-app, for

@@ -72,6 +72,34 @@ typedef enum madrip_verify_method {
     MADRIP_VERIFY_METHODS /**< how many there are */
 } madrip_verify_method;
 
+/** How a track no database vouches for is read again
+ * (madrip_rip_options.secure_read). */
+typedef enum madrip_secure_read {
+    /** With paranoia (madrip_rip_options.paranoia): read until @c passes
+     * of its reads give the same CRC32, the last of them paranoia's; with
+     * one pass, paranoia's first read is kept. */
+    MADRIP_SECURE_PARANOIA,
+    /** Plainly, as the first read was (EAC's Test & Copy): read until @c
+     * passes reads give the same CRC32; if they do not within twice as
+     * many, or the drive's C2 pointers flag a sector, with paranoia once,
+     * whose read is kept. */
+    MADRIP_SECURE_REREAD,
+} madrip_secure_read;
+
+/** Most reads that must agree (madrip_rip_options.passes). */
+#define MADRIP_PASSES_MAX 8
+
+/** Most reads of one track: twice MADRIP_PASSES_MAX, and paranoia's after
+ * them. */
+#define MADRIP_RIP_MAX_READS (2 * MADRIP_PASSES_MAX + 1)
+
+/** One read of a track (madrip_rip_track.reads). */
+typedef struct madrip_track_read {
+    uint32_t crc32;      /**< of what it read */
+    bool paranoia;       /**< with paranoia; or plainly */
+    uint32_t c2_sectors; /**< plain: sectors the C2 pointers flagged */
+} madrip_track_read;
+
 /** The default methods, in order. */
 #define MADRIP_VERIFY_DEFAULT "accuraterip,ctdb"
 
@@ -155,6 +183,24 @@ typedef struct madrip_rip_track {
     /** Not read: its files, there already, were kept
      * (madrip_rip_options.resume), their audio as the databases' rips. */
     bool kept;
+    /** Its reads, the disc's first pass's first; more than one when no
+     * database vouched for the first (madrip_rip_options.secure_read),
+     * read after the whole disc's first pass.  The kept read is the last. */
+    madrip_track_read reads[MADRIP_RIP_MAX_READS];
+    int read_count;          /**< how many of reads there are */
+    /** Of the reads that count (not plain ones C2 flagged), how many give
+     * the kept read's CRC32; and whether any gave another. */
+    int agreeing;
+    bool reads_differed;     /**< a read that counts gave another CRC32 */
+    /** Plain reads did not agree as often as asked (or C2 flagged a
+     * sector): read with paranoia, whose read was kept. */
+    bool secure_fallback;
+    /** Paranoia's reads did not agree as often as asked: the last kept,
+     * which is not exact. */
+    bool secure_unresolved;
+    /** Too little other audio could be read between its reads for the
+     * drive's cache to have let go of one: a read may be the cache's. */
+    bool secure_cache_risk;
 } madrip_rip_track;
 
 /** What a session tells its caller as it goes, for madrip_rip_new():
@@ -323,6 +369,14 @@ typedef struct madrip_rip_options {
      * or "": not saved. */
     const char *cover_file;
     const char *cover_art_server; /**< NULL: the real one */
+
+    /** A track whose first read no database vouches for, read again after
+     * the disc's first pass: MADRIP_SECURE_PARANOIA (the default) or
+     * MADRIP_SECURE_REREAD, until @c passes reads give the same CRC32 (0:
+     * 1 for paranoia, 2 for re-read; at most MADRIP_PASSES_MAX).  The
+     * first pass's read counts. */
+    int secure_read;
+    int passes;          /**< reads that must agree; 0 for the default */
 } madrip_rip_options;
 
 /**

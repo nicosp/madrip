@@ -100,18 +100,28 @@ char *madrip_app_report_track(const madrip_rip_track *t, bool replaygain)
     if (t->plain && !t->plain_failed)
         add(&b, "          Read plainly%s: the databases vouch for it\n",
             stats->c2 ? " (C2: no sector flagged)" : "");
-    else if (t->plain_failed && t->plain_c2_sectors)
-        add(&b, "          Read plainly (CRC32 %08X), C2 flagging %u "
-                "sectors: read again with paranoia, %s\n",
-            t->plain_crc32, t->plain_c2_sectors,
-            t->plain_crc32 == t->sums.crc32 ? "the same audio"
-                                            : "other audio");
-    else if (t->plain_failed)
-        add(&b, "          Read plainly (CRC32 %08X), not vouched for: "
-                "read again with paranoia, %s\n",
-            t->plain_crc32,
-            t->plain_crc32 == t->sums.crc32 ? "the same audio"
-                                            : "other audio");
+    if (t->read_count > 1) {
+        /* Read again after the disc's first pass: each read, the kept
+         * one last. */
+        add(&b, "          Reads:");
+        for (int i = 0; i < t->read_count; i++) {
+            const madrip_track_read *x = &t->reads[i];
+            add(&b, "%s %08X (%s", i ? "," : "", x->crc32,
+                x->paranoia ? "paranoia" : "plain");
+            if (x->c2_sectors)
+                add(&b, ", C2 flagging %u sectors", x->c2_sectors);
+            add(&b, "%s)", i == t->read_count - 1 ? ", kept" : "");
+        }
+        add(&b, "\n          %d of %d the same%s\n", t->agreeing, t->read_count,
+            t->secure_unresolved ? ": too few, the last kept, NOT exact"
+            : t->secure_fallback ? ": plain reads disagreed, paranoia's "
+                                   "kept"
+            : t->reads_differed  ? ", the others differ"
+                                 : "");
+        if (t->secure_cache_risk)
+            add(&b, "          Too little other audio between its reads: "
+                    "one may be the drive's cache's\n");
+    }
     if (t->deemphasized)
         add(&b, "          De-emphasised\n");
     if (replaygain && t->gain.valid)

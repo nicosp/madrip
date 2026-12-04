@@ -7,9 +7,12 @@ The first release: a command-line ripper, `madrip`, a window,
 Windows and macOS.
 
 - **Reading:** libcdio-paranoia, or a plain read first for tracks the
-  databases know (paranoia again only if their rips do not vouch for it,
-  or the drive's C2 pointers flag an error); the drive's read offset
-  corrected; read speed settable; disc images read as drives.
+  databases know; a track their rips do not vouch for (or whose read the
+  drive's C2 pointers flag) read again after the whole disc's first
+  pass, with paranoia or plainly (`--secure-read re-read`, as EAC's Test
+  & Copy), until as many reads agree as asked (`--passes`); the drive's
+  read offset corrected; read speed settable; disc images read as
+  drives.
 - **Verifying:** AccurateRip and the CUETools database (CTDB), other
   pressings' rips included; `madrip verify` checks a rip later from its
   files, data tracks too (each sector's EDC, the log's CRC32).

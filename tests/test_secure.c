@@ -1,0 +1,136 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Secure reads' rules (lib/src/secure.c): when reads agree enough, when
+ * to read again, when re-read gives up for paranoia, and what is read
+ * between two reads of a track.
+ */
+
+#include "secure.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static int failures;
+
+#define CHECK(cond)                                                            \
+    do {                                                                       \
+        if (!(cond)) {                                                         \
+            fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #cond);         \
+            failures++;                                                        \
+        }                                                                      \
+    } while (0)
+
+/* Reads from a string: a letter a plain read of that CRC, an upper-case
+ * one paranoia's, '!' before a letter a plain read C2 flagged. */
+static int reads_of(const char *s, madrip_track_read *out)
+{
+    int n = 0;
+    for (; *s; s++) {
+        memset(&out[n], 0, sizeof(out[n]));
+        if (*s == '!') {
+            out[n].c2_sectors = 3;
+            s++;
+        }
+        out[n].paranoia = *s >= 'A' && *s <= 'Z';
+        out[n].crc32 = (uint32_t)(*s | 0x20);
+        n++;
+    }
+    return n;
+}
+
+static secure_step next(const char *s, int algorithm, int passes)
+{
+    madrip_track_read r[MADRIP_RIP_MAX_READS];
+    int n = reads_of(s, r);
+    return secure_next(r, n, algorithm, secure_passes(algorithm, passes));
+}
+
+#define RE MADRIP_SECURE_REREAD
+#define PA MADRIP_SECURE_PARANOIA
+
+int main(void)
+{
+    /* Passes: the defaults and the bounds. */
+    CHECK(secure_passes(PA, 0) == 1);
+    CHECK(secure_passes(RE, 0) == 2);
+    CHECK(secure_passes(RE, 1) == 2);
+    CHECK(secure_passes(PA, 99) == MADRIP_PASSES_MAX);
+
+    /* Re-read, two (EAC's Test & Copy): the first pass's read, then one
+     * that agrees. */
+    CHECK(next("a", RE, 2) == SECURE_AGAIN);
+    CHECK(next("aa", RE, 2) == SECURE_DONE);
+    CHECK(next("ab", RE, 2) == SECURE_AGAIN);
+    CHECK(next("aba", RE, 2) == SECURE_DONE);
+    CHECK(next("abcd", RE, 2) == SECURE_FALLBACK); /* four, none twice */
+    CHECK(next("abcdE", RE, 2) == SECURE_DONE);    /* paranoia's, kept */
+    /* C2 flagged: the drive says it erred, so paranoia at once. */
+    CHECK(next("!a", RE, 2) == SECURE_FALLBACK);
+    CHECK(next("a!a", RE, 2) == SECURE_FALLBACK);
+
+    /* Four that must agree: three do and one does not, so one more read;
+     * if it agrees, four of five do, and it is kept (the one that
+     * differed is reported). */
+    CHECK(next("aaab", RE, 4) == SECURE_AGAIN);
+    CHECK(next("aaaba", RE, 4) == SECURE_DONE);
+    CHECK(next("aaabb", RE, 4) == SECURE_AGAIN);
+    {
+        madrip_track_read r[MADRIP_RIP_MAX_READS];
+        int n = reads_of("aaaba", r);
+        CHECK(secure_agreeing(r, n, 'a') == 4);
+        CHECK(secure_agreeing(r, n, 'b') == 1);
+    }
+    /* Up to twice as many: eight, then paranoia. */
+    CHECK(next("aaabbbcd", RE, 4) == SECURE_FALLBACK);
+    CHECK(next("aaabbba", RE, 4) == SECURE_DONE); /* four a's */
+
+    /* Paranoia, one: its first read kept, whatever the plain one said. */
+    CHECK(next("A", PA, 1) == SECURE_DONE);
+    CHECK(next("a", PA, 1) == SECURE_AGAIN);
+    CHECK(next("aB", PA, 1) == SECURE_DONE);
+    /* Paranoia, two: the first pass's plain read counts, so paranoia's
+     * agreeing with it is enough; the kept read is paranoia's. */
+    CHECK(next("aA", PA, 2) == SECURE_DONE);
+    CHECK(next("aB", PA, 2) == SECURE_AGAIN);
+    CHECK(next("aBB", PA, 2) == SECURE_DONE);
+    CHECK(next("AA", PA, 2) == SECURE_DONE);
+    CHECK(next("aBCD", PA, 2) == SECURE_GIVE_UP); /* four, none twice */
+    /* A plain read C2 flagged does not count. */
+    CHECK(next("!aA", PA, 2) == SECURE_AGAIN);
+    CHECK(next("!aAA", PA, 2) == SECURE_DONE);
+
+    /* Spacing: a minute of other audio between two reads of a track. */
+    madrip_toc toc;
+    memset(&toc, 0, sizeof(toc));
+    toc.first_track = 1;
+    toc.track_count = 3;
+    int32_t at = 0;
+    const int32_t lengths[] = {20000, 3000, 20000};
+    for (int i = 0; i < 3; i++) {
+        toc.tracks[i].number = i + 1;
+        toc.tracks[i].start = at;
+        toc.tracks[i].length = lengths[i];
+        toc.tracks[i].audio = true;
+        at += lengths[i];
+    }
+    toc.leadout = at;
+    int32_t start, length;
+    /* Enough read since: none needed. */
+    CHECK(!secure_spacer(&toc, 2, SECURE_SPACING, &start, &length));
+    /* The last track, nothing read since: from the disc's start. */
+    CHECK(secure_spacer(&toc, 3, 0, &start, &length));
+    CHECK(start == 0 && length == SECURE_SPACING);
+    /* The first: from the end, only what is missing. */
+    CHECK(secure_spacer(&toc, 1, 1000, &start, &length));
+    CHECK(length == SECURE_SPACING - 1000 && start == at - length);
+    /* One track: nothing else to read. */
+    toc.track_count = 1;
+    toc.tracks[0].length = at;
+    CHECK(!secure_spacer(&toc, 1, 0, &start, &length) && length == 0);
+
+    if (failures)
+        fprintf(stderr, "%d failed\n", failures);
+    return failures != 0;
+}

@@ -67,6 +67,9 @@ with status 4.
 
 ## Read offset and AccurateRip
 
+How each of the methods below works, the reading, checking and error
+correction alike, is in [accuracy.md](accuracy.md).
+
 Drives read audio a few samples early or late. `madrip rip` corrects that
 by the drive's read offset, taken from the first of these:
 
@@ -159,8 +162,8 @@ exact, or one a database contradicts.
 Plain first (`[drive] plain-first`, `--no-plain-first` to turn it off): a
 track AccurateRip or the CTDB knows is read without paranoia first, which
 is fast, as dBpoweramp does; only if their rips do not vouch for it is it
-read again with paranoia, whose read is kept (the log gives the plain
-read's CRC32 too). Where the drive gives C2 error pointers, the plain read
+read again, after the whole disc's first pass, by its secure reads (the
+log gives every read's CRC32). Where the drive gives C2 error pointers, the plain read
 asks for them: a sector they flag says an error occurred, and sends the
 track to paranoia whatever the databases say; no flag proves nothing, so
 the databases must still vouch. Cache eviction is paranoia's business,
@@ -168,6 +171,29 @@ not madrip's. Each read goes to a temporary file beside the track's,
 and only the one kept is encoded. On the real drive, three tracks the
 databases know took 50 s this way, where paranoia took 48 s for one of
 them.
+
+Secure reads (`--secure-read`, `[drive] secure-read`; `--passes`,
+`[drive] passes`) are how a track no database vouches for is read again.
+They come after the disc's first pass, as CUERipper's Test && Copy
+tests the whole disc before copying it, so that the rest of the disc is read between
+two reads of a track and a drive that caches audio has let go of the
+first; only its CRC32 is kept from the first pass. With `paranoia` (the
+default) the track is read with paranoia. With `re-read` it is read
+plainly again and the CRC32s compared, EAC's Test & Copy: with
+`--passes 2` (re-read's default) two reads must agree, the first pass's
+counted. A read that differs means more reads, up to twice `--passes`:
+with four asked, three alike and one not, a fifth that agrees makes four
+of five, and one of them is kept, the log listing every read and the one
+that differed. Reads that never agree that often, or a C2 pointer
+flagging a sector, send the track to paranoia, whose read is kept.
+Paranoia takes `--passes` too: with two, its read must agree with the
+first pass's, or with another of its own. Between two reads of a track at
+least a minute of other audio is read, from the far end of the disc when
+too little was read since; on a disc too short for that the log says a
+read may be the cache's. Reads that agree say the drive read the same
+twice, not that it read right: a drive that fills in what it cannot read
+can do it alike twice. A track is verified only by AccurateRip or the
+CTDB.
 
 `--speed` (`[drive] speed`) sets how fast the drive reads, in times a
 CD's own speed, or `max`; `auto`, the default, leaves it as it is.

@@ -560,6 +560,19 @@ static madrip_status rip_options(madrip_settings *s, madrip_rip_options *o,
                                            : MADRIP_PARANOIA_FULL;
     o->max_retries = (int)madrip_settings_get_int(s, "drive", "retries", 20);
     o->plain_first = madrip_settings_get_bool(s, "drive", "plain-first");
+    v = madrip_settings_get(s, "drive", "secure-read", NULL);
+    o->secure_read = v && same_word(v, "re-read") ? MADRIP_SECURE_REREAD
+                                                  : MADRIP_SECURE_PARANOIA;
+    v = madrip_settings_get(s, "drive", "passes", NULL);
+    o->passes = 0;
+    if (v && !same_word(v, "auto")) {
+        if (!app_parse_int(v, 1, MADRIP_PASSES_MAX, &n))
+            return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                             "[drive] passes: \"%s\" is not auto or 1 to "
+                             "%d",
+                             v, MADRIP_PASSES_MAX);
+        o->passes = (int)n;
+    }
     const char *speeds[2] = {"speed", "paranoia-speed"};
     int *into[2] = {&o->speed, &o->paranoia_speed};
     for (int i = 0; i < 2; i++) {

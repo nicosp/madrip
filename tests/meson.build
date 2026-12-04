@@ -80,6 +80,14 @@ test('alac', python,
          meson.current_build_dir() / 'alac-work'],
   timeout: 300)
 
+# Secure reads' rules: when reads agree enough, and the spacing.
+test_secure = executable('test_secure', 'test_secure.c',
+  files('../lib/src/secure.c'),
+  include_directories: [madrip_inc, include_directories('../lib/src')],
+  c_args: ['-DMADRIP_STATIC'],
+  override_options: strict_options)
+test('secure', test_secure)
+
 # MD5, for WavPack's audio MD5: RFC 1321's test suite.
 test_md5 = executable('test_md5', 'test_md5.c', files('../lib/src/md5.c'),
   include_directories: include_directories('../lib/src'),

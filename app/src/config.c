@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "app_internal.h"
+#include <madrip/rip.h>
 #include <madrip/core.h>
 #include <madrip/tags.h>
 #include <madrip/encode.h>
@@ -762,7 +763,20 @@ static const madrip_config_key schema[] = {
      "--plain-first, --no-plain-first",
      "Read a track AccurateRip or the CTDB knows without paranoia first, "
      "which is fast: their rips check it.  Only if they do not vouch for "
-     "it is it read again with paranoia."},
+     "it is it read again (secure-read), after the disc's first pass."},
+    {"drive", "secure-read", MADRIP_CONFIG_CHOICE, "paranoia|re-read", 0, 0,
+     "paranoia", "--secure-read",
+     "How a track no database vouches for is read again, after the whole "
+     "disc's first pass: with paranoia, or plainly again and compared "
+     "(re-read, EAC's Test & Copy), paranoia only if those reads do not "
+     "agree or the drive's C2 pointers flag a sector.  Agreeing reads are "
+     "consistent, not verified."},
+    {"drive", "passes", MADRIP_CONFIG_INT, "auto", 1, MADRIP_PASSES_MAX, "auto",
+     "--passes",
+     "How many of a track's reads must give the same CRC32, the first "
+     "pass's counted: auto is 1 for paranoia (its read kept) and 2 for "
+     "re-read.  A read that differs means more reads, up to twice this "
+     "many."},
 
     {"output", "directory", MADRIP_CONFIG_PATH, NULL, 0, 0, ".", "--output",
      "Where the files go, with a directory per format when there are "

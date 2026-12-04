@@ -116,6 +116,8 @@ struct options {
     int plain_first;                    /* -1, 0 or 1: --[no-]plain-first */
     const char *speed;                  /* --speed */
     const char *paranoia_speed;         /* --paranoia-speed */
+    const char *secure_read; /* --secure-read */
+    const char *passes; /* --passes */
     int verbose;
     /* -1 until the command line or the configuration says; then 0 or 1. */
     int replaygain;
@@ -249,8 +251,8 @@ static void usage(FILE *f)
         "                        auto, from AccurateRip's list of drives or\n"
         "                        found from the disc; 0 for images)\n"
         "      --verify LIST     how to verify each track, in order, until\n"
-        "                        one vouches for it: accuraterip, ctdb,\n"
-        "                        double-read, or none (default: %s)\n",
+        "                        one vouches for it: accuraterip, ctdb, or\n"
+        "                        none (default: %s)\n",
         MADRIP_TEMPLATE_DEFAULT, MADRIP_VERIFY_DEFAULT);
     /* In two, for C's 4095 characters a string literal may have. */
     fprintf(
@@ -263,8 +265,16 @@ static void usage(FILE *f)
         "      --paranoia-speed N|max|same  how fast paranoia reads (default:\n"
         "                        same)\n"
         "      --[no-]plain-first  read a track the databases know without\n"
-        "                        paranoia first, which is fast, and with it\n"
+        "                        paranoia first, which is fast, and again\n"
         "                        only if they do not vouch for it (default)\n"
+        "      --secure-read paranoia|re-read  how a track no database\n"
+        "                        vouches for is read again, after the\n"
+        "                        disc's first pass: with paranoia (default),\n"
+        "                        or plainly and compared, as EAC's Test &\n"
+        "                        Copy (paranoia if the reads differ)\n"
+        "      --passes N|auto   reads that must agree, the first pass's\n"
+        "                        counted (1 to %d; auto: 1 for paranoia, 2\n"
+        "                        for re-read)\n"
         "      --[no-]cover-art  fetch the front cover from the Cover Art\n"
         "                        Archive (the default) or not\n"
         "      --cover-size N    250, 500 (the default), 1200 or original\n"
@@ -275,7 +285,8 @@ static void usage(FILE *f)
         "      --[no-]replaygain  measure and tag ReplayGain (the default)\n"
         "                        or not\n"
         "      --peak KIND       true (default) or sample: the ReplayGain\n"
-        "                        peak to tag\n");
+        "                        peak to tag\n",
+        MADRIP_PASSES_MAX);
     fprintf(
         f,
         "      --log FILE        verify: the rip's log, if not the one\n"
@@ -1825,6 +1836,8 @@ static int load_settings(struct options *o)
         {"drive", "plain-first", tri(o->plain_first)},
         {"drive", "speed", o->speed},
         {"drive", "paranoia-speed", o->paranoia_speed},
+        {"drive", "secure-read", o->secure_read},
+        {"drive", "passes", o->passes},
         {"drive", "retries", o->retries ? retries : NULL},
         {"output", "directory", o->output},
         {"output", "format", o->formats},
@@ -2153,6 +2166,10 @@ static int run(int argc, char **argv, struct options *o)
             o->speed = v;
         } else if (take(argc, argv, &i, NULL, "--paranoia-speed", &v)) {
             o->paranoia_speed = v;
+        } else if (take(argc, argv, &i, NULL, "--secure-read", &v)) {
+            o->secure_read = v;
+        } else if (take(argc, argv, &i, NULL, "--passes", &v)) {
+            o->passes = v;
         } else if (strcmp(a, "--plain-first") == 0) {
             o->plain_first = 1;
         } else if (strcmp(a, "--no-plain-first") == 0) {

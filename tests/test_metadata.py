@@ -969,28 +969,40 @@ def main():
 
     # Plain first (with paranoia asked for): a track AccurateRip knows is
     # read without it and kept; one it knows otherwise is read again with
-    # paranoia, the two reads alike, and still not verified.  The files
-    # are the same as without paranoia, and no read is left behind.
+    # paranoia after the disc's first pass, the two reads alike, and still
+    # not verified.  Re-read instead of paranoia: read plainly again, the
+    # two reads alike; a track it vouches for read once.  The files are
+    # the same as without paranoia, and no read is left behind.
     plain_base = work + '-plain-base'
     pb = subprocess.run([madrip, 'rip', '-q', '-d', cue, '-f', 'pcm', '-m',
                          'none', *nocaa, '--verify', 'none', '--deemphasis',
                          'never', '-n', '%tracknumber%', '-o', plain_base],
                         capture_output=True, text=True, encoding='utf-8')
     assert pb.returncode == 0, pb.stderr
-    for which, code, want in (('ar', 0, 'Read plainly: the databases vouch '
-                                           'for it'),
-                               ('badar', 3, 'not vouched for: read again '
-                                            'with paranoia, the same')):
-        out = work + '-plain-' + which
+    for which, code, want, secure in (
+            ('ar', 0, 'Read plainly: the databases vouch for it', []),
+            ('badar', 3, 'Reads: ', []),
+            ('ar', 0, 'Read plainly: the databases vouch for it',
+             ['--secure-read', 're-read']),
+            ('badar', 3, 'Reads: ', ['--secure-read', 're-read'])):
+        out = work + '-plain-' + which + ('-reread' if secure else '')
         pp = subprocess.run([madrip, 'rip', '-d', cue, '-f', 'pcm', '-m',
                              'none', *nocaa, '-p', 'full', '--deemphasis',
                              'never', '-n', '%tracknumber%',
                              '--verify', 'accuraterip',
                              '--accuraterip-server', f'{base}/{which}',
-                             '-o', out],
+                             *secure, '-o', out],
                             capture_output=True, text=True, encoding='utf-8')
         assert pp.returncode == code, (which, pp.returncode, pp.stderr)
         assert pp.stderr.count(want) == 3, (which, pp.stderr)
+        assert pp.stderr.count('2 of 2 the same\n') == \
+            (3 if which == 'badar' else 0), (which, secure, pp.stderr)
+        kind = 'plain' if secure else 'paranoia'
+        if which == 'badar':
+            assert pp.stderr.count(f'({kind}, kept)') == 3, pp.stderr
+            assert pp.stderr.index('read again with paranoia' if not
+                                   secure else 'read again plainly') < \
+                pp.stderr.index('Track 01'), pp.stderr
         for name in ('01.pcm', '02.pcm', '03.pcm'):
             with open(os.path.join(out, name), 'rb') as f, \
                     open(os.path.join(plain_base, name), 'rb') as g:
@@ -1002,7 +1014,9 @@ def main():
                            '[KG.NY06lnFMeS7Ks1mw0UPzgJX4-].log'),
               encoding='utf-8') as f:
         text = f.read()
-    assert 'First read:   plain, CRC32 ' in text, text
+    assert re.search(r"Reads: +[0-9A-F]{8}, plain, the disc's first pass\n"
+                     r" +[0-9A-F]{8}, paranoia, kept\n"
+                     r"  Agreeing:     2 of 2 reads", text), text
     # Without it, paranoia from the start.
     pn = subprocess.run([madrip, 'rip', '-d', cue, '-f', 'pcm', '-m', 'none',
                          *nocaa, '-p', 'full', '--no-plain-first',

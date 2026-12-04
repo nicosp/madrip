@@ -591,6 +591,61 @@ def check_single_file(madrip, cue, work, disc):
         '-t', '2', expect=2)
 
 
+def check_secure_reads(madrip, cue, work, disc, track_bytes):
+    """Secure reads, no database asked: every track read again after the
+    disc's first pass, until enough reads agree; the files as one read's.
+    Re-read (two plain reads), paranoia with two (its reads), the disc's
+    one file written in order whatever order tracks finish in; and the
+    passes each takes."""
+    base = ('rip', '-m', 'none', '--verify', 'none', '-f', 'pcm', '-n',
+            '%tracknumber%', '--deemphasis', 'never', '-d', cue)
+    for name, args, kinds in (
+            ('reread', ['--secure-read', 're-read'], ['plain'] * 2),
+            ('reread3', ['--secure-read', 're-read', '--passes', '3'],
+             ['plain'] * 3),
+            ('paranoia2', ['--passes', '2'], ['paranoia'] * 2)):
+        out = os.path.join(work, 'secure-' + name)
+        p = run(madrip, *base, *args, '-o', out)
+        err = p.stderr.decode()
+        assert err.index('read again') < err.index('Track 01'), err
+        for n in (1, 2, 3):
+            assert read_file(out, f'{n:02d}.pcm') == track_bytes(n), n
+        log = read_file(out, next(f for f in os.listdir(out)
+                                  if f.endswith('.log'))).decode()
+        for n in (1, 2, 3):
+            crc = re.search(rf'Track {n:02d}\n(?:.*\n)*?  CRC32: +(\w+)',
+                            log).group(1)
+            reads = re.search(
+                rf'Track {n:02d}\n(?:.*\n)*?  Reads: +((?:.*\n)+?)'
+                r'  Agreeing:', log).group(1)
+            got = re.findall(r'([0-9A-F]{8}), (plain|paranoia)', reads)
+            assert got == [(crc, k) for k in kinds], (name, n, got)
+            assert (f'  Agreeing:     {len(kinds)} of {len(kinds)} reads '
+                    "give the kept read's CRC32\n") in log, log
+        # A disc image has no cache to read past.
+        assert 'Cache:' not in log and 'cache' not in err, err
+        assert 'Result:       3 of 3 tracks read exactly' in log, log
+        assert not [f for f in os.listdir(out) if '.madrip-read' in f]
+
+    # The disc's one file: every track written in its place.
+    out = os.path.join(work, 'secure-single')
+    run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none', '-f', 'pcm',
+        '--single-file', '--deemphasis', 'never', '--secure-read',
+        're-read', '-d', cue, '-o', out)
+    pcm = [f for f in files_under(out) if f.endswith('.pcm')]
+    assert len(pcm) == 1 and read_file(out, pcm[0]) == disc, pcm
+    assert not [f for f in files_under(out) if '.madrip-read' in f]
+
+    # Passes out of bounds, or a kind not known, refused.
+    for args, says in ((['--secure-read', 're-read', '--passes', '1'],
+                        b're-read compares two at least'),
+                       (['--passes', '9'], b'passes'),
+                       (['--secure-read', 'twice'], b'secure-read')):
+        p = run(madrip, *base, *args, '-o', os.path.join(work, 'secure-x'),
+                expect=2)
+        assert says in p.stderr, (args, p.stderr)
+
+
 def check_deemphasis(madrip, cue, work, track_bytes):
     """Track 2 is flagged pre-emphasised: de-emphasised by default, with
     its cue sheet's FLAGS PRE left out; kept as read with never; track 1
@@ -843,7 +898,7 @@ def check_stale_reads(madrip, cue, work):
     not a read kept."""
     out = os.path.join(work, 'stale')
     os.makedirs(out, exist_ok=True)
-    names = {'01.pcm.madrip-read1': 0, 'other.flac.madrip-read2': 3600,
+    names = {'01.pcm.01.madrip-read1': 0, 'other.flac.madrip-read2': 3600,
              'fresh.flac.madrip-read1': 0, 'notes.madrip-read1x': 3600}
     now = time.time()
     for name, age in names.items():
@@ -857,7 +912,7 @@ def check_stale_reads(madrip, cue, work):
     left = sorted(os.listdir(out))
     assert 'fresh.flac.madrip-read1' in left and \
         'notes.madrip-read1x' in left, left
-    assert not [f for f in left if f in ('01.pcm.madrip-read1',
+    assert not [f for f in left if f in ('01.pcm.01.madrip-read1',
                                          'other.flac.madrip-read2')], left
 
 
@@ -1257,6 +1312,7 @@ def main():
     check_watch(madrip, cue)
     check_htoa(madrip, cue, work, disc)
     check_single_file(madrip, cue, work, disc)
+    check_secure_reads(madrip, cue, work, disc, track_bytes)
     check_deemphasis(madrip, cue, work, track_bytes)
     check_track_tags(madrip, cue, work)
     check_verify_none(madrip, cue, work)

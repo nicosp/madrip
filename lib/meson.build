@@ -18,6 +18,7 @@ sources = files(
   'src/ctdb.c',
   'src/ctdbfix.c',
   'src/repair.c',
+  'src/secure.c',
   'src/ripfiles.c',
   'src/verify.c',
   'src/checksum.c',

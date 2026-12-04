@@ -188,13 +188,44 @@ again.
 Read a track AccurateRip or the CTDB knows (when
 .B \-\-verify
 asks them) without paranoia first, which is fast: their rips check it.
-Only if they do not vouch for it is it read again with paranoia, whose
-read is kept.
+Only if they do not vouch for it is it read again, after the whole
+disc's first pass, as
+.B \-\-secure-read
+says.
 Where the drive gives C2 error pointers, the plain read asks for them, and
-a sector they flag sends the track to paranoia whatever the databases
-say; no flag proves nothing.
+a sector they flag sends the track to be read again whatever the
+databases say; no flag proves nothing.
 On by default; it does nothing with
 .BR "\-\-paranoia off" .
+.TP
+.BR "\-\-secure-read paranoia" | re-read
+How a track no database vouches for is read again, after the whole
+disc's first pass, so that the rest of the disc is read between its
+reads and the drive's cache has let go of the first.
+.B paranoia
+(the default) reads it with paranoia.
+.B re-read
+reads it plainly again and compares the reads' CRC32s, as EAC's Test &
+Copy does; if they do not agree (see
+.BR \-\-passes ),
+or the drive's C2 pointers flag a sector, it is read with paranoia, whose
+read is kept.
+Between two reads of a track, a minute of other audio is read at least;
+where the disc has too little, the log says a read may be the cache's.
+Reads that agree are consistent, not verified: only AccurateRip and the
+CTDB verify.
+.TP
+.BR \-\-passes " \fIN\fR|" auto
+How many of a track's reads must give the same CRC32, the disc's first
+pass's read counted, 1 to 8:
+.B auto
+(the default) is 1 for paranoia (its first read kept) and 2 for re-read.
+A read that differs means more reads, up to twice
+.IR N ;
+the read kept is one that agrees, and the log lists every read.
+With paranoia, reads that never agree
+.I N
+times leave the last kept, and the track not exact (exit status 3).
 
 .SS What to write
 .TP
