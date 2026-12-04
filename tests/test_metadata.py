@@ -817,8 +817,10 @@ def main():
         text = f.read()
     assert text.count('Kept:         from the rip before') == 1, text
     # A lossy rip has no audio to check: nothing kept, all ripped again.
-    if 'mp3' in subprocess.run([madrip, 'formats'], capture_output=True,
-                               text=True).stdout:
+    if any(line.split()[:1] == ['mp3'] and '(not built)' not in line
+           for line in subprocess.run([madrip, 'formats'],
+                                      capture_output=True,
+                                      text=True).stdout.splitlines()):
         pr = rip_resumed('--resume', formats='mp3')
         assert pr.returncode == 0, pr.stderr
         pr = rip_resumed('--resume', formats='mp3')
