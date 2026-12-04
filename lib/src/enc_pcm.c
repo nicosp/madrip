@@ -3,12 +3,19 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * Raw PCM and WAV: the samples as on the disc, 16-bit little-endian
- * stereo, WAV with a 44-byte RIFF header in front.
+ * stereo, WAV with a 44-byte RIFF header in front.  With tags=true, a WAV
+ * has its tags after the samples, as dBpoweramp writes them: a RIFF INFO
+ * list of the few fields it has, then an "id3 " chunk, a whole ID3v2.4
+ * tag (foobar2000, FFmpeg and Picard read it).  The samples stay where
+ * they always are, 44 bytes in, and new tags rewrite only what follows
+ * them.
  */
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "encoder.h"
+#include "id3.h"
 #include <madrip/core.h>
 #include <madrip/tags.h>
 #include <madrip/encode.h>
@@ -16,11 +23,38 @@
 #define CHUNK_FRAMES MADRIP_FRAMES_PER_SECTOR
 #define CHUNK_SAMPLES (CHUNK_FRAMES * MADRIP_CHANNELS)
 
+typedef struct wav_settings {
+    bool tags;
+} wav_settings;
+
+static void wav_init(void *settings)
+{
+    wav_settings *s = settings;
+    s->tags = false;
+}
+
+static madrip_status wav_set_option(void *settings, const char *name,
+                                    const char *value, madrip_error *err)
+{
+    wav_settings *s = settings;
+    if (strcmp(name, "tags") == 0) {
+        if (madrip_parse_bool(value, &s->tags))
+            return MADRIP_OK;
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "wav: tags is true or false, not \"%s\"",
+                                value);
+    }
+    return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                            "wav has no option \"%s\"", name);
+}
+
 typedef struct pcm_stream {
     FILE *file;
     bool wav;
     uint64_t frames_expected;
     uint64_t frames_written;
+    unsigned char *tail; /* the tag chunks, after the samples */
+    size_t tail_size;
     unsigned char buf[CHUNK_SAMPLES * 2];
 } pcm_stream;
 
@@ -36,17 +70,26 @@ static void put_le32(unsigned char *p, uint32_t v)
     put_le16(p + 2, v >> 16);
 }
 
+static uint32_t get_le32(const unsigned char *p)
+{
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 |
+           (uint32_t)p[3] << 24;
+}
+
 /* The largest data a 32-bit RIFF size can describe. */
 #define WAV_MAX_BYTES (UINT32_MAX - 36)
 
-static bool write_wav_header(FILE *f, uint64_t frames)
+/* The header of @frames of samples, with @tail bytes of chunks after
+ * them. */
+static bool write_wav_header(FILE *f, uint64_t frames, size_t tail)
 {
     uint64_t bytes = frames * MADRIP_CHANNELS * 2;
     uint32_t data = bytes > WAV_MAX_BYTES ? WAV_MAX_BYTES : (uint32_t)bytes;
+    uint64_t riff = 36 + (uint64_t)data + tail;
     const uint32_t block = MADRIP_CHANNELS * MADRIP_BITS_PER_SAMPLE / 8;
     unsigned char h[44];
     memcpy(h, "RIFF", 4);
-    put_le32(h + 4, 36 + data);
+    put_le32(h + 4, riff > UINT32_MAX ? UINT32_MAX : (uint32_t)riff);
     memcpy(h + 8, "WAVEfmt ", 8);
     put_le32(h + 16, 16);
     put_le16(h + 20, 1); /* PCM */
@@ -60,13 +103,141 @@ static bool write_wav_header(FILE *f, uint64_t frames)
     return fwrite(h, sizeof(h), 1, f) == 1;
 }
 
+/* --------------------------------------------------------------------- */
+/* The tag chunks                                                        */
+
+/* RIFF INFO's fields, the ones Picard writes for its tag names. */
+static const struct {
+    const char id[5];
+    const char *key;
+} info_fields[] = {
+    {"INAM", "TITLE"},       {"IART", "ARTIST"},    {"IPRD", "ALBUM"},
+    {"IPRT", "TRACKNUMBER"}, {"ICRD", "DATE"},      {"IGNR", "GENRE"},
+    {"ICMT", "COMMENT"},     {"ICOP", "COPYRIGHT"}, {"IENG", "ENGINEER"},
+};
+
+typedef struct chunks {
+    unsigned char *data;
+    size_t len, cap;
+    bool failed;
+} chunks;
+
+static void put(chunks *b, const void *p, size_t n)
+{
+    if (b->failed || n == 0)
+        return;
+    if (b->len + n > b->cap) {
+        size_t cap = b->cap ? b->cap : 1024;
+        while (cap < b->len + n)
+            cap *= 2;
+        unsigned char *d = realloc(b->data, cap);
+        if (!d) {
+            b->failed = true;
+            return;
+        }
+        b->data = d;
+        b->cap = cap;
+    }
+    memcpy(b->data + b->len, p, n);
+    b->len += n;
+}
+
+/* A chunk's header: its ID and a size end_chunk fills in. */
+static size_t begin_chunk(chunks *b, const char *id)
+{
+    size_t at = b->len;
+    put(b, id, 4);
+    put(b, "\0\0\0\0", 4);
+    return at;
+}
+
+/* Fill in the size; pad the chunk to an even length, as RIFF's are. */
+static void end_chunk(chunks *b, size_t at)
+{
+    if (b->failed)
+        return;
+    size_t n = b->len - at - 8;
+    if (n > UINT32_MAX) {
+        b->failed = true;
+        return;
+    }
+    put_le32(b->data + at + 4, (uint32_t)n);
+    if (n & 1)
+        put(b, "", 1);
+}
+
+/* Every value of @key, joined with "; ", ending in a NUL; false if it has
+ * none. */
+static bool put_info_value(chunks *b, const madrip_tags *tags, const char *key)
+{
+    const char *k, *v;
+    bool any = false;
+    for (size_t i = 0; madrip_tags_at(tags, i, &k, &v); i++) {
+        if (strcmp(k, key) != 0 || !*v)
+            continue;
+        if (any)
+            put(b, "; ", 2);
+        put(b, v, strlen(v));
+        any = true;
+    }
+    if (any)
+        put(b, "", 1);
+    return any;
+}
+
+static void put_info(chunks *b, const madrip_tags *tags)
+{
+    size_t list = begin_chunk(b, "LIST");
+    put(b, "INFO", 4);
+    bool any = false;
+    for (size_t i = 0; i < sizeof(info_fields) / sizeof(info_fields[0]); i++) {
+        if (!madrip_tags_get(tags, info_fields[i].key))
+            continue;
+        size_t at = begin_chunk(b, info_fields[i].id);
+        if (put_info_value(b, tags, info_fields[i].key)) {
+            end_chunk(b, at);
+            any = true;
+        } else if (!b->failed) {
+            b->len = at; /* only empty values */
+        }
+    }
+    if (any)
+        end_chunk(b, list);
+    else if (!b->failed)
+        b->len = list;
+}
+
+/* Add the INFO list and the ID3 chunk of @tags and @picture to @b; false
+ * when out of memory. */
+static bool put_tags(chunks *b, const madrip_tags *tags,
+                     const madrip_picture *picture)
+{
+    if (tags)
+        put_info(b, tags);
+    madrip_tags *none = tags ? NULL : madrip_tags_new();
+    if (!tags && !none)
+        return false;
+    size_t n;
+    unsigned char *id3 = madrip_id3_build(tags ? tags : none, picture, 0, &n);
+    madrip_tags_free(none);
+    if (!id3)
+        return false;
+    size_t at = begin_chunk(b, "id3 ");
+    put(b, id3, n);
+    end_chunk(b, at);
+    free(id3);
+    return !b->failed;
+}
+
+/* --------------------------------------------------------------------- */
+
 static madrip_status open_common(pcm_stream *s, FILE *file, uint64_t frames,
                                  bool wav, madrip_error *err)
 {
     s->file = file;
     s->wav = wav;
     s->frames_expected = frames;
-    if (wav && !write_wav_header(file, frames))
+    if (wav && !write_wav_header(file, frames, s->tail_size))
         return madrip_set_error(err, MADRIP_ERR_WRITE,
                                 "cannot write the WAV header");
     return MADRIP_OK;
@@ -88,9 +259,17 @@ static madrip_status wav_open(void *stream, const void *settings, FILE *file,
                               const madrip_picture *picture, uint64_t frames,
                               madrip_error *err)
 {
-    (void)picture;
-    (void)settings;
-    (void)tags;
+    pcm_stream *s = stream;
+    const wav_settings *cfg = settings;
+    if (cfg->tags) {
+        chunks b = {0};
+        if (!put_tags(&b, tags, picture)) {
+            free(b.data);
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        }
+        s->tail = b.data;
+        s->tail_size = b.len;
+    }
     return open_common(stream, file, frames, true, err);
 }
 
@@ -117,11 +296,16 @@ static madrip_status pcm_finish(void *stream, madrip_error *err)
     return MADRIP_OK;
 }
 
-/* The header was written with the expected length; correct it if the
- * track came out otherwise and the file can be rewound. */
+/* The tags after the samples.  The header was written with the expected
+ * length; correct it if the track came out otherwise and the file can be
+ * rewound. */
 static madrip_status wav_finish(void *stream, madrip_error *err)
 {
     pcm_stream *s = stream;
+    if (s->tail_size &&
+        fwrite(s->tail, 1, s->tail_size, s->file) != s->tail_size)
+        return madrip_set_error(err, MADRIP_ERR_WRITE,
+                                "cannot write the WAV file's tags");
     if (s->frames_written == s->frames_expected)
         return MADRIP_OK;
     int64_t end = madrip_ftell64(s->file);
@@ -129,11 +313,131 @@ static madrip_status wav_finish(void *stream, madrip_error *err)
         return madrip_set_error(err, MADRIP_ERR_WRITE,
                                 "the WAV header gives the wrong length, and "
                                 "the output cannot be rewound to fix it");
-    if (!write_wav_header(s->file, s->frames_written) ||
+    if (!write_wav_header(s->file, s->frames_written, s->tail_size) ||
         madrip_fseek64(s->file, end, SEEK_SET) != 0)
         return madrip_set_error(err, MADRIP_ERR_WRITE,
                                 "cannot rewrite the WAV header");
     return MADRIP_OK;
+}
+
+static void wav_close(void *stream)
+{
+    pcm_stream *s = stream;
+    free(s->tail);
+}
+
+/* --------------------------------------------------------------------- */
+/* New tags for a finished file                                          */
+
+static madrip_status wav_error(madrip_error *err, madrip_status st,
+                               const char *path, const char *what)
+{
+    return madrip_set_error(err, st, "%s: %s", path, what);
+}
+
+/* Replace the tag chunks after the samples of the WAV file @path with
+ * new ones; other chunks there are kept, before them.  The samples are
+ * not touched, nor anything before them. */
+static madrip_status wav_update_tags(const void *settings, const char *path,
+                                     const madrip_tags *tags,
+                                     const madrip_picture *picture,
+                                     madrip_error *err)
+{
+    const wav_settings *cfg = settings;
+    if (!cfg->tags)
+        return MADRIP_OK; /* the file is left as it is */
+    FILE *f = madrip_fopen(path, "r+b");
+    if (!f)
+        return madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot open");
+
+    madrip_status st = MADRIP_OK;
+    chunks keep = {0};
+    int64_t size = -1;
+    if (madrip_fseek64(f, 0, SEEK_END) != 0 || (size = madrip_ftell64(f)) < 0 ||
+        madrip_fseek64(f, 0, SEEK_SET) != 0)
+        st = wav_error(err, MADRIP_ERR_READ, path, "cannot seek");
+    unsigned char h[12];
+    if (st == MADRIP_OK &&
+        (fread(h, 1, 12, f) != 12 || memcmp(h, "RIFF", 4) != 0 ||
+         memcmp(h + 8, "WAVE", 4) != 0))
+        st = wav_error(err, MADRIP_ERR_PARSE, path, "not a WAV file");
+
+    /* The chunks up to the samples' end, as they are. */
+    int64_t pos = 12, data_end = -1;
+    while (st == MADRIP_OK && data_end < 0) {
+        unsigned char c[8];
+        if (fread(c, 1, 8, f) != 8) {
+            st = wav_error(err, MADRIP_ERR_PARSE, path,
+                           "a WAV file without its samples");
+            break;
+        }
+        int64_t len = get_le32(c + 4);
+        pos += 8;
+        if (memcmp(c, "data", 4) == 0 && len > size - pos)
+            len = size - pos; /* streamed: a size not filled in */
+        int64_t next = pos + len + (len & 1);
+        if (memcmp(c, "data", 4) == 0)
+            data_end = next > size ? size : next;
+        else if (next > size || madrip_fseek64(f, next, SEEK_SET) != 0)
+            st = wav_error(err, MADRIP_ERR_PARSE, path, "a WAV file cut short");
+        pos = next;
+    }
+
+    /* The chunks after them: the tags dropped, the rest kept. */
+    pos = data_end;
+    while (st == MADRIP_OK && pos + 8 <= size) {
+        unsigned char c[12];
+        if (madrip_fseek64(f, pos, SEEK_SET) != 0 || fread(c, 1, 8, f) != 8) {
+            st = wav_error(err, MADRIP_ERR_READ, path, "cannot read");
+            break;
+        }
+        int64_t len = get_le32(c + 4);
+        int64_t next = pos + 8 + len + (len & 1);
+        if (next > size) {
+            st = wav_error(err, MADRIP_ERR_PARSE, path,
+                           "a WAV file whose last chunk is cut short");
+            break;
+        }
+        bool tag = memcmp(c, "id3 ", 4) == 0 || memcmp(c, "ID3 ", 4) == 0;
+        if (!tag && memcmp(c, "LIST", 4) == 0 && len >= 4)
+            tag = fread(c + 8, 1, 4, f) == 4 && memcmp(c + 8, "INFO", 4) == 0;
+        if (!tag) {
+            size_t n = (size_t)(next - pos);
+            unsigned char *chunk = malloc(n);
+            if (!chunk) {
+                st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
+                                      "out of memory");
+                break;
+            }
+            if (madrip_fseek64(f, pos, SEEK_SET) != 0 ||
+                fread(chunk, 1, n, f) != n)
+                st = wav_error(err, MADRIP_ERR_READ, path, "cannot read");
+            else
+                put(&keep, chunk, n);
+            free(chunk);
+        }
+        pos = next;
+    }
+
+    if (st == MADRIP_OK && (keep.failed || !put_tags(&keep, tags, picture)))
+        st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    int64_t end = data_end + (int64_t)keep.len;
+    if (st == MADRIP_OK && end - 8 > (int64_t)UINT32_MAX)
+        st = wav_error(err, MADRIP_ERR_WRITE, path,
+                       "too large for a WAV file with these tags");
+    unsigned char riff[4];
+    if (st == MADRIP_OK) {
+        put_le32(riff, (uint32_t)(end - 8));
+        if (madrip_fseek64(f, data_end, SEEK_SET) != 0 ||
+            fwrite(keep.data, 1, keep.len, f) != keep.len ||
+            madrip_ftruncate64(f, end) != 0 ||
+            madrip_fseek64(f, 4, SEEK_SET) != 0 || fwrite(riff, 1, 4, f) != 4)
+            st = wav_error(err, MADRIP_ERR_WRITE, path, "cannot write");
+    }
+    free(keep.data);
+    if (fclose(f) != 0 && st == MADRIP_OK)
+        st = wav_error(err, MADRIP_ERR_WRITE, path, "cannot write");
+    return st;
 }
 
 const madrip_encoder madrip_encoder_pcm = {
@@ -146,8 +450,13 @@ const madrip_encoder madrip_encoder_pcm = {
 
 const madrip_encoder madrip_encoder_wav = {
     .info = {MADRIP_INFO_WAV, .available = true},
+    .settings_size = sizeof(wav_settings),
+    .init = wav_init,
+    .set_option = wav_set_option,
     .stream_size = sizeof(pcm_stream),
     .open = wav_open,
     .write = pcm_write,
     .finish = wav_finish,
+    .close = wav_close,
+    .update_tags = wav_update_tags,
 };

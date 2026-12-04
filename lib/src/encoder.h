@@ -85,9 +85,11 @@ typedef struct madrip_encoder {
                "padding=4096 (0 to 1048576): bytes left in the comment "  \
                "header for tags added later\n"
 
-#define MADRIP_INFO_WAV                                                     \
-    .name = "wav", .description = "WAV: PCM with a RIFF header",           \
-    .extension = "wav", .lossless = true, .tags = false, .options = ""
+#define MADRIP_INFO_WAV                                                        \
+    .name = "wav", .description = "WAV: PCM with a RIFF header",               \
+    .extension = "wav", .lossless = true, .tags = true,                        \
+    .options = "tags=false: tags after the samples, an ID3v2 chunk and a "     \
+               "RIFF INFO list, which few players read\n"
 #define MADRIP_INFO_PCM                                                     \
     .name = "pcm",                                                         \
     .description = "Raw PCM: 16-bit signed little-endian stereo at "       \

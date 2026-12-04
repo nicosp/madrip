@@ -35,6 +35,9 @@ int madrip_system_error(void);
 bool madrip_file_age(const char *path, int64_t *seconds);
 int madrip_fseek64(FILE *f, int64_t offset, int whence);
 int64_t madrip_ftell64(FILE *f);
+/* Cut or extend the file @f is open on to @size bytes, after flushing
+ * it; 0 on success. */
+int madrip_ftruncate64(FILE *f, int64_t size);
 
 /* Samples to little-endian bytes, for formats that store them so. */
 void madrip_samples_to_le(const int16_t *samples, size_t count,

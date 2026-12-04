@@ -500,6 +500,14 @@ apply; no peaks.
 Raw PCM is 16-bit signed, little-endian, interleaved stereo at 44.1 kHz:
 the bytes on the disc.
 
+WAV files are the same bytes behind a 44-byte header, with no tags, as EAC
+writes them. `-O wav:tags=true` (or `tags = true` under `[format.wav]`)
+adds tags after the samples, as dBpoweramp writes them: an ID3v2.4 chunk
+with every tag and the cover, and a RIFF INFO list of the few it has
+(title, artist, album, track number, date, genre, comment, copyright).
+foobar2000, FFmpeg and Picard read the ID3 chunk; iTunes reads neither.
+The samples stay 44 bytes in, and new tags rewrite only what follows them.
+
 ## Configuration file
 
 Each option but `-t`, `--release` and `-T` has a setting in a

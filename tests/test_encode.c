@@ -343,13 +343,153 @@ static void test_picture_probe(void)
     CHECK(!madrip_picture_probe(NULL, 0, &p));
 }
 
+static const unsigned char *find_bytes(const unsigned char *hay, size_t n,
+                                       const void *needle, size_t len);
+static size_t id3_size(const unsigned char *p);
+
+static uint32_t le32_at(const unsigned char *p)
+{
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 |
+           (uint32_t)p[3] << 24;
+}
+
+/* The WAV file @path: 44 bytes of header, then exactly @t's samples, its
+ * RIFF size right, and after them chunks that run to its end.  Returns
+ * the file, *@size its length, *@tail where the samples end. */
+static unsigned char *check_wav(const char *path, const madrip_track *t,
+                                long *size, long *tail)
+{
+    long audio = t->length * MADRIP_SECTOR_BYTES;
+    unsigned char *d = read_file(path, size);
+    CHECK(d && *size >= 44 + audio);
+    if (!d || *size < 44 + audio)
+        return d;
+    CHECK(memcmp(d, "RIFF", 4) == 0 && le32_at(d + 4) == (uint32_t)(*size - 8));
+    CHECK(memcmp(d + 36, "data", 4) == 0 && le32_at(d + 40) == (uint32_t)audio);
+    CHECK(memcmp(d + 44, bin + (long)t->start * MADRIP_SECTOR_BYTES,
+                 (size_t)audio) == 0);
+    *tail = 44 + audio;
+    long p = *tail;
+    while (p + 8 <= *size)
+        p += 8 + (long)le32_at(d + p + 4) + (long)(le32_at(d + p + 4) & 1);
+    CHECK(p == *size);
+    return d;
+}
+
+/* The chunk @id after the samples, or NULL; *@len its length. */
+static const unsigned char *wav_chunk(const unsigned char *d, long size,
+                                      long tail, const char *id, long *len)
+{
+    for (long p = tail; p + 8 <= size;) {
+        long n = (long)le32_at(d + p + 4);
+        if (memcmp(d + p, id, 4) == 0) {
+            *len = n;
+            return d + p + 8;
+        }
+        p += 8 + n + (n & 1);
+    }
+    return NULL;
+}
+
+/* WAV with tags=true: an INFO list and an ID3 chunk after the samples,
+ * which stay as they were whatever the tags become. */
+static void test_wav_tags(const madrip_track *t, madrip_tags *tags)
+{
+    madrip_error err;
+    madrip_output *out = NULL;
+    CHECK_NEW(out, madrip_output_new("wav", &err), err);
+    CHECK(madrip_output_set_option(out, "tags", "maybe", &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK_OK(madrip_output_set_option(out, "tags", "true", &err), err);
+    char path[1024];
+    path_of(path, sizeof(path), "tagged.wav");
+    const char *paths[] = {path};
+    CHECK(madrip_tags_set(tags, "COMMENT", "short"));
+    CHECK(madrip_tags_set(tags, "ARTIST", "One"));
+    CHECK(madrip_tags_add(tags, "ARTIST", "Two"));
+
+    uint64_t frames = (uint64_t)t->length * MADRIP_FRAMES_PER_SECTOR;
+    madrip_writer *w = NULL;
+    CHECK_NEW(w, madrip_writer_open(1, &out, paths, tags, frames, &err), err);
+    int16_t *samples = malloc((size_t)frames * 2 * sizeof(int16_t));
+    long first = (long)t->start * MADRIP_FRAMES_PER_SECTOR * 2;
+    for (long i = 0; samples && i < (long)frames * 2; i++)
+        samples[i] = bin_sample(first + i);
+    CHECK(samples && madrip_writer_sink(w, samples, (size_t)frames) == 0);
+    free(samples);
+    CHECK_OK(madrip_writer_finish(w, &err), err);
+
+    long size, tail, len;
+    unsigned char *d = check_wav(path, t, &size, &tail);
+    const unsigned char *c;
+    if (d && (c = wav_chunk(d, size, tail, "LIST", &len))) {
+        CHECK(memcmp(c, "INFO", 4) == 0);
+        CHECK(find_bytes(c, (size_t)len, "INAM\x06\0\0\0Caf\xc3\xa9\0", 14));
+        CHECK(find_bytes(c, (size_t)len, "IART\x09\0\0\0One; Two\0", 17));
+        CHECK(find_bytes(c, (size_t)len, "IPRT\x02\0\0\0\x32\0", 10));
+    } else {
+        CHECK(!"no INFO list");
+    }
+    if (d && (c = wav_chunk(d, size, tail, "id3 ", &len))) {
+        CHECK(memcmp(c, "ID3\x04", 4) == 0 && id3_size(c) == (size_t)len);
+        CHECK(find_bytes(c, (size_t)len, "short", 5));
+    } else {
+        CHECK(!"no ID3 chunk");
+    }
+    free(d);
+
+    /* Larger tags, with a chunk of someone else's after the samples: it
+     * is kept, the tags replaced. */
+    FILE *f = fopen(path, "r+b");
+    CHECK(f && fseek(f, 0, SEEK_END) == 0);
+    static const unsigned char other[] = "cue \x03\0\0\0abc\0";
+    if (f) {
+        CHECK(fwrite(other, 1, sizeof(other) - 1, f) == sizeof(other) - 1);
+        fclose(f);
+    }
+    char *big = malloc(30001);
+    memset(big, 'y', 30000);
+    big[30000] = '\0';
+    CHECK(madrip_tags_set(tags, "COMMENT", big));
+    CHECK_OK(madrip_output_update_tags(out, path, tags, &err), err);
+    long big_size;
+    d = check_wav(path, t, &big_size, &tail);
+    CHECK(d && memcmp(d + tail, other, sizeof(other) - 1) == 0);
+    CHECK(d && wav_chunk(d, big_size, tail, "id3 ", &len) &&
+          find_bytes(d + tail, (size_t)(big_size - tail), big, 30000));
+    free(d);
+    free(big);
+
+    /* Smaller again: the file shrinks to fit. */
+    CHECK(madrip_tags_set(tags, "COMMENT", "short"));
+    CHECK_OK(madrip_output_update_tags(out, path, tags, &err), err);
+    long small;
+    d = check_wav(path, t, &small, &tail);
+    CHECK(small < big_size - 30000);
+    CHECK(d && memcmp(d + tail, other, sizeof(other) - 1) == 0);
+    CHECK(d && wav_chunk(d, small, tail, "LIST", &len) &&
+          wav_chunk(d, small, tail, "id3 ", &len));
+    free(d);
+
+    /* Not a WAV file: refused, left alone. */
+    path_of(path, sizeof(path), "not.wav");
+    f = fopen(path, "wb");
+    CHECK(f && fwrite("RIFF\0\0\0\0AVI ", 1, 12, f) == 12);
+    if (f)
+        fclose(f);
+    CHECK(madrip_output_update_tags(out, path, tags, &err) == MADRIP_ERR_PARSE);
+    madrip_tags_set(tags, "COMMENT", NULL);
+    madrip_tags_set(tags, "ARTIST", NULL);
+    madrip_output_free(out);
+}
+
 static void test_encoders(madrip_drive *drive, const madrip_toc *toc)
 {
     madrip_error err;
 
     /* The registry. */
     CHECK(madrip_encoder_find("flac") && madrip_encoder_find("flac")->tags);
-    CHECK(madrip_encoder_find("wav") && !madrip_encoder_find("wav")->tags);
+    CHECK(madrip_encoder_find("wav") && madrip_encoder_find("wav")->tags);
     CHECK(madrip_encoder_find("pcm") != NULL);
     CHECK(madrip_encoder_find("mp9") == NULL);
     size_t n = 0;
@@ -441,8 +581,13 @@ static void test_encoders(madrip_drive *drive, const madrip_toc *toc)
     CHECK(tag_is(flac, "REPLAYGAIN_TRACK_GAIN", "-1.23 dB"));
     check_flac_audio(flac, t->start, t->length);
     free(big);
-    /* Formats without tags take it as a no-op. */
+    /* WAV without tags=true leaves the file as it was. */
     CHECK_OK(madrip_output_update_tags(out[1], wav, tags, &err), err);
+    data = read_file(wav, &size);
+    CHECK(data && size == 44 + t->length * MADRIP_SECTOR_BYTES);
+    free(data);
+
+    test_wav_tags(t, tags);
 
     /* Aborting removes every file. */
     path_of(flac, sizeof(flac), "aborted.flac");

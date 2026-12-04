@@ -15,10 +15,12 @@
 
 #ifdef _WIN32
 #include <direct.h> /* _wmkdir */
+#include <io.h>     /* _chsize_s, _fileno */
 #include <sys/stat.h>
 #include <time.h>
 #else
 #include <dirent.h>
+#include <unistd.h> /* ftruncate */
 #include <sys/stat.h>
 #include <time.h>
 #endif
@@ -149,6 +151,16 @@ int64_t madrip_ftell64(FILE *f)
 {
     return _ftelli64(f);
 }
+
+int madrip_ftruncate64(FILE *f, int64_t size)
+{
+    if (fflush(f) != 0)
+        return -1;
+    errno_t e = _chsize_s(_fileno(f), size);
+    if (e)
+        errno = e;
+    return e ? -1 : 0;
+}
 #else
 int madrip_system_error(void)
 {
@@ -200,6 +212,13 @@ bool madrip_file_age(const char *path, int64_t *seconds)
 int64_t madrip_ftell64(FILE *f)
 {
     return (int64_t)ftello(f);
+}
+
+int madrip_ftruncate64(FILE *f, int64_t size)
+{
+    if (fflush(f) != 0)
+        return -1;
+    return ftruncate(fileno(f), (off_t)size);
 }
 #endif
 

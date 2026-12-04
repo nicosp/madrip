@@ -16,8 +16,8 @@ Windows and macOS.
 - **Repairing:** `madrip repair` fixes a damaged rip from the CTDB's
   parity data, other pressings' and other TOCs' entries included, into a
   directory of its own.
-- **Writing:** FLAC, Opus, MP3 (VBR or CBR), WAV and raw PCM, several at
-  once; ReplayGain 2.0; tags as MusicBrainz Picard writes them, from
+- **Writing:** FLAC, Opus, MP3 (VBR or CBR), WAV (tags after the
+  samples if asked, `wav:tags=true`) and raw PCM, several at once; ReplayGain 2.0; tags as MusicBrainz Picard writes them, from
   MusicBrainz or CD-Text; cover art from the Cover Art Archive; file
   names from templates.
 - **The whole disc:** a cue sheet with the pregaps and index points

@@ -105,6 +105,55 @@ def check_mp3(madrip, cue, work, track_bytes):
     assert str(tags1['TSRC']) == 'GBAYE2600001', tags1
 
 
+def check_wav_tags(madrip, cue, work, track_bytes):
+    """WAV with tags=true: the samples 44 bytes in, exactly the track,
+    and after them tags FFmpeg and mutagen read, ReplayGain's added in
+    place once the album's was known."""
+    out = os.path.join(work, 'wav-tags')
+    run(madrip, 'rip', '-q', '-m', 'cdtext', '--verify', 'none', '-d', cue,
+        '-f', 'wav', '-O', 'wav:tags=true', '-o', out, '-n', '%tracknumber%',
+        '-T', 'COMMENT=hello')
+    path = os.path.join(out, '01.wav')
+    data = read_file(path)
+    audio_bytes = track_bytes(1)
+    assert data[:4] == b'RIFF' and data[8:12] == b'WAVE', data[:12]
+    assert int.from_bytes(data[4:8], 'little') == len(data) - 8
+    assert data[36:40] == b'data', data[36:40]
+    assert data[44:44 + len(audio_bytes)] == audio_bytes
+    tail = data[44 + len(audio_bytes):]
+    assert tail[:4] == b'LIST' and b'INFO' in tail[:12], tail[:12]
+    assert b'id3 ' in tail, tail[:64]
+    # Untagged, as before: no more than the header and the samples.
+    plain = os.path.join(work, 'wav-plain')
+    run(madrip, 'rip', '-q', '-m', 'cdtext', '--verify', 'none', '-d', cue,
+        '-f', 'wav', '-o', plain, '-n', '%tracknumber%')
+    assert len(read_file(plain, '01.wav')) == 44 + len(audio_bytes)
+
+    ffmpeg = shutil.which('ffmpeg')
+    ffprobe = shutil.which('ffprobe')
+    if ffmpeg and ffprobe:
+        pcm = subprocess.run([ffmpeg, '-v', 'error', '-i', path, '-f',
+                              's16le', '-'], capture_output=True, check=True,
+                             env=TOOL_ENV).stdout
+        assert pcm == audio_bytes, (len(pcm), len(audio_bytes))
+        tags = subprocess.run([ffprobe, '-v', 'error', '-show_entries',
+                               'format_tags', '-of', 'default=nw=1', path],
+                              capture_output=True, check=True,
+                              env=TOOL_ENV).stdout.decode()
+        tags = dict(line[4:].split('=', 1) for line in tags.splitlines())
+        tags = {k.upper(): v for k, v in tags.items()}
+        assert tags.get('TITLE') == 'First', tags
+        assert tags.get('COMMENT') == 'hello', tags
+    try:
+        import mutagen.wave
+    except ImportError:
+        return
+    tags = mutagen.wave.WAVE(path).tags
+    assert str(tags['TIT2']) == 'First', tags
+    for key in ('REPLAYGAIN_TRACK_GAIN', 'REPLAYGAIN_ALBUM_GAIN'):
+        assert re.fullmatch(r'-?\d+\.\d\d dB', str(tags['TXXX:' + key])), tags
+
+
 def check_opus(madrip, cue, work, track_bytes):
     """Opus: gapless at 48 kHz, tagged, with R128 gains written in place,
     or the file written again when they do not fit (padding=0)."""
@@ -894,6 +943,7 @@ def main():
     check_stale_reads(madrip, cue, work)
     check_data_tracks(madrip, cue, work)
     check_silent(madrip, cue, work, track_bytes)
+    check_wav_tags(madrip, cue, work, track_bytes)
     if 'mp3' in built:
         check_mp3(madrip, cue, work, track_bytes)
     if 'opus' in built:
