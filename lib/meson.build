@@ -33,6 +33,7 @@ sources = files(
   'src/alac.c', # ALAC, madrip's own
   'src/enc_alac.c',
   'src/id3.c', # MP3's tags, and WAV's
+  'src/md5.c', # WavPack's audio MD5
   'src/iso.c',
   'src/ctx.c',
   'src/data.c',

@@ -80,6 +80,12 @@ test('alac', python,
          meson.current_build_dir() / 'alac-work'],
   timeout: 300)
 
+# MD5, for WavPack's audio MD5: RFC 1321's test suite.
+test_md5 = executable('test_md5', 'test_md5.c', files('../lib/src/md5.c'),
+  include_directories: include_directories('../lib/src'),
+  override_options: strict_options)
+test('md5', test_md5)
+
 test_template = executable('test_template', 'test_template.c',
   override_options: strict_options,
   dependencies: madrip_dep)

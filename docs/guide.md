@@ -522,7 +522,10 @@ WavPack (`-f wavpack`, to `.wv` files, where madrip is built with
 libwavpack) is lossless, a little smaller than FLAC at its default
 `level=2` (high; 0 fast, 1 normal, 3 very high, and `extra=1` to `6` for
 more searching), with a checksum in every block, so a damaged file is
-found as such. Its tags are an APEv2 tag at the end, with Picard's names
+found as such. It also stores the audio's MD5 (`md5=true`; `md5=false`
+leaves it out), as `wavpack -m`, CUETools, dBpoweramp and XLD do: of
+the samples as a WAV file has them, which `madrip verify` checks and
+`wvunpack -m` shows. Its tags are an APEv2 tag at the end, with Picard's names
 (`Album Artist`, `Year`, `Track` as `1/12`, `MUSICBRAINZ_ALBUMID` and the
 like) and the cover as `Cover Art (Front)`; foobar2000, Picard, FFmpeg and
 mutagen read it. `madrip verify`, `--resume` and `madrip repair` read

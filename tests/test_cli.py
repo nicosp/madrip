@@ -6,6 +6,7 @@ test_cli.py MADRIP DISC.cue DISC.bin WORKDIR [FLAC [METAFLAC]]
 FLAC and METAFLAC, the reference tools, are optional: given, they check
 madrip's FLAC files independently of the libFLAC madrip links."""
 
+import hashlib
 import json
 import os
 import re
@@ -105,6 +106,47 @@ def check_mp3(madrip, cue, work, track_bytes):
     assert str(tags1['TSRC']) == 'GBAYE2600001', tags1
 
 
+def wavpack_blocks(data):
+    """Each block of a WavPack file: (offset, its size, its samples)."""
+    at = 0
+    while data[at:at + 4] == b'wvpk':
+        size = struct.unpack_from('<I', data, at + 4)[0] + 8
+        yield at, size, struct.unpack_from('<I', data, at + 20)[0]
+        at += size
+
+
+def wavpack_md5_at(data):
+    """Where the MD5 (ID_MD5_CHECKSUM, 0x26, of 8 words) is: in the block
+    of metadata alone after the audio, as libwavpack writes it."""
+    for at, size, samples in wavpack_blocks(data):
+        if samples == 0:
+            i = data.find(b'\x26\x08', at + 32, at + size)
+            if i >= 0:
+                return at, size, i + 2
+    return None
+
+
+def wavpack_md5(path):
+    data = read_file(path)
+    where = wavpack_md5_at(data)
+    return data[where[2]:where[2] + 16].hex() if where else None
+
+
+def set_wavpack_md5(path, digest):
+    """The MD5 replaced, and the block's checksum (libwavpack's: over its
+    16-bit words, from -1, times 3 plus each) made right again."""
+    data = bytearray(read_file(path))
+    at, size, i = wavpack_md5_at(data)
+    data[i:i + 16] = digest
+    assert data[at + size - 6:at + size - 4] == b'\x2f\x02'  # 4 bytes
+    csum = 0xffffffff
+    for (w,) in struct.iter_unpack('<H', data[at:at + size - 6]):
+        csum = (csum * 3 + w) & 0xffffffff
+    struct.pack_into('<I', data, at + size - 4, csum)
+    with open(path, 'wb') as f:
+        f.write(data)
+
+
 def check_wavpack(madrip, cue, work, track_bytes):
     """WavPack: exactly the tracks, as FFmpeg and WavPack's own wvunpack
     decode them, wvunpack's checks passed; an APEv2 tag with Picard's
@@ -160,11 +202,45 @@ def check_wavpack(madrip, cue, work, track_bytes):
                         os.path.join(broken, sheet[0])], capture_output=True)
     assert p.returncode != 0 and b'damaged' in p.stderr, p.stderr
 
+    # The audio's MD5, as wavpack -m and CUETools store it: of the samples'
+    # little-endian bytes, a WAV file's. wvunpack shows it.
+    want = hashlib.md5(track_bytes(1)).hexdigest()
+    assert wavpack_md5(path) == want, (wavpack_md5(path), want)
+    if wvunpack:
+        info = subprocess.run([wvunpack, '-s', path], capture_output=True,
+                              check=True, env=TOOL_ENV).stdout.decode()
+        assert re.search(r'original md5: +' + want, info), info
+        # -m: wvunpack's own check of it (a warning, its status still 0).
+        p = subprocess.run([wvunpack, '-v', '-m', path], capture_output=True,
+                           env=TOOL_ENV)
+        log = p.stderr.decode(errors='replace')
+        assert p.returncode == 0 and 'unpacked md5:  ' + want in log, log
+        assert 'do not' not in log, log
+
+    # An MD5 that is not the audio's, in a block whose checksum is right:
+    # madrip verify says so, as wvunpack -m does.
+    lying = os.path.join(work, 'wavpack-md5')
+    shutil.copytree(out, lying)
+    set_wavpack_md5(os.path.join(lying, '01.wv'), bytes(16))
+    assert wavpack_md5(os.path.join(lying, '01.wv')) == '00' * 16
+    p = subprocess.run([madrip, '--no-config', 'verify', '--verify', 'none',
+                        os.path.join(lying, sheet[0])], capture_output=True)
+    assert p.returncode != 0 and b'not what its MD5 says' in p.stderr, \
+        p.stderr
+    if wvunpack:
+        p = subprocess.run([wvunpack, '-v', '-m',
+                            os.path.join(lying, '01.wv')],
+                           capture_output=True, env=TOOL_ENV)
+        assert b'MD5 signatures should match, but do not' in p.stderr, \
+            p.stderr
+
     # Fast: a WavPack file that says so, the same audio.
     fast = os.path.join(work, 'wavpack-fast')
     run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none', '-d', cue,
         '-t', '1', '-f', 'wavpack', '-O', 'wavpack:level=0', '-O',
-        'wavpack:extra=2', '-o', fast, '-n', '%tracknumber%')
+        'wavpack:extra=2', '-O', 'wavpack:md5=false', '-o', fast, '-n',
+        '%tracknumber%')
+    assert wavpack_md5(os.path.join(fast, '01.wv')) is None
     if wvunpack:
         info = subprocess.run([wvunpack, '-s', os.path.join(fast, '01.wv')],
                               capture_output=True, check=True,
@@ -183,6 +259,7 @@ def check_wavpack(madrip, cue, work, track_bytes):
     piped = os.path.join(work, 'piped.wv')
     with open(piped, 'wb') as f:
         f.write(p.stdout)
+    assert wavpack_md5(piped) == want
     if wvunpack:
         p = subprocess.run([wvunpack, '-q', '-v', piped], capture_output=True,
                            env=TOOL_ENV)

@@ -20,6 +20,7 @@
 #endif
 
 #include "encoder.h"
+#include "md5.h"
 #include "wvpack.h"
 #include <madrip/core.h>
 #include <madrip/encode.h>
@@ -28,6 +29,7 @@
 typedef struct wavpack_settings {
     long level; /* 0 fast, 1 normal, 2 high, 3 very high */
     long extra; /* 0 to 6 */
+    bool md5;   /* the audio's MD5 stored, as wavpack -m and CUETools do */
 } wavpack_settings;
 
 static void wv_init(void *settings)
@@ -35,6 +37,7 @@ static void wv_init(void *settings)
     wavpack_settings *s = settings;
     s->level = 2;
     s->extra = 0;
+    s->md5 = true;
 }
 
 static madrip_status wv_set_option(void *settings, const char *name,
@@ -52,6 +55,13 @@ static madrip_status wv_set_option(void *settings, const char *name,
             return MADRIP_OK;
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "wavpack: extra is 0 to 6, not \"%s\"", value);
+    }
+    if (strcmp(name, "md5") == 0) {
+        if (madrip_parse_bool(value, &s->md5))
+            return MADRIP_OK;
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "wavpack: md5 is true or false, not \"%s\"",
+                                value);
     }
     return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                             "wavpack has no option \"%s\"", name);
@@ -211,6 +221,8 @@ typedef struct wv_stream {
     unsigned char *first; /* the first block, to be written again */
     int32_t first_size;
     uint64_t frames_expected, frames_written;
+    bool md5;
+    madrip_md5 hash; /* of the samples as a WAV file has them */
     bool failed;
     int32_t buf[2 * 4096];
 } wv_stream;
@@ -273,6 +285,10 @@ static madrip_status wv_open(void *stream, const void *settings, FILE *file,
         c.flags |= CONFIG_EXTRA_MODE;
         c.xmode = (int)cfg->extra;
     }
+    if ((s->md5 = !cfg || cfg->md5)) {
+        c.flags |= CONFIG_MD5_CHECKSUM;
+        madrip_md5_init(&s->hash);
+    }
     if (!WavpackSetConfiguration64(s->wpc, &c, frames ? (int64_t)frames : -1,
                                    NULL) ||
         !WavpackPackInit(s->wpc))
@@ -284,6 +300,8 @@ static madrip_status wv_write(void *stream, const int16_t *samples,
                               size_t frames, madrip_error *err)
 {
     wv_stream *s = stream;
+    if (s->md5)
+        madrip_md5_samples(&s->hash, samples, frames * 2);
     while (frames) {
         size_t n = frames < 4096 ? frames : 4096;
         for (size_t i = 0; i < n * 2; i++)
@@ -302,6 +320,16 @@ static madrip_status wv_finish(void *stream, madrip_error *err)
     wv_stream *s = stream;
     if (!WavpackFlushSamples(s->wpc) || s->failed)
         return wv_error(err, s->wpc, "cannot encode");
+    /* The MD5 in a block of its own after the audio, as wavpack -m puts
+     * it: the samples' little-endian bytes, as WavPack and CUETools hash
+     * them. */
+    if (s->md5) {
+        unsigned char digest[16];
+        madrip_md5_final(&s->hash, digest);
+        if (!WavpackStoreMD5Sum(s->wpc, digest) ||
+            !WavpackFlushSamples(s->wpc) || s->failed)
+            return wv_error(err, s->wpc, "cannot write the MD5");
+    }
     bool tagged = (s->tags && madrip_tags_count(s->tags)) || s->cover;
     if (tagged && (!put_tags(s->wpc, s->tags, s->cover ? &s->picture : NULL) ||
                    !WavpackWriteTag(s->wpc) || s->failed))
@@ -501,6 +529,8 @@ madrip_status madrip_wavpack_read(const char *path,
     enum { CHUNK = 4096 };
     int32_t *buf = st == MADRIP_OK ? malloc(CHUNK * 2 * sizeof(int32_t)) : NULL;
     int16_t *pcm = buf ? malloc(CHUNK * 2 * sizeof(int16_t)) : NULL;
+    madrip_md5 hash;
+    madrip_md5_init(&hash);
     if (st == MADRIP_OK && !pcm)
         st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     while (st == MADRIP_OK) {
@@ -509,6 +539,7 @@ madrip_status madrip_wavpack_read(const char *path,
             break;
         for (size_t i = 0; i < (size_t)n * 2; i++)
             pcm[i] = (int16_t)buf[i];
+        madrip_md5_samples(&hash, pcm, (size_t)n * 2);
         got += n;
         if (sink(opaque, pcm, n) != 0)
             st = madrip_set_error(err, MADRIP_ERR_CANCELLED, "stopped");
@@ -518,6 +549,15 @@ madrip_status madrip_wavpack_read(const char *path,
                               "%s: cut short, or damaged (a block's "
                               "checksum is wrong)",
                               path);
+    unsigned char stored[16], digest[16];
+    if (st == MADRIP_OK && WavpackGetMD5Sum(in.wpc, stored)) {
+        madrip_md5_final(&hash, digest);
+        if (memcmp(stored, digest, 16) != 0)
+            st = madrip_set_error(err, MADRIP_ERR_PARSE,
+                                  "%s: its audio is not what its MD5 says: "
+                                  "the file is damaged",
+                                  path);
+    }
     free(buf);
     free(pcm);
     in_close(&in);

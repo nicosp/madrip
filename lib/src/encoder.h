@@ -98,7 +98,9 @@ typedef struct madrip_encoder {
     .lossless = true, .tags = true, .library = "WavPack",                      \
     .options = "level=2 (0 to 3): 0 fast, 1 normal, 2 high, 3 very high\n"     \
                "extra=0 (0 to 6): more searching, a little smaller, "          \
-               "slower to encode\n"
+               "slower to encode\n"                                            \
+               "md5=true: the audio's MD5 stored, as wavpack -m stores it, "   \
+               "which madrip verify and wvunpack -m check\n"
 #define MADRIP_INFO_AIFF                                                       \
     .name = "aiff", .description = "AIFF: PCM, big-endian, tagged with ID3v2", \
     .extension = "aiff", .lossless = true, .tags = true, .options = ""
