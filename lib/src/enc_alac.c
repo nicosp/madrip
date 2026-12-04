@@ -466,7 +466,7 @@ static const unsigned char *child(const unsigned char *p, size_t n,
 {
     while (n >= 8) {
         const unsigned char *body;
-        size_t blen, size;
+        size_t blen = 0, size = 0;
         if (!atom(p, n, &body, &blen, &size))
             return NULL;
         if (memcmp(p + 4, type, 4) == 0) {
@@ -497,7 +497,7 @@ static const unsigned char *table(const unsigned char *stbl, size_t n,
                                   const char *type, size_t head, size_t entry,
                                   uint32_t *count)
 {
-    size_t len;
+    size_t len = 0;
     const unsigned char *p = child(stbl, n, type, &len);
     if (!p || len < 8 + head)
         return NULL;
@@ -527,12 +527,12 @@ static madrip_status not_mp4(madrip_error *err, const char *path)
 static madrip_status open_track(FILE *f, const char *path, track *t,
                                 madrip_error *err)
 {
-    size_t n;
+    size_t n = 0;
     madrip_status st = madrip_mp4_read_moov(f, path, &t->moov, &n, err);
     if (st != MADRIP_OK)
         return st;
     const unsigned char *body;
-    size_t blen, size;
+    size_t blen = 0, size = 0;
     if (!atom(t->moov, n, &body, &blen, &size))
         return not_mp4(err, path);
 
@@ -541,17 +541,17 @@ static madrip_status open_track(FILE *f, const char *path, track *t,
     size_t stbl_len = 0, entry_len = 0;
     for (const unsigned char *p = body; blen >= 8; p += size, blen -= size) {
         const unsigned char *trak;
-        size_t tlen;
+        size_t tlen = 0;
         if (!atom(p, blen, &trak, &tlen, &size))
             return not_mp4(err, path);
         if (memcmp(p + 4, "trak", 4) != 0)
             continue;
-        size_t hlen;
+        size_t hlen = 0;
         const unsigned char *hdlr = descend(trak, tlen, "mdia/hdlr", &hlen);
         if (!hdlr || hlen < 12 || memcmp(hdlr + 8, "soun", 4) != 0)
             continue;
         stbl = descend(trak, tlen, "mdia/minf/stbl", &stbl_len);
-        size_t slen, esize;
+        size_t slen = 0, esize = 0;
         const unsigned char *stsd =
             stbl ? child(stbl, stbl_len, "stsd", &slen) : NULL;
         if (!stsd || slen < 16 || rd32(stsd + 4) < 1 ||
@@ -587,7 +587,7 @@ static madrip_status open_track(FILE *f, const char *path, track *t,
                                 "44100 Hz)",
                                 path);
 
-    uint32_t count;
+    uint32_t count = 0;
     if (!(t->stts = table(stbl, stbl_len, "stts", 0, 8, &t->n_stts)) ||
         !(t->stsc = table(stbl, stbl_len, "stsc", 0, 12, &t->n_stsc)) ||
         !(t->stsz = table(stbl, stbl_len, "stsz", 4, 0, &t->n_samples)))
@@ -687,7 +687,7 @@ madrip_status madrip_alac_read(const char *path,
                 buf = b;
                 buf_cap = size;
             }
-            size_t frames;
+            size_t frames = 0;
             if (fread(buf, 1, size, f) != size) {
                 st = madrip_set_error(err, MADRIP_ERR_PARSE, "%s: cut short",
                                       path);
