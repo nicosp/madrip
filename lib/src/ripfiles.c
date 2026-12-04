@@ -676,6 +676,79 @@ static madrip_status flac_run(struct cue_file *cf, struct flac_client *c,
 #endif
 
 /* What @cf is, and how long. */
+static uint32_t be32(const unsigned char *p)
+{
+    return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 |
+           p[3];
+}
+
+/* An AIFF file: its samples, big-endian, read as a MOTOROLA file's from
+ * where SSND has them. */
+static madrip_status aiff_probe(FILE *f, struct cue_file *cf, madrip_error *err)
+{
+    unsigned char h[12];
+    uint64_t size;
+    madrip_status st = file_size(f, cf->path, &size, err);
+    if (st != MADRIP_OK)
+        return st;
+    if (fread(h, 1, 12, f) != 12 || memcmp(h + 8, "AIFF", 4) != 0)
+        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
+                                "%s: not an AIFF file (AIFF-C's are not "
+                                "read)",
+                                cf->path);
+    bool comm_ok = false;
+    uint64_t pos = 12;
+    for (;;) {
+        unsigned char c[8];
+        if (fread(c, 1, 8, f) != 8)
+            return madrip_set_error(err, MADRIP_ERR_PARSE,
+                                    "%s: an AIFF file without its samples",
+                                    cf->path);
+        uint64_t len = be32(c + 4);
+        pos += 8;
+        if (memcmp(c, "COMM", 4) == 0) {
+            static const unsigned char rate[10] = {0x40, 0x0e, 0xac, 0x44, 0,
+                                                   0,    0,    0,    0,    0};
+            unsigned char b[18];
+            if (len < 18 || fread(b, 1, 18, f) != 18)
+                return madrip_set_error(err, MADRIP_ERR_PARSE,
+                                        "%s: an AIFF file's format is cut "
+                                        "short",
+                                        cf->path);
+            comm_ok = b[0] == 0 && b[1] == 2 && b[6] == 0 && b[7] == 16 &&
+                      memcmp(b + 8, rate, 10) == 0;
+            if (!comm_ok)
+                return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
+                                        "%s: not CD audio (16-bit stereo "
+                                        "PCM at 44100 Hz)",
+                                        cf->path);
+        } else if (memcmp(c, "SSND", 4) == 0) {
+            unsigned char b[8];
+            if (!comm_ok)
+                return madrip_set_error(err, MADRIP_ERR_PARSE,
+                                        "%s: samples before their format",
+                                        cf->path);
+            if (len < 8 || fread(b, 1, 8, f) != 8)
+                return madrip_set_error(err, MADRIP_ERR_PARSE,
+                                        "%s: an AIFF file cut short", cf->path);
+            if (len > size - pos)
+                len = size - pos; /* streamed: a size not filled in */
+            uint64_t offset = be32(b);
+            if (offset > len - 8)
+                return madrip_set_error(err, MADRIP_ERR_PARSE,
+                                        "%s: an AIFF file cut short", cf->path);
+            cf->data_offset = pos + 8 + offset;
+            cf->frames = (len - 8 - offset) / 4;
+            cf->kind = FILE_RAW_BE;
+            return MADRIP_OK;
+        }
+        if (fseek(f, (long)(pos + len + (len & 1)), SEEK_SET) != 0)
+            return madrip_set_error(err, MADRIP_ERR_READ, "%s: cannot seek",
+                                    cf->path);
+        pos += len + (len & 1);
+    }
+}
+
 static madrip_status file_probe(struct cue_file *cf, madrip_error *err)
 {
     if (cf->has_data && !cf->has_audio && cf->data_sector_bytes == 2048) {
@@ -703,6 +776,12 @@ static madrip_status file_probe(struct cue_file *cf, madrip_error *err)
     if (got == 4 && memcmp(magic, "RIFF", 4) == 0) {
         rewind(f);
         st = wav_probe(f, cf, err);
+        fclose(f);
+        return st;
+    }
+    if (got == 4 && memcmp(magic, "FORM", 4) == 0) {
+        rewind(f);
+        st = aiff_probe(f, cf, err);
         fclose(f);
         return st;
     }
@@ -750,7 +829,7 @@ static madrip_status file_probe(struct cue_file *cf, madrip_error *err)
     fclose(f);
     return madrip_set_error(
         err, MADRIP_ERR_UNSUPPORTED,
-        "%s: not WAV, FLAC, ALAC or raw audio (a lossy file's "
+        "%s: not WAV, AIFF, FLAC, ALAC or raw audio (a lossy file's "
         "audio is not the disc's, and cannot be "
         "verified)",
         cf->path);

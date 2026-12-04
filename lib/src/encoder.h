@@ -93,6 +93,9 @@ typedef struct madrip_encoder {
     .extension = "wav", .lossless = true, .tags = true,                        \
     .options = "tags=false: tags after the samples, an ID3v2 chunk and a "     \
                "RIFF INFO list, which few players read\n"
+#define MADRIP_INFO_AIFF                                                       \
+    .name = "aiff", .description = "AIFF: PCM, big-endian, tagged with ID3v2", \
+    .extension = "aiff", .lossless = true, .tags = true, .options = ""
 #define MADRIP_INFO_PCM                                                     \
     .name = "pcm",                                                         \
     .description = "Raw PCM: 16-bit signed little-endian stereo at "       \
@@ -101,6 +104,7 @@ typedef struct madrip_encoder {
 
 extern const madrip_encoder madrip_encoder_pcm;
 extern const madrip_encoder madrip_encoder_wav;
+extern const madrip_encoder madrip_encoder_aiff;
 #ifdef MADRIP_HAVE_FLAC
 extern const madrip_encoder madrip_encoder_flac;
 #endif

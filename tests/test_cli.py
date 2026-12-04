@@ -105,6 +105,67 @@ def check_mp3(madrip, cue, work, track_bytes):
     assert str(tags1['TSRC']) == 'GBAYE2600001', tags1
 
 
+def check_aiff(madrip, cue, work, track_bytes):
+    """AIFF: the samples big-endian 54 bytes in, exactly the track; an ID3
+    chunk after them, which FFmpeg and mutagen read, ReplayGain's added
+    once the album's was known; madrip verify reads the files back; and
+    to standard output, the header's length fixed by nothing."""
+    out = os.path.join(work, 'aiff')
+    run(madrip, 'rip', '-q', '-m', 'cdtext', '--verify', 'none', '-d', cue,
+        '-f', 'aiff', '-o', out, '-n', '%tracknumber%', '-T',
+        'COMMENT=hello')
+    path = os.path.join(out, '01.aiff')
+    data = read_file(path)
+    audio_bytes = track_bytes(1)
+    big = bytes(b for i in range(0, len(audio_bytes), 2)
+                for b in (audio_bytes[i + 1], audio_bytes[i]))
+    assert data[:4] == b'FORM' and data[8:16] == b'AIFFCOMM', data[:16]
+    assert int.from_bytes(data[4:8], 'big') == len(data) - 8
+    assert int.from_bytes(data[22:26], 'big') == len(audio_bytes) // 4
+    assert data[38:42] == b'SSND', data[38:42]
+    assert data[54:54 + len(big)] == big
+    assert data[54 + len(big):][:4] == b'ID3 ', data[54 + len(big):][:8]
+    sheet = [f for f in os.listdir(out) if f.endswith('.cue')]
+    text = read_file(os.path.join(out, sheet[0])).decode()
+    assert 'FILE "01.aiff" AIFF' in text, text
+    err = run(madrip, 'verify', '--verify', 'none',
+              os.path.join(out, sheet[0])).stderr.decode()
+    assert "NOT the log's" not in err and "as the log's" in err, err
+
+    ffmpeg = shutil.which('ffmpeg')
+    ffprobe = shutil.which('ffprobe')
+    if ffmpeg and ffprobe:
+        pcm = subprocess.run([ffmpeg, '-v', 'error', '-i', path, '-f',
+                              's16le', '-'], capture_output=True, check=True,
+                             env=TOOL_ENV).stdout
+        assert pcm == audio_bytes, (len(pcm), len(audio_bytes))
+        tags = subprocess.run([ffprobe, '-v', 'error', '-show_entries',
+                               'format_tags', '-of', 'default=nw=1', path],
+                              capture_output=True, check=True,
+                              env=TOOL_ENV).stdout.decode()
+        tags = dict(line[4:].split('=', 1) for line in tags.splitlines())
+        tags = {k.upper(): v for k, v in tags.items()}
+        assert tags.get('TITLE') == 'First', tags
+    try:
+        import mutagen.aiff
+        tags = mutagen.aiff.AIFF(path).tags
+        assert str(tags['TIT2']) == 'First', tags
+        assert any(str(v) == 'hello' for k, v in tags.items()
+                   if k.startswith('COMM')), tags
+        for key in ('REPLAYGAIN_TRACK_GAIN', 'REPLAYGAIN_ALBUM_GAIN'):
+            assert re.fullmatch(r'-?\d+\.\d\d dB',
+                                str(tags['TXXX:' + key])), tags
+    except ImportError:
+        pass
+
+    # Standard output: the header written once, with the expected length.
+    p = subprocess.run([madrip, 'rip', '-q', '-m', 'none', '--verify',
+                        'none', '-d', cue, '-t', '1', '-f', 'aiff', '-o',
+                        '-'], capture_output=True)
+    assert p.returncode == 0, p.stderr
+    assert p.stdout[54:54 + len(big)] == big
+
+
 def check_wav_tags(madrip, cue, work, track_bytes):
     """WAV with tags=true: the samples 44 bytes in, exactly the track,
     and after them tags FFmpeg and mutagen read, ReplayGain's added in
@@ -1010,7 +1071,8 @@ def main():
     assert any(line.startswith('Copyright (C) ') for line in version), version
 
     formats = run(madrip, 'formats').stdout.decode()
-    for name in ('flac', 'opus', 'mp3', 'alac', 'wav', 'pcm', 'musicbrainz',
+    for name in ('flac', 'opus', 'mp3', 'alac', 'wav', 'aiff', 'pcm',
+                 'musicbrainz',
                  'cdtext'):
         assert name in formats, formats
     built = {line.split()[0] for line in formats.splitlines()
@@ -1037,6 +1099,7 @@ def main():
     check_data_tracks(madrip, cue, work)
     check_silent(madrip, cue, work, track_bytes)
     check_wav_tags(madrip, cue, work, track_bytes)
+    check_aiff(madrip, cue, work, track_bytes)
     if 'mp3' in built:
         check_mp3(madrip, cue, work, track_bytes)
     if 'opus' in built:

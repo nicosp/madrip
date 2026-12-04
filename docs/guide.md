@@ -518,6 +518,12 @@ with every tag and the cover, and a RIFF INFO list of the few it has
 foobar2000, FFmpeg and Picard read the ID3 chunk; iTunes reads neither.
 The samples stay 44 bytes in, and new tags rewrite only what follows them.
 
+AIFF files (`-f aiff`) are the same samples big-endian, behind a 54-byte
+header, as Macs have long played them, and always tagged: an "ID3 " chunk
+after the samples, with every tag and the cover, which iTunes, Picard,
+foobar2000 and FFmpeg read. `madrip verify`, `--resume` and `madrip repair`
+read them back, repair changing the damaged samples in place.
+
 ## Configuration file
 
 Each option but `-t`, `--release` and `-T` has a setting in a

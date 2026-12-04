@@ -319,6 +319,19 @@ def check_repair(madrip, cue, disc, work, base, nocaa):
     err = run('verify', bad_flac, '--verify', 'ctdb', *server, expect=3)
     assert err.count('Verified by the CTDB') == 2, err
 
+    # AIFF: patched in place, as WAV is, its samples big-endian.
+    bad_aiff = rip(bad, 'aiff', os.path.join(work, 'bad-aiff'))
+    out = os.path.join(work, 'repaired-aiff')
+    err = run('repair', bad_aiff, '-o', out, *server)
+    assert 'Track 02: 150 samples repaired' in err, err
+    repaired = glob.glob(os.path.join(out, '*.cue'))[0]
+    err = run('verify', repaired, '--verify', 'ctdb', *server)
+    assert err.count('Verified by the CTDB') == 3, err
+    for n, data in files(out, '.aiff'):
+        with open(os.path.join(os.path.dirname(bad_aiff), n), 'rb') as f:
+            before = f.read()
+        assert len(data) == len(before) and data[:54] == before[:54], n
+
     # ALAC: the same, its tags (moov's meta) copied over byte for byte;
     # its audio, as Apple's afconvert (on macOS) or FFmpeg decodes it, a
     # good rip's.

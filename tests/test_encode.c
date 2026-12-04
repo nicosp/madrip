@@ -495,7 +495,7 @@ static void test_encoders(madrip_drive *drive, const madrip_toc *toc)
     size_t n = 0;
     while (madrip_encoder_get(n))
         n++;
-    CHECK(n == 6); /* flac, opus, mp3, alac, wav, pcm: built or not */
+    CHECK(n == 7); /* flac, opus, mp3, alac, wav, aiff, pcm: built or not */
     const madrip_encoder_info *alac = madrip_encoder_find("alac");
     CHECK(alac && alac->lossless && strcmp(alac->extension, "m4a") == 0);
     CHECK(alac && alac->available); /* madrip's own, on every system */

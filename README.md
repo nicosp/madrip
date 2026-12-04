@@ -10,7 +10,7 @@ built on, `libmadrip`.
   first, which is fast, and again with libcdio-paranoia only if they
   don't vouch for it or the drive's C2 pointers flag an error. A track
   they don't know is read with paranoia.
-- **Several formats in one pass:** FLAC, Opus, MP3, ALAC, WAV and raw PCM, with
+- **Several formats in one pass:** FLAC, Opus, MP3, ALAC, WAV, AIFF and raw PCM, with
   ReplayGain 2.0.
 - **Tags** from MusicBrainz or the disc's CD-Text, as MusicBrainz Picard
   writes them, and cover art from the Cover Art Archive.

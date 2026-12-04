@@ -28,7 +28,8 @@ static const madrip_encoder opus_missing = {.info = {MADRIP_INFO_OPUS}};
 
 static const madrip_encoder *const encoders[] = {
     &madrip_encoder_flac, &madrip_encoder_opus, &madrip_encoder_mp3,
-    &madrip_encoder_alac, &madrip_encoder_wav,  &madrip_encoder_pcm,
+    &madrip_encoder_alac, &madrip_encoder_wav,  &madrip_encoder_aiff,
+    &madrip_encoder_pcm,
 };
 
 #define ENCODER_COUNT (sizeof(encoders) / sizeof(encoders[0]))

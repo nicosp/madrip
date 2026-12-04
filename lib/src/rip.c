@@ -1676,10 +1676,7 @@ static bool keep_files(madrip_rip *r, int n, const madrip_track *t,
         int64_t age;
         if (!done->paths[i] || !madrip_file_age(done->paths[i], &age))
             return false;
-        const char *name = madrip_output_encoder(r->outputs[i])->name;
-        if (lossless < 0 &&
-            (strcmp(name, "flac") == 0 || strcmp(name, "wav") == 0 ||
-             strcmp(name, "alac") == 0 || strcmp(name, "pcm") == 0))
+        if (lossless < 0 && madrip_output_encoder(r->outputs[i])->lossless)
             lossless = (int)i;
     }
     if (lossless < 0)
