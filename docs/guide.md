@@ -435,8 +435,8 @@ track).
 
 The repaired rip goes into `DIR`, the cue sheet and every file as they
 were: WAV and raw files with the damaged samples changed, FLAC files
-encoded again with their tags and pictures, and ALAC files (on macOS)
-encoded again with their tags copied over as they were. It is read back to check it;
+encoded again with their tags and pictures, and ALAC files encoded again
+with their tags copied over as they were. It is read back to check it;
 the rip itself is left as it was, and no file in `DIR` is written over.
 `madrip verify` then vouches for it.
 
@@ -501,13 +501,14 @@ apply; no peaks.
 Raw PCM is 16-bit signed, little-endian, interleaved stereo at 44.1 kHz:
 the bytes on the disc.
 
-ALAC (Apple Lossless, `-f alac`) is written on macOS only, with macOS's
-own encoder (AudioToolbox), to `.m4a` files that iTunes and Apple Music
-read; elsewhere madrip lists it as not built. Its tags are the iTunes
-ones, with Picard's names for the rest (`----:com.apple.iTunes:MusicBrainz
-Album Id` and the like) and the cover. `madrip verify`, `--resume` and
-`madrip repair` read ALAC files back, on macOS. An `.m4a` file is finished by going back to its start,
-so ALAC cannot be written to standard output.
+ALAC (Apple Lossless, `-f alac`) is written by madrip's own encoder, on
+every system, to `.m4a` files that iTunes, Apple Music and FFmpeg read;
+they come out about the size of FLAC's. Its tags are the iTunes ones, with
+Picard's names for the rest (`----:com.apple.iTunes:MusicBrainz Album Id`
+and the like) and the cover. `madrip verify`, `--resume` and `madrip
+repair` read ALAC files back, Apple's and FFmpeg's too. An `.m4a` file is
+finished by going back to its start, so ALAC cannot be written to standard
+output.
 
 WAV files are the same bytes behind a 44-byte header, with no tags, as EAC
 writes them. `-O wav:tags=true` (or `tags = true` under `[format.wav]`)

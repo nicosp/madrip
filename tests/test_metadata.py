@@ -319,33 +319,35 @@ def check_repair(madrip, cue, disc, work, base, nocaa):
     err = run('verify', bad_flac, '--verify', 'ctdb', *server, expect=3)
     assert err.count('Verified by the CTDB') == 2, err
 
-    # ALAC, on macOS: the same, by macOS's decoder and encoder, its tags
-    # (moov's meta) copied over byte for byte.
-    built = subprocess.run([madrip, 'formats'], capture_output=True,
-                           text=True).stdout.splitlines()
-    if any(line.split()[:1] == ['alac'] and '(not built)' not in line
-           for line in built):
-        bad_alac = rip(bad, 'alac', os.path.join(work, 'bad-alac'))
-        out = os.path.join(work, 'repaired-alac')
-        err = run('repair', bad_alac, '-o', out, *server)
-        assert 'Track 02: 150 samples repaired' in err, err
-        repaired = glob.glob(os.path.join(out, '*.cue'))[0]
-        err = run('verify', repaired, '--verify', 'ctdb', *server)
-        assert err.count('Verified by the CTDB') == 3, err
-        good = dict(files(os.path.dirname(good_wav), '.wav'))
-        for n, _ in files(out, '.m4a'):
-            path = os.path.join(out, n)
+    # ALAC: the same, its tags (moov's meta) copied over byte for byte;
+    # its audio, as Apple's afconvert (on macOS) or FFmpeg decodes it, a
+    # good rip's.
+    bad_alac = rip(bad, 'alac', os.path.join(work, 'bad-alac'))
+    out = os.path.join(work, 'repaired-alac')
+    err = run('repair', bad_alac, '-o', out, *server)
+    assert 'Track 02: 150 samples repaired' in err, err
+    repaired = glob.glob(os.path.join(out, '*.cue'))[0]
+    err = run('verify', repaired, '--verify', 'ctdb', *server)
+    assert err.count('Verified by the CTDB') == 3, err
+    good = dict(files(os.path.dirname(good_wav), '.wav'))
+    afconvert, ffmpeg = shutil.which('afconvert'), shutil.which('ffmpeg')
+    for n, _ in files(out, '.m4a'):
+        path = os.path.join(out, n)
+        if afconvert or ffmpeg:
             wav = path + '.wav'
             subprocess.run(['afconvert', '-f', 'WAVE', '-d', 'LEI16', path,
-                            wav], check=True)
+                            wav] if afconvert else
+                           [ffmpeg, '-v', 'error', '-i', path, '-map', '0:a',
+                            '-c:a', 'pcm_s16le', wav], check=True,
+                           env=TOOL_ENV)
             with open(wav, 'rb') as f:
                 pcm = f.read()
             want = good[n[:-4] + '.wav']
             assert pcm[pcm.index(b'data') + 8:] == \
                 want[want.index(b'data') + 8:], n
-            assert mp4_meta(path) == \
-                mp4_meta(os.path.join(os.path.dirname(bad_alac), n)), n
-            assert mp4_meta(path), n  # it had tags to copy
+        assert mp4_meta(path) == \
+            mp4_meta(os.path.join(os.path.dirname(bad_alac), n)), n
+        assert mp4_meta(path), n  # it had tags to copy
 
     # Nothing to repair in a good rip: nothing written.
     out = os.path.join(work, 'repaired-good')

@@ -552,3 +552,15 @@ madrip_status madrip_mp4_copy_tags(FILE *from, const char *from_path, FILE *to,
     free(moov);
     return st;
 }
+
+madrip_status madrip_mp4_read_moov(FILE *f, const char *path,
+                                   unsigned char **moov, size_t *size,
+                                   madrip_error *err)
+{
+    int64_t at, n;
+    bool last;
+    madrip_status st = read_moov(f, path, moov, &at, &n, &last, err);
+    if (st == MADRIP_OK)
+        *size = (size_t)n;
+    return st;
+}

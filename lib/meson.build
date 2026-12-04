@@ -30,12 +30,14 @@ sources = files(
   'src/enc_pcm.c',
   'src/encode.c',
   'src/http.c',
+  'src/alac.c', # ALAC, madrip's own
+  'src/enc_alac.c',
   'src/id3.c', # MP3's tags, and WAV's
   'src/iso.c',
   'src/ctx.c',
   'src/data.c',
   'src/metadata.c',
-  'src/mp4tags.c', # ALAC's tags; plain C, tested everywhere
+  'src/mp4tags.c', # ALAC's tags
   'src/picture.c',
   'src/pregap.c',
   'src/prov_cdtext.c',
@@ -66,12 +68,6 @@ elif host_machine.system() == 'darwin'
   sources += files('src/watch_darwin.c')
   deps += dependency('appleframeworks',
                      modules: ['CoreFoundation', 'DiskArbitration'])
-  # ALAC, with macOS's own encoder and decoder.
-  if get_option('alac').allowed()
-    sources += files('src/enc_alac.c')
-    deps += dependency('appleframeworks', modules: ['AudioToolbox'])
-    lib_args += '-DMADRIP_HAVE_ALAC'
-  endif
 elif host_machine.system() == 'linux'
   sources += files('src/watch_linux.c')
   if udev_dep.found()

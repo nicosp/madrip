@@ -23,9 +23,7 @@
 #include "compat.h"
 #include "internal.h"
 #include "ripfiles.h"
-#ifdef MADRIP_HAVE_ALAC
 #include "alac.h"
-#endif
 #include <madrip/core.h>
 #include <madrip/verify.h>
 
@@ -730,17 +728,10 @@ static madrip_status file_probe(struct cue_file *cf, madrip_error *err)
     unsigned char ftyp[4];
     if (got == 4 && fread(ftyp, 1, 4, f) == 4 && memcmp(ftyp, "ftyp", 4) == 0) {
         fclose(f);
-#ifdef MADRIP_HAVE_ALAC
         if ((st = madrip_alac_probe(cf->path, &cf->frames, err)) != MADRIP_OK)
             return st;
         cf->kind = FILE_ALAC;
         return MADRIP_OK;
-#else
-        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                "%s: an MP4 file (ALAC, say): madrip reads "
-                                "them only on macOS",
-                                cf->path);
-#endif
     }
     if (fseek(f, 4, SEEK_SET) != 0) {
         fclose(f);
@@ -781,10 +772,8 @@ madrip_status ripfiles_read_file(struct cue_file *cf,
                                int (*sink)(void *, const int16_t *, size_t),
                                void *opaque, madrip_error *err)
 {
-#ifdef MADRIP_HAVE_ALAC
     if (cf->kind == FILE_ALAC)
         return madrip_alac_read(cf->path, sink, opaque, err);
-#endif
 #ifdef MADRIP_HAVE_FLAC
     if (cf->kind == FILE_FLAC) {
         struct flac_client c = {cf, false, 0, sink, opaque, NULL, 0, false};

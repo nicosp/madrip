@@ -22,10 +22,8 @@
 #include "ctdbfix.h"
 #include "internal.h"
 #include "ripfiles.h"
-#ifdef MADRIP_HAVE_ALAC
 #include "encoder.h"
 #include "mp4tags.h"
-#endif
 
 #include <madrip/ctdb.h>
 #include <madrip/repair.h>
@@ -349,7 +347,6 @@ static madrip_status patch_file(const struct cue_file *cf, const char *path,
                                  path);
 }
 
-#if defined(MADRIP_HAVE_FLAC) || defined(MADRIP_HAVE_ALAC)
 /* Where a file being encoded again is in its fixes. */
 struct fix_cursor {
     const ctdbfix_fix *fixes;
@@ -368,7 +365,6 @@ static int16_t fix_sample(struct fix_cursor *c, int16_t sample)
     c->word++;
     return (int16_t)(v >= 0x8000 ? (int)v - 0x10000 : (int)v);
 }
-#endif
 
 #ifdef MADRIP_HAVE_FLAC
 struct reencode {
@@ -482,7 +478,6 @@ static madrip_status reencode_flac(const madrip_repair_options *o,
 }
 #endif
 
-#ifdef MADRIP_HAVE_ALAC
 struct realac {
     const madrip_repair_options *o;
     void *stream;
@@ -559,7 +554,6 @@ static madrip_status reencode_alac(const madrip_repair_options *o,
     free(r);
     return st;
 }
-#endif
 
 /* ------------------------------------------------------------------ */
 /* Repairing                                                           */
@@ -664,10 +658,8 @@ static madrip_status write_rip(const madrip_repair_options *o,
         if (a == b) {
             st = copy_file(cf->path, path, err);
         } else if (cf->kind == FILE_ALAC) {
-#ifdef MADRIP_HAVE_ALAC
             st = reencode_alac(o, cf, path, fixes + a, b - a, (uint64_t)first,
                                err);
-#endif
         } else if (cf->kind == FILE_FLAC) {
 #ifdef MADRIP_HAVE_FLAC
             st = reencode_flac(o, cf, path, fixes + a, b - a,

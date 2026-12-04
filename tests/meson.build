@@ -52,9 +52,8 @@ if flac_dep.found()
     args: [image[0], image[1], meson.current_build_dir() / 'encode-work'])
 endif
 
-# ALAC's tags (lib/src/mp4tags.c) on every system, though only macOS
-# writes ALAC: built alone, with what it takes from the library, and tried
-# on FFmpeg's ALAC files.
+# ALAC's tags (lib/src/mp4tags.c): built alone, with what it takes from
+# the library, and tried on FFmpeg's ALAC files.
 mp4tag_tool = executable('mp4tag_tool', 'mp4tag_tool.c',
   files('../lib/src/mp4tags.c', '../lib/src/compat.c',
         '../lib/src/status.c', '../lib/src/tags.c'),
@@ -66,6 +65,20 @@ test('mp4tags', python,
   args: [files('test_mp4tags.py'), mp4tag_tool, image[1],
          meson.current_build_dir() / 'mp4tags-work'],
   timeout: 120)
+
+# ALAC, madrip's own (lib/src/alac.c, enc_alac.c), built alone and tried
+# against FFmpeg's and, on macOS, Apple's.
+alac_tool = executable('alac_tool', 'alac_tool.c',
+  files('../lib/src/alac.c', '../lib/src/enc_alac.c', '../lib/src/mp4tags.c',
+        '../lib/src/compat.c', '../lib/src/status.c', '../lib/src/tags.c'),
+  include_directories: [madrip_inc, include_directories('../lib/src')],
+  c_args: ['-DMADRIP_BUILDING', '-DMADRIP_STATIC'],
+  dependencies: watch_headers,
+  override_options: strict_options)
+test('alac', python,
+  args: [files('test_alac.py'), alac_tool, image[1],
+         meson.current_build_dir() / 'alac-work'],
+  timeout: 300)
 
 test_template = executable('test_template', 'test_template.c',
   override_options: strict_options,

@@ -12,8 +12,6 @@ option('opus', type: 'feature', value: 'auto',
        description: 'Opus output, with libopusenc')
 option('mp3', type: 'feature', value: 'auto',
        description: 'MP3 output, with LAME')
-option('alac', type: 'feature', value: 'auto',
-       description: 'ALAC output, with AudioToolbox: macOS only')
 option('network', type: 'feature', value: 'auto',
        description: 'Network metadata providers (MusicBrainz), with libcurl')
 option('udev', type: 'feature', value: 'auto',

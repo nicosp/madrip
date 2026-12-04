@@ -2,119 +2,152 @@
  * This file is part of madrip.
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * ALAC (Apple Lossless) in .m4a, with macOS's own AudioToolbox: Apple's
- * encoder and decoder, writing and reading through madrip's FILE by
- * AudioFile's callbacks.  The tags are madrip's (mp4tags.c), written into
- * moov once AudioToolbox has finished the file.
+ * ALAC (Apple Lossless) in .m4a, madrip's own (alac.c), on every system.
+ *
+ * Written as ftyp, mdat (the frames, one after another) and moov after
+ * them, its sample tables all one chunk; the tags are mp4tags.c's, put
+ * into moov once it is written.  Read back from any M4A file of ALAC CD
+ * audio, Apple's and FFmpeg's included: its sample tables, then each
+ * frame decoded.
  */
 
 #include <stdlib.h>
 #include <string.h>
 
-#include <AudioToolbox/AudioToolbox.h>
-
 #include "alac.h"
 #include "encoder.h"
 #include "mp4tags.h"
 
-/* An OSStatus as Apple writes them: four characters where they are
- * printable, else the number. */
-static void os_status_text(OSStatus s, char out[16])
-{
-    uint32_t v = (uint32_t)s;
-    unsigned char c[4] = {(unsigned char)(v >> 24), (unsigned char)(v >> 16),
-                          (unsigned char)(v >> 8), (unsigned char)v};
-    bool printable = true;
-    for (int i = 0; i < 4; i++)
-        printable = printable && c[i] >= 32 && c[i] < 127;
-    if (printable)
-        snprintf(out, 16, "'%c%c%c%c'", c[0], c[1], c[2], c[3]);
-    else
-        snprintf(out, 16, "%d", (int)s);
-}
-
-static madrip_status os_error(madrip_error *err, madrip_status st,
-                              const char *what, OSStatus s)
-{
-    char code[16];
-    os_status_text(s, code);
-    return madrip_set_error(err, st, "alac: %s (AudioToolbox: %s)", what, code);
-}
-
-/* --------------------------------------------------------------------- */
-/* AudioFile on a FILE                                                   */
-
-static OSStatus file_read(void *opaque, SInt64 at, UInt32 want, void *buffer,
-                          UInt32 *got)
-{
-    FILE *f = opaque;
-    *got = 0;
-    if (madrip_fseek64(f, at, SEEK_SET) != 0)
-        return kAudioFilePositionError;
-    size_t n = fread(buffer, 1, want, f);
-    *got = (UInt32)n;
-    if (n == 0 && want > 0)
-        return ferror(f) ? kAudioFileUnspecifiedError
-                         : kAudioFileEndOfFileError;
-    return noErr;
-}
-
-static OSStatus file_write(void *opaque, SInt64 at, UInt32 count,
-                           const void *buffer, UInt32 *written)
-{
-    FILE *f = opaque;
-    *written = 0;
-    if (madrip_fseek64(f, at, SEEK_SET) != 0)
-        return kAudioFilePositionError;
-    size_t n = fwrite(buffer, 1, count, f);
-    *written = (UInt32)n;
-    return n == count ? noErr : kAudioFileUnspecifiedError;
-}
-
-static SInt64 file_size(void *opaque)
-{
-    FILE *f = opaque;
-    if (fflush(f) != 0 || madrip_fseek64(f, 0, SEEK_END) != 0)
-        return 0;
-    int64_t n = madrip_ftell64(f);
-    return n < 0 ? 0 : n;
-}
-
-static OSStatus file_set_size(void *opaque, SInt64 size)
-{
-    return madrip_ftruncate64(opaque, size) == 0 ? noErr
-                                                 : kAudioFileUnspecifiedError;
-}
-
-/* CD audio as madrip has it: 16-bit stereo at 44.1 kHz, this machine's
- * byte order. */
-static AudioStreamBasicDescription pcm_format(void)
-{
-    AudioStreamBasicDescription d;
-    memset(&d, 0, sizeof(d));
-    d.mSampleRate = MADRIP_SAMPLE_RATE;
-    d.mFormatID = kAudioFormatLinearPCM;
-    d.mFormatFlags = kAudioFormatFlagIsSignedInteger |
-                     kAudioFormatFlagIsPacked | kAudioFormatFlagsNativeEndian;
-    d.mBytesPerPacket = 4;
-    d.mFramesPerPacket = 1;
-    d.mBytesPerFrame = 4;
-    d.mChannelsPerFrame = MADRIP_CHANNELS;
-    d.mBitsPerChannel = MADRIP_BITS_PER_SAMPLE;
-    return d;
-}
-
 /* --------------------------------------------------------------------- */
 /* Writing                                                               */
 
+typedef struct out {
+    unsigned char *data;
+    size_t len, cap;
+    bool failed;
+} out;
+
+static void put(out *o, const void *p, size_t n)
+{
+    if (o->failed || !n)
+        return;
+    if (o->len + n > o->cap) {
+        size_t cap = o->cap ? o->cap : 4096;
+        while (cap < o->len + n)
+            cap *= 2;
+        unsigned char *d = realloc(o->data, cap);
+        if (!d) {
+            o->failed = true;
+            return;
+        }
+        o->data = d;
+        o->cap = cap;
+    }
+    memcpy(o->data + o->len, p, n);
+    o->len += n;
+}
+
+static void put32(out *o, uint32_t v)
+{
+    unsigned char b[4] = {(unsigned char)(v >> 24), (unsigned char)(v >> 16),
+                          (unsigned char)(v >> 8), (unsigned char)v};
+    put(o, b, 4);
+}
+
+static void put16(out *o, unsigned v)
+{
+    unsigned char b[2] = {(unsigned char)(v >> 8), (unsigned char)v};
+    put(o, b, 2);
+}
+
+static void zeros(out *o, size_t n)
+{
+    static const unsigned char z[64];
+    while (n) {
+        size_t k = n < sizeof(z) ? n : sizeof(z);
+        put(o, z, k);
+        n -= k;
+    }
+}
+
+static size_t begin(out *o, const char *type)
+{
+    size_t at = o->len;
+    put32(o, 0);
+    put(o, type, 4);
+    return at;
+}
+
+/* A full atom: its version and flags too. */
+static size_t begin_full(out *o, const char *type, uint32_t flags)
+{
+    size_t at = begin(o, type);
+    put32(o, flags);
+    return at;
+}
+
+static void end(out *o, size_t at)
+{
+    if (o->failed)
+        return;
+    uint32_t n = (uint32_t)(o->len - at);
+    o->data[at] = (unsigned char)(n >> 24);
+    o->data[at + 1] = (unsigned char)(n >> 16);
+    o->data[at + 2] = (unsigned char)(n >> 8);
+    o->data[at + 3] = (unsigned char)n;
+}
+
+static void matrix(out *o)
+{
+    static const uint32_t m[9] = {0x10000, 0, 0, 0,         0x10000,
+                                  0,       0, 0, 0x40000000};
+    for (int i = 0; i < 9; i++)
+        put32(o, m[i]);
+}
+
+/* The bytes before the audio: ftyp, and mdat's header. */
+#define AUDIO_AT 40
+
 typedef struct alac_stream {
     FILE *file;
-    AudioFileID audio;
-    ExtAudioFileRef ext;
     madrip_tags *tags;
     unsigned char *cover;
     madrip_picture picture;
+    alac_encoder *enc;
+    int16_t pending[ALAC_FRAME * 2];
+    size_t n_pending;
+    unsigned char frame[ALAC_MAX_FRAME_BYTES];
+    uint32_t *sizes; /* each frame's */
+    size_t n_sizes, cap_sizes;
+    uint64_t frames, bytes;
+    uint32_t largest;
 } alac_stream;
+
+static madrip_status write_frame(alac_stream *s, const int16_t *samples,
+                                 size_t frames, madrip_error *err)
+{
+    size_t len = alac_encode_frame(s->enc, samples, frames, s->frame);
+    if (s->n_sizes == s->cap_sizes) {
+        size_t cap = s->cap_sizes ? s->cap_sizes * 2 : 1024;
+        uint32_t *p = realloc(s->sizes, cap * sizeof(*p));
+        if (!p)
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        s->sizes = p;
+        s->cap_sizes = cap;
+    }
+    if (fwrite(s->frame, 1, len, s->file) != len)
+        return madrip_set_error(err, MADRIP_ERR_WRITE, "alac: cannot write");
+    s->sizes[s->n_sizes++] = (uint32_t)len;
+    s->frames += frames;
+    s->bytes += len;
+    if (len > s->largest)
+        s->largest = (uint32_t)len;
+    if (AUDIO_AT + s->bytes > UINT32_MAX || s->frames > UINT32_MAX)
+        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
+                                "alac: a track too long for an M4A file "
+                                "of madrip's");
+    return MADRIP_OK;
+}
 
 static madrip_status alac_open(void *stream, const void *settings, FILE *file,
                                const madrip_tags *tags,
@@ -125,14 +158,16 @@ static madrip_status alac_open(void *stream, const void *settings, FILE *file,
     (void)frames;
     alac_stream *s = stream;
     s->file = file;
-    /* AudioToolbox writes moov after the audio, going back to it: a pipe
+    /* moov goes after the audio, and mdat's size before it: a pipe
      * cannot be gone back in. */
     if (madrip_ftell64(file) < 0 || madrip_fseek64(file, 0, SEEK_SET) != 0)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "alac: an M4A file cannot be written to "
                                 "standard output");
-    if (!(s->tags = tags ? madrip_tags_copy(tags) : madrip_tags_new()))
+    if (!(s->tags = tags ? madrip_tags_copy(tags) : madrip_tags_new()) ||
+        !(s->enc = malloc(sizeof(*s->enc))))
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    alac_encoder_init(s->enc);
     if (picture && picture->size) {
         if (!(s->cover = malloc(picture->size)))
             return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
@@ -140,31 +175,18 @@ static madrip_status alac_open(void *stream, const void *settings, FILE *file,
         s->picture = *picture;
         s->picture.data = s->cover;
     }
-
-    AudioStreamBasicDescription alac;
-    memset(&alac, 0, sizeof(alac));
-    alac.mSampleRate = MADRIP_SAMPLE_RATE;
-    alac.mFormatID = kAudioFormatAppleLossless;
-    alac.mFormatFlags = kAppleLosslessFormatFlag_16BitSourceData;
-    alac.mFramesPerPacket = 4096;
-    alac.mChannelsPerFrame = MADRIP_CHANNELS;
-    OSStatus os = AudioFileInitializeWithCallbacks(
-        file, file_read, file_write, file_size, file_set_size,
-        kAudioFileM4AType, &alac, 0, &s->audio);
-    if (os != noErr) {
-        s->audio = NULL;
-        return os_error(err, MADRIP_ERR_WRITE, "cannot start an M4A file", os);
-    }
-    if ((os = ExtAudioFileWrapAudioFileID(s->audio, true, &s->ext)) != noErr) {
-        s->ext = NULL;
-        return os_error(err, MADRIP_ERR_WRITE, "cannot start the encoder", os);
-    }
-    AudioStreamBasicDescription pcm = pcm_format();
-    if ((os = ExtAudioFileSetProperty(s->ext,
-                                      kExtAudioFileProperty_ClientDataFormat,
-                                      sizeof(pcm), &pcm)) != noErr)
-        return os_error(err, MADRIP_ERR_WRITE, "the encoder refused CD audio",
-                        os);
+    out o = {0};
+    begin(&o, "ftyp");
+    put(&o, "M4A ", 4);
+    put32(&o, 0);
+    put(&o, "M4A mp42isom\0\0\0\0", 16);
+    end(&o, 0);
+    begin(&o, "mdat"); /* its size once it is known */
+    bool ok = !o.failed && o.len == AUDIO_AT &&
+              fwrite(o.data, 1, o.len, file) == o.len;
+    free(o.data);
+    if (!ok)
+        return madrip_set_error(err, MADRIP_ERR_WRITE, "alac: cannot write");
     return MADRIP_OK;
 }
 
@@ -173,34 +195,193 @@ static madrip_status alac_write(void *stream, const int16_t *samples,
 {
     alac_stream *s = stream;
     while (frames) {
-        UInt32 n = frames > 65536 ? 65536 : (UInt32)frames;
-        AudioBufferList list;
-        list.mNumberBuffers = 1;
-        list.mBuffers[0].mNumberChannels = MADRIP_CHANNELS;
-        list.mBuffers[0].mDataByteSize = n * 4;
-        /* AudioToolbox does not change what it is given to write. */
-        list.mBuffers[0].mData = (void *)(uintptr_t)samples;
-        OSStatus os = ExtAudioFileWrite(s->ext, n, &list);
-        if (os != noErr)
-            return os_error(err, MADRIP_ERR_WRITE, "cannot encode", os);
-        samples += (size_t)n * MADRIP_CHANNELS;
+        size_t n = ALAC_FRAME - s->n_pending;
+        if (n > frames)
+            n = frames;
+        if (!s->n_pending && n == ALAC_FRAME) {
+            madrip_status st = write_frame(s, samples, n, err);
+            if (st != MADRIP_OK)
+                return st;
+        } else {
+            memcpy(s->pending + s->n_pending * 2, samples,
+                   n * 2 * sizeof(*samples));
+            s->n_pending += n;
+            if (s->n_pending == ALAC_FRAME) {
+                madrip_status st = write_frame(s, s->pending, ALAC_FRAME, err);
+                s->n_pending = 0;
+                if (st != MADRIP_OK)
+                    return st;
+            }
+        }
+        samples += n * 2;
         frames -= n;
     }
     return MADRIP_OK;
 }
 
+/* moov, for the frames written: one track, one chunk. */
+static void build_moov(const alac_stream *s, out *o)
+{
+    uint32_t duration = (uint32_t)s->frames;
+    size_t moov = begin(o, "moov");
+
+    size_t at = begin_full(o, "mvhd", 0);
+    put32(o, 0); /* created */
+    put32(o, 0); /* modified */
+    put32(o, MADRIP_SAMPLE_RATE);
+    put32(o, duration);
+    put32(o, 0x10000); /* rate */
+    put16(o, 0x100);   /* volume */
+    zeros(o, 10);
+    matrix(o);
+    zeros(o, 24);
+    put32(o, 2); /* the next track's ID */
+    end(o, at);
+
+    size_t trak = begin(o, "trak");
+    at = begin_full(o, "tkhd", 1); /* enabled */
+    put32(o, 0);
+    put32(o, 0);
+    put32(o, 1); /* its ID */
+    put32(o, 0);
+    put32(o, duration);
+    zeros(o, 8);
+    put16(o, 0); /* layer */
+    put16(o, 0); /* alternate group */
+    put16(o, 0x100);
+    put16(o, 0);
+    matrix(o);
+    put32(o, 0); /* width */
+    put32(o, 0); /* height */
+    end(o, at);
+
+    size_t mdia = begin(o, "mdia");
+    at = begin_full(o, "mdhd", 0);
+    put32(o, 0);
+    put32(o, 0);
+    put32(o, MADRIP_SAMPLE_RATE);
+    put32(o, duration);
+    put16(o, 0x55c4); /* und */
+    put16(o, 0);
+    end(o, at);
+    at = begin_full(o, "hdlr", 0);
+    put32(o, 0);
+    put(o, "soun", 4);
+    zeros(o, 12);
+    put(o, "SoundHandler", 13);
+    end(o, at);
+
+    size_t minf = begin(o, "minf");
+    at = begin_full(o, "smhd", 0);
+    put32(o, 0); /* balance, reserved */
+    end(o, at);
+    size_t dinf = begin(o, "dinf");
+    at = begin_full(o, "dref", 0);
+    put32(o, 1);
+    size_t url = begin_full(o, "url ", 1); /* in this file */
+    end(o, url);
+    end(o, at);
+    end(o, dinf);
+
+    size_t stbl = begin(o, "stbl");
+    at = begin_full(o, "stsd", 0);
+    put32(o, 1);
+    size_t entry = begin(o, "alac");
+    zeros(o, 6);
+    put16(o, 1); /* data reference */
+    zeros(o, 8); /* version, revision, vendor */
+    put16(o, MADRIP_CHANNELS);
+    put16(o, MADRIP_BITS_PER_SAMPLE);
+    put32(o, 0); /* compression ID, packet size */
+    put32(o, (uint32_t)MADRIP_SAMPLE_RATE << 16);
+    size_t cookie = begin_full(o, "alac", 0);
+    unsigned char c[ALAC_COOKIE_SIZE];
+    uint64_t rate =
+        s->frames ? s->bytes * 8 * MADRIP_SAMPLE_RATE / s->frames : 0;
+    alac_cookie(c, s->largest, rate > UINT32_MAX ? UINT32_MAX : (uint32_t)rate);
+    put(o, c, sizeof(c));
+    end(o, cookie);
+    end(o, entry);
+    end(o, at);
+
+    /* Every frame ALAC_FRAME samples long but the last. */
+    uint64_t last =
+        s->n_sizes ? s->frames - (uint64_t)(s->n_sizes - 1) * ALAC_FRAME : 0;
+    at = begin_full(o, "stts", 0);
+    if (!s->n_sizes) {
+        put32(o, 0);
+    } else if (last == ALAC_FRAME) {
+        put32(o, 1);
+        put32(o, (uint32_t)s->n_sizes);
+        put32(o, ALAC_FRAME);
+    } else {
+        put32(o, s->n_sizes > 1 ? 2 : 1);
+        if (s->n_sizes > 1) {
+            put32(o, (uint32_t)s->n_sizes - 1);
+            put32(o, ALAC_FRAME);
+        }
+        put32(o, 1);
+        put32(o, (uint32_t)last);
+    }
+    end(o, at);
+    at = begin_full(o, "stsc", 0);
+    put32(o, s->n_sizes ? 1 : 0);
+    if (s->n_sizes) {
+        put32(o, 1); /* the first chunk */
+        put32(o, (uint32_t)s->n_sizes);
+        put32(o, 1);
+    }
+    end(o, at);
+    /* The frames' sizes; one size, if they are all of it (as FFmpeg
+     * writes it, and must have it where frames are one sample long). */
+    bool same = s->n_sizes > 0;
+    for (size_t i = 1; i < s->n_sizes && same; i++)
+        same = s->sizes[i] == s->sizes[0];
+    at = begin_full(o, "stsz", 0);
+    put32(o, same ? s->sizes[0] : 0);
+    put32(o, (uint32_t)s->n_sizes);
+    for (size_t i = 0; i < s->n_sizes && !same; i++)
+        put32(o, s->sizes[i]);
+    end(o, at);
+    at = begin_full(o, "stco", 0);
+    put32(o, s->n_sizes ? 1 : 0);
+    if (s->n_sizes)
+        put32(o, AUDIO_AT);
+    end(o, at);
+    end(o, stbl);
+
+    end(o, minf);
+    end(o, mdia);
+    end(o, trak);
+    end(o, moov);
+}
+
 static madrip_status alac_finish(void *stream, madrip_error *err)
 {
     alac_stream *s = stream;
-    OSStatus os = ExtAudioFileDispose(s->ext);
-    s->ext = NULL;
-    if (os != noErr)
-        return os_error(err, MADRIP_ERR_WRITE, "cannot finish encoding", os);
-    os = AudioFileClose(s->audio);
-    s->audio = NULL;
-    if (os != noErr)
-        return os_error(err, MADRIP_ERR_WRITE, "cannot finish the M4A file",
-                        os);
+    madrip_status st = MADRIP_OK;
+    if (s->n_pending) {
+        st = write_frame(s, s->pending, s->n_pending, err);
+        s->n_pending = 0;
+        if (st != MADRIP_OK)
+            return st;
+    }
+    out o = {0};
+    build_moov(s, &o);
+    uint32_t mdat = (uint32_t)(s->bytes + 8);
+    unsigned char size[4] = {(unsigned char)(mdat >> 24),
+                             (unsigned char)(mdat >> 16),
+                             (unsigned char)(mdat >> 8), (unsigned char)mdat};
+    if (o.failed)
+        st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    else if (madrip_fseek64(s->file, AUDIO_AT - 8, SEEK_SET) != 0 ||
+             fwrite(size, 1, 4, s->file) != 4 ||
+             madrip_fseek64(s->file, 0, SEEK_END) != 0 ||
+             fwrite(o.data, 1, o.len, s->file) != o.len || fflush(s->file) != 0)
+        st = madrip_set_error(err, MADRIP_ERR_WRITE, "alac: cannot write");
+    free(o.data);
+    if (st != MADRIP_OK)
+        return st;
     return madrip_mp4_write_tags(s->file, "alac", s->tags,
                                  s->cover ? &s->picture : NULL, err);
 }
@@ -208,12 +389,10 @@ static madrip_status alac_finish(void *stream, madrip_error *err)
 static void alac_close(void *stream)
 {
     alac_stream *s = stream;
-    if (s->ext)
-        ExtAudioFileDispose(s->ext);
-    if (s->audio)
-        AudioFileClose(s->audio);
     madrip_tags_free(s->tags);
     free(s->cover);
+    free(s->enc);
+    free(s->sizes);
 }
 
 static madrip_status alac_update_tags(const void *settings, const char *path,
@@ -244,82 +423,210 @@ const madrip_encoder madrip_encoder_alac = {
 /* --------------------------------------------------------------------- */
 /* Reading                                                               */
 
-typedef struct reader {
-    FILE *file;
-    AudioFileID audio;
-    ExtAudioFileRef ext;
-} reader;
-
-static void reader_close(reader *r)
+static uint32_t rd32(const unsigned char *p)
 {
-    if (r->ext)
-        ExtAudioFileDispose(r->ext);
-    if (r->audio)
-        AudioFileClose(r->audio);
-    if (r->file)
-        fclose(r->file);
+    return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 |
+           p[3];
 }
 
-/* @path opened, checked to be ALAC of CD audio, ready to be read as
- * 16-bit stereo; *@frames its length. */
-static madrip_status reader_open(reader *r, const char *path, uint64_t *frames,
-                                 madrip_error *err)
+static uint64_t rd64(const unsigned char *p)
 {
-    memset(r, 0, sizeof(*r));
-    if (!(r->file = madrip_fopen(path, "rb")))
-        return madrip_file_error(err, MADRIP_ERR_OPEN, path, "cannot open");
-    OSStatus os =
-        AudioFileOpenWithCallbacks(r->file, file_read, NULL, file_size, NULL,
-                                   kAudioFileM4AType, &r->audio);
-    if (os != noErr) {
-        r->audio = NULL;
-        return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                "%s: not an M4A file macOS can read", path);
+    return (uint64_t)rd32(p) << 32 | rd32(p + 4);
+}
+
+/* The atom at @p, in @n bytes: where its body starts, its length, and
+ * the atom's; false if it does not fit. */
+static bool atom(const unsigned char *p, size_t n, const unsigned char **body,
+                 size_t *body_len, size_t *size)
+{
+    if (n < 8)
+        return false;
+    uint64_t s = rd32(p);
+    size_t head = 8;
+    if (s == 1) {
+        if (n < 16)
+            return false;
+        s = rd64(p + 8);
+        head = 16;
+    } else if (s == 0) {
+        s = n;
     }
-    if ((os = ExtAudioFileWrapAudioFileID(r->audio, false, &r->ext)) != noErr) {
-        r->ext = NULL;
-        return os_error(err, MADRIP_ERR_PARSE, "cannot open a decoder", os);
+    if (s < head || s > n)
+        return false;
+    *body = p + head;
+    *body_len = (size_t)s - head;
+    *size = (size_t)s;
+    return true;
+}
+
+/* The body of the first @type atom among the @n bytes of atoms at @p,
+ * *@len its length; NULL if none (or if they do not fit). */
+static const unsigned char *child(const unsigned char *p, size_t n,
+                                  const char *type, size_t *len)
+{
+    while (n >= 8) {
+        const unsigned char *body;
+        size_t blen, size;
+        if (!atom(p, n, &body, &blen, &size))
+            return NULL;
+        if (memcmp(p + 4, type, 4) == 0) {
+            *len = blen;
+            return body;
+        }
+        p += size;
+        n -= size;
     }
-    AudioStreamBasicDescription d;
-    UInt32 size = sizeof(d);
-    if ((os = ExtAudioFileGetProperty(
-             r->ext, kExtAudioFileProperty_FileDataFormat, &size, &d)) != noErr)
-        return os_error(err, MADRIP_ERR_PARSE, "cannot tell the format", os);
-    if (d.mFormatID != kAudioFormatAppleLossless)
-        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                "%s: not ALAC (a lossy file's audio is not "
-                                "the disc's, and cannot be verified)",
-                                path);
-    if (d.mChannelsPerFrame != 2 || d.mSampleRate < MADRIP_SAMPLE_RATE - 0.5 ||
-        d.mSampleRate > MADRIP_SAMPLE_RATE + 0.5 ||
-        d.mFormatFlags != kAppleLosslessFormatFlag_16BitSourceData)
+    return NULL;
+}
+
+/* A path of atoms down from @p, "mdia/minf/stbl" say. */
+static const unsigned char *descend(const unsigned char *p, size_t n,
+                                    const char *path, size_t *len)
+{
+    while (p && *path) {
+        p = child(p, n, path, &n);
+        path += path[4] == '/' ? 5 : 4;
+    }
+    *len = n;
+    return p;
+}
+
+/* A full atom's table, after @head bytes of its own: its entries, of
+ * @entry bytes each (0: not checked), *@count of them. */
+static const unsigned char *table(const unsigned char *stbl, size_t n,
+                                  const char *type, size_t head, size_t entry,
+                                  uint32_t *count)
+{
+    size_t len;
+    const unsigned char *p = child(stbl, n, type, &len);
+    if (!p || len < 8 + head)
+        return NULL;
+    *count = rd32(p + 4 + head);
+    if (entry && (len - 8 - head) / entry < *count)
+        return NULL;
+    return p + 8 + head;
+}
+
+typedef struct track {
+    unsigned char *moov;
+    alac_config config;
+    const unsigned char *stts, *stsc, *stsz, *stco;
+    uint32_t n_stts, n_stsc, n_samples, n_chunks, fixed_size;
+    bool co64;
+    uint64_t frames;
+} track;
+
+static madrip_status not_mp4(madrip_error *err, const char *path)
+{
+    return madrip_set_error(err, MADRIP_ERR_PARSE,
+                            "%s: not an M4A file of ALAC madrip can read",
+                            path);
+}
+
+/* @f's audio track: ALAC of CD audio, its sample tables. */
+static madrip_status open_track(FILE *f, const char *path, track *t,
+                                madrip_error *err)
+{
+    size_t n;
+    madrip_status st = madrip_mp4_read_moov(f, path, &t->moov, &n, err);
+    if (st != MADRIP_OK)
+        return st;
+    const unsigned char *body;
+    size_t blen, size;
+    if (!atom(t->moov, n, &body, &blen, &size))
+        return not_mp4(err, path);
+
+    /* The first sound track. */
+    const unsigned char *stbl = NULL, *entry = NULL;
+    size_t stbl_len = 0, entry_len = 0;
+    for (const unsigned char *p = body; blen >= 8; p += size, blen -= size) {
+        const unsigned char *trak;
+        size_t tlen;
+        if (!atom(p, blen, &trak, &tlen, &size))
+            return not_mp4(err, path);
+        if (memcmp(p + 4, "trak", 4) != 0)
+            continue;
+        size_t hlen;
+        const unsigned char *hdlr = descend(trak, tlen, "mdia/hdlr", &hlen);
+        if (!hdlr || hlen < 12 || memcmp(hdlr + 8, "soun", 4) != 0)
+            continue;
+        stbl = descend(trak, tlen, "mdia/minf/stbl", &stbl_len);
+        size_t slen, esize;
+        const unsigned char *stsd =
+            stbl ? child(stbl, stbl_len, "stsd", &slen) : NULL;
+        if (!stsd || slen < 16 || rd32(stsd + 4) < 1 ||
+            !atom(stsd + 8, slen - 8, &entry, &entry_len, &esize))
+            return not_mp4(err, path);
+        if (memcmp(stsd + 12, "alac", 4) != 0)
+            return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
+                                    "%s: not ALAC (a lossy file's audio is "
+                                    "not the disc's, and cannot be "
+                                    "verified)",
+                                    path);
+        break;
+    }
+    if (!entry)
+        return not_mp4(err, path);
+
+    /* The sample entry: 28 bytes, more in versions 1 and 2, then its
+     * cookie in an alac atom. */
+    if (entry_len < 28)
+        return not_mp4(err, path);
+    unsigned version = (unsigned)entry[8] << 8 | entry[9];
+    size_t skip = version == 0 ? 28 : version == 1 ? 44 : version == 2 ? 64 : 0;
+    size_t clen = 0;
+    const unsigned char *cookie =
+        skip && entry_len >= skip
+            ? child(entry + skip, entry_len - skip, "alac", &clen)
+            : NULL;
+    if (!cookie || clen < 4 + ALAC_COOKIE_SIZE ||
+        !alac_cookie_parse(cookie + 4, clen - 4, &t->config) ||
+        rd32(cookie + 4 + 20) != MADRIP_SAMPLE_RATE)
         return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
                                 "%s: not CD audio (16-bit stereo at "
                                 "44100 Hz)",
                                 path);
-    SInt64 length = 0;
-    size = sizeof(length);
-    if ((os = ExtAudioFileGetProperty(r->ext,
-                                      kExtAudioFileProperty_FileLengthFrames,
-                                      &size, &length)) != noErr ||
-        length < 0)
-        return os_error(err, MADRIP_ERR_PARSE, "cannot tell its length", os);
-    AudioStreamBasicDescription pcm = pcm_format();
-    if ((os = ExtAudioFileSetProperty(r->ext,
-                                      kExtAudioFileProperty_ClientDataFormat,
-                                      sizeof(pcm), &pcm)) != noErr)
-        return os_error(err, MADRIP_ERR_PARSE, "the decoder refused CD audio",
-                        os);
-    *frames = (uint64_t)length;
+
+    uint32_t count;
+    if (!(t->stts = table(stbl, stbl_len, "stts", 0, 8, &t->n_stts)) ||
+        !(t->stsc = table(stbl, stbl_len, "stsc", 0, 12, &t->n_stsc)) ||
+        !(t->stsz = table(stbl, stbl_len, "stsz", 4, 0, &t->n_samples)))
+        return not_mp4(err, path);
+    t->fixed_size = rd32(t->stsz - 8);
+    if (!t->fixed_size && !table(stbl, stbl_len, "stsz", 4, 4, &count))
+        return not_mp4(err, path);
+    t->stco = table(stbl, stbl_len, "stco", 0, 4, &t->n_chunks);
+    if (!t->stco) {
+        t->stco = table(stbl, stbl_len, "co64", 0, 8, &t->n_chunks);
+        t->co64 = true;
+    }
+    if (!t->stco)
+        return not_mp4(err, path);
+
+    uint64_t samples = 0;
+    t->frames = 0;
+    for (uint32_t i = 0; i < t->n_stts; i++) {
+        samples += rd32(t->stts + 8 * i);
+        t->frames +=
+            (uint64_t)rd32(t->stts + 8 * i) * rd32(t->stts + 8 * i + 4);
+    }
+    if (samples != t->n_samples)
+        return not_mp4(err, path);
     return MADRIP_OK;
 }
 
 madrip_status madrip_alac_probe(const char *path, uint64_t *frames,
                                 madrip_error *err)
 {
-    reader r;
-    madrip_status st = reader_open(&r, path, frames, err);
-    reader_close(&r);
+    FILE *f = madrip_fopen(path, "rb");
+    if (!f)
+        return madrip_file_error(err, MADRIP_ERR_OPEN, path, "cannot open");
+    track t = {0};
+    madrip_status st = open_track(f, path, &t, err);
+    if (st == MADRIP_OK)
+        *frames = t.frames;
+    free(t.moov);
+    fclose(f);
     return st;
 }
 
@@ -327,35 +634,87 @@ madrip_status madrip_alac_read(const char *path,
                                int (*sink)(void *, const int16_t *, size_t),
                                void *opaque, madrip_error *err)
 {
-    reader r;
-    uint64_t frames = 0, got = 0;
-    madrip_status st = reader_open(&r, path, &frames, err);
-    enum { CHUNK = 4096 };
-    int16_t *buf = st == MADRIP_OK ? malloc(CHUNK * 4) : NULL;
-    if (st == MADRIP_OK && !buf)
+    FILE *f = madrip_fopen(path, "rb");
+    if (!f)
+        return madrip_file_error(err, MADRIP_ERR_OPEN, path, "cannot open");
+    track t = {0};
+    madrip_status st = open_track(f, path, &t, err);
+    size_t fl = t.config.frame_length;
+    alac_decoder d = {0};
+    int16_t *pcm = NULL;
+    unsigned char *buf = NULL;
+    size_t buf_cap = 0;
+    if (st == MADRIP_OK && (!(d.pc = malloc(fl * sizeof(int32_t))) ||
+                            !(d.u = malloc(fl * sizeof(int32_t))) ||
+                            !(d.v = malloc(fl * sizeof(int32_t))) ||
+                            !(pcm = malloc(fl * 2 * sizeof(int16_t)))))
         st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
-    while (st == MADRIP_OK) {
-        AudioBufferList list;
-        list.mNumberBuffers = 1;
-        list.mBuffers[0].mNumberChannels = MADRIP_CHANNELS;
-        list.mBuffers[0].mDataByteSize = CHUNK * 4;
-        list.mBuffers[0].mData = buf;
-        UInt32 n = CHUNK;
-        OSStatus os = ExtAudioFileRead(r.ext, &n, &list);
-        if (os != noErr) {
-            st = os_error(err, MADRIP_ERR_PARSE, "cannot decode", os);
+
+    /* Chunk by chunk, each's samples one after another. */
+    uint64_t got = 0;
+    uint32_t sample = 0, entry = 0;
+    for (uint32_t chunk = 1;
+         st == MADRIP_OK && chunk <= t.n_chunks && sample < t.n_samples;
+         chunk++) {
+        while (entry + 1 < t.n_stsc && rd32(t.stsc + 12 * (entry + 1)) <= chunk)
+            entry++;
+        if (!t.n_stsc || rd32(t.stsc + 12 * entry) > chunk) {
+            st = not_mp4(err, path);
             break;
         }
-        if (n == 0)
+        uint32_t in_chunk = rd32(t.stsc + 12 * entry + 4);
+        uint64_t at = t.co64 ? rd64(t.stco + 8 * (chunk - 1))
+                             : rd32(t.stco + 4 * (chunk - 1));
+        if (at > INT64_MAX || madrip_fseek64(f, (int64_t)at, SEEK_SET) != 0) {
+            st = madrip_file_error(err, MADRIP_ERR_READ, path, "cannot read");
             break;
-        got += n;
-        if (sink(opaque, buf, n) != 0)
-            st = madrip_set_error(err, MADRIP_ERR_CANCELLED, "stopped");
+        }
+        for (uint32_t i = 0; i < in_chunk && sample < t.n_samples;
+             i++, sample++) {
+            uint32_t size =
+                t.fixed_size ? t.fixed_size : rd32(t.stsz + 4 * sample);
+            if (size > ALAC_MAX_FRAME_LENGTH * 8 + 64) {
+                st = not_mp4(err, path);
+                break;
+            }
+            if (size > buf_cap) {
+                unsigned char *b = realloc(buf, size);
+                if (!b) {
+                    st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
+                                          "out of memory");
+                    break;
+                }
+                buf = b;
+                buf_cap = size;
+            }
+            size_t frames;
+            if (fread(buf, 1, size, f) != size) {
+                st = madrip_set_error(err, MADRIP_ERR_PARSE, "%s: cut short",
+                                      path);
+                break;
+            }
+            if (!alac_decode_frame(&d, &t.config, buf, size, pcm, &frames)) {
+                st = madrip_set_error(err, MADRIP_ERR_PARSE,
+                                      "%s: damaged (frame %u)", path,
+                                      (unsigned)sample + 1);
+                break;
+            }
+            got += frames;
+            if (frames && sink(opaque, pcm, frames) != 0) {
+                st = madrip_set_error(err, MADRIP_ERR_CANCELLED, "stopped");
+                break;
+            }
+        }
     }
-    if (st == MADRIP_OK && got != frames)
+    if (st == MADRIP_OK && (sample != t.n_samples || got != t.frames))
         st = madrip_set_error(err, MADRIP_ERR_PARSE,
                               "%s: cut short, or damaged", path);
     free(buf);
-    reader_close(&r);
+    free(pcm);
+    free(d.pc);
+    free(d.u);
+    free(d.v);
+    free(t.moov);
+    fclose(f);
     return st;
 }

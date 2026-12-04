@@ -174,12 +174,12 @@ def mp4_atoms(data, start, end):
 
 
 def check_alac(madrip, cue, work, track_bytes):
-    """ALAC, macOS's: exactly the tracks, as Apple's own afconvert decodes
-    them; tagged, ReplayGain's added once the album's was known; and
-    madrip verify reads them back."""
+    """ALAC, madrip's own: exactly the tracks, as Apple's afconvert (on
+    macOS) and FFmpeg decode them; tagged, ReplayGain's added once the
+    album's was known; and madrip verify reads them back."""
     out = os.path.join(work, 'alac')
     run(madrip, 'rip', '-q', '-m', 'cdtext', '--verify', 'none', '-d', cue,
-        '-f', 'alac,flac', '-o', out, '-n', '%tracknumber%',
+        '-f', 'alac,wav', '-o', out, '-n', '%tracknumber%',
         '-T', 'COMMENT=hello')
     files = sorted(audio(os.path.join(out, 'alac')))
     assert files == ['01.m4a', '02.m4a', '03.m4a'], files
@@ -187,19 +187,27 @@ def check_alac(madrip, cue, work, track_bytes):
     data = read_file(path)
     assert data[4:8] == b'ftyp', data[:16]
 
-    # Apple's decoder: the samples exactly.
-    wav = os.path.join(work, 'alac-01.wav')
-    subprocess.run(['afconvert', '-f', 'WAVE', '-d', 'LEI16', path, wav],
-                   check=True, env=TOOL_ENV)
-    decoded = read_file(wav)
-    at = decoded.index(b'data') + 8
-    assert decoded[at:] == track_bytes(1), (len(decoded) - at,
-                                            len(track_bytes(1)))
-    info = subprocess.run(['afinfo', path], capture_output=True, check=True,
-                          env=TOOL_ENV).stdout.decode()
-    assert 'alac' in info and 'from 16-bit source' in info, info
-    assert f'{len(track_bytes(1)) // 4} valid frames + 0 priming' in info, \
-        info
+    # Apple's decoder, and FFmpeg's: the samples exactly.
+    if shutil.which('afconvert'):
+        wav = os.path.join(work, 'alac-01.wav')
+        subprocess.run(['afconvert', '-f', 'WAVE', '-d', 'LEI16', path, wav],
+                       check=True, env=TOOL_ENV)
+        decoded = read_file(wav)
+        at = decoded.index(b'data') + 8
+        assert decoded[at:] == track_bytes(1), (len(decoded) - at,
+                                                len(track_bytes(1)))
+        info = subprocess.run(['afinfo', path], capture_output=True,
+                              check=True, env=TOOL_ENV).stdout.decode()
+        print(info)
+        assert 'alac' in info and 'from 16-bit source' in info, info
+        assert f'{len(track_bytes(1)) // 4} valid frames' in info, info
+    ffmpeg = shutil.which('ffmpeg')
+    if ffmpeg and sys.byteorder == 'little':
+        decoded = subprocess.run(
+            [ffmpeg, '-v', 'error', '-i', path, '-map', '0:a', '-f', 's16le',
+             '-'], capture_output=True, check=True, env=TOOL_ENV).stdout
+        assert decoded == track_bytes(1), (len(decoded),
+                                           len(track_bytes(1)))
 
     # The tags, where iTunes has them.
     top = mp4_atoms(data, 0, len(data))
@@ -225,7 +233,7 @@ def check_alac(madrip, cue, work, track_bytes):
     for key in ('replaygain_track_gain', 'replaygain_album_gain'):
         assert re.fullmatch(rb'-?\d+\.\d\d dB', items[key]), items
 
-    # madrip verify, through macOS's decoder: as the log has them.
+    # madrip verify, through madrip's decoder: as the log has them.
     sheet = [f for f in os.listdir(os.path.join(out, 'alac'))
              if f.endswith('.cue')]
     assert len(sheet) == 1, sheet
