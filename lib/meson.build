@@ -30,6 +30,7 @@ sources = files(
   'src/enc_pcm.c',
   'src/encode.c',
   'src/http.c',
+  'src/id3.c', # MP3's tags, and WAV's
   'src/iso.c',
   'src/ctx.c',
   'src/data.c',
@@ -87,7 +88,7 @@ if curl_dep.found()
 endif
 
 if lame_dep.found()
-  sources += files('src/enc_mp3.c', 'src/id3.c')
+  sources += files('src/enc_mp3.c')
   deps += lame_dep
   lib_args += '-DMADRIP_HAVE_MP3'
 endif

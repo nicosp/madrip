@@ -2,7 +2,7 @@
  * This file is part of madrip.
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * ID3v2.4 tags, for MP3: written from madrip_tags, in UTF-8, with the
+ * ID3v2.4 tags, for MP3 and WAV: written from madrip_tags, in UTF-8, with the
  * frames MusicBrainz Picard writes for its tag names.
  */
 
