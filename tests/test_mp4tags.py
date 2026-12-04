@@ -161,6 +161,28 @@ def main():
             with open(cover, 'rb') as f:
                 assert bytes(t['covr'][0]) == f.read()
 
+        # Copied to another file as they are (madrip repair's), the cover
+        # too; and none copied from a file that has none.
+        plain = os.path.join(work, name + '-plain.m4a')
+        subprocess.run([ffmpeg, '-v', 'error', '-f', 's16le', '-ar', '44100',
+                        '-ac', '2', '-i', raw, '-c:a', 'alac', *flags, plain],
+                       check=True, env=TOOL_ENV)
+        copy = os.path.join(work, name + '-copy.m4a')
+        shutil.copyfile(plain, copy)
+        p = subprocess.run([tool, copy, '--copy-from', path],
+                           capture_output=True)
+        assert p.returncode == 0, p.stderr
+        assert decoded(copy) == pcm
+        assert probe(copy) == probe(path)
+        if mutagen:
+            assert dict(mutagen.mp4.MP4(copy).tags) == \
+                dict(mutagen.mp4.MP4(path).tags)
+        p = subprocess.run([tool, copy, '--copy-from', plain],
+                           capture_output=True)
+        assert p.returncode == 0, p.stderr
+        assert 'title' not in probe(copy), probe(copy)
+        assert decoded(copy) == pcm
+
         # Fewer: the others gone, the file no larger.
         before = os.path.getsize(path)
         run_tool(path, 'TITLE=Short')

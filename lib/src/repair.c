@@ -22,6 +22,10 @@
 #include "ctdbfix.h"
 #include "internal.h"
 #include "ripfiles.h"
+#ifdef MADRIP_HAVE_ALAC
+#include "encoder.h"
+#include "mp4tags.h"
+#endif
 
 #include <madrip/ctdb.h>
 #include <madrip/repair.h>
@@ -345,13 +349,32 @@ static madrip_status patch_file(const struct cue_file *cf, const char *path,
                                  path);
 }
 
+#if defined(MADRIP_HAVE_FLAC) || defined(MADRIP_HAVE_ALAC)
+/* Where a file being encoded again is in its fixes. */
+struct fix_cursor {
+    const ctdbfix_fix *fixes;
+    size_t count, next;
+    uint64_t word; /* the next sample's, on the disc */
+};
+
+/* The next sample, @sample, fixed. */
+static int16_t fix_sample(struct fix_cursor *c, int16_t sample)
+{
+    unsigned v = (uint16_t)sample;
+    while (c->next < c->count && c->fixes[c->next].word < c->word)
+        c->next++;
+    if (c->next < c->count && c->fixes[c->next].word == c->word)
+        v ^= c->fixes[c->next++].mask;
+    c->word++;
+    return (int16_t)(v >= 0x8000 ? (int)v - 0x10000 : (int)v);
+}
+#endif
+
 #ifdef MADRIP_HAVE_FLAC
 struct reencode {
     const madrip_repair_options *o;
     FLAC__StreamEncoder *enc;
-    const ctdbfix_fix *fixes;
-    size_t count, next;
-    uint64_t word;              /* the next sample's first, on the disc */
+    struct fix_cursor at;
     FLAC__int32 buf[2 * 4096];
     bool failed;
 };
@@ -363,15 +386,8 @@ static int reencode_feed(void *opaque, const int16_t *samples, size_t frames)
         return 1;
     while (frames && !r->failed) {
         size_t n = frames < 4096 ? frames : 4096;
-        for (size_t i = 0; i < 2 * n; i++, r->word++) {
-            unsigned v = (uint16_t)samples[i];
-            while (r->next < r->count && r->fixes[r->next].word < r->word)
-                r->next++;
-            if (r->next < r->count && r->fixes[r->next].word == r->word)
-                v ^= r->fixes[r->next++].mask;
-            r->buf[i] = (FLAC__int32)(v >= 0x8000 ? (int)v - 0x10000
-                                                  : (int)v);
-        }
+        for (size_t i = 0; i < 2 * n; i++)
+            r->buf[i] = fix_sample(&r->at, samples[i]);
         if (!FLAC__stream_encoder_process_interleaved(r->enc, r->buf,
                                                       (uint32_t)n))
             r->failed = true;
@@ -424,9 +440,9 @@ static madrip_status reencode_flac(const madrip_repair_options *o,
     if (st == MADRIP_OK) {
         r->enc = FLAC__stream_encoder_new();
         r->o = o;
-        r->fixes = fixes;
-        r->count = count;
-        r->word = first_word;
+        r->at.fixes = fixes;
+        r->at.count = count;
+        r->at.word = first_word;
         FLAC__StreamEncoder *e = r->enc;
         if (!e ||
             !FLAC__stream_encoder_set_channels(e, 2) ||
@@ -461,6 +477,85 @@ static madrip_status reencode_flac(const madrip_repair_options *o,
         fclose(out);
     for (unsigned i = 0; i < nblocks; i++)
         FLAC__metadata_object_delete(blocks[i]);
+    free(r);
+    return st;
+}
+#endif
+
+#ifdef MADRIP_HAVE_ALAC
+struct realac {
+    const madrip_repair_options *o;
+    void *stream;
+    struct fix_cursor at;
+    int16_t buf[2 * 4096];
+    madrip_error err; /* the encoder's, if it failed */
+    bool failed;
+};
+
+static int realac_feed(void *opaque, const int16_t *samples, size_t frames)
+{
+    struct realac *r = opaque;
+    if (r->o->cancel && r->o->cancel(r->o->cancel_opaque))
+        return 1;
+    while (frames && !r->failed) {
+        size_t n = frames < 4096 ? frames : 4096;
+        for (size_t i = 0; i < 2 * n; i++)
+            r->buf[i] = fix_sample(&r->at, samples[i]);
+        r->failed = madrip_encoder_alac.write(r->stream, r->buf, n, &r->err) !=
+                    MADRIP_OK;
+        samples += 2 * n;
+        frames -= n;
+    }
+    return r->failed;
+}
+
+/* ALAC: decoded, fixed and encoded again by macOS, its tags (moov's
+ * meta, the cover in it) copied over as they were. */
+static madrip_status reencode_alac(const madrip_repair_options *o,
+                                   struct cue_file *cf, const char *path,
+                                   const ctdbfix_fix *fixes, size_t count,
+                                   uint64_t first_word, madrip_error *err)
+{
+    const madrip_encoder *e = &madrip_encoder_alac;
+    madrip_status st = MADRIP_OK;
+    struct realac *r = calloc(1, sizeof(*r));
+    void *stream = r ? calloc(1, e->stream_size) : NULL;
+    FILE *out = stream ? madrip_fopen(path, "w+b") : NULL;
+    if (!stream)
+        st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    else if (!out)
+        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot create");
+    bool opened = false;
+    if (st == MADRIP_OK) {
+        r->o = o;
+        r->stream = stream;
+        r->at.fixes = fixes;
+        r->at.count = count;
+        r->at.word = first_word;
+        st = e->open(stream, NULL, out, NULL, NULL, cf->frames, err);
+        opened = true;
+    }
+    if (st == MADRIP_OK) {
+        st = ripfiles_read_file(cf, realac_feed, r, err);
+        if (r->failed)
+            st = madrip_set_error(err, r->err.status, "%s: %s", path,
+                                  r->err.message);
+    }
+    if (st == MADRIP_OK)
+        st = e->finish(stream, err);
+    if (opened)
+        e->close(stream);
+    if (st == MADRIP_OK) {
+        FILE *from = madrip_fopen(cf->path, "rb");
+        st = from ? madrip_mp4_copy_tags(from, cf->path, out, path, err)
+                  : madrip_file_error(err, MADRIP_ERR_OPEN, cf->path,
+                                      "cannot open");
+        if (from)
+            fclose(from);
+    }
+    if (out && fclose(out) != 0 && st == MADRIP_OK)
+        st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write", path);
+    free(stream);
     free(r);
     return st;
 }
@@ -569,10 +664,10 @@ static madrip_status write_rip(const madrip_repair_options *o,
         if (a == b) {
             st = copy_file(cf->path, path, err);
         } else if (cf->kind == FILE_ALAC) {
-            st = madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                  "%s: ALAC: madrip repairs FLAC, WAV and "
-                                  "raw files",
-                                  cf->path);
+#ifdef MADRIP_HAVE_ALAC
+            st = reencode_alac(o, cf, path, fixes + a, b - a, (uint64_t)first,
+                               err);
+#endif
         } else if (cf->kind == FILE_FLAC) {
 #ifdef MADRIP_HAVE_FLAC
             st = reencode_flac(o, cf, path, fixes + a, b - a,

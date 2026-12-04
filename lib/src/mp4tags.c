@@ -324,11 +324,10 @@ static bool atom_at(const unsigned char *p, size_t n, char type[4],
     return true;
 }
 
-/* @moov, its @n bytes, with a new udta's meta: the rest as it was, udta's
- * other atoms kept. */
+/* @moov, its @n bytes, with udta's meta the @meta_len bytes at @meta (or
+ * none, if NULL): the rest as it was, udta's other atoms kept. */
 static bool new_moov(const unsigned char *moov, size_t n,
-                     const madrip_tags *tags, const madrip_picture *picture,
-                     bytes *out)
+                     const unsigned char *meta, size_t meta_len, bytes *out)
 {
     char type[4];
     size_t header, size;
@@ -360,14 +359,46 @@ static bool new_moov(const unsigned char *moov, size_t n,
         }
         p += s;
     }
-    size_t u = begin_atom(out, "udta");
-    put(out, udta.data, udta.len);
+    if (udta.len || meta) {
+        size_t u = begin_atom(out, "udta");
+        put(out, udta.data, udta.len);
+        put(out, meta, meta_len);
+        end_atom(out, u);
+    }
     out->failed |= udta.failed;
     free(udta.data);
-    put_meta(out, tags, picture);
-    end_atom(out, u);
     end_atom(out, at);
     return true;
+}
+
+/* moov's udta's meta atom, whole, in the @n bytes of @moov; NULL if it
+ * has none.  *@len its length. */
+static const unsigned char *find_meta(const unsigned char *moov, size_t n,
+                                      size_t *len)
+{
+    char type[4];
+    size_t h, s;
+    if (!atom_at(moov, n, type, &h, &s))
+        return NULL;
+    for (size_t p = h; p < n;) {
+        size_t h1, s1;
+        if (!atom_at(moov + p, n - p, type, &h1, &s1))
+            return NULL;
+        if (memcmp(type, "udta", 4) == 0) {
+            for (size_t q = p + h1; q < p + s1;) {
+                size_t h2, s2;
+                if (!atom_at(moov + q, p + s1 - q, type, &h2, &s2))
+                    return NULL;
+                if (memcmp(type, "meta", 4) == 0) {
+                    *len = s2;
+                    return moov + q;
+                }
+                q += s2;
+            }
+        }
+        p += s1;
+    }
+    return NULL;
 }
 
 static madrip_status fail(madrip_error *err, madrip_status st, const char *path,
@@ -376,18 +407,19 @@ static madrip_status fail(madrip_error *err, madrip_status st, const char *path,
     return madrip_set_error(err, st, "%s: %s", path, what);
 }
 
-madrip_status madrip_mp4_write_tags(FILE *f, const char *path,
-                                    const madrip_tags *tags,
-                                    const madrip_picture *picture,
-                                    madrip_error *err)
+/* The MP4 file @f's moov: read into *@moov (*@size bytes, to be freed),
+ * where it is, and whether it is the file's last atom. */
+static madrip_status read_moov(FILE *f, const char *path, unsigned char **moov,
+                               int64_t *moov_at, int64_t *moov_size, bool *last,
+                               madrip_error *err)
 {
     int64_t size;
     if (madrip_fseek64(f, 0, SEEK_END) != 0 || (size = madrip_ftell64(f)) < 0)
         return fail(err, MADRIP_ERR_READ, path, "cannot seek");
 
     /* The top-level atoms: where moov is, and whether it is the last. */
-    int64_t moov_at = -1, moov_size = 0, pos = 0;
-    bool last = false;
+    int64_t at = -1, n_moov = 0, pos = 0;
+    *last = false;
     while (pos + 8 <= size) {
         unsigned char h[16];
         if (madrip_fseek64(f, pos, SEEK_SET) != 0 || fread(h, 1, 8, f) != 8)
@@ -403,33 +435,50 @@ madrip_status madrip_mp4_write_tags(FILE *f, const char *path,
         if (n < 8 || n > size - pos || (pos == 0 && memcmp(h + 4, "ftyp", 4)))
             return fail(err, MADRIP_ERR_PARSE, path, "not an MP4 file");
         if (memcmp(h + 4, "moov", 4) == 0) {
-            if (moov_at >= 0)
+            if (at >= 0)
                 return fail(err, MADRIP_ERR_PARSE, path,
                             "an MP4 file with two moov atoms");
-            moov_at = pos;
-            moov_size = n;
+            at = pos;
+            n_moov = n;
         }
         pos += n;
-        last = moov_at >= 0 && pos == size && moov_at + moov_size == size;
+        *last = at >= 0 && pos == size && at + n_moov == size;
     }
-    if (moov_at < 0)
+    if (at < 0)
         return fail(err, MADRIP_ERR_PARSE, path, "an MP4 file without moov");
-    if (moov_size > (int64_t)MAX_MOOV)
+    if (n_moov > (int64_t)MAX_MOOV)
         return fail(err, MADRIP_ERR_UNSUPPORTED, path,
                     "an MP4 file whose moov is too large");
-
-    unsigned char *old = malloc((size_t)moov_size);
+    unsigned char *old = malloc((size_t)n_moov);
     if (!old)
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
-    if (madrip_fseek64(f, moov_at, SEEK_SET) != 0 ||
-        fread(old, 1, (size_t)moov_size, f) != (size_t)moov_size) {
+    if (madrip_fseek64(f, at, SEEK_SET) != 0 ||
+        fread(old, 1, (size_t)n_moov, f) != (size_t)n_moov) {
         free(old);
         return fail(err, MADRIP_ERR_READ, path, "cannot read");
     }
+    *moov = old;
+    *moov_at = at;
+    *moov_size = n_moov;
+    return MADRIP_OK;
+}
+
+/* @f's moov with @meta (@meta_len bytes; NULL: none) as udta's meta,
+ * written back without moving the audio. */
+static madrip_status replace_meta(FILE *f, const char *path,
+                                  const unsigned char *meta, size_t meta_len,
+                                  madrip_error *err)
+{
+    unsigned char *old;
+    int64_t moov_at, moov_size;
+    bool last;
+    madrip_status st =
+        read_moov(f, path, &old, &moov_at, &moov_size, &last, err);
+    if (st != MADRIP_OK)
+        return st;
     bytes b = {0};
-    bool parsed = new_moov(old, (size_t)moov_size, tags, picture, &b);
+    bool parsed = new_moov(old, (size_t)moov_size, meta, meta_len, &b);
     free(old);
-    madrip_status st = MADRIP_OK;
     if (!parsed)
         st = fail(err, MADRIP_ERR_PARSE, path, "an MP4 file's moov is damaged");
     else if (b.failed)
@@ -470,4 +519,36 @@ madrip_status madrip_mp4_write_tags(FILE *f, const char *path,
     if (!ok || fflush(f) != 0)
         return fail(err, MADRIP_ERR_WRITE, path, "cannot write");
     return MADRIP_OK;
+}
+
+madrip_status madrip_mp4_write_tags(FILE *f, const char *path,
+                                    const madrip_tags *tags,
+                                    const madrip_picture *picture,
+                                    madrip_error *err)
+{
+    bytes meta = {0};
+    put_meta(&meta, tags, picture);
+    madrip_status st =
+        meta.failed
+            ? madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory")
+            : replace_meta(f, path, meta.data, meta.len, err);
+    free(meta.data);
+    return st;
+}
+
+madrip_status madrip_mp4_copy_tags(FILE *from, const char *from_path, FILE *to,
+                                   const char *to_path, madrip_error *err)
+{
+    unsigned char *moov;
+    int64_t at, size;
+    bool last;
+    madrip_status st =
+        read_moov(from, from_path, &moov, &at, &size, &last, err);
+    if (st != MADRIP_OK)
+        return st;
+    size_t len = 0;
+    const unsigned char *meta = find_meta(moov, (size_t)size, &len);
+    st = replace_meta(to, to_path, meta, len, err);
+    free(moov);
+    return st;
 }

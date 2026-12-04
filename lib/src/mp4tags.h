@@ -30,4 +30,14 @@ madrip_status madrip_mp4_write_tags(FILE *f, const char *path,
                                     const madrip_picture *picture,
                                     madrip_error *err);
 
+/*
+ * Give the MP4 file open in @to, for reading and writing, the tags of the
+ * one open in @from (its moov's udta's meta atom, as it is: whatever
+ * madrip writes or not, and the cover), or none if it has none; the
+ * audio moved no more than madrip_mp4_write_tags() moves it.  madrip
+ * repair's, for an ALAC file encoded again.
+ */
+madrip_status madrip_mp4_copy_tags(FILE *from, const char *from_path, FILE *to,
+                                   const char *to_path, madrip_error *err);
+
 #endif

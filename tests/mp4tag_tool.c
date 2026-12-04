@@ -8,6 +8,8 @@
  * gives FILE those tags (a key given twice, two values), and TAGS's, a
  * UTF-8 file of KEY=VALUE lines (Windows' command line is not UTF-8), and
  * IMAGE, a JPEG or PNG, as its cover.
+ *   mp4tag_tool FILE --copy-from OTHER
+ * gives FILE OTHER's tags, as they are (madrip repair's).
  */
 
 #include <stdio.h>
@@ -41,6 +43,22 @@ int main(int argc, char **argv)
         fprintf(stderr, "usage: mp4tag_tool FILE [--cover IMAGE] "
                         "KEY=VALUE...\n");
         return 2;
+    }
+    if (argc == 4 && strcmp(argv[2], "--copy-from") == 0) {
+        FILE *from = madrip_fopen(argv[3], "rb");
+        FILE *to = madrip_fopen(argv[1], "r+b");
+        madrip_error err;
+        madrip_status st =
+            from && to ? madrip_mp4_copy_tags(from, argv[3], to, argv[1], &err)
+                       : MADRIP_ERR_OPEN;
+        if (from)
+            fclose(from);
+        if (to && fclose(to) != 0 && st == MADRIP_OK)
+            st = MADRIP_ERR_WRITE;
+        if (st != MADRIP_OK)
+            fprintf(stderr, "%s\n",
+                    from && to ? err.message : "cannot open the files");
+        return st == MADRIP_OK ? 0 : st == MADRIP_ERR_PARSE ? 3 : 1;
     }
     madrip_tags *tags = madrip_tags_new();
     unsigned char *image = NULL;

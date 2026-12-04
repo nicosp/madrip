@@ -201,6 +201,33 @@ def damage(disc, samples):
     return bytes(b)
 
 
+def mp4_meta(path):
+    """An MP4 file's moov/udta/meta atom, whole; b'' if it has none."""
+    with open(path, 'rb') as f:
+        data = f.read()
+
+    def children(start, end):
+        p = start
+        while p + 8 <= end:
+            size, kind = struct.unpack('>I4s', data[p:p + 8])
+            head = 8
+            if size == 1:
+                size, head = struct.unpack('>Q', data[p + 8:p + 16])[0], 16
+            elif size == 0:
+                size = end - p
+            yield kind, p, p + head, p + size
+            p += size
+
+    for kind, _, body, end in children(0, len(data)):
+        if kind == b'moov':
+            for k2, _, b2, e2 in children(body, end):
+                if k2 == b'udta':
+                    for k3, at, _, e3 in children(b2, e2):
+                        if k3 == b'meta':
+                            return data[at:e3]
+    return b''
+
+
 def check_repair(madrip, cue, disc, work, base, nocaa):
     """madrip repair: rips of a damaged copy of the disc, repaired from the
     fake CTDB's parity data."""
@@ -291,6 +318,34 @@ def check_repair(madrip, cue, disc, work, base, nocaa):
         assert 4 in flac_blocks(os.path.join(out, n)), n  # VORBIS_COMMENT
     err = run('verify', bad_flac, '--verify', 'ctdb', *server, expect=3)
     assert err.count('Verified by the CTDB') == 2, err
+
+    # ALAC, on macOS: the same, by macOS's decoder and encoder, its tags
+    # (moov's meta) copied over byte for byte.
+    built = subprocess.run([madrip, 'formats'], capture_output=True,
+                           text=True).stdout.splitlines()
+    if any(line.split()[:1] == ['alac'] and '(not built)' not in line
+           for line in built):
+        bad_alac = rip(bad, 'alac', os.path.join(work, 'bad-alac'))
+        out = os.path.join(work, 'repaired-alac')
+        err = run('repair', bad_alac, '-o', out, *server)
+        assert 'Track 02: 150 samples repaired' in err, err
+        repaired = glob.glob(os.path.join(out, '*.cue'))[0]
+        err = run('verify', repaired, '--verify', 'ctdb', *server)
+        assert err.count('Verified by the CTDB') == 3, err
+        good = dict(files(os.path.dirname(good_wav), '.wav'))
+        for n, _ in files(out, '.m4a'):
+            path = os.path.join(out, n)
+            wav = path + '.wav'
+            subprocess.run(['afconvert', '-f', 'WAVE', '-d', 'LEI16', path,
+                            wav], check=True)
+            with open(wav, 'rb') as f:
+                pcm = f.read()
+            want = good[n[:-4] + '.wav']
+            assert pcm[pcm.index(b'data') + 8:] == \
+                want[want.index(b'data') + 8:], n
+            assert mp4_meta(path) == \
+                mp4_meta(os.path.join(os.path.dirname(bad_alac), n)), n
+            assert mp4_meta(path), n  # it had tags to copy
 
     # Nothing to repair in a good rip: nothing written.
     out = os.path.join(work, 'repaired-good')
