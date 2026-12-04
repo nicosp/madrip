@@ -161,6 +161,12 @@ int madrip_ftruncate64(FILE *f, int64_t size)
         errno = e;
     return e ? -1 : 0;
 }
+
+bool madrip_file_seekable(FILE *f)
+{
+    struct _stat64 st;
+    return _fstat64(_fileno(f), &st) == 0 && (st.st_mode & _S_IFREG);
+}
 #else
 int madrip_system_error(void)
 {
@@ -219,6 +225,12 @@ int madrip_ftruncate64(FILE *f, int64_t size)
     if (fflush(f) != 0)
         return -1;
     return ftruncate(fileno(f), (off_t)size);
+}
+
+bool madrip_file_seekable(FILE *f)
+{
+    struct stat st;
+    return fstat(fileno(f), &st) == 0 && S_ISREG(st.st_mode);
 }
 #endif
 

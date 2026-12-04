@@ -38,6 +38,9 @@ int64_t madrip_ftell64(FILE *f);
 /* Cut or extend the file @f is open on to @size bytes, after flushing
  * it; 0 on success. */
 int madrip_ftruncate64(FILE *f, int64_t size);
+/* Whether @f is open on a regular file, which can be gone back in: not a
+ * pipe or a terminal (on Windows, seeking in a pipe does not fail). */
+bool madrip_file_seekable(FILE *f);
 
 /* Samples to little-endian bytes, for formats that store them so. */
 void madrip_samples_to_le(const int16_t *samples, size_t count,

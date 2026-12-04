@@ -62,7 +62,7 @@ static void put16(out *o, unsigned v)
 
 static void zeros(out *o, size_t n)
 {
-    static const unsigned char z[64];
+    static const unsigned char z[64] = {0};
     while (n) {
         size_t k = n < sizeof(z) ? n : sizeof(z);
         put(o, z, k);
@@ -160,7 +160,7 @@ static madrip_status alac_open(void *stream, const void *settings, FILE *file,
     s->file = file;
     /* moov goes after the audio, and mdat's size before it: a pipe
      * cannot be gone back in. */
-    if (madrip_ftell64(file) < 0 || madrip_fseek64(file, 0, SEEK_SET) != 0)
+    if (!madrip_file_seekable(file) || madrip_fseek64(file, 0, SEEK_SET) != 0)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "alac: an M4A file cannot be written to "
                                 "standard output");
