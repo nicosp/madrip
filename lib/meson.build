@@ -108,6 +108,10 @@ if wavpack_dep.found()
   deps += wavpack_dep
   lib_args += ['-DMADRIP_HAVE_WAVPACK',
                '-DMADRIP_WAVPACK_VERSION="@0@"'.format(wavpack_dep.version())]
+  # Installed, its header is wavpack/wavpack.h; the wrap's is wavpack.h.
+  if wavpack_dep.type_name() != 'internal'
+    lib_args += '-DMADRIP_WAVPACK_SUBDIR'
+  endif
 endif
 if flac_dep.found()
   sources += files('src/enc_flac.c')

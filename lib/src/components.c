@@ -19,7 +19,11 @@
 #include <lame/lame.h>
 #endif
 #ifdef MADRIP_HAVE_WAVPACK
+#ifdef MADRIP_WAVPACK_SUBDIR
+#include <wavpack/wavpack.h>
+#else
 #include <wavpack.h>
+#endif
 #endif
 #ifdef MADRIP_HAVE_CURL
 #include <curl/curl.h>

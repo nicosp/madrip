@@ -13,7 +13,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef MADRIP_WAVPACK_SUBDIR
+#include <wavpack/wavpack.h>
+#else
 #include <wavpack.h>
+#endif
 
 #include "encoder.h"
 #include "wvpack.h"
