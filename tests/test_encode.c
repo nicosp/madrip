@@ -419,7 +419,7 @@ static void test_wav_tags(const madrip_track *t, madrip_tags *tags)
     free(samples);
     CHECK_OK(madrip_writer_finish(w, &err), err);
 
-    long size, tail, len;
+    long size = 0, tail = 0, len = 0;
     unsigned char *d = check_wav(path, t, &size, &tail);
     const unsigned char *c;
     c = d ? wav_chunk(d, size, tail, "LIST", &len) : NULL;
@@ -452,7 +452,7 @@ static void test_wav_tags(const madrip_track *t, madrip_tags *tags)
     big[30000] = '\0';
     CHECK(madrip_tags_set(tags, "COMMENT", big));
     CHECK_OK(madrip_output_update_tags(out, path, tags, &err), err);
-    long big_size;
+    long big_size = 0;
     d = check_wav(path, t, &big_size, &tail);
     CHECK(d && memcmp(d + tail, other, sizeof(other) - 1) == 0);
     CHECK(d && wav_chunk(d, big_size, tail, "id3 ", &len) &&
@@ -463,7 +463,7 @@ static void test_wav_tags(const madrip_track *t, madrip_tags *tags)
     /* Smaller again: the file shrinks to fit. */
     CHECK(madrip_tags_set(tags, "COMMENT", "short"));
     CHECK_OK(madrip_output_update_tags(out, path, tags, &err), err);
-    long small;
+    long small = 0;
     d = check_wav(path, t, &small, &tail);
     CHECK(small < big_size - 30000);
     CHECK(d && memcmp(d + tail, other, sizeof(other) - 1) == 0);
