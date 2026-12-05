@@ -369,6 +369,17 @@ beside it, with a cue sheet of every track's place in it; or one per track
 It takes no
 .BR \-t .
 .TP
+.B \-\-test
+Read and check the disc as a rip would, the read offset, secure reads
+and the databases' checks included, and write nothing: no audio file,
+cue sheet, log or cover, whatever the formats.
+The reads' temporary files go to
+.BR \-o 's
+directory, made if need be, and are removed.
+Each track is reported as a rip reports it, and the exit status is a
+rip's: 0, or 3 if a track is not exact or a database contradicts it.
+Data tracks are not read, nor what is before track 1.
+.TP
 .BR \-\-overwrite ", " \-\-no-overwrite
 Write over the files of a rip that are there already, or not (the
 default).

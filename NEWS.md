@@ -18,6 +18,8 @@ Windows and macOS.
 - **Verifying:** AccurateRip and the CUETools database (CTDB), other
   pressings' rips included; `madrip verify` checks a rip later from its
   files, data tracks too (each sector's EDC, the log's CRC32).
+- **Testing:** `madrip rip --test` reads and checks a disc as a rip
+  would, writing nothing.
 - **Repairing:** `madrip repair` fixes a damaged rip from the CTDB's
   parity data, other pressings' and other TOCs' entries included, into a
   directory of its own.

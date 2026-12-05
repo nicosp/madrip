@@ -686,6 +686,25 @@ def check_secure_reads(madrip, cue, work, disc, track_bytes):
         assert says in p.stderr, (args, p.stderr)
 
 
+def check_test_mode(madrip, cue, work):
+    """--test reads and checks as a rip does, secure reads included, and
+    writes nothing: not even for formats given, or one file for the
+    disc; its directory, made for the reads' temporary files, is left
+    empty."""
+    out = os.path.join(work, 'test-mode', 'sub')
+    env = dict(os.environ, MADRIP_TEST_FLAKY='600:20:2')
+    p = run(madrip, 'rip', '--test', '-m', 'none', '--verify', 'none',
+            '--secure-read', 're-read', '-f', 'flac,mp3', '--single-file',
+            '-d', cue, '-o', out, env=env)
+    err = p.stderr.decode()
+    assert os.path.isdir(out) and not os.listdir(out), os.listdir(out)
+    assert 'Test: 3 of 3 tracks read exactly; nothing was written' in err, \
+        err
+    assert err.count('Track 0') == 3, err
+    assert '20 sectors read differently' in err, err
+    assert 'ReplayGain' not in err, err
+
+
 def check_deemphasis(madrip, cue, work, track_bytes):
     """Track 2 is flagged pre-emphasised: de-emphasised by default, with
     its cue sheet's FLAGS PRE left out; kept as read with never; track 1
@@ -1353,6 +1372,7 @@ def main():
     check_htoa(madrip, cue, work, disc)
     check_single_file(madrip, cue, work, disc)
     check_secure_reads(madrip, cue, work, disc, track_bytes)
+    check_test_mode(madrip, cue, work)
     check_deemphasis(madrip, cue, work, track_bytes)
     check_track_tags(madrip, cue, work)
     check_verify_none(madrip, cue, work)

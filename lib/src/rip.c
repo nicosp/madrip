@@ -266,7 +266,19 @@ static bool rip_options_in(const madrip_rip_options *in,
         out->secure_read = in->secure_read;
     if (MADRIP_HAS_FIELD(in, passes))
         out->passes = in->passes;
+    if (MADRIP_HAS_FIELD(in, test))
+        out->test = in->test;
     return true;
+}
+
+/* A test writes nothing: one file for the disc, and files kept from a
+ * rip before, mean nothing to it. */
+static void test_options(madrip_rip_options *o)
+{
+    if (o->test) {
+        o->single_file = false;
+        o->resume = false;
+    }
 }
 
 /* Secure reads' options, checked. */
@@ -362,8 +374,9 @@ static madrip_status setup_outputs(madrip_rip *r, madrip_error *err)
         return madrip_error_forward(err, &e);
     madrip_template_free(album);
 
-    r->to_stdout = o->directory && strcmp(o->directory, "-") == 0;
-    if (r->to_stdout && r->output_count > 1)
+    /* A test writes nothing, as standard output writes no file. */
+    r->to_stdout = o->test || (o->directory && strcmp(o->directory, "-") == 0);
+    if (r->to_stdout && !o->test && r->output_count > 1)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "standard output takes one format");
 
@@ -407,6 +420,7 @@ madrip_rip *madrip_rip_new(madrip_ctx *ctx, const madrip_rip_options *caller,
     }
     r->ctx = ctx;
     r->o = *options;
+    test_options(&r->o);
     r->cap_track = -1;
     r->speed_set = -1;
     r->cb = cb;
@@ -518,6 +532,7 @@ madrip_status madrip_rip_set_options(madrip_rip *r,
 
     const char *device = r->o.device; /* the drive open */
     r->o = *options;
+    test_options(&r->o);
     r->o.device = device;
     r->option_tags = tags;
     r->o.tags = tags;
@@ -1586,6 +1601,19 @@ static int file_sink(void *opaque, const int16_t *samples, size_t frames)
     return fwrite(samples, 4, frames, opaque) == frames ? 0 : 1;
 }
 
+/* What a track's temporary reads are named after: its first file; for
+ * standard output, "madrip-track"; for a test, "madrip-test" in its
+ * directory.  NULL if out of memory. */
+static char *reads_beside(const madrip_rip *r, const struct ripped *done)
+{
+    if (r->o.test)
+        return join_dir(r->o.directory && *r->o.directory ? r->o.directory
+                                                          : ".",
+                        "madrip-test");
+    return madrip_strdup(r->to_stdout || !done->paths[0] ? "madrip-track"
+                                                         : done->paths[0]);
+}
+
 /* Each sector of a read of track sectors from @first, as it comes: its
  * CRC32, and whether C2 flagged it, to the track's secure_sectors
  * (re-read).  The read's audio is kept where it is not the base's
@@ -1712,12 +1740,14 @@ static madrip_status read_once(madrip_rip *r, int n, const madrip_track *t,
                                struct track_read *tr, struct sector_tap *tap,
                                madrip_error *err)
 {
-    const char *beside =
-        r->to_stdout || !done->paths[0] ? "madrip-track" : done->paths[0];
-    size_t len = strlen(beside) + sizeof(READ_SUFFIX) + 8;
-    if (!(tr->path = malloc(len)))
+    char *beside = reads_beside(r, done);
+    size_t len = beside ? strlen(beside) + sizeof(READ_SUFFIX) + 8 : 0;
+    if (!beside || !(tr->path = malloc(len))) {
+        free(beside);
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    }
     snprintf(tr->path, len, "%s.%02d" READ_SUFFIX "%d", beside, n, which);
+    free(beside);
     if (!(tr->f = madrip_fopen(tr->path, "w+b")))
         return madrip_file_error(err, MADRIP_ERR_WRITE, tr->path,
                                  "cannot create");
@@ -1965,9 +1995,11 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
         return finish_kept(r, n, t, done, &progress, err);
     }
     struct track_read first = {0};
-    remove_stale_reads(
-        r, r->to_stdout || !done->paths[0] ? "madrip-track" : done->paths[0],
-        n);
+    char *beside = reads_beside(r, done);
+    if (!beside)
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    remove_stale_reads(r, beside, n);
+    free(beside);
     /* Re-read: each sector's CRC32 and C2 flag kept, should it be read
      * again. */
     struct sector_tap tap;
@@ -2532,6 +2564,16 @@ static madrip_status write_track(madrip_rip *r, struct ripped *done,
         memset(done, 0, sizeof(*done));
         r->ripped_count--;
         goto out;
+    }
+
+    if (r->o.test) {
+        /* Nothing written: checked alone. */
+        track_read_free(use);
+        if ((st = verify_track(r, n, t, pub, err)) != MADRIP_OK)
+            return st;
+        if (r->cb.track_done)
+            r->cb.track_done(r->cb.opaque, pub);
+        return MADRIP_OK;
     }
 
     /* The read kept, to the files: the checksums took the audio as read;
@@ -3990,7 +4032,7 @@ madrip_status madrip_rip_run(madrip_rip *r, const bool *selected,
     if (r->audio_count == 0)
         return madrip_set_error(err, MADRIP_ERR_NOT_AUDIO,
                                 "no audio tracks to rip");
-    if (r->to_stdout && count > 1 && !r->o.single_file &&
+    if (r->to_stdout && !r->o.test && count > 1 && !r->o.single_file &&
         strcmp(madrip_output_encoder(r->outputs[0])->name, "pcm") != 0)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "standard output takes one %s track, or "
@@ -4011,6 +4053,16 @@ madrip_status madrip_rip_run(madrip_rip *r, const bool *selected,
     if (st != MADRIP_OK)
         return st;
     r->ran = true;
+    if (r->o.test && r->o.directory && *r->o.directory) {
+        /* For the reads' temporary files. */
+        char *dot = join_dir(r->o.directory, ".");
+        st = dot ? madrip_path_make_parents(dot, err) : MADRIP_ERR_NO_MEMORY;
+        free(dot);
+        if (st != MADRIP_OK)
+            return st == MADRIP_ERR_NO_MEMORY
+                       ? madrip_set_error(err, st, "out of memory")
+                       : st;
+    }
     for (size_t i = 0; i < r->output_count && !r->to_stdout; i++) {
         char *dot = join_dir(r->dirs[i], ".");
         st = dot ? madrip_path_make_parents(dot, err) : MADRIP_ERR_NO_MEMORY;
@@ -4040,9 +4092,9 @@ madrip_status madrip_rip_run(madrip_rip *r, const bool *selected,
         return st;
     if ((st = resolve_offset(r, err)) != MADRIP_OK)
         return st;
-    if ((st = fetch_cover(r, err)) != MADRIP_OK)
+    if (!r->o.test && (st = fetch_cover(r, err)) != MADRIP_OK)
         return st;
-    if (r->o.replaygain) {
+    if (r->o.replaygain && !r->o.test) {
         madrip_error e;
         if (!(r->rg = madrip_replaygain_new(&e)))
             return madrip_error_forward(err, &e);
@@ -4072,6 +4124,13 @@ madrip_status madrip_rip_run(madrip_rip *r, const bool *selected,
     for (int n = 1; n <= MADRIP_MAX_TRACKS; n++) {
         const madrip_track *t = madrip_toc_track(&r->toc, n);
         if (chosen[n] && !t->audio) {
+            if (r->o.test) {
+                say(r, MADRIP_LOG_INFO,
+                    "track %d, data, is not read in a "
+                    "test",
+                    n);
+                continue;
+            }
             if (r->to_stdout) {
                 say(r, MADRIP_LOG_WARNING, "track %d, data, is not kept: "
                                            "the audio goes to standard "

@@ -448,6 +448,17 @@ log; it has no terminal there, so a command that asks (as `beet import`
 does without `-q`) gets no answer. Closing the window stops a command
 still running.
 
+## Testing a disc
+
+`madrip rip --test` reads and checks a disc as a rip would, the read
+offset, secure reads and AccurateRip's and the CTDB's checks included,
+and writes nothing: no audio file, cue sheet, log or cover. Each track is
+reported as a rip reports it, and the exit status is a rip's (3 if a
+track is not exact, or a database contradicts it). It tells whether a
+worn disc reads, or how a drive does, before ripping it. The reads'
+temporary files go to `-o`'s directory and are removed; data tracks, and
+what is before track 1, are not read.
+
 ## Repairing a rip
 
 `madrip repair ALBUM.cue -o DIR` repairs a finished rip from the CUETools

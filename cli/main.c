@@ -114,6 +114,7 @@ struct options {
     int paranoia;                       /* -1: by the drive */
     int retries;                        /* 0: the default */
     int plain_first;                    /* -1, 0 or 1: --[no-]plain-first */
+    bool test; /* --test: read and check only */
     const char *speed;                  /* --speed */
     const char *paranoia_speed;         /* --paranoia-speed */
     const char *secure_read; /* --secure-read */
@@ -226,6 +227,10 @@ static void usage(FILE *f)
         "      --[no-]single-file  one file per format for the whole disc,\n"
         "                        named as the cue sheet, or one per track\n"
         "                        (the default)\n"
+        "      --test            read and check the disc as a rip would,\n"
+        "                        secure reads included, writing nothing\n"
+        "                        (the reads' temporary files go to -o's\n"
+        "                        directory, and are removed)\n"
         "      --[no-]overwrite  write over a rip's files already there,\n"
         "                        or leave them, the disc not ripped (the\n"
         "                        default)\n"
@@ -1243,7 +1248,7 @@ static void rip_track_done(void *opaque, const madrip_rip_track *t)
     p->last_percent = -1;
     if (o->quiet)
         return;
-    char *report = madrip_app_report_track(t, o->replaygain);
+    char *report = madrip_app_report_track(t, o->replaygain && !o->test);
     if (report)
         fputs(report, stderr);
     free(report);
@@ -1422,8 +1427,14 @@ static int rip_disc(struct options *o, const char *device)
     }
     if (device)
         ro.device = device;
-    if (!check_format_options(o, ro.formats))
+    if (o->test) {
+        /* Nothing is written: no format to set up. */
+        ro.test = true;
+        ro.formats = "pcm";
+        ro.configure_output = NULL;
+    } else if (!check_format_options(o, ro.formats)) {
         return EXIT_USAGE;
+    }
 
     struct report report = {o, !o->quiet && isatty(fileno(stderr)), 0, -1};
     madrip_rip_callbacks cb;
@@ -1537,7 +1548,13 @@ static int rip_disc(struct options *o, const char *device)
         fprintf(stderr, "Verified: %d of %d tracks%s\n", sum.verified,
                 sum.verified + sum.unverified,
                 sum.contradicted ? "; a database contradicts some" : "");
-    run_after(o, rip);
+    if (o->test)
+        fprintf(stderr,
+                "Test: %d of %d tracks read exactly; nothing was "
+                "written\n",
+                sum.exact, sum.tracks);
+    else
+        run_after(o, rip);
     madrip_rip_free(rip);
     if (keep)
         save_drive_offset(o, &found_drive, found.offset);
@@ -2193,6 +2210,8 @@ static int run(int argc, char **argv, struct options *o)
             o->watch_eject = true;
         } else if (strcmp(a, "--save") == 0) {
             o->offset_save = true;
+        } else if (strcmp(a, "--test") == 0) {
+            o->test = true;
         } else if (strcmp(a, "--overwrite") == 0) {
             o->overwrite = 1;
         } else if (strcmp(a, "--no-overwrite") == 0) {

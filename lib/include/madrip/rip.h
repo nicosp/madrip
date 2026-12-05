@@ -394,6 +394,13 @@ typedef struct madrip_rip_options {
      * first pass's read counts. */
     int secure_read;
     int passes;          /**< reads that must agree; 0 for the default */
+    /** Read and check only, writing nothing: no audio file, cue sheet,
+     * log or cover; the tracks are read as for a rip (secure reads
+     * included) and checked against the databases, and the callbacks
+     * and summary say how it went.  The reads' temporary files go to
+     * @c directory (which must exist), and are removed.  The formats
+     * and single_file are not used. */
+    bool test;
 } madrip_rip_options;
 
 /**
