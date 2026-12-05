@@ -159,7 +159,9 @@ segments: on an Optiarc AD-7740H about 22 sectors at each of its
 for few of them). That is no failure: exit status 3 is for a track not
 exact, or one a database contradicts.
 
-Plain first (`[drive] plain-first`, `--no-plain-first` to turn it off): a
+Plain first (`[drive] plain-first`, `--no-plain-first` to turn it off,
+which matters only with `--secure-read paranoia`: re-read, the default,
+reads every track plainly first): a
 track AccurateRip or the CTDB knows is read without paranoia first, which
 is fast, as dBpoweramp does; only if their rips do not vouch for it is it
 read again, after the whole disc's first pass, by its secure reads (the
@@ -177,8 +179,8 @@ Secure reads (`--secure-read`, `[drive] secure-read`; `--passes`,
 They come after the disc's first pass, as CUERipper's Test && Copy
 tests the whole disc before copying it, so that the rest of the disc is read between
 two reads of a track and a drive that caches audio has let go of the
-first; only its CRC32 is kept from the first pass. With `paranoia` (the
-default) the track is read with paranoia. With `re-read` it is read
+first; only its CRC32 is kept from the first pass. With `paranoia` the
+track is read with paranoia. With `re-read` (the default) it is read
 plainly again, whole, EAC's Test & Copy, and the two reads compared
 sector by sector: with `--passes 2` (re-read's default) each sector must
 read alike twice, the first pass's read counted. Only the sectors that
@@ -458,6 +460,10 @@ track is not exact, or a database contradicts it). It tells whether a
 worn disc reads, or how a drive does, before ripping it. The reads'
 temporary files go to `-o`'s directory and are removed; data tracks, and
 what is before track 1, are not read.
+
+In the window, Test in the menu does the same for the tracks ticked,
+each track's status saying how it read. A disc read is ripped once, a
+test included: Refresh reads it again to rip it.
 
 ## Repairing a rip
 

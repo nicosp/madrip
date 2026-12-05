@@ -196,16 +196,19 @@ Where the drive gives C2 error pointers, the plain read asks for them, and
 a sector they flag sends the track to be read again whatever the
 databases say; no flag proves nothing.
 On by default; it does nothing with
-.BR "\-\-paranoia off" .
+.BR "\-\-paranoia off" ,
+and with
+.B \-\-secure-read re-read
+(the default) every track is read plainly first whatever it says.
 .TP
 .BR "\-\-secure-read paranoia" | re-read
 How a track no database vouches for is read again, after the whole
 disc's first pass, so that the rest of the disc is read between its
 reads and the drive's cache has let go of the first.
 .B paranoia
-(the default) reads it with paranoia.
+reads it with paranoia.
 .B re-read
-reads it plainly again, whole, as EAC's Test & Copy does, and compares
+(the default) reads it plainly again, whole, as EAC's Test & Copy does, and compares
 the reads sector by sector; then only the sectors whose reads differ, or
 that the drive's C2 pointers flag, are read again, until each has as
 many reads alike as

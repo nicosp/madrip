@@ -107,6 +107,9 @@ public slots:
     /* rip(), keeping the tracks whose files are there already and as the
      * databases' rips (madrip_rip_options.resume), after exists. */
     void ripResuming(const QVector<int> &tracks, const TagEdits &edits);
+    /* rip(), writing nothing: the tracks read and checked as a rip would
+     * (madrip_rip_options.test). */
+    void ripTest(const QVector<int> &tracks, const TagEdits &edits);
     /* The settings changed (and were read again): the session takes them,
      * keeping the disc, its releases and the tags edited; reconfigured,
      * or, where they will not do, the session let go and why. */

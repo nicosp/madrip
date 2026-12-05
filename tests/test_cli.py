@@ -600,10 +600,11 @@ def check_secure_reads(madrip, cue, work, disc, track_bytes):
     base = ('rip', '-m', 'none', '--verify', 'none', '-f', 'pcm', '-n',
             '%tracknumber%', '--deemphasis', 'never', '-d', cue)
     for name, args, kinds in (
-            ('reread', ['--secure-read', 're-read'], ['plain'] * 2),
+            ('reread', [], ['plain'] * 2),  # the default
             ('reread3', ['--secure-read', 're-read', '--passes', '3'],
              ['plain'] * 2),
-            ('paranoia2', ['--passes', '2'], ['paranoia'] * 2)):
+            ('paranoia2', ['--secure-read', 'paranoia', '--passes', '2'],
+             ['paranoia'] * 2)):
         out = os.path.join(work, 'secure-' + name)
         p = run(madrip, *base, *args, '-o', out)
         err = p.stderr.decode()

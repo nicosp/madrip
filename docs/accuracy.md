@@ -114,9 +114,10 @@ With `--plain-first` (the default, `[drive] plain-first`), a track
 AccurateRip or the CTDB knows is read plainly first, which is fast: their
 rips check it. If they vouch for it and C2 flags nothing, that read is
 kept. Otherwise its CRC32 is kept, its samples are not, and the track is
-read again by its secure reads. A track no database knows is read with
-paranoia from the start, unless `--secure-read re-read` is set, when
-every track's first read is plain.
+read again by its secure reads. With `--secure-read re-read` (the
+default) every track's first read is plain, a track no database knows
+included; with `--secure-read paranoia`, a track no database knows is
+read with paranoia from the start.
 
 ### Secure reads
 
@@ -125,11 +126,11 @@ the whole disc's first pass** (`--secure-read`, `--passes`;
 `[drive] secure-read`, `[drive] passes`). The first pass's CRC32 counts
 as one read. Two algorithms:
 
-- **`paranoia`** (the default): the track is read with paranoia. With one
+- **`paranoia`**: the track is read with paranoia. With one
   pass (paranoia's default), its first paranoia read is kept. With more,
   reads are made until that many give the same CRC32, the kept read being
   paranoia's.
-- **`re-read`**: the track is read plainly again, as EAC's Test & Copy
+- **`re-read`** (the default): the track is read plainly again, as EAC's Test & Copy
   reads it twice, and the reads compared **sector by sector**. With two
   passes (re-read's default) each sector must read alike twice.
 

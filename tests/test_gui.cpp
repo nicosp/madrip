@@ -56,6 +56,7 @@ class TestGui : public QObject
 private slots:
     void initTestCase();
     void readAndRip();
+    void testDisc();
     void settingsKeepTheFile();
     void themes();
     void readmeScreenshot();
@@ -193,10 +194,13 @@ void TestGui::readAndRip()
     QCOMPARE(table->editTriggers(),
              QAbstractItemView::EditTriggers(QAbstractItemView::NoEditTriggers));
     QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
-    QCOMPARE(table->item(0, 6)->text(), QStringLiteral("Not verified"));
+    /* No database asked: each track read again, plainly (re-read). */
+    QCOMPARE(table->item(0, 6)->text(),
+             QStringLiteral("Not verified, read the same 2 times"));
     /* Track 2 is flagged pre-emphasised: de-emphasised, by default. */
     QCOMPARE(table->item(1, 6)->text(),
-             QStringLiteral("Not verified, de-emphasised"));
+             QStringLiteral("Not verified, read the same 2 times, "
+                            "de-emphasised"));
     QCOMPARE(table->item(2, 6)->text(), QString());
     QVERIFY(QFile::exists(QStringLiteral("gui-work/rips/01.pcm")));
     QVERIFY(QFile::exists(QStringLiteral("gui-work/rips/02.pcm")));
@@ -222,6 +226,55 @@ void TestGui::readAndRip()
 
     /* What it looks like, for whoever wants to see. */
     QVERIFY(w.grab().save(QStringLiteral("gui-work/window.png")));
+}
+
+/* Test: the tracks read and checked, nothing written; the session spent,
+ * so Rip needs the disc read again. */
+void TestGui::testDisc()
+{
+    QString conf = QStringLiteral("gui-work/test.conf");
+    writeFile(conf, "[output]\n"
+                    "format = flac\n"
+                    "directory = gui-work/test-rips\n"
+                    "naming = %tracknumber%\n"
+                    "[metadata]\n"
+                    "providers = cdtext\n"
+                    "[verify]\n"
+                    "methods = none\n");
+    MainWindow w(conf);
+    w.show();
+    auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
+    auto *table = w.findChild<QTableWidget *>(QStringLiteral("tracks"));
+    auto *read = w.findChild<QAction *>(QStringLiteral("read"));
+    auto *rip = w.findChild<QAction *>(QStringLiteral("rip"));
+    auto *test = w.findChild<QAction *>(QStringLiteral("test"));
+    QVERIFY(drives && table && read && rip && test);
+    QVERIFY(!test->isEnabled());
+    drives->addItem(QStringLiteral("disc.cue"), image);
+    drives->setCurrentIndex(drives->count() - 1);
+    read->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(test->isEnabled(), 20000);
+    test->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(
+        w.statusBar()->currentMessage().startsWith(QStringLiteral("Test: ")),
+        60000);
+    QVERIFY2(w.statusBar()->currentMessage().contains(
+                 QStringLiteral("3 of 3 tracks read exactly; nothing was "
+                                "written")),
+             qPrintable(w.statusBar()->currentMessage()));
+    QVERIFY(w.statusBar()->currentMessage().contains(
+        QStringLiteral("Refresh reads the disc again")));
+    QVERIFY(!rip->isEnabled() && !test->isEnabled());
+    QVERIFY(table->item(0, 6)->text().startsWith(QStringLiteral("Not "
+                                                                "verified")));
+    QDir out(QStringLiteral("gui-work/test-rips"));
+    QVERIFY2(!out.exists() || out.entryList(QDir::AllEntries |
+                                            QDir::NoDotAndDotDot | QDir::Hidden)
+                                  .isEmpty(),
+             qPrintable(out.entryList().join(QLatin1Char(' '))));
+    /* Read again, it rips. */
+    read->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
 }
 
 void TestGui::settingsKeepTheFile()

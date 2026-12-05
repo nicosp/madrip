@@ -9,8 +9,9 @@ Windows and macOS.
 - **Reading:** libcdio-paranoia, or a plain read first for tracks the
   databases know; a track their rips do not vouch for (or whose read the
   drive's C2 pointers flag) read again after the whole disc's first
-  pass, with paranoia or plainly (`--secure-read re-read`, as EAC's Test
-  & Copy, then only the sectors that differ read again), until as many
+  pass, plainly, as EAC's Test & Copy, then only the sectors that differ
+  read again (paranoia for those that never agree), or with paranoia
+  (`--secure-read paranoia`), until as many
   reads agree as asked (`--passes`), the drive checked not to answer from
   its cache before each read again; the drive's
   read offset corrected; read speed settable; disc images read as
@@ -18,8 +19,8 @@ Windows and macOS.
 - **Verifying:** AccurateRip and the CUETools database (CTDB), other
   pressings' rips included; `madrip verify` checks a rip later from its
   files, data tracks too (each sector's EDC, the log's CRC32).
-- **Testing:** `madrip rip --test` reads and checks a disc as a rip
-  would, writing nothing.
+- **Testing:** `madrip rip --test`, and Test in the window, read and
+  check a disc as a rip would, writing nothing.
 - **Repairing:** as a rip ends, tracks the CTDB contradicts are repaired
   from its parity data by themselves (`--no-repair` not to); `madrip
   repair` fixes a damaged rip from the CTDB's

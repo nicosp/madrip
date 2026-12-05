@@ -483,6 +483,11 @@ void RipWorker::rip(const QVector<int> &tracks, const TagEdits &edits)
                  s.data_tracks)
             : tr("%n data tracks kept, every sector as its EDC says", nullptr,
                  s.data_tracks);
+    if (options_.test)
+        summary = tr("Test: %1 of %2 tracks read exactly; nothing was "
+                     "written")
+                      .arg(s.exact)
+                      .arg(s.tracks);
     if (s.checked || s.silent)
         summary += tr("; AccurateRip: %1 of %2 accurate").arg(s.accurate).arg(s.checked);
     if (s.log_path)
@@ -490,8 +495,10 @@ void RipWorker::rip(const QVector<int> &tracks, const TagEdits &edits)
     bool exact = s.exact == s.tracks && !s.data_misread;
     /* [output] after: its command, for the window to run, with what the
      * rip made, while the session still knows it. */
-    QString after = QString::fromUtf8(
-        madrip_settings_get(settings_, "output", "after", nullptr));
+    QString after = options_.test
+                        ? QString()
+                        : QString::fromUtf8(madrip_settings_get(
+                              settings_, "output", "after", nullptr));
     QStringList afterEnv;
     if (!after.trimmed().isEmpty()) {
         if (char **env = madrip_after_environment(rip_)) {
@@ -517,6 +524,11 @@ void RipWorker::ripOverwriting(const QVector<int> &tracks,
 void RipWorker::ripResuming(const QVector<int> &tracks, const TagEdits &edits)
 {
     ripOnce(tracks, edits, &madrip_rip_options::resume);
+}
+
+void RipWorker::ripTest(const QVector<int> &tracks, const TagEdits &edits)
+{
+    ripOnce(tracks, edits, &madrip_rip_options::test);
 }
 
 /* rip() with @flag of the options set: for this rip, which is the

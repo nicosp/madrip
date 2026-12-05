@@ -763,9 +763,11 @@ static const madrip_config_key schema[] = {
      "--plain-first, --no-plain-first",
      "Read a track AccurateRip or the CTDB knows without paranoia first, "
      "which is fast: their rips check it.  Only if they do not vouch for "
-     "it is it read again (secure-read), after the disc's first pass."},
+     "it is it read again (secure-read), after the disc's first pass.  "
+     "With secure-read re-read every track is read plainly first, so "
+     "this only matters with paranoia."},
     {"drive", "secure-read", MADRIP_CONFIG_CHOICE, "paranoia|re-read", 0, 0,
-     "paranoia", "--secure-read",
+     "re-read", "--secure-read",
      "How a track no database vouches for is read again, after the whole "
      "disc's first pass: with paranoia, or plainly again and compared "
      "sector by sector (re-read, EAC's Test & Copy), then only the sectors "

@@ -392,9 +392,9 @@ typedef struct madrip_rip_options {
     const char *cover_art_server; /**< NULL: the real one */
 
     /** A track whose first read no database vouches for, read again after
-     * the disc's first pass: MADRIP_SECURE_PARANOIA (the default) or
-     * MADRIP_SECURE_REREAD, until @c passes reads give the same CRC32 (0:
-     * 1 for paranoia, 2 for re-read; at most MADRIP_PASSES_MAX).  The
+     * the disc's first pass: MADRIP_SECURE_PARANOIA or
+     * MADRIP_SECURE_REREAD (the default), until @c passes reads give the same
+     * CRC32 (0: 1 for paranoia, 2 for re-read; at most MADRIP_PASSES_MAX).  The
      * first pass's read counts. */
     int secure_read;
     int passes;          /**< reads that must agree; 0 for the default */

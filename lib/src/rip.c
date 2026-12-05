@@ -237,6 +237,7 @@ void madrip_rip_options_init_sized(madrip_rip_options *o, size_t size)
     }
     MADRIP_SET_DEFAULT(o, verify_count, 2);
     MADRIP_SET_DEFAULT(o, plain_first, true);
+    MADRIP_SET_DEFAULT(o, secure_read, MADRIP_SECURE_REREAD);
     MADRIP_SET_DEFAULT(o, speed, -1);
     MADRIP_SET_DEFAULT(o, paranoia_speed, -1);
     MADRIP_SET_DEFAULT(o, cover_art, true);

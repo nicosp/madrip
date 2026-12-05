@@ -562,8 +562,8 @@ static madrip_status rip_options(madrip_settings *s, madrip_rip_options *o,
     o->plain_first = madrip_settings_get_bool(s, "drive", "plain-first");
     o->repair = madrip_settings_get_bool(s, "verify", "repair");
     v = madrip_settings_get(s, "drive", "secure-read", NULL);
-    o->secure_read = v && same_word(v, "re-read") ? MADRIP_SECURE_REREAD
-                                                  : MADRIP_SECURE_PARANOIA;
+    o->secure_read = v && same_word(v, "paranoia") ? MADRIP_SECURE_PARANOIA
+                                                   : MADRIP_SECURE_REREAD;
     v = madrip_settings_get(s, "drive", "passes", NULL);
     o->passes = 0;
     if (v && !same_word(v, "auto")) {

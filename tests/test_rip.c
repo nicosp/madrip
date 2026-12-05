@@ -475,6 +475,8 @@ static void test_max_read(madrip_ctx *ctx)
         o.formats = "pcm";
         o.providers = "none";
         o.paranoia = MADRIP_PARANOIA_FULL;
+        /* Paranoia's reads: re-read's log lists each track's reads. */
+        o.secure_read = MADRIP_SECURE_PARANOIA;
         o.drive_max_read = passes[pass].most;
         madrip_rip *rip = NULL;
         CHECK_NEW(rip, madrip_rip_new(ctx, &o, NULL, &err), err);

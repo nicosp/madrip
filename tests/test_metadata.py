@@ -1027,12 +1027,13 @@ def main():
                         capture_output=True, text=True, encoding='utf-8')
     assert pb.returncode == 0, pb.stderr
     for which, code, want, secure in (
-            ('ar', 0, 'Read plainly: the databases vouch for it', []),
-            ('badar', 3, 'Reads: ', []),
             ('ar', 0, 'Read plainly: the databases vouch for it',
-             ['--secure-read', 're-read']),
-            ('badar', 3, 'Reads: ', ['--secure-read', 're-read'])):
-        out = work + '-plain-' + which + ('-reread' if secure else '')
+             ['--secure-read', 'paranoia']),
+            ('badar', 3, 'Reads: ', ['--secure-read', 'paranoia']),
+            ('ar', 0, 'Read plainly: the databases vouch for it', []),
+            ('badar', 3, 'Reads: ', [])):
+        reread = not secure  # re-read, the default
+        out = work + '-plain-' + which + ('-reread' if reread else '')
         pp = subprocess.run([madrip, 'rip', '-d', cue, '-f', 'pcm', '-m',
                              'none', *nocaa, '-p', 'full', '--deemphasis',
                              'never', '-n', '%tracknumber%',
@@ -1042,15 +1043,15 @@ def main():
                             capture_output=True, text=True, encoding='utf-8')
         assert pp.returncode == code, (which, pp.returncode, pp.stderr)
         assert pp.stderr.count(want) == 3, (which, pp.stderr)
-        same = ('Each sector read alike 2 times\n' if secure
+        same = ('Each sector read alike 2 times\n' if reread
                 else '2 of 2 the same\n')
         assert pp.stderr.count(same) == \
-            (3 if which == 'badar' else 0), (which, secure, pp.stderr)
-        kind = 'plain' if secure else 'paranoia'
+            (3 if which == 'badar' else 0), (which, reread, pp.stderr)
+        kind = 'plain' if reread else 'paranoia'
         if which == 'badar':
             assert pp.stderr.count(f'({kind}, kept)') == 3, pp.stderr
             assert pp.stderr.index('read again with paranoia' if not
-                                   secure else 'read again plainly') < \
+                                   reread else 'read again plainly') < \
                 pp.stderr.index('Track 01'), pp.stderr
         for name in ('01.pcm', '02.pcm', '03.pcm'):
             with open(os.path.join(out, name), 'rb') as f, \
@@ -1066,9 +1067,11 @@ def main():
     assert re.search(r"Reads: +[0-9A-F]{8}, plain, the disc's first pass\n"
                      r" +[0-9A-F]{8}, paranoia, kept\n"
                      r"  Agreeing:     2 of 2 reads", text), text
-    # Without it, paranoia from the start.
+    # Without it, paranoia from the start (re-read reads plainly first
+    # whatever it says).
     pn = subprocess.run([madrip, 'rip', '-d', cue, '-f', 'pcm', '-m', 'none',
                          *nocaa, '-p', 'full', '--no-plain-first',
+                         '--secure-read', 'paranoia',
                          '--verify', 'accuraterip',
                          '--accuraterip-server', f'{base}/ar',
                          '-o', work + '-plain-off'],

@@ -91,6 +91,7 @@ public:
                                const TagEdits &edits);
     void requestRipResuming(const QVector<int> &tracks,
                             const TagEdits &edits);
+    void requestRipTest(const QVector<int> &tracks, const TagEdits &edits);
     void requestReconfigure();
     void requestEject(const QString &device);
     void requestSearch(const QString &artist, const QString &title);
@@ -102,6 +103,8 @@ private slots:
     void openImage();
     void readDisc();
     void rip();
+    /* Read and check the tracks ticked, writing nothing. */
+    void test();
     void stop();
     void editSettings();
     void showAbout();
@@ -168,7 +171,7 @@ private:
     void showDestination();
     int rowOf(int track) const;
     /* Rip the tracks ticked; false, with why in the status bar, if not. */
-    bool startRip();
+    bool startRip(bool test = false);
     /* Bulk Rip: the disc read, ripped; and done with, its tray opened. */
     void bulkRip();
     void bulkFinished();
@@ -208,7 +211,7 @@ private:
     QPlainTextEdit *log_;
     QAction *openAct_, *readAct_, *ripAct_, *stopAct_,
         *ejectAct_, *verifyAct_, *repairAct_, *settingsAct_, *aboutAct_,
-        *quitAct_, *bulkAct_;
+        *quitAct_, *bulkAct_, *testAct_;
     QSplitter *split_ = nullptr;
     QLabel *cover_ = nullptr;      /* the release's front cover, small */
     QToolButton *search_ = nullptr;
@@ -221,6 +224,7 @@ private:
 
     DiscInfo disc_;
     bool busy_ = false;
+    bool testing_ = false;         /* the rip running is a test */
     bool canRip_ = false;          /* a session is open, not yet run */
     qint64 ripSectors_ = 0;        /* of the tracks being ripped */
     qint64 doneSectors_ = 0;       /* of the tracks done */

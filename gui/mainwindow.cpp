@@ -156,6 +156,11 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     bulkAct_->setToolTip(tr("Rip each disc put in, one after another, and "
                             "open the tray after each"));
     bulkAct_->setObjectName(QStringLiteral("bulk"));
+    testAct_ = menu->addAction(tr("Test"), this, &MainWindow::test);
+    testAct_->setToolTip(tr("Read the tracks ticked and check them against "
+                            "AccurateRip and the CTDB, as a rip would, "
+                            "writing nothing"));
+    testAct_->setObjectName(QStringLiteral("test"));
     menu->addSeparator();
     verifyAct_ = menu->addAction(tr("Verify…"), this, &MainWindow::askVerify);
     verifyAct_->setToolTip(tr("Check a finished rip, from its cue sheet's "
@@ -220,7 +225,7 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     quitAct_->setMenuRole(QAction::QuitRole);
 #ifdef Q_OS_MACOS
     QMenu *file = menuBar()->addMenu(tr("File"));
-    file->addActions({bulkAct_, verifyAct_, repairAct_, settingsAct_,
+    file->addActions({bulkAct_, testAct_, verifyAct_, repairAct_, settingsAct_,
                       aboutAct_, quitAct_});
 #endif
 
@@ -480,6 +485,7 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
             &RipWorker::ripOverwriting);
     connect(this, &MainWindow::requestRipResuming, worker_,
             &RipWorker::ripResuming);
+    connect(this, &MainWindow::requestRipTest, worker_, &RipWorker::ripTest);
     connect(worker_, &RipWorker::exists, this, &MainWindow::onExists);
     connect(worker_, &RipWorker::offsetFound, this,
             &MainWindow::onOffsetFound);
@@ -913,6 +919,7 @@ void MainWindow::setBusy(bool busy)
     release_->setEnabled(!busy && canRip_ && release_->count() > 1);
     search_->setEnabled(!busy && canRip_);
     ripAct_->setEnabled(!busy && canRip_);
+    testAct_->setEnabled(!busy && canRip_ && !bulk_);
     stopAct_->setEnabled(busy);
     /* The track list stays enabled, to scroll and read while it rips,
        but nothing in it changes: no ticking, no editing. */
@@ -1442,7 +1449,12 @@ void MainWindow::rip()
     startRip();
 }
 
-bool MainWindow::startRip()
+void MainWindow::test()
+{
+    startRip(true);
+}
+
+bool MainWindow::startRip(bool test)
 {
     /* Only what MusicBrainz would take. */
     QString problem = checkAlbum();
@@ -1486,14 +1498,21 @@ bool MainWindow::startRip()
         return false;
     }
     canRip_ = false; /* a session rips once */
+    testing_ = test;
     progress_->setValue(0);
     setBusy(true);
     ripTracks_ = tracks;
     ripClock_.start();
-    statusBar()->showMessage(tr("Ripping…"));
-    onMessage(MADRIP_LOG_INFO, tr("Ripping %n tracks…", nullptr,
-                                  int(tracks.size())));
-    emit requestRip(tracks, edits());
+    statusBar()->showMessage(test ? tr("Testing…") : tr("Ripping…"));
+    onMessage(MADRIP_LOG_INFO,
+              test ? tr("Testing %n tracks: reading and checking them, "
+                        "writing nothing…",
+                        nullptr, int(tracks.size()))
+                   : tr("Ripping %n tracks…", nullptr, int(tracks.size())));
+    if (test)
+        emit requestRipTest(tracks, edits());
+    else
+        emit requestRip(tracks, edits());
     return true;
 }
 
@@ -1595,7 +1614,10 @@ void MainWindow::onProgress(int track, int done, int total)
     /* The status bar: which track, how far the whole rip is, and, once
        there is enough to go on, about how long it has left. */
     int at = int(ripTracks_.indexOf(track)) + 1;
-    QString text = tr("Ripping track %1 (%2 of %3): %4% of the rip")
+    QString text = (testing_ ? tr("Testing track %1 (%2 of %3): %4% of the "
+                                  "test")
+                             : tr("Ripping track %1 (%2 of %3): %4% of the "
+                                  "rip"))
                        .arg(track)
                        .arg(qMax(at, 1))
                        .arg(ripTracks_.size())
@@ -1645,6 +1667,13 @@ void MainWindow::onRipped(const QString &summary, bool exact)
     progress_->setValue(progress_->maximum());
     setBusy(false);
     onMessage(exact ? MADRIP_LOG_INFO : MADRIP_LOG_WARNING, summary);
+    if (testing_) {
+        /* The session is spent: the disc is read again to rip it. */
+        testing_ = false;
+        statusBar()->showMessage(
+            tr("%1. Refresh reads the disc again to rip it.").arg(summary));
+        return;
+    }
     statusBar()->showMessage(exact ? tr("Done: %1").arg(summary)
                                    : tr("Done, not exact: %1").arg(summary));
     if (bulkRipping_) {
@@ -1655,6 +1684,7 @@ void MainWindow::onRipped(const QString &summary, bool exact)
 
 void MainWindow::onFailed(const QString &error, bool cancelled)
 {
+    testing_ = false;
     bool read = reading_;
     reading_ = false;
     setBusy(false);
