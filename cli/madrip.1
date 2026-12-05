@@ -205,19 +205,25 @@ reads and the drive's cache has let go of the first.
 .B paranoia
 (the default) reads it with paranoia.
 .B re-read
-reads it plainly again and compares the reads' CRC32s, as EAC's Test &
-Copy does; if they do not agree (see
-.BR \-\-passes ),
-or the drive's C2 pointers flag a sector, it is read with paranoia, whose
-read is kept.
-Between two reads of a track, a minute of other audio is read at least;
-where the disc has too little, the log says a read may be the cache's.
+reads it plainly again, whole, as EAC's Test & Copy does, and compares
+the reads sector by sector; then only the sectors whose reads differ, or
+that the drive's C2 pointers flag, are read again, until each has as
+many reads alike as
+.B \-\-passes
+asks.
+A sector that never does within twice that is read with paranoia, whose
+audio is kept for it.
+Between two reads of a track, a minute of other audio is read at least,
+and a read of one sector just before what is read again is timed: if
+the drive answered from its cache, more other audio is read first.
+Where that cannot be done, the log says a read may be the cache's.
 Reads that agree are consistent, not verified: only AccurateRip and the
 CTDB verify.
 .TP
 .BR \-\-passes " \fIN\fR|" auto
-How many of a track's reads must give the same CRC32, the disc's first
-pass's read counted, 1 to 8:
+How many of a track's reads must give the same CRC32 (with re-read, of
+each sector), the disc's first pass's read counted, 1 to 8 (2 to 8 for
+re-read):
 .B auto
 (the default) is 1 for paranoia (its first read kept) and 2 for re-read.
 A read that differs means more reads, up to twice

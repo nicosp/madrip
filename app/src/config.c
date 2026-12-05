@@ -768,14 +768,16 @@ static const madrip_config_key schema[] = {
      "paranoia", "--secure-read",
      "How a track no database vouches for is read again, after the whole "
      "disc's first pass: with paranoia, or plainly again and compared "
-     "(re-read, EAC's Test & Copy), paranoia only if those reads do not "
-     "agree or the drive's C2 pointers flag a sector.  Agreeing reads are "
+     "sector by sector (re-read, EAC's Test & Copy), then only the sectors "
+     "that differ, or that the drive's C2 pointers flag, read again until "
+     "they agree; paranoia for those that never do.  Agreeing reads are "
      "consistent, not verified."},
     {"drive", "passes", MADRIP_CONFIG_INT, "auto", 1, MADRIP_PASSES_MAX, "auto",
      "--passes",
-     "How many of a track's reads must give the same CRC32, the first "
-     "pass's counted: auto is 1 for paranoia (its read kept) and 2 for "
-     "re-read.  A read that differs means more reads, up to twice this "
+     "How many of a track's reads must give the same CRC32 (re-read: of "
+     "each sector), the first pass's counted: auto is 1 for paranoia (its "
+     "read kept) and 2 for re-read.  A read that differs means more reads, up "
+     "to twice this "
      "many."},
 
     {"output", "directory", MADRIP_CONFIG_PATH, NULL, 0, 0, ".", "--output",

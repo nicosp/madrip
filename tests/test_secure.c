@@ -47,6 +47,92 @@ static secure_step next(const char *s, int algorithm, int passes)
     return secure_next(r, n, algorithm, secure_passes(algorithm, passes));
 }
 
+/* A sector's audio, all @v. */
+static const int16_t *audio_of(int16_t v)
+{
+    static int16_t a[MADRIP_SECTOR_BYTES / 2];
+    for (size_t i = 0; i < sizeof(a) / sizeof(a[0]); i++)
+        a[i] = v;
+    return a;
+}
+
+/* Re-read, sector by sector. */
+static void sectors(void)
+{
+    /* Ten sectors, two reads to agree: the first pass (CRCs only), the
+     * base (in its file), and sectors 3 and 7 read otherwise by it. */
+    secure_sectors *s = secure_sectors_new(10, 2);
+    CHECK(s && secure_sectors_count(s, SECTOR_OPEN) == 10);
+    for (int32_t i = 0; i < 10; i++)
+        CHECK(secure_sectors_add(s, i, 100 + (uint32_t)i, false, NULL, false));
+    CHECK(secure_sectors_count(s, SECTOR_OPEN) == 10);
+    for (int32_t i = 0; i < 10; i++) {
+        uint32_t crc = 100 + (uint32_t)i + (i == 3 || i == 7 ? 50 : 0);
+        CHECK(secure_sectors_add(s, i, crc, false, NULL, true));
+    }
+    CHECK(secure_sectors_count(s, SECTOR_SETTLED) == 8);
+    CHECK(secure_sectors_count(s, SECTOR_OPEN) == 2);
+    CHECK(secure_sectors_differed(s) == 2);
+    secure_range r[4];
+    /* Apart by 3: merged across a gap of 3, not of 2. */
+    CHECK(secure_sectors_ranges(s, SECTOR_OPEN, 3, r, 4) == 1);
+    CHECK(r[0].first == 3 && r[0].count == 5);
+    CHECK(secure_sectors_ranges(s, SECTOR_OPEN, 2, r, 4) == 2);
+    CHECK(r[0].first == 3 && r[0].count == 1 && r[1].first == 7);
+    /* Sector 3 read again as the first pass had it: settled, its audio
+     * kept to go over the base's.  Sector 7 as the base had it: the
+     * base's stands. */
+    CHECK(secure_sectors_wants(s, 3, 103));
+    CHECK(secure_sectors_add(s, 3, 103, false, audio_of(3), false));
+    CHECK(!secure_sectors_wants(s, 7, 157));
+    CHECK(secure_sectors_add(s, 7, 157, false, NULL, false));
+    CHECK(secure_sectors_count(s, SECTOR_SETTLED) == 10);
+    CHECK(secure_sectors_audio(s, 3) && secure_sectors_audio(s, 3)[5] == 3);
+    CHECK(!secure_sectors_audio(s, 7) && !secure_sectors_audio(s, 2));
+    secure_sectors_free(s);
+
+    /* C2 flags do not count: a sector flagged twice and read alike
+     * twice more settles on its fourth read, the most for two passes. */
+    s = secure_sectors_new(1, 2);
+    CHECK(secure_sectors_add(s, 0, 1, true, NULL, false));
+    CHECK(secure_sectors_add(s, 0, 1, true, NULL, true));
+    CHECK(secure_sectors_differed(s) == 1);
+    CHECK(secure_sectors_add(s, 0, 1, false, audio_of(1), false));
+    CHECK(secure_sectors_state(s, 0) == SECTOR_OPEN);
+    CHECK(secure_sectors_add(s, 0, 1, false, audio_of(1), false));
+    CHECK(secure_sectors_state(s, 0) == SECTOR_SETTLED);
+    CHECK(secure_sectors_audio(s, 0) != NULL);
+    secure_sectors_free(s);
+
+    /* Reads that never agree: exhausted after four, for paranoia. */
+    s = secure_sectors_new(2, 2);
+    for (uint32_t k = 0; k < 4; k++) {
+        CHECK(
+            secure_sectors_add(s, 0, k, false, k ? audio_of(1) : NULL, k == 1));
+        CHECK(secure_sectors_add(s, 1, 9, false, NULL, k == 1));
+    }
+    CHECK(secure_sectors_state(s, 0) == SECTOR_EXHAUSTED);
+    CHECK(secure_sectors_state(s, 1) == SECTOR_SETTLED);
+    CHECK(secure_sectors_ranges(s, SECTOR_EXHAUSTED, 0, r, 4) == 1 &&
+          r[0].first == 0 && r[0].count == 1);
+    /* A read after it settled changes nothing. */
+    CHECK(secure_sectors_add(s, 1, 10, false, audio_of(2), false));
+    CHECK(secure_sectors_state(s, 1) == SECTOR_SETTLED &&
+          !secure_sectors_audio(s, 1));
+    secure_sectors_free(s);
+
+    /* Three passes, three of four alike: one more read settles it. */
+    s = secure_sectors_new(1, 3);
+    CHECK(secure_sectors_add(s, 0, 5, false, NULL, false));
+    CHECK(secure_sectors_add(s, 0, 5, false, NULL, true));
+    CHECK(secure_sectors_add(s, 0, 6, false, audio_of(6), false));
+    CHECK(secure_sectors_state(s, 0) == SECTOR_OPEN);
+    CHECK(secure_sectors_add(s, 0, 5, false, audio_of(5), false));
+    CHECK(secure_sectors_state(s, 0) == SECTOR_SETTLED);
+    CHECK(!secure_sectors_audio(s, 0));
+    secure_sectors_free(s);
+}
+
 #define RE MADRIP_SECURE_REREAD
 #define PA MADRIP_SECURE_PARANOIA
 
@@ -129,6 +215,8 @@ int main(void)
     toc.track_count = 1;
     toc.tracks[0].length = at;
     CHECK(!secure_spacer(&toc, 1, 0, &start, &length) && length == 0);
+
+    sectors();
 
     if (failures)
         fprintf(stderr, "%d failed\n", failures);

@@ -61,6 +61,10 @@ struct ripped {
      * before it are (@ready). */
     struct track_read held;
     bool ready;
+    /* Re-read: the track's sectors' reads (its first pass's CRCs, the
+     * base's), and the base, its second read, whole. */
+    secure_sectors *sectors;
+    struct track_read base;
 };
 
 static void track_read_free(struct track_read *tr);
@@ -527,6 +531,8 @@ void madrip_rip_free(madrip_rip *r)
         return;
     for (int i = 0; i < r->ripped_count; i++) {
         track_read_free(&r->ripped[i].held);
+        track_read_free(&r->ripped[i].base);
+        secure_sectors_free(r->ripped[i].sectors);
         madrip_tags_free(r->ripped[i].tags);
         for (size_t k = 0; k < MADRIP_RIP_MAX_FORMATS; k++)
             free(r->ripped[i].paths[k]);
@@ -1580,29 +1586,102 @@ static int file_sink(void *opaque, const int16_t *samples, size_t frames)
     return fwrite(samples, 4, frames, opaque) == frames ? 0 : 1;
 }
 
-/* Read track @n (paranoia @level) to a temporary file beside its first
- * file. */
-static madrip_status read_once(madrip_rip *r, int n, const madrip_track *t,
-                               const struct ripped *done, uint64_t frames,
-                               int level, int which,
-                               struct progress *progress,
-                               struct track_read *tr, madrip_error *err)
-{
-    const char *beside = r->to_stdout || !done->paths[0] ? "madrip-track"
-                                                          : done->paths[0];
-    size_t len = strlen(beside) + sizeof(READ_SUFFIX) + 8;
-    if (!(tr->path = malloc(len)))
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
-    snprintf(tr->path, len, "%s.%02d" READ_SUFFIX "%d", beside, n, which);
-    if (!(tr->f = madrip_fopen(tr->path, "w+b")))
-        return madrip_file_error(err, MADRIP_ERR_WRITE, tr->path,
-                                 "cannot create");
+/* Each sector of a read of track sectors from @first, as it comes: its
+ * CRC32, and whether C2 flagged it, to the track's secure_sectors
+ * (re-read).  The read's audio is kept where it is not the base's
+ * (@base) or the first pass's (@keep false). */
+struct sector_tap {
+    secure_sectors *s;
+    int32_t next; /* the track's sector the next is */
+    bool base, keep;
+    /* The C2 flags of the physical sectors from the one under @first;
+     * a sector of the track lies over two when the offset is not whole
+     * sectors (@shift). */
+    unsigned char *map;
+    int32_t map_count;
+    bool shift;
+    int32_t from; /* the track's sector the map's first is under */
+    int16_t buf[MADRIP_SECTOR_BYTES / 2];
+    size_t fill; /* frames in buf */
+    bool failed; /* out of memory */
+};
 
-    madrip_checksum checksum;
-    checksum_start(r, n, frames, &checksum);
-    madrip_tee tee;
-    madrip_tee_init(&tee);
-    madrip_tee_add(&tee, madrip_checksum_sink, &checksum);
+static int sector_tap_sink(void *opaque, const int16_t *samples, size_t frames)
+{
+    struct sector_tap *tap = opaque;
+    while (frames) {
+        size_t take = MADRIP_FRAMES_PER_SECTOR - tap->fill;
+        if (take > frames)
+            take = frames;
+        memcpy(tap->buf + tap->fill * 2, samples, take * 4);
+        tap->fill += take;
+        samples += take * 2;
+        frames -= take;
+        if (tap->fill < MADRIP_FRAMES_PER_SECTOR)
+            break;
+        tap->fill = 0;
+        int32_t j = tap->next - tap->from;
+        bool flagged = tap->map && j >= 0 && j < tap->map_count &&
+                       (tap->map[j] || (tap->shift && j + 1 < tap->map_count &&
+                                        tap->map[j + 1]));
+        uint32_t crc = madrip_crc32(0, tap->buf, MADRIP_SECTOR_BYTES);
+        const int16_t *audio =
+            tap->keep && !tap->base &&
+                    secure_sectors_wants(tap->s, tap->next, crc)
+                ? tap->buf
+                : NULL;
+        if (!secure_sectors_add(tap->s, tap->next, crc, flagged, audio,
+                                tap->base)) {
+            tap->failed = true;
+            return 1;
+        }
+        tap->next++;
+    }
+    return 0;
+}
+
+/* Set @tap up for a read of track @t's sectors [@first, @first +
+ * @length), its C2 map marked by the drive as it reads.  False if out
+ * of memory. */
+static bool sector_tap_start(madrip_rip *r, struct sector_tap *tap,
+                             secure_sectors *s, const madrip_track *t,
+                             int32_t first, int32_t length, bool base,
+                             bool keep)
+{
+    memset(tap, 0, sizeof(*tap));
+    tap->s = s;
+    tap->next = tap->from = first;
+    tap->base = base;
+    tap->keep = keep;
+    int64_t frame =
+        (int64_t)(t->start + first) * MADRIP_FRAMES_PER_SECTOR + r->offset;
+    int64_t sector = frame >= 0 ? frame / MADRIP_FRAMES_PER_SECTOR
+                                : -((-frame + MADRIP_FRAMES_PER_SECTOR - 1) /
+                                    MADRIP_FRAMES_PER_SECTOR);
+    tap->shift = frame != sector * MADRIP_FRAMES_PER_SECTOR;
+    tap->map_count = length + 1;
+    if (!(tap->map = calloc((size_t)tap->map_count, 1)))
+        return false;
+    madrip_drive_c2_map(r->drive, tap->map, sector, tap->map_count);
+    return true;
+}
+
+static void sector_tap_end(madrip_rip *r, struct sector_tap *tap)
+{
+    madrip_drive_c2_map(r->drive, NULL, 0, 0);
+    free(tap->map);
+    tap->map = NULL;
+}
+
+/* The sinks every read of track @n's audio goes to: its checksums, and
+ * for other pressings the samples at its ends. */
+static madrip_status track_sinks(madrip_rip *r, int n, uint64_t frames,
+                                 madrip_checksum *checksum, madrip_tee *tee,
+                                 madrip_error *err)
+{
+    checksum_start(r, n, frames, checksum);
+    madrip_tee_init(tee);
+    madrip_tee_add(tee, madrip_checksum_sink, checksum);
     /* For other pressings: the samples at its ends, kept. */
     r->cap_track = -1;
     if (n && (verifies_by(r, MADRIP_VERIFY_ACCURATERIP) ||
@@ -1620,9 +1699,37 @@ static madrip_status read_once(madrip_rip *r, int n, const madrip_track *t,
             return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
                                     "out of memory");
         r->cap_track = n;
-        madrip_tee_add(&tee, shift_capture_sink, r->cap);
+        madrip_tee_add(tee, shift_capture_sink, r->cap);
     }
+    return MADRIP_OK;
+}
+
+/* Read track @n (paranoia @level) to a temporary file beside its first
+ * file; each sector to @tap too, unless NULL. */
+static madrip_status read_once(madrip_rip *r, int n, const madrip_track *t,
+                               const struct ripped *done, uint64_t frames,
+                               int level, int which, struct progress *progress,
+                               struct track_read *tr, struct sector_tap *tap,
+                               madrip_error *err)
+{
+    const char *beside =
+        r->to_stdout || !done->paths[0] ? "madrip-track" : done->paths[0];
+    size_t len = strlen(beside) + sizeof(READ_SUFFIX) + 8;
+    if (!(tr->path = malloc(len)))
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    snprintf(tr->path, len, "%s.%02d" READ_SUFFIX "%d", beside, n, which);
+    if (!(tr->f = madrip_fopen(tr->path, "w+b")))
+        return madrip_file_error(err, MADRIP_ERR_WRITE, tr->path,
+                                 "cannot create");
+
+    madrip_checksum checksum;
+    madrip_tee tee;
+    madrip_status st = track_sinks(r, n, frames, &checksum, &tee, err);
+    if (st != MADRIP_OK)
+        return st;
     madrip_tee_add(&tee, file_sink, tr->f);
+    if (tap)
+        madrip_tee_add(&tee, sector_tap_sink, tap);
 
     madrip_read_options ro;
     madrip_read_options_init(&ro);
@@ -1658,9 +1765,11 @@ static madrip_status read_once(madrip_rip *r, int n, const madrip_track *t,
     }
     madrip_error e;
     int64_t began = madrip_monotonic_ms();
-    madrip_status st = n ? madrip_read_track(r->drive, &r->toc, n, &ro, &e)
-                         : madrip_read_audio(r->drive, 0, t->length, &ro, &e);
+    st = n ? madrip_read_track(r->drive, &r->toc, n, &ro, &e)
+           : madrip_read_audio(r->drive, 0, t->length, &ro, &e);
     tr->seconds = (double)(madrip_monotonic_ms() - began) / 1000.0;
+    if (st == MADRIP_ERR_SINK && tap && tap->failed)
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     if (st == MADRIP_ERR_SINK) /* the temporary file's */
         return madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write",
                                 tr->path);
@@ -1859,9 +1968,21 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
     remove_stale_reads(
         r, r->to_stdout || !done->paths[0] ? "madrip-track" : done->paths[0],
         n);
+    /* Re-read: each sector's CRC32 and C2 flag kept, should it be read
+     * again. */
+    struct sector_tap tap;
+    if (reread) {
+        int passes = secure_passes(r->o.secure_read, r->o.passes);
+        if (!(done->sectors = secure_sectors_new(t->length, passes)) ||
+            !sector_tap_start(r, &tap, done->sectors, t, 0, t->length, false,
+                              false))
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    }
     st = read_once(r, n, t, done, frames,
                    plain ? MADRIP_PARANOIA_OFF : r->o.paranoia, 1, &progress,
-                   &first, err);
+                   &first, reread ? &tap : NULL, err);
+    if (reread)
+        sector_tap_end(r, &tap);
     if (st != MADRIP_OK) {
         track_read_free(&first);
         return st;
@@ -1893,6 +2014,15 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
                 "disc's first pass",
                 n);
     }
+    if (!vouched && reread) {
+        /* Its sectors' CRC32s alone kept: read again after the disc. */
+        pub->by_sectors = true;
+        done->pending = true;
+        track_read_free(&first);
+        return MADRIP_OK;
+    }
+    secure_sectors_free(done->sectors);
+    done->sectors = NULL;
     if (!vouched && n) {
         secure_step step =
             secure_next(pub->reads, pub->read_count, r->o.secure_read,
@@ -1969,6 +2099,308 @@ static int discard(void *opaque, const int16_t *samples, size_t frames)
     return 0;
 }
 
+/* Other audio, @length sectors from @start, read and let go, for the
+ * drive's cache to let go of what it read before. */
+static void read_spacer(madrip_rip *r, int n, int32_t start, int32_t length)
+{
+    madrip_read_options ro;
+    madrip_read_options_init(&ro);
+    ro.paranoia = MADRIP_PARANOIA_OFF;
+    ro.max_retries = r->o.max_retries;
+    ro.offset = r->offset;
+    ro.sink = discard;
+    madrip_error e;
+    if (madrip_read_audio(r->drive, start, length, &ro, &e) == MADRIP_OK)
+        r->clock += length;
+    else
+        say(r, MADRIP_LOG_WARNING,
+            "track %d: other audio, read to space its reads: %s", n, e.message);
+}
+
+/* Before track @t's sectors from @first are read again: other audio
+ * read since its last read, a minute of it at least; and the drive
+ * checked not to answer from its cache.  How long drives keep what they
+ * read differs, and changes: one, measured, kept a sector through 4096
+ * sectors read elsewhere once, and let it go within 512 another time.
+ * So a read of the sector just before them (the first, at the track's
+ * start) is timed: answered without a seek, it was the cache's, and
+ * more other audio is read, and the next sector before tried. */
+static void space_reads(madrip_rip *r, struct ripped *d, const madrip_track *t,
+                        int32_t first)
+{
+    /* A disc image has no cache. */
+    if (madrip_drive_is_image(r->drive))
+        return;
+    madrip_rip_track *pub = &d->pub;
+    int n = pub->number;
+    int64_t since = r->clock - d->last_clock;
+    int32_t start, length;
+    if (secure_spacer(&r->toc, n,
+                      since > SECURE_SPACING ? SECURE_SPACING : (int32_t)since,
+                      &start, &length))
+        read_spacer(r, n, start, length);
+    if (r->clock - d->last_clock < SECURE_SPACING)
+        pub->secure_cache_risk = true;
+    int64_t frame =
+        (int64_t)(t->start + first) * MADRIP_FRAMES_PER_SECTOR + r->offset;
+    int64_t lsn = (frame >= 0 ? frame : frame - MADRIP_FRAMES_PER_SECTOR + 1) /
+                      MADRIP_FRAMES_PER_SECTOR -
+                  1;
+    if (lsn < t->start)
+        lsn = t->start;
+    for (int tries = 0; tries < 3; tries++) {
+        int ms;
+        if (cancelled(r) ||
+            !madrip_drive_timed_read(r->drive, (int32_t)lsn, &ms) ||
+            ms >= SECURE_CACHE_MS)
+            return;
+        pub->cache_hits++;
+        if (!secure_spacer(&r->toc, n, 0, &start, &length))
+            break;
+        read_spacer(r, n, start, length);
+        if (lsn > t->start)
+            lsn--;
+    }
+    pub->secure_cache_risk = true;
+}
+
+/* Track @n's sectors [@first, @first + @count) read (paranoia @level)
+ * to @sink. */
+static madrip_status read_part(madrip_rip *r, int n, int32_t first,
+                               int32_t count, int level, madrip_pcm_sink sink,
+                               void *opaque, madrip_read_stats *stats,
+                               madrip_error *err)
+{
+    struct progress progress = {r, n, 0, 1, true};
+    madrip_read_options ro;
+    madrip_read_options_init(&ro);
+    ro.paranoia = level;
+    ro.max_retries = r->o.max_retries;
+    ro.offset = r->offset;
+    ro.sink = sink;
+    ro.sink_opaque = opaque;
+    ro.progress = on_progress;
+    ro.progress_opaque = &progress;
+    ro.stats = stats;
+    ro.c2 = level == MADRIP_PARANOIA_OFF;
+    madrip_error e;
+    madrip_status st =
+        madrip_read_track_part(r->drive, &r->toc, n, first, count, &ro, &e);
+    if (st != MADRIP_OK && st != MADRIP_ERR_SINK)
+        return madrip_set_error(err, st, "track %d: %s", n, e.message);
+    return st;
+}
+
+/* Paranoia's read of sectors, written over the base's, from @at. */
+struct patch {
+    FILE *f;
+    int64_t at; /* bytes */
+};
+
+static int patch_sink(void *opaque, const int16_t *samples, size_t frames)
+{
+    struct patch *p = opaque;
+    if (madrip_fseek64(p->f, p->at, SEEK_SET) != 0 ||
+        fwrite(samples, 4, frames, p->f) != frames)
+        return 1;
+    p->at += (int64_t)frames * 4;
+    return 0;
+}
+
+/* The base's file, read again for its checksums (and what other
+ * pressings need), as it now is. */
+static madrip_status rescan(madrip_rip *r, int n, const madrip_track *t,
+                            struct track_read *tr, madrip_error *err)
+{
+    uint64_t frames = (uint64_t)t->length * MADRIP_FRAMES_PER_SECTOR;
+    madrip_checksum checksum;
+    madrip_tee tee;
+    madrip_status st = track_sinks(r, n, frames, &checksum, &tee, err);
+    if (st != MADRIP_OK)
+        return st;
+    enum { CHUNK = 4096 };
+    int16_t *buf = malloc(CHUNK * 4);
+    if (!buf)
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    if (fflush(tr->f) != 0 || fseek(tr->f, 0, SEEK_SET) != 0)
+        st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot read back",
+                              tr->path);
+    for (uint64_t left = frames; st == MADRIP_OK && left;) {
+        size_t want = left < CHUNK ? (size_t)left : CHUNK;
+        if (fread(buf, 4, want, tr->f) != want)
+            st = madrip_set_error(err, MADRIP_ERR_READ, "%s: cut short",
+                                  tr->path);
+        else
+            madrip_tee_sink(&tee, buf, want);
+        left -= want;
+    }
+    free(buf);
+    if (st == MADRIP_OK)
+        madrip_checksum_result(&checksum, &tr->sums);
+    return st;
+}
+
+/* All of @s's ranges in @state, merged across @gap: freed by the caller;
+ * NULL with *@count 0 if none, or out of memory (*@count -1). */
+static secure_range *ranges_of(const secure_sectors *s,
+                               secure_sector_state state, int32_t gap,
+                               size_t *count)
+{
+    size_t n = secure_sectors_ranges(s, state, gap, NULL, 0);
+    secure_range *out = n ? malloc(n * sizeof(*out)) : NULL;
+    *count = out ? secure_sectors_ranges(s, state, gap, out, n) : 0;
+    if (n && !out)
+        *count = (size_t)-1;
+    return out;
+}
+
+/* Sectors this close are read in one go: fewer seeks. */
+#define REREAD_GAP 64
+
+/* One round of re-read for track @d: its second read, whole, to its
+ * file (the base); or its sectors whose reads have not agreed yet.
+ * Once none is left, those that never agreed are read with paranoia,
+ * and the sectors that settled otherwise than the base read them are
+ * written over it (*@finished). */
+static madrip_status reread_round(madrip_rip *r, struct ripped *d,
+                                  const madrip_track *t, bool *finished,
+                                  madrip_error *err)
+{
+    *finished = false;
+    madrip_rip_track *pub = &d->pub;
+    int n = pub->number;
+    secure_sectors *s = d->sectors;
+    uint64_t frames = (uint64_t)t->length * MADRIP_FRAMES_PER_SECTOR;
+    madrip_status st = MADRIP_OK;
+    struct sector_tap tap;
+    if (!d->base.f) {
+        space_reads(r, d, t, 0);
+        if (cancelled(r))
+            return madrip_set_error(err, MADRIP_ERR_CANCELLED, "stopped");
+        if (!sector_tap_start(r, &tap, s, t, 0, t->length, true, false))
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        struct progress progress = {r, n, 0, 1, true};
+        st = read_once(r, n, t, d, frames, MADRIP_PARANOIA_OFF, 2, &progress,
+                       &d->base, &tap, err);
+        sector_tap_end(r, &tap);
+        if (st != MADRIP_OK)
+            return st;
+        record_read(r, d, t, &d->base, false);
+    } else if (secure_sectors_count(s, SECTOR_OPEN)) {
+        size_t count;
+        secure_range *ranges = ranges_of(s, SECTOR_OPEN, REREAD_GAP, &count);
+        if (count == (size_t)-1)
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        for (size_t k = 0; k < count && st == MADRIP_OK; k++) {
+            space_reads(r, d, t, ranges[k].first);
+            if (cancelled(r)) {
+                st = madrip_set_error(err, MADRIP_ERR_CANCELLED, "stopped");
+                break;
+            }
+            if (!sector_tap_start(r, &tap, s, t, ranges[k].first,
+                                  ranges[k].count, false, true)) {
+                st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
+                                      "out of memory");
+                break;
+            }
+            madrip_read_stats stats;
+            madrip_read_stats_init(&stats);
+            st = read_part(r, n, ranges[k].first, ranges[k].count,
+                           MADRIP_PARANOIA_OFF, sector_tap_sink, &tap, &stats,
+                           err);
+            if (st == MADRIP_ERR_SINK)
+                st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
+                                      "out of memory");
+            sector_tap_end(r, &tap);
+            r->clock += ranges[k].count;
+            pub->sectors_reread += ranges[k].count;
+        }
+        free(ranges);
+        if (st != MADRIP_OK)
+            return st;
+        d->last_clock = r->clock;
+        pub->sector_rounds++;
+    }
+    if (secure_sectors_count(s, SECTOR_OPEN))
+        return MADRIP_OK;
+
+    /* Done reading plainly: paranoia for the sectors that never agreed,
+     * over the base's; then what settled otherwise. */
+    size_t count;
+    secure_range *ranges = ranges_of(s, SECTOR_EXHAUSTED, 0, &count);
+    if (count == (size_t)-1)
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    if (count)
+        say(r, MADRIP_LOG_INFO,
+            "track %d: %d sectors were not read alike often enough: read "
+            "%s",
+            n, (int)secure_sectors_count(s, SECTOR_EXHAUSTED),
+            paranoia_level(r) == MADRIP_PARANOIA_OFF
+                ? "once more, plainly (paranoia is off)"
+                : "with paranoia");
+    for (size_t k = 0; k < count && st == MADRIP_OK; k++) {
+        struct patch p = {d->base.f,
+                          (int64_t)ranges[k].first * MADRIP_SECTOR_BYTES};
+        madrip_read_stats stats;
+        madrip_read_stats_init(&stats);
+        st = read_part(r, n, ranges[k].first, ranges[k].count, r->o.paranoia,
+                       patch_sink, &p, &stats, err);
+        if (st == MADRIP_ERR_SINK)
+            st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write",
+                                  d->base.path);
+        r->clock += ranges[k].count;
+        pub->sectors_paranoia += ranges[k].count;
+        d->base.stats.read_errors += stats.read_errors;
+        d->base.stats.skips += stats.skips;
+        d->base.stats.fixups += stats.fixups;
+        d->base.stats.drift += stats.drift;
+        d->base.stats.cache_errors += stats.cache_errors;
+    }
+    free(ranges);
+    if (st != MADRIP_OK)
+        return st;
+    bool changed = count > 0;
+    for (int32_t i = 0; i < t->length && st == MADRIP_OK; i++) {
+        const int16_t *a = secure_sectors_audio(s, i);
+        if (!a)
+            continue;
+        changed = true;
+        if (madrip_fseek64(d->base.f, (int64_t)i * MADRIP_SECTOR_BYTES,
+                           SEEK_SET) != 0 ||
+            fwrite(a, 1, MADRIP_SECTOR_BYTES, d->base.f) != MADRIP_SECTOR_BYTES)
+            st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write",
+                                  d->base.path);
+    }
+    if (st == MADRIP_OK && changed)
+        st = rescan(r, n, t, &d->base, err);
+    pub->sectors_differed = secure_sectors_differed(s);
+    secure_sectors_free(s);
+    d->sectors = NULL;
+    *finished = st == MADRIP_OK;
+    return st;
+}
+
+/* Re-read's tally and what it says, for track @d, its rounds done. */
+static void reread_done(madrip_rip *r, struct ripped *d)
+{
+    madrip_rip_track *pub = &d->pub;
+    int n = pub->number;
+    int passes = secure_passes(r->o.secure_read, r->o.passes);
+    pub->agreeing = passes;
+    pub->reads_differed = pub->sectors_differed > 0;
+    pub->secure_fallback = pub->sectors_paranoia > 0;
+    if (!pub->sectors_differed)
+        say(r, MADRIP_LOG_INFO, "track %d: read the same %d times (CRC32 %08X)",
+            n, passes, d->base.sums.crc32);
+    else
+        say(r, pub->sectors_paranoia ? MADRIP_LOG_WARNING : MADRIP_LOG_INFO,
+            "track %d: %d sectors read differently: %d read again, until %d "
+            "reads agreed%s (CRC32 %08X kept)",
+            n, (int)pub->sectors_differed, (int)pub->sectors_reread, passes,
+            pub->sectors_paranoia ? ", but for those read once more" : "",
+            d->base.sums.crc32);
+}
+
 /* Secure reads: each track no database vouched for in the disc's first
  * pass read again, round after round over them all, until enough of its
  * reads agree (secure.h).  Between two reads of a track, other audio is
@@ -1997,32 +2429,24 @@ static madrip_status secure_reads(madrip_rip *r, madrip_error *err)
             int n = pub->number;
             const madrip_track *t = madrip_toc_track(&r->toc, n);
             uint64_t frames = (uint64_t)t->length * MADRIP_FRAMES_PER_SECTOR;
-            /* A disc image has no cache to read past. */
-            bool image = madrip_drive_is_image(r->drive);
-            int64_t since = r->clock - d->last_clock;
-            int32_t start, length;
-            if (!image && secure_spacer(&r->toc, n,
-                                        since > SECURE_SPACING ? SECURE_SPACING
-                                                               : (int32_t)since,
-                                        &start, &length)) {
-                madrip_read_options ro;
-                madrip_read_options_init(&ro);
-                ro.paranoia = MADRIP_PARANOIA_OFF;
-                ro.max_retries = r->o.max_retries;
-                ro.offset = r->offset;
-                ro.sink = discard;
-                madrip_error e;
-                if (madrip_read_audio(r->drive, start, length, &ro, &e) ==
-                    MADRIP_OK)
-                    r->clock += length;
-                else
-                    say(r, MADRIP_LOG_WARNING,
-                        "track %d: other audio, read "
-                        "to space its reads: %s",
-                        n, e.message);
+            if (pub->by_sectors) {
+                bool finished;
+                madrip_status st = reread_round(r, d, t, &finished, err);
+                if (st != MADRIP_OK)
+                    return st;
+                if (!finished)
+                    continue;
+                d->pending = false;
+                pending--;
+                reread_done(r, d);
+                d->held = d->base;
+                memset(&d->base, 0, sizeof(d->base));
+                bool silent;
+                if ((st = track_ready(r, d, t, &silent, err)) != MADRIP_OK)
+                    return st;
+                continue;
             }
-            if (!image && r->clock - d->last_clock < SECURE_SPACING)
-                pub->secure_cache_risk = true;
+            space_reads(r, d, t, 0);
             if (cancelled(r))
                 return madrip_set_error(err, MADRIP_ERR_CANCELLED, "stopped");
             bool paranoia = !reread || d->step == SECURE_FALLBACK;
@@ -2031,7 +2455,7 @@ static madrip_status secure_reads(madrip_rip *r, madrip_error *err)
             madrip_status st =
                 read_once(r, n, t, d, frames,
                           paranoia ? r->o.paranoia : MADRIP_PARANOIA_OFF, 2,
-                          &progress, &tr, err);
+                          &progress, &tr, NULL, err);
             if (st != MADRIP_OK) {
                 track_read_free(&tr);
                 return st;
@@ -2677,20 +3101,55 @@ static void build_log(const madrip_rip *r, text *t)
                           "counted)",
                           x->c2_sectors);
                 textf(t, "%s%s\n", k ? "" : ", the disc's first pass",
-                      k == d->read_count - 1 ? ", kept" : "");
+                      k == d->read_count - 1 &&
+                              !(d->by_sectors && d->sectors_differed)
+                          ? ", kept"
+                          : "");
             }
-            textf(t,
-                  "  Agreeing:     %d of %d reads give the kept read's "
-                  "CRC32%s\n",
-                  d->agreeing, d->read_count,
-                  d->secure_unresolved
-                      ? ": fewer than asked, so the last is kept, and the "
-                        "track is NOT exact"
-                  : d->secure_fallback
-                      ? ": the plain reads did not agree often enough, or "
-                        "C2 flagged errors, so paranoia's read is kept"
-                  : d->reads_differed ? "; the others differ"
-                                      : "");
+            if (d->by_sectors && !d->sectors_differed)
+                textf(t, "  Sectors:      each read alike %d times\n",
+                      d->agreeing);
+            else if (d->by_sectors)
+                textf(t,
+                      "  Sectors:      %d read differently, or flagged by "
+                      "C2: %d read again in %d round%s, until %d reads of "
+                      "each agreed%s\n"
+                      "  Kept:         %08X: the second read, with those "
+                      "sectors as their reads agreed%s\n",
+                      (int)d->sectors_differed, (int)d->sectors_reread,
+                      d->sector_rounds, d->sector_rounds == 1 ? "" : "s",
+                      d->agreeing,
+                      d->sectors_paranoia ? "; for some they never did" : "",
+                      d->sums.crc32,
+                      d->sectors_paranoia ? ", or as their last read gave them"
+                                          : "");
+            if (d->by_sectors && d->sectors_paranoia)
+                textf(t,
+                      "  Last read:    %d sectors, whose plain reads did not "
+                      "agree, %s\n",
+                      (int)d->sectors_paranoia,
+                      paranoia_level(r) == MADRIP_PARANOIA_OFF
+                          ? "read once more, plainly (paranoia is off)"
+                          : "read with paranoia");
+            if (!d->by_sectors)
+                textf(t,
+                      "  Agreeing:     %d of %d reads give the kept read's "
+                      "CRC32%s\n",
+                      d->agreeing, d->read_count,
+                      d->secure_unresolved
+                          ? ": fewer than asked, so the last is kept, and the "
+                            "track is NOT exact"
+                      : d->secure_fallback
+                          ? ": the plain reads did not agree often enough, or "
+                            "C2 flagged errors, so paranoia's read is kept"
+                      : d->reads_differed ? "; the others differ"
+                                          : "");
+            if (d->cache_hits)
+                textf(t,
+                      "  Cache:        the drive answered from its "
+                      "cache %u times, just before a read again: more "
+                      "other audio was read first\n",
+                      d->cache_hits);
             if (d->secure_cache_risk)
                 textf(t, "  Cache:        too little other audio could be "
                          "read between its reads: one may be the drive's "

@@ -201,6 +201,23 @@ typedef struct madrip_rip_track {
     /** Too little other audio could be read between its reads for the
      * drive's cache to have let go of one: a read may be the cache's. */
     bool secure_cache_risk;
+    /** Re-read compares its reads sector by sector: after the track's
+     * second read, whole, only the sectors whose reads did not agree are
+     * read again, until each has as many reads alike as asked.  These
+     * say how it went (with paranoia, all 0). */
+    bool by_sectors;
+    /** Sectors read differently at least once, or flagged by C2. */
+    int32_t sectors_differed;
+    /** Sectors read again after the second read, in @c sector_rounds
+     * rounds. */
+    int32_t sectors_reread;
+    int sector_rounds; /**< rounds of reading sectors again */
+    /** Sectors whose plain reads did not agree within the most reads
+     * (twice the passes): read with paranoia, whose audio was kept. */
+    int32_t sectors_paranoia;
+    /** Times the drive answered from its cache, just before the track
+     * was to be read again: more other audio was read first. */
+    uint32_t cache_hits;
 } madrip_rip_track;
 
 /** What a session tells its caller as it goes, for madrip_rip_new():

@@ -179,18 +179,21 @@ tests the whole disc before copying it, so that the rest of the disc is read bet
 two reads of a track and a drive that caches audio has let go of the
 first; only its CRC32 is kept from the first pass. With `paranoia` (the
 default) the track is read with paranoia. With `re-read` it is read
-plainly again and the CRC32s compared, EAC's Test & Copy: with
-`--passes 2` (re-read's default) two reads must agree, the first pass's
-counted. A read that differs means more reads, up to twice `--passes`:
-with four asked, three alike and one not, a fifth that agrees makes four
-of five, and one of them is kept, the log listing every read and the one
-that differed. Reads that never agree that often, or a C2 pointer
-flagging a sector, send the track to paranoia, whose read is kept.
-Paranoia takes `--passes` too: with two, its read must agree with the
-first pass's, or with another of its own. Between two reads of a track at
-least a minute of other audio is read, from the far end of the disc when
-too little was read since; on a disc too short for that the log says a
-read may be the cache's. Reads that agree say the drive read the same
+plainly again, whole, EAC's Test & Copy, and the two reads compared
+sector by sector: with `--passes 2` (re-read's default) each sector must
+read alike twice, the first pass's read counted. Only the sectors that
+differ, or that the drive's C2 pointers flag, are read again, until each
+has; one that never does within twice `--passes` reads is read with
+paranoia, whose audio is kept for it. Paranoia takes `--passes` too,
+whole reads of the track: with four asked, three alike and one not, a
+fifth that agrees makes four of five, and it is kept, the log listing
+every read and the one that differed; reads that never agree that often
+leave the last kept, not exact. Between two reads of a track at least a
+minute of other audio is read, from the far end of the disc when too
+little was read since, and a read of one sector just before what is read
+again is timed: answered from the drive's cache, more other audio is
+read first. Where that cannot be done, the log says a read may be the
+cache's. [accuracy.md](accuracy.md) has the rules in full. Reads that agree say the drive read the same
 twice, not that it read right: a drive that fills in what it cannot read
 can do it alike twice. A track is verified only by AccurateRip or the
 CTDB.

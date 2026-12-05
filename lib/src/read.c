@@ -164,8 +164,30 @@ static bool read_c2(madrip_drive *drive, unsigned char *raw, int16_t *samples,
         for (size_t k = MADRIP_SECTOR_BYTES; k < C2_SECTOR && !any; k++)
             any = s[k] != 0;
         *flagged += any;
+        int64_t at = (int64_t)lsn + i - drive->c2_map_first;
+        if (any && drive->c2_map && at >= 0 && at < drive->c2_map_count)
+            drive->c2_map[at] = 1;
     }
     return true;
+}
+
+void madrip_drive_c2_map(madrip_drive *drive, unsigned char *map, int64_t first,
+                         int32_t count)
+{
+    drive->c2_map = map;
+    drive->c2_map_first = first;
+    drive->c2_map_count = map ? count : 0;
+}
+
+bool madrip_drive_timed_read(madrip_drive *drive, int32_t lsn, int *ms)
+{
+    int16_t buf[SAMPLES_PER_SECTOR];
+    madrip_use_ctx(drive->ctx);
+    int64_t began = madrip_monotonic_ms();
+    bool ok =
+        cdio_read_audio_sectors(drive->cdio, buf, lsn, 1) == DRIVER_OP_SUCCESS;
+    *ms = (int)(madrip_monotonic_ms() - began);
+    return ok;
 }
 
 /* One command's read of @n sectors from @lsn: their audio to @samples
@@ -239,6 +261,54 @@ static bool read_again(madrip_drive *drive, sector_reader rd, void *opaque,
         return true;
     }
     return false;
+}
+
+/* For the tests alone, and disc images alone, which read alike each
+ * time: MADRIP_TEST_FLAKY=LSN:COUNT:READS[:c2] makes plain reads of
+ * sectors [LSN, LSN + COUNT) come back wrong, otherwise each time, their
+ * first READS times (and flagged by C2, with :c2), as a worn disc's
+ * might. */
+static void test_flaky(madrip_drive *drive, int16_t *samples, int32_t lsn,
+                       int32_t n, madrip_read_stats *stats)
+{
+    static int32_t first = -1, count, reads, *done;
+    static bool c2, parsed;
+    if (!drive->is_image)
+        return;
+    if (!parsed) {
+        parsed = true;
+        const char *v = getenv("MADRIP_TEST_FLAKY");
+        long a, b, c;
+        char flag[4] = "";
+        if (v && sscanf(v, "%ld:%ld:%ld:%3s", &a, &b, &c, flag) >= 3 &&
+            a >= 0 && b > 0 && b < 100000 && c >= 0 &&
+            (done = calloc((size_t)b, sizeof(*done)))) {
+            first = (int32_t)a;
+            count = (int32_t)b;
+            reads = (int32_t)c;
+            c2 = strcmp(flag, "c2") == 0;
+        }
+    }
+    if (first < 0)
+        return;
+    for (int32_t i = 0; i < n; i++) {
+        int32_t k = lsn + i - first;
+        if (k < 0 || k >= count || done[k] >= reads)
+            continue;
+        done[k]++;
+        int16_t *s = samples + (size_t)i * SAMPLES_PER_SECTOR;
+        for (int j = 0; j < SAMPLES_PER_SECTOR; j++)
+            s[j] = (int16_t)(s[j] ^ (7 * done[k] + j % 5 + 1));
+        if (c2) {
+            int64_t at = (int64_t)lsn + i - drive->c2_map_first;
+            if (drive->c2_map && at >= 0 && at < drive->c2_map_count)
+                drive->c2_map[at] = 1;
+            if (stats) {
+                stats->c2 = true;
+                stats->c2_sectors++;
+            }
+        }
+    }
 }
 
 static madrip_status read_direct(madrip_drive *drive, int32_t start,
@@ -317,6 +387,7 @@ static madrip_status read_direct(madrip_drive *drive, int32_t start,
             break;
         }
         le_to_host(buf, (size_t)n * SAMPLES_PER_SECTOR);
+        test_flaky(drive, buf, start + done, n, sh->o->stats);
         for (int32_t i = 0; i < n && st == MADRIP_OK; i++, done++)
             st = feed(sh, buf + (size_t)i * SAMPLES_PER_SECTOR);
         size = madrip_drive_chunk(drive, DIRECT_CHUNK, MADRIP_SECTOR_BYTES);
@@ -582,4 +653,22 @@ madrip_status madrip_read_track(madrip_drive *drive, const madrip_toc *toc,
         i++;
     int32_t end = toc->tracks[i].start + toc->tracks[i].length;
     return read_range(drive, track->start, track->length, end, options, err);
+}
+
+madrip_status madrip_read_track_part(madrip_drive *drive, const madrip_toc *toc,
+                                     int number, int32_t first, int32_t length,
+                                     const madrip_read_options *options,
+                                     madrip_error *err)
+{
+    const madrip_track *track = madrip_toc_track(toc, number);
+    if (!track || !track->audio || first < 0 || length <= 0 ||
+        first > track->length - length)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no sectors %d to %d of track %d", first,
+                                first + length - 1, number);
+    int i = number - toc->first_track;
+    while (i + 1 < toc->track_count && toc->tracks[i + 1].audio)
+        i++;
+    int32_t end = toc->tracks[i].start + toc->tracks[i].length;
+    return read_range(drive, track->start + first, length, end, options, err);
 }

@@ -161,7 +161,20 @@ void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
         r.status = RipWorker::tr("Not verified");
     if (t->kept)
         r.status += RipWorker::tr(", kept from the rip before");
-    if (t->read_count > 1 && !t->secure_unresolved) {
+    if (t->by_sectors) {
+        if (t->sectors_paranoia)
+            r.status += RipWorker::tr(", %n sectors read with paranoia",
+                                      nullptr,
+                                      static_cast<int>(t->sectors_paranoia));
+        else if (t->sectors_differed)
+            r.status += RipWorker::tr(", %n sectors read again until they "
+                                      "agreed",
+                                      nullptr,
+                                      static_cast<int>(t->sectors_differed));
+        else
+            r.status += RipWorker::tr(", read the same %n times", nullptr,
+                                      t->agreeing);
+    } else if (t->read_count > 1 && !t->secure_unresolved) {
         if (t->secure_fallback)
             r.status += RipWorker::tr(", reads differed: paranoia's kept");
         else if (t->reads_differed)

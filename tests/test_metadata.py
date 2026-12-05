@@ -995,7 +995,9 @@ def main():
                             capture_output=True, text=True, encoding='utf-8')
         assert pp.returncode == code, (which, pp.returncode, pp.stderr)
         assert pp.stderr.count(want) == 3, (which, pp.stderr)
-        assert pp.stderr.count('2 of 2 the same\n') == \
+        same = ('Each sector read alike 2 times\n' if secure
+                else '2 of 2 the same\n')
+        assert pp.stderr.count(same) == \
             (3 if which == 'badar' else 0), (which, secure, pp.stderr)
         kind = 'plain' if secure else 'paranoia'
         if which == 'badar':

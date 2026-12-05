@@ -98,3 +98,210 @@ bool secure_spacer(const madrip_toc *toc, int n, int32_t since, int32_t *start,
     }
     return true;
 }
+
+/* Sector by sector ---------------------------------------------------- */
+
+#include <stdlib.h>
+#include <string.h>
+
+#include <madrip/core.h>
+
+/* A value a sector was read as: how many reads that count gave it,
+ * whether the base did, and its audio (an index into the kept audio,
+ * or -1). */
+struct candidate {
+    uint32_t crc;
+    int32_t audio;
+    int32_t next; /* another value of the sector, or -1 */
+    uint8_t count;
+    bool base;
+};
+
+struct sector {
+    int32_t first;   /* its first value, or -1 */
+    int32_t settled; /* the value it settled on, or -1 */
+    uint8_t reads;   /* all, the flagged too */
+    uint8_t state;   /* secure_sector_state */
+    bool differed;
+};
+
+struct secure_sectors {
+    int32_t count;
+    int passes;
+    struct sector *sectors;
+    struct candidate *values;
+    int32_t value_count, value_room;
+    int16_t *audio; /* MADRIP_SECTOR_BYTES each */
+    int32_t audio_count, audio_room;
+    int32_t states[3];
+    int32_t differed;
+};
+
+#define SECTOR_SAMPLES (MADRIP_SECTOR_BYTES / 2)
+
+secure_sectors *secure_sectors_new(int32_t count, int passes)
+{
+    secure_sectors *s = calloc(1, sizeof(*s));
+    if (!s)
+        return NULL;
+    s->count = count;
+    s->passes = passes;
+    if (count > 0 &&
+        !(s->sectors = malloc((size_t)count * sizeof(*s->sectors)))) {
+        free(s);
+        return NULL;
+    }
+    for (int32_t i = 0; i < count; i++)
+        s->sectors[i] = (struct sector){-1, -1, 0, SECTOR_OPEN, false};
+    s->states[SECTOR_OPEN] = count;
+    return s;
+}
+
+void secure_sectors_free(secure_sectors *s)
+{
+    if (!s)
+        return;
+    free(s->sectors);
+    free(s->values);
+    free(s->audio);
+    free(s);
+}
+
+static struct candidate *find_value(const secure_sectors *s,
+                                    const struct sector *x, uint32_t crc)
+{
+    for (int32_t v = x->first; v >= 0; v = s->values[v].next)
+        if (s->values[v].crc == crc)
+            return &s->values[v];
+    return NULL;
+}
+
+bool secure_sectors_wants(const secure_sectors *s, int32_t i, uint32_t crc)
+{
+    if (i < 0 || i >= s->count)
+        return false;
+    const struct candidate *c = find_value(s, &s->sectors[i], crc);
+    return !c || (!c->base && c->audio < 0);
+}
+
+static bool keep_audio(secure_sectors *s, struct candidate *c,
+                       const int16_t *audio)
+{
+    if (s->audio_count == s->audio_room) {
+        int32_t room = s->audio_room ? s->audio_room * 2 : 16;
+        int16_t *a = realloc(s->audio, (size_t)room * MADRIP_SECTOR_BYTES);
+        if (!a)
+            return false;
+        s->audio = a;
+        s->audio_room = room;
+    }
+    memcpy(s->audio + (size_t)s->audio_count * SECTOR_SAMPLES, audio,
+           MADRIP_SECTOR_BYTES);
+    c->audio = s->audio_count++;
+    return true;
+}
+
+bool secure_sectors_add(secure_sectors *s, int32_t i, uint32_t crc,
+                        bool flagged, const int16_t *audio, bool base)
+{
+    if (i < 0 || i >= s->count)
+        return true;
+    struct sector *x = &s->sectors[i];
+    if (x->reads < UINT8_MAX)
+        x->reads++;
+    bool was = x->differed;
+    struct candidate *c = NULL;
+    if (flagged) {
+        x->differed = true;
+    } else {
+        c = find_value(s, x, crc);
+        if (!c) {
+            if (s->value_count == s->value_room) {
+                int32_t room = s->value_room ? s->value_room * 2 : 1024;
+                struct candidate *v =
+                    realloc(s->values, (size_t)room * sizeof(*v));
+                if (!v)
+                    return false;
+                s->values = v;
+                s->value_room = room;
+            }
+            int32_t at = s->value_count++;
+            c = &s->values[at];
+            *c = (struct candidate){crc, -1, x->first, 0, false};
+            if (x->first >= 0)
+                x->differed = true;
+            x->first = at;
+        }
+        if (c->count < UINT8_MAX)
+            c->count++;
+        if (base)
+            c->base = true;
+        else if (audio && c->audio < 0 && !c->base && !keep_audio(s, c, audio))
+            return false;
+    }
+    if (x->differed && !was)
+        s->differed++;
+    if (x->state != SECTOR_OPEN)
+        return true;
+    int next = SECTOR_OPEN;
+    if (c && c->count >= s->passes && (c->base || c->audio >= 0)) {
+        next = SECTOR_SETTLED;
+        x->settled = (int32_t)(c - s->values);
+    } else if (x->reads >= secure_max_reads(s->passes)) {
+        next = SECTOR_EXHAUSTED;
+    }
+    if (next != SECTOR_OPEN) {
+        s->states[SECTOR_OPEN]--;
+        s->states[next]++;
+        x->state = (uint8_t)next;
+    }
+    return true;
+}
+
+secure_sector_state secure_sectors_state(const secure_sectors *s, int32_t i)
+{
+    return i >= 0 && i < s->count ? (secure_sector_state)s->sectors[i].state
+                                  : SECTOR_SETTLED;
+}
+
+const int16_t *secure_sectors_audio(const secure_sectors *s, int32_t i)
+{
+    if (i < 0 || i >= s->count || s->sectors[i].settled < 0)
+        return NULL;
+    const struct candidate *c = &s->values[s->sectors[i].settled];
+    return c->base || c->audio < 0
+               ? NULL
+               : s->audio + (size_t)c->audio * SECTOR_SAMPLES;
+}
+
+int32_t secure_sectors_count(const secure_sectors *s, secure_sector_state state)
+{
+    return s->states[state];
+}
+
+int32_t secure_sectors_differed(const secure_sectors *s)
+{
+    return s->differed;
+}
+
+size_t secure_sectors_ranges(const secure_sectors *s, secure_sector_state state,
+                             int32_t gap, secure_range *out, size_t max)
+{
+    size_t n = 0;
+    int32_t i = 0;
+    while (i < s->count) {
+        if (s->sectors[i].state != state) {
+            i++;
+            continue;
+        }
+        int32_t first = i, last = i;
+        for (i++; i < s->count && i - last <= gap + 1; i++)
+            if (s->sectors[i].state == state)
+                last = i;
+        i = last + 1;
+        if (n < max)
+            out[n] = (secure_range){first, last - first + 1};
+        n++;
+    }
+    return n;
+}

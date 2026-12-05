@@ -594,15 +594,15 @@ def check_single_file(madrip, cue, work, disc):
 def check_secure_reads(madrip, cue, work, disc, track_bytes):
     """Secure reads, no database asked: every track read again after the
     disc's first pass, until enough reads agree; the files as one read's.
-    Re-read (two plain reads), paranoia with two (its reads), the disc's
-    one file written in order whatever order tracks finish in; and the
-    passes each takes."""
+    Re-read (two plain reads, whole; a third pass of the sectors alone),
+    paranoia with two (its reads), the disc's one file written in order
+    whatever order tracks finish in; and the passes each takes."""
     base = ('rip', '-m', 'none', '--verify', 'none', '-f', 'pcm', '-n',
             '%tracknumber%', '--deemphasis', 'never', '-d', cue)
     for name, args, kinds in (
             ('reread', ['--secure-read', 're-read'], ['plain'] * 2),
             ('reread3', ['--secure-read', 're-read', '--passes', '3'],
-             ['plain'] * 3),
+             ['plain'] * 2),
             ('paranoia2', ['--passes', '2'], ['paranoia'] * 2)):
         out = os.path.join(work, 'secure-' + name)
         p = run(madrip, *base, *args, '-o', out)
@@ -617,13 +617,53 @@ def check_secure_reads(madrip, cue, work, disc, track_bytes):
                             log).group(1)
             reads = re.search(
                 rf'Track {n:02d}\n(?:.*\n)*?  Reads: +((?:.*\n)+?)'
-                r'  Agreeing:', log).group(1)
+                r'  (?:Agreeing|Sectors):', log).group(1)
             got = re.findall(r'([0-9A-F]{8}), (plain|paranoia)', reads)
             assert got == [(crc, k) for k in kinds], (name, n, got)
-            assert (f'  Agreeing:     {len(kinds)} of {len(kinds)} reads '
-                    "give the kept read's CRC32\n") in log, log
+        if name.startswith('reread'):
+            passes = 3 if name == 'reread3' else 2
+            assert log.count(f'  Sectors:      each read alike {passes} '
+                             'times\n') == 3, log
+        else:
+            assert log.count(f'  Agreeing:     {len(kinds)} of '
+                             f"{len(kinds)} reads give the kept read's "
+                             'CRC32\n') == 3, log
         # A disc image has no cache to read past.
         assert 'Cache:' not in log and 'cache' not in err, err
+        assert 'Result:       3 of 3 tracks read exactly' in log, log
+        assert not [f for f in os.listdir(out) if '.madrip-read' in f]
+
+    # Re-read, sector by sector: 20 sectors of track 2 (sectors 600 to
+    # 619 of the disc) read wrong their first READS times, otherwise each
+    # time (MADRIP_TEST_FLAKY, which only disc images heed).  Only they
+    # are read again, until two reads of each agree; those that never do
+    # within four reads are read once more (paranoia, which is off for
+    # images).  The file is right each time.
+    reread = (*base, '--secure-read', 're-read')
+    for flaky, rereads, rounds, last in (('600:20:1', 20, 1, False),
+                                        ('600:20:2', 40, 2, False),
+                                        ('600:20:2:c2', 40, 2, False),
+                                        ('600:20:4', 40, 2, True)):
+        out = os.path.join(work, 'secure-flaky-' + flaky.replace(':', '-'))
+        env = dict(os.environ, MADRIP_TEST_FLAKY=flaky)
+        run(madrip, *reread, '-o', out, env=env)
+        for n in (1, 2, 3):
+            assert read_file(out, f'{n:02d}.pcm') == track_bytes(n), \
+                (flaky, n)
+        log = read_file(out, next(f for f in os.listdir(out)
+                                  if f.endswith('.log'))).decode()
+        two = log[log.index('Track 02'):log.index('Track 03')]
+        crc = re.search(r'  CRC32: +(\w+)', two).group(1)
+        rs = 's' if rounds > 1 else ''
+        assert (f'  Sectors:      20 read differently, or flagged by C2: '
+                f'{rereads} read again in {rounds} round{rs}, until 2 '
+                'reads of each agreed') in two, (flaky, two)
+        assert f'  Kept:         {crc}: the second read' in two, two
+        assert ('  Last read:    20 sectors' in two) == last, two
+        assert ('C2 pointers flagging 20 sectors' in two) == \
+            flaky.endswith('c2'), two
+        # The others read alike, and nothing left behind.
+        assert log.count('  Sectors:      each read alike 2 times') == 2
         assert 'Result:       3 of 3 tracks read exactly' in log, log
         assert not [f for f in os.listdir(out) if '.madrip-read' in f]
 

@@ -10,7 +10,9 @@ Windows and macOS.
   databases know; a track their rips do not vouch for (or whose read the
   drive's C2 pointers flag) read again after the whole disc's first
   pass, with paranoia or plainly (`--secure-read re-read`, as EAC's Test
-  & Copy), until as many reads agree as asked (`--passes`); the drive's
+  & Copy, then only the sectors that differ read again), until as many
+  reads agree as asked (`--passes`), the drive checked not to answer from
+  its cache before each read again; the drive's
   read offset corrected; read speed settable; disc images read as
   drives.
 - **Verifying:** AccurateRip and the CUETools database (CTDB), other

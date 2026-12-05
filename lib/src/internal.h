@@ -56,7 +56,31 @@ struct madrip_drive {
      * reads are no larger from then on; 0 none. */
     int fallback, fallback_from;
     int cdda_nsectors;            /* paranoia's own, as it opened */
+    /* Plain reads with C2 pointers mark the sectors flagged here:
+     * c2_map[lsn - c2_map_first] for lsn in [c2_map_first,
+     * c2_map_first + c2_map_count); NULL, none marked. */
+    unsigned char *c2_map;
+    int64_t c2_map_first;
+    int32_t c2_map_count;
 };
+
+/* Mark in @map the sectors from @first, @count of them, that plain reads
+ * with C2 pointers find flagged, until called with NULL. */
+void madrip_drive_c2_map(madrip_drive *drive, unsigned char *map, int64_t first,
+                         int32_t count);
+
+/* Read sector @lsn alone, plainly, timed in milliseconds: false if it
+ * could not be read.  A read the drive answers from its cache takes no
+ * seek. */
+bool madrip_drive_timed_read(madrip_drive *drive, int32_t lsn, int *ms);
+
+/* Sectors [@first, @first + @length) of track @number, as
+ * madrip_read_track() reads them (its offset, and what is past the
+ * track's run of audio as silence). */
+madrip_status madrip_read_track_part(madrip_drive *drive, const madrip_toc *toc,
+                                     int number, int32_t first, int32_t length,
+                                     const madrip_read_options *options,
+                                     madrip_error *err);
 
 /* The sectors of @sector_bytes each a read of @drive asks for: @chunk,
  * the read path's own, unless the drive's max_read sets as many bytes

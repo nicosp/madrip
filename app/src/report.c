@@ -110,14 +110,36 @@ char *madrip_app_report_track(const madrip_rip_track *t, bool replaygain)
                 x->paranoia ? "paranoia" : "plain");
             if (x->c2_sectors)
                 add(&b, ", C2 flagging %u sectors", x->c2_sectors);
-            add(&b, "%s)", i == t->read_count - 1 ? ", kept" : "");
+            add(&b, "%s)",
+                i == t->read_count - 1 &&
+                        !(t->by_sectors && t->sectors_differed)
+                    ? ", kept"
+                    : "");
         }
-        add(&b, "\n          %d of %d the same%s\n", t->agreeing, t->read_count,
-            t->secure_unresolved ? ": too few, the last kept, NOT exact"
-            : t->secure_fallback ? ": plain reads disagreed, paranoia's "
-                                   "kept"
-            : t->reads_differed  ? ", the others differ"
-                                 : "");
+        if (t->by_sectors && !t->sectors_differed)
+            add(&b, "\n          Each sector read alike %d times\n",
+                t->agreeing);
+        else if (t->by_sectors)
+            add(&b,
+                "\n          %d sectors read differently: %d read again "
+                "(%d rounds), until %d agreed%s; kept %08X\n",
+                (int)t->sectors_differed, (int)t->sectors_reread,
+                t->sector_rounds, t->agreeing,
+                t->sectors_paranoia ? ", the rest by paranoia" : "",
+                t->sums.crc32);
+        else
+            add(&b, "\n          %d of %d the same%s\n", t->agreeing,
+                t->read_count,
+                t->secure_unresolved ? ": too few, the last kept, NOT exact"
+                : t->secure_fallback ? ": plain reads disagreed, paranoia's "
+                                       "kept"
+                : t->reads_differed  ? ", the others differ"
+                                     : "");
+        if (t->cache_hits)
+            add(&b,
+                "          The drive answered from its cache %u times "
+                "before a read again: more other audio read\n",
+                t->cache_hits);
         if (t->secure_cache_risk)
             add(&b, "          Too little other audio between its reads: "
                     "one may be the drive's cache's\n");

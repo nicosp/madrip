@@ -101,7 +101,11 @@ disc. Paranoia notices some of these (a seek back that took no time) and
 madrip reports them as *cache* warnings, but its one seek does not empty a
 cache of several segments: on an Optiarc AD-7740H, about 22 sectors at
 each of its 1200-sector block joins were checked against the cache, and
-paranoia warned for few of them. This is why madrip does not count
+paranoia warned for few of them. Its warnings are not false alarms: on
+that drive every one was a read answered in 2 ms, where reads from the
+disc took 67 to 217. Paranoia's model of the cache is one stretch of
+1200 sectors; drives that keep several segments, as that one does,
+defeat it whatever its size. This is why madrip does not count
 paranoia's agreement as verification.
 
 ### Plain first
@@ -126,36 +130,73 @@ as one read. Two algorithms:
   reads are made until that many give the same CRC32, the kept read being
   paranoia's.
 - **`re-read`**: the track is read plainly again, as EAC's Test & Copy
-  reads it twice, and the reads' CRC32s compared. With two passes
-  (re-read's default) the first pass's read and one more must agree.
+  reads it twice, and the reads compared **sector by sector**. With two
+  passes (re-read's default) each sector must read alike twice.
 
-The rules, after each read:
+**Paranoia's rules**, after each read:
 
-1. A read counts unless it is a plain one C2 flagged. With re-read, such
-   a read sends the track to paranoia at once: the drive says it erred.
-2. If the last read's CRC32 is given by at least `--passes` reads that
-   count, the last read is kept. With paranoia, the last read must be
-   paranoia's; a plain read only adds its agreement.
+1. A read counts unless it is a plain one C2 flagged.
+2. If the last read is paranoia's and its CRC32 is given by at least
+   `--passes` reads that count (a plain first read adds its agreement),
+   it is kept.
 3. Otherwise the track is read again, up to twice `--passes` reads in
    all.
-4. If no CRC32 reaches `--passes` within them, re-read reads the track
-   once with paranoia and keeps that read; paranoia keeps its last read
-   and reports the track as **not exact** (exit status 3).
+4. If no CRC32 reaches `--passes` within them, the last read is kept and
+   the track reported as **not exact** (exit status 3).
 
 An example, with `--passes 4`: three reads alike and one different is not
 enough, so a fifth read is made; if it agrees, four of five agree and it
 is kept, the log listing all five and saying one differed. If not, reads
 go on to eight.
 
-**Spacing, against the cache.** Doing the reads after the whole disc, in
-rounds over all the tracks still to be read, puts the rest of the disc
-between two reads of a track, which empties any drive's cache of the
-first. When less than a minute of audio (4500 sectors) was read since a
-track's last read, as for the disc's last track or a track read again
-alone, madrip first reads other audio, from the far end of the disc, up
-to that minute, and discards it. On a disc with too little other audio
-for that, the log says a read may have been the cache's. Disc images have
-no cache, so none of this is done for them.
+**Re-read's rules.** Each sector of the track (588 samples of it as read,
+offset-corrected) is compared by its CRC32, and needs `--passes` reads
+that give it alike:
+
+1. The first pass keeps each sector's CRC32 and whether C2 flagged it,
+   not its audio.
+2. The second read, after the disc's first pass, reads the whole track
+   to a file again. Sectors whose two reads agree, neither flagged, are
+   settled (with two passes).
+3. Each later round reads again only the sectors not yet settled,
+   stretches less than 64 sectors apart read as one (cheaper than a
+   seek), and keeps the audio of each value read that the file does not
+   have. A sector settles when `--passes` of its reads give it alike.
+4. A read C2 flagged does not count: the drive says it erred there.
+5. A sector not settled within twice `--passes` reads is read once with
+   paranoia, whose audio is kept for it.
+6. The settled sectors whose value is not the file's, and paranoia's,
+   are written over the file, and the track's checksums computed again
+   from it.
+
+So a scratch that misreads twenty sectors of a four-minute track costs a
+few re-reads of those twenty sectors, not another read of the track. The
+log says how many sectors differed, how many were read again in how many
+rounds, and how many needed paranoia. An example, two passes, a sector
+read wrong its first two times and right after: its first and second
+reads differ, the third agrees with neither and keeps its audio, the
+fourth agrees with the third, and that value is written over the file.
+
+**Spacing, and checking the cache.** Doing the reads after the whole
+disc, in rounds over all the tracks still to be read, puts the rest of
+the disc between two reads of a track. When less than a minute of audio
+(4500 sectors) was read since a track's last read, as for the disc's last
+track or a track read again alone, madrip first reads other audio, from
+the far end of the disc, up to that minute, and discards it.
+
+That is not always enough. How long a drive keeps what it read is not
+its buffer's size, and is not fixed: an Optiarc AD-7740H, with a 1 MB
+(445-sector) buffer by its makers' figures, once kept a sector through
+4096 sectors read elsewhere, and another time let it go within 512;
+libcdio-paranoia's own cache analysis gave up on it, as it keeps
+several segments. So before each read again, madrip times a read of one
+sector, the one just before the sectors to be read (the track's first,
+at its start): a drive that must seek takes tens of milliseconds, one
+that answers from its cache under 6 (libcdio-paranoia's threshold). If it
+was the cache's, a minute more of other audio is read and the sector
+before that tried, up to three times; then the log says a read may have
+been the cache's. The log counts the times the drive answered from its
+cache. Disc images have no cache, so none of this is done for them.
 
 **What agreement means.** Reads that agree say the drive returned the
 same audio each time, not that it is right: a drive that conceals an
