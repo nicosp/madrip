@@ -410,6 +410,49 @@ def check_repair(madrip, cue, disc, work, base, nocaa):
     err = run('repair', bad_wav, *server, expect=2)
     assert '-o DIR' in err, err
 
+    # As a rip ends: the CTDB contradicts track 2 of the damaged disc,
+    # and has parity data; it is repaired, its files written over, and
+    # verified, the log saying so.  FLAC and WAV at once, and the disc's
+    # one file.
+    def rip_repaired(fmt, out, *more, expect=0):
+        return run('rip', '-d', bad, '-f', fmt, '-m', 'none', *nocaa,
+                   '--verify', 'ctdb', *server, '--deemphasis', 'never',
+                   '-n', '%tracknumber%', '-o', out, *more, expect=expect)
+
+    good = {n: b for n, b in files(os.path.dirname(good_wav), '.wav')}
+    out = os.path.join(work, 'rip-repaired')
+    err = rip_repaired('wav,flac', out)
+    assert 'track 2: 150 samples repaired from the CTDB' in err, err
+    assert 'Repaired: 1 track from the CTDB' in err, err
+    assert {n: b for n, b in files(os.path.join(out, 'wav'), '.wav')} == \
+        good
+    assert not os.path.exists(os.path.join(out, 'wav', '.madrip-repair'))
+    for fmt in ('wav', 'flac'):
+        sheet = glob.glob(os.path.join(out, fmt, '*.cue'))[0]
+        log = open(sheet[:-4] + '.log', encoding='utf-8').read()
+        assert 'Repair:         from the CTDB\'s parity data, entry 7' \
+            in log, log
+        assert log.count('  Repaired:     150 samples') == 1, log
+        assert log.count('  Verified:     by the CTDB') == 3, log
+        # The log is the files': madrip verify agrees, CRC32s and all.
+        verr = run('verify', sheet, '--verify', 'ctdb', *server)
+        assert 'Verified: 3 of 3' in verr, verr
+        run('check-log', sheet[:-4] + '.log')
+    out = os.path.join(work, 'rip-repaired-one')
+    rip_repaired('wav', out, '--single-file')
+    one = glob.glob(os.path.join(out, '*.wav'))
+    with open(one[0], 'rb') as f:
+        data = f.read()
+    whole = b''.join(b[b.index(b'data') + 8:] for _, b in sorted(good.items()))
+    assert data[data.index(b'data') + 8:] == whole
+    # Not asked; or a lossy format among them: left as read, said so.
+    out = os.path.join(work, 'rip-unrepaired')
+    err = rip_repaired('wav', out, '--no-repair', expect=3)
+    assert 'repaired' not in err, err
+    out = os.path.join(work, 'rip-lossy')
+    err = rip_repaired('wav,mp3', out, expect=3)
+    assert 'is not all lossless, so it is not repaired' in err, err
+
 
 def check_verify(madrip, cue, work, name, servers, nocaa):
     """madrip verify: the rip's files, by its cue sheet and log, against
@@ -809,6 +852,10 @@ def main():
     p = subprocess.run([madrip, 'check-log', log_path], capture_output=True,
                        text=True)
     assert p.returncode == 0 and 'checksum matches' in p.stdout, p.stdout
+    # After an option, which changes nothing for it.
+    p = subprocess.run([madrip, '--no-config', 'check-log', log_path],
+                       capture_output=True, text=True)
+    assert p.returncode == 0 and 'checksum matches' in p.stdout, p.stderr
     with open(log_path, 'r+b') as f:  # change one byte
         f.seek(10)
         c = f.read(1)

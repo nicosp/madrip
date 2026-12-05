@@ -218,6 +218,10 @@ typedef struct madrip_rip_track {
     /** Times the drive answered from its cache, just before the track
      * was to be read again: more other audio was read first. */
     uint32_t cache_hits;
+    /** Samples the CTDB's parity data repaired, as the rip ended
+     * (madrip_rip_options.repair); its checksums are the repaired
+     * audio's. */
+    uint64_t repaired_samples;
 } madrip_rip_track;
 
 /** What a session tells its caller as it goes, for madrip_rip_new():
@@ -401,6 +405,12 @@ typedef struct madrip_rip_options {
      * @c directory (which must exist), and are removed.  The formats
      * and single_file are not used. */
     bool test;
+    /** When the CTDB contradicts tracks of a whole rip and has parity
+     * data for the disc, repair them from it as the rip ends, as
+     * madrip_repair_files() does, the files written over and the log
+     * rewritten (true by default).  Only rips whose formats are all
+     * lossless, and that are not de-emphasised. */
+    bool repair;
 } madrip_rip_options;
 
 /**
@@ -579,6 +589,8 @@ typedef struct madrip_rip_summary {
     /** The first format's log, or NULL if none was written. */
     const char *log_path;
     madrip_offset_from offset_from; /**< where offset came from */
+    /** Tracks repaired from the CTDB's parity data as the rip ended. */
+    int repaired;
 } madrip_rip_summary;
 
 /**

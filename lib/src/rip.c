@@ -27,6 +27,8 @@
 #include <madrip/ctdb.h>
 #include <madrip/template.h>
 #include <madrip/report.h>
+#include <madrip/repair.h>
+#include <madrip/verify.h>
 #include <madrip/vocab.h>
 
 #define MAX_PROVIDERS 8
@@ -120,6 +122,10 @@ struct madrip_rip {
     madrip_picture cover_picture;
     char cover_note[160]; /* for the log */
     char htoa_note[96];  /* for the log */
+    /* The repair as the rip ended: what came of it, for the log ("" if
+     * none was tried), and the tracks repaired. */
+    char repair_note[320];
+    int repaired;
     /* Data tracks kept. */
     struct ripped data[MADRIP_MAX_TRACKS];
     int data_count;
@@ -237,6 +243,7 @@ void madrip_rip_options_init_sized(madrip_rip_options *o, size_t size)
     MADRIP_SET_DEFAULT(o, cover_size, 500);
     MADRIP_SET_DEFAULT(o, cover_embed, true);
     MADRIP_SET_DEFAULT(o, cover_file, "cover");
+    MADRIP_SET_DEFAULT(o, repair, true);
 }
 
 void madrip_rip_callbacks_init_sized(madrip_rip_callbacks *cb, size_t size)
@@ -268,6 +275,8 @@ static bool rip_options_in(const madrip_rip_options *in,
         out->passes = in->passes;
     if (MADRIP_HAS_FIELD(in, test))
         out->test = in->test;
+    if (MADRIP_HAS_FIELD(in, repair))
+        out->repair = in->repair;
     return true;
 }
 
@@ -2946,10 +2955,13 @@ static void build_log(const madrip_rip *r, text *t)
                   "agree",
                   "Secure reads:",
                   o->secure_read == MADRIP_SECURE_REREAD
-                      ? "re-read plainly (paranoia if they do not agree)"
+                      ? "re-read plainly, sector by sector (paranoia for "
+                        "sectors that never agree)"
                       : "paranoia",
                   passes);
     }
+    if (r->repair_note[0])
+        textf(t, "\n%-16s%s", "Repair:", r->repair_note);
     {
         char asked[32], paranoia[48] = "";
         speed_name(o->speed, "as the drive is", asked, sizeof(asked));
@@ -3219,6 +3231,12 @@ static void build_log(const madrip_rip *r, text *t)
                         ? " (read without paranoia)"
                         : " (paranoia's read: see Read above)"
                   : "");
+        if (d->repaired_samples)
+            textf(t,
+                  "  Repaired:     %llu samples, from the CTDB's parity "
+                  "data: the checksums above are the repaired "
+                  "audio's\n",
+                  (unsigned long long)d->repaired_samples);
         const madrip_track *k = d->number ? madrip_toc_track(&r->toc,
                                                              d->number)
                                           : &r->toc.tracks[0];
@@ -3999,6 +4017,247 @@ static madrip_status check_unwritten(madrip_rip *r, const bool *chosen,
     return st;
 }
 
+/* Undo what verify_track() counted of @pub, to check it again. */
+static void forget_verified(madrip_rip *r, madrip_rip_track *pub)
+{
+    if (pub->ar_checked) {
+        if (pub->ar.silent && !pub->ar.accurate) {
+            r->silent--;
+        } else {
+            r->checked--;
+            r->accurate -= pub->ar.accurate;
+        }
+    }
+    if (pub->ctdb_checked) {
+        r->ctdb_checked--;
+        r->ctdb_accurate -= pub->ctdb.accurate;
+    }
+    if (pub->verified) {
+        r->verified--;
+        r->verified_by[pub->verified_by]--;
+    } else if (r->o.verify_count) {
+        r->unverified--;
+        r->contradicted -= pub->contradicted;
+    }
+    pub->ar_checked = pub->ctdb_checked = false;
+    pub->verified = pub->contradicted = pub->shifted = false;
+    memset(&pub->ar, 0, sizeof(pub->ar));
+    memset(&pub->ctdb, 0, sizeof(pub->ctdb));
+}
+
+/* Remove what a repair wrote into @dir, and @dir. */
+static void remove_repair_dir(const madrip_repair_report *rep, const char *dir)
+{
+    for (size_t i = 0; rep && i < rep->written_count; i++)
+        madrip_remove(rep->written[i]);
+    madrip_rmdir(dir);
+}
+
+static const char *base_name(const char *path)
+{
+    const char *b = path;
+    for (const char *p = path; *p; p++)
+        if (*p == '/' || *p == '\\')
+            b = p + 1;
+    return b;
+}
+
+/* Tracks of a whole rip the CTDB contradicts, repaired from its parity
+ * data (madrip_repair_files()) into a directory beside each format's
+ * files, then moved over them; their checksums read again from the
+ * files, checked again, and the cue sheets and log written again. */
+static madrip_status repair_rip(madrip_rip *r, bool whole, madrip_error *err)
+{
+    if (!r->o.repair || r->o.test || r->to_stdout || !whole || !r->cue_sheet ||
+        !verifies_by(r, MADRIP_VERIFY_CTDB) || !r->ctdb ||
+        !madrip_ctdb_entries(r->ctdb))
+        return MADRIP_OK;
+    bool wanted = false;
+    for (int i = 0; i < r->ripped_count; i++) {
+        const madrip_rip_track *pub = &r->ripped[i].pub;
+        if (pub->number && !pub->verified && pub->ctdb_checked &&
+            pub->ctdb.in_database)
+            wanted = true;
+    }
+    if (!wanted)
+        return MADRIP_OK;
+    for (int i = 0; i < r->ripped_count; i++)
+        if (r->ripped[i].pub.deemphasized) {
+            snprintf(r->repair_note, sizeof(r->repair_note),
+                     "not tried: de-emphasised tracks are not the audio "
+                     "the CTDB's parity data is of");
+            return MADRIP_OK;
+        }
+    for (size_t k = 0; k < r->output_count; k++)
+        if (!madrip_output_encoder(r->outputs[k])->lossless) {
+            snprintf(r->repair_note, sizeof(r->repair_note),
+                     "not tried: %s is not lossless; madrip repair can "
+                     "repair the rip's lossless files",
+                     madrip_output_encoder(r->outputs[k])->name);
+            say(r, MADRIP_LOG_INFO,
+                "the CTDB contradicts some tracks; "
+                "the rip is not all lossless, so it "
+                "is not repaired");
+            return MADRIP_OK;
+        }
+    say(r, MADRIP_LOG_INFO,
+        "the CTDB contradicts some tracks: repairing "
+        "them from its parity data");
+    char *name = NULL;
+    madrip_status st = album_file_name(r, &name, err);
+    if (st != MADRIP_OK)
+        return st;
+    bool any = false;
+    for (size_t k = 0; k < r->output_count && st == MADRIP_OK; k++) {
+        char *dir = dir_of(r->ripped[0].paths[k]);
+        size_t n = dir ? strlen(dir) + strlen(name) + 8 : 0;
+        char *cue = dir ? malloc(n) : NULL;
+        char *tmp = dir ? join_dir(dir, ".madrip-repair") : NULL;
+        if (!cue || !tmp) {
+            free(dir);
+            free(cue);
+            free(tmp);
+            st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            break;
+        }
+        snprintf(cue, n, "%s/%s.cue", dir, name);
+        madrip_repair_options ro;
+        madrip_repair_options_init(&ro);
+        ro.cue = cue;
+        ro.log = r->log_path;
+        ro.out_dir = tmp;
+        ro.ctdb_server = r->o.ctdb_server;
+        ro.cancel = cancelled;
+        ro.cancel_opaque = r;
+        madrip_error e;
+        madrip_repair_report *rep = madrip_repair_files(r->ctx, &ro, &e);
+        if (!rep) {
+            if (e.status == MADRIP_ERR_CANCELLED)
+                st = madrip_set_error(err, e.status, "%s", e.message);
+            snprintf(r->repair_note, sizeof(r->repair_note), "failed: %s",
+                     e.message);
+            say(r, MADRIP_LOG_WARNING, "repair: %s", e.message);
+            madrip_rmdir(tmp);
+        } else if (rep->outcome != MADRIP_REPAIR_DONE) {
+            snprintf(r->repair_note, sizeof(r->repair_note), "%s",
+                     rep->outcome == MADRIP_REPAIR_NO_PARITY
+                         ? "none: no entry near this rip has parity data"
+                     : rep->outcome == MADRIP_REPAIR_NOT_NEEDED
+                         ? "not needed: an entry's rips are this rip"
+                         : rep->why);
+            say(r, MADRIP_LOG_INFO, "repair: %s", r->repair_note);
+            remove_repair_dir(rep, tmp);
+        } else {
+            /* The disc's one file over the rip's; or each repaired
+             * track's. */
+            const char *image = r->image_paths[k];
+            const char *from = NULL;
+            for (size_t w = 0; image && w < rep->written_count && !from; w++)
+                if (strcmp(base_name(rep->written[w]), base_name(image)) == 0)
+                    from = rep->written[w];
+            if (image && (!from || madrip_rename(from, image) != 0))
+                st = madrip_file_error(err, MADRIP_ERR_WRITE, image,
+                                       "cannot be replaced by its repaired "
+                                       "file");
+            for (size_t j = 0; j < rep->track_count && st == MADRIP_OK; j++) {
+                const madrip_repair_track *rt = &rep->tracks[j];
+                struct ripped *d = NULL;
+                for (int i = 0; i < r->ripped_count && !d; i++)
+                    if (r->ripped[i].pub.number == rt->number)
+                        d = &r->ripped[i];
+                if (!rt->samples_fixed || !d)
+                    continue;
+                if (image) {
+                    d->pub.repaired_samples = rt->samples_fixed;
+                    any = true;
+                    continue;
+                }
+                if (!d->paths[k])
+                    continue;
+                from = NULL;
+                for (size_t w = 0; w < rep->written_count && !from; w++)
+                    if (strcmp(base_name(rep->written[w]),
+                               base_name(d->paths[k])) == 0)
+                        from = rep->written[w];
+                if (!from || madrip_rename(from, d->paths[k]) != 0) {
+                    st = madrip_file_error(err, MADRIP_ERR_WRITE, d->paths[k],
+                                           "cannot be replaced by its "
+                                           "repaired file");
+                    break;
+                }
+                d->pub.repaired_samples = rt->samples_fixed;
+                any = true;
+            }
+            if (k == 0)
+                snprintf(r->repair_note, sizeof(r->repair_note),
+                         "from the CTDB's parity data, entry %u (%u of %u "
+                         "rips)%s: %llu samples",
+                         rep->entry_id, rep->confidence, rep->total,
+                         rep->offset ? ", another pressing's" : "",
+                         (unsigned long long)(rep->words_fixed / 2));
+            remove_repair_dir(rep, tmp);
+        }
+        madrip_repair_report_free(rep);
+        free(dir);
+        free(cue);
+        free(tmp);
+        if (!any)
+            break; /* the first format's tells for all */
+    }
+    if (st != MADRIP_OK || !any) {
+        free(name);
+        return st;
+    }
+
+    /* The repaired tracks' checksums, from their files, checked again. */
+    char *dir = dir_of(r->ripped[0].paths[0]);
+    size_t n = dir ? strlen(dir) + strlen(name) + 8 : 0;
+    char *cue = dir ? malloc(n) : NULL;
+    if (!cue) {
+        free(dir);
+        free(name);
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    }
+    snprintf(cue, n, "%s/%s.cue", dir, name);
+    madrip_verify_options vo;
+    madrip_verify_options_init(&vo);
+    vo.cue = cue;
+    vo.log = r->log_path;
+    vo.verify_count = 0;
+    madrip_error e;
+    madrip_verify_report *vr = madrip_verify_files(r->ctx, &vo, &e);
+    free(dir);
+    free(cue);
+    free(name);
+    if (!vr)
+        return madrip_set_error(err, e.status, "the repaired rip: %s",
+                                e.message);
+    for (int i = 0; i < r->ripped_count; i++) {
+        struct ripped *d = &r->ripped[i];
+        madrip_rip_track *pub = &d->pub;
+        if (!pub->repaired_samples)
+            continue;
+        for (size_t j = 0; j < vr->count; j++)
+            if (vr->tracks[j].number == pub->number) {
+                pub->sums = vr->tracks[j].sums;
+                break;
+            }
+        forget_verified(r, pub);
+        r->cap_track = -1; /* its samples as read are not the files' */
+        verify_track(r, pub->number, madrip_toc_track(&r->toc, pub->number),
+                     pub, err);
+        r->repaired++;
+        say(r, pub->verified ? MADRIP_LOG_INFO : MADRIP_LOG_WARNING,
+            "track %d: %llu samples repaired from the CTDB's parity data%s",
+            pub->number, (unsigned long long)pub->repaired_samples,
+            pub->verified ? ": verified" : ", but it is still not verified");
+    }
+    madrip_verify_report_free(vr);
+    free(r->log_path);
+    r->log_path = NULL;
+    return write_reports(r, whole, err);
+}
+
 madrip_status madrip_rip_run(madrip_rip *r, const bool *selected,
                              madrip_error *err)
 {
@@ -4191,6 +4450,8 @@ madrip_status madrip_rip_run(madrip_rip *r, const bool *selected,
     }
     if ((st = write_reports(r, whole, err)) != MADRIP_OK)
         return st;
+    if ((st = repair_rip(r, whole, err)) != MADRIP_OK)
+        return st;
     madrip_clear_error(err);
     return MADRIP_OK;
 }
@@ -4229,6 +4490,7 @@ madrip_status madrip_rip_summary_get_sized(const madrip_rip *r,
         s->verified_by[i] = r->verified_by[i];
     s->unverified = r->unverified;
     s->contradicted = r->contradicted;
+    s->repaired = r->repaired;
     madrip_sized_out(summary, size, s, sizeof(*s));
     madrip_clear_error(err);
     return MADRIP_OK;

@@ -92,6 +92,14 @@ int madrip_remove(const char *path)
     return ret;
 }
 
+int madrip_rmdir(const char *path)
+{
+    wchar_t *w = widen(path);
+    int ret = w ? _wrmdir(w) : -1;
+    free(w);
+    return ret;
+}
+
 int madrip_rename(const char *from, const char *to)
 {
     wchar_t *wf = widen(from), *wt = widen(to);
@@ -181,6 +189,11 @@ FILE *madrip_fopen(const char *path, const char *mode)
 int madrip_remove(const char *path)
 {
     return remove(path);
+}
+
+int madrip_rmdir(const char *path)
+{
+    return rmdir(path);
 }
 
 int madrip_rename(const char *from, const char *to)

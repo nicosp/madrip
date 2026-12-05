@@ -144,6 +144,11 @@ char *madrip_app_report_track(const madrip_rip_track *t, bool replaygain)
             add(&b, "          Too little other audio between its reads: "
                     "one may be the drive's cache's\n");
     }
+    if (t->repaired_samples)
+        add(&b,
+            "          Repaired: %llu samples, from the CTDB's parity "
+            "data\n",
+            (unsigned long long)t->repaired_samples);
     if (t->deemphasized)
         add(&b, "          De-emphasised\n");
     if (replaygain && t->gain.valid)

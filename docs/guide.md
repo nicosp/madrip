@@ -487,6 +487,13 @@ cannot be repaired. The exit status is 0 when the rip was repaired or
 needed nothing, 3 when it is too damaged (or no entry's rip), and 4 when
 the CTDB has nothing to repair it from.
 
+A rip does this by itself as it ends (`--repair`, `repair = true` under
+`[verify]`, the default): when the CTDB contradicts tracks of a whole,
+lossless rip that is not de-emphasised and has parity data for the disc,
+the repaired files take the damaged ones' places, and the log is written
+again, saying what was repaired. `--no-repair` leaves the rip as it was
+read.
+
 The parity data and its layout are CUETools': madrip decodes it with
 the textbook Reed-Solomon algorithms, and checks itself against
 CUETools' own test vectors.

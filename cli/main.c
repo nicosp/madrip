@@ -114,6 +114,7 @@ struct options {
     int paranoia;                       /* -1: by the drive */
     int retries;                        /* 0: the default */
     int plain_first;                    /* -1, 0 or 1: --[no-]plain-first */
+    int repair; /* -1, 0 or 1: --[no-]repair */
     bool test; /* --test: read and check only */
     const char *speed;                  /* --speed */
     const char *paranoia_speed;         /* --paranoia-speed */
@@ -262,6 +263,9 @@ static void usage(FILE *f)
     /* In two, for C's 4095 characters a string literal may have. */
     fprintf(
         f,
+        "      --[no-]repair     repair tracks the CTDB contradicts from its\n"
+        "                        parity data as the rip ends (default),\n"
+        "                        for lossless rips\n"
         "  -p, --paranoia LEVEL  off, overlap or full (default: full for\n"
         "                        drives, off for images)\n"
         "  -r, --retries N       retries of a bad sector (default: 20)\n"
@@ -1548,6 +1552,9 @@ static int rip_disc(struct options *o, const char *device)
         fprintf(stderr, "Verified: %d of %d tracks%s\n", sum.verified,
                 sum.verified + sum.unverified,
                 sum.contradicted ? "; a database contradicts some" : "");
+    if (!o->quiet && sum.repaired)
+        fprintf(stderr, "Repaired: %d track%s from the CTDB's parity data\n",
+                sum.repaired, sum.repaired == 1 ? "" : "s");
     if (o->test)
         fprintf(stderr,
                 "Test: %d of %d tracks read exactly; nothing was "
@@ -1852,6 +1859,7 @@ static int load_settings(struct options *o)
         {"drive", "offset", o->offset},
         {"drive", "paranoia", o->paranoia >= 0 ? levels[o->paranoia] : NULL},
         {"drive", "plain-first", tri(o->plain_first)},
+        {"verify", "repair", tri(o->repair)},
         {"drive", "speed", o->speed},
         {"drive", "paranoia-speed", o->paranoia_speed},
         {"drive", "secure-read", o->secure_read},
@@ -2192,6 +2200,10 @@ static int run(int argc, char **argv, struct options *o)
             o->plain_first = 1;
         } else if (strcmp(a, "--no-plain-first") == 0) {
             o->plain_first = 0;
+        } else if (strcmp(a, "--repair") == 0) {
+            o->repair = 1;
+        } else if (strcmp(a, "--no-repair") == 0) {
+            o->repair = 0;
         } else if (take(argc, argv, &i, NULL, "--log", &v)) {
             o->verify_log = v;
         } else if (take(argc, argv, &i, NULL, "--ctdb-server", &v)) {
@@ -2333,6 +2345,9 @@ static int run(int argc, char **argv, struct options *o)
         } else if (command && strcmp(command, "repair") == 0 &&
                    !o->repair_cue) {
             o->repair_cue = a;
+        } else if (!command && strcmp(a, "check-log") == 0) {
+            /* What follows is logs; no option before it changes it. */
+            return cmd_check_log(argc, argv, i + 1);
         } else if (!command) {
             command = a;
             if (strcmp(a, "config") == 0) {
@@ -2427,6 +2442,7 @@ int main(int argc, char **argv)
     o.overwrite = -1;
     o.resume = -1;
     o.plain_first = -1;
+    o.repair = -1;
     o.cover_art = -1;
     o.cover_embed = -1;
     madrip_error err;

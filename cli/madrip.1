@@ -369,6 +369,15 @@ beside it, with a cue sheet of every track's place in it; or one per track
 It takes no
 .BR \-t .
 .TP
+.BR \-\-repair ", " \-\-no-repair
+When the CTDB contradicts tracks of a whole rip and has parity data for
+the disc, repair them from it as the rip ends, as
+.B madrip repair
+does: the repaired files take the damaged ones' places, their checksums
+are read again and checked again, and the cue sheet and log are written
+again (the default).
+Only rips whose formats are all lossless and that are not de-emphasised.
+.TP
 .B \-\-test
 Read and check the disc as a rip would, the read offset, secure reads
 and the databases' checks included, and write nothing: no audio file,

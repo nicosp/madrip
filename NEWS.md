@@ -20,7 +20,9 @@ Windows and macOS.
   files, data tracks too (each sector's EDC, the log's CRC32).
 - **Testing:** `madrip rip --test` reads and checks a disc as a rip
   would, writing nothing.
-- **Repairing:** `madrip repair` fixes a damaged rip from the CTDB's
+- **Repairing:** as a rip ends, tracks the CTDB contradicts are repaired
+  from its parity data by themselves (`--no-repair` not to); `madrip
+  repair` fixes a damaged rip from the CTDB's
   parity data, other pressings' and other TOCs' entries included, into a
   directory of its own.
 - **Writing:** FLAC, Opus, MP3 (VBR or CBR), ALAC (madrip's own

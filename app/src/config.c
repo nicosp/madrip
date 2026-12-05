@@ -835,6 +835,11 @@ static const madrip_config_key schema[] = {
      "accuraterip,ctdb", "--verify",
      "The databases to verify each track by, in order, until one vouches "
      "for it: AccurateRip and the CUETools database (CTDB); or none."},
+    {"verify", "repair", MADRIP_CONFIG_BOOL, NULL, 0, 0, "true", "--repair",
+     "When the CTDB contradicts tracks of a whole rip and has parity data "
+     "for the disc, repair them from it as the rip ends, the files "
+     "written over and the log rewritten.  Only lossless rips that are "
+     "not de-emphasised."},
 
     {"accuraterip", "server", MADRIP_CONFIG_STRING, NULL, 0, 0, NULL,
      "--accuraterip-server",

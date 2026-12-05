@@ -281,6 +281,19 @@ FLAC files are encoded again with their tags and pictures; ALAC and
 WavPack files encoded again as they were, their tags copied byte for
 byte; WAV, AIFF and PCM files corrected in place in the copy.
 
+**As a rip ends** (`--repair`, `[verify] repair`, on by default), madrip
+does the same by itself when the CTDB contradicts tracks of the rip and
+knows the disc: once the files, cue sheet and log are written, it repairs
+the rip into a directory beside them, moves each repaired track's file
+(or the disc's one file) over the rip's, reads the repaired tracks'
+checksums back from their files, checks them against the databases
+again, and writes the cue sheet and log again. The log's header says
+what came of it, and each repaired track how many samples. Only a whole
+rip, every format lossless, nothing de-emphasised: a lossy file cannot
+be repaired, and a de-emphasised one is not the audio the parity data is
+of. It costs nothing when the CTDB does not contradict the rip, and a
+read of the rip's files when it does.
+
 ## Checking files later: `madrip verify`
 
 `madrip verify` reads a rip's files back, by its cue sheet, and checks:

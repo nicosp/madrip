@@ -187,6 +187,10 @@ void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
     }
     if (t->secure_cache_risk)
         r.status += RipWorker::tr(", a read may be the drive's cache's");
+    if (t->repaired_samples)
+        r.status += RipWorker::tr(", %n samples repaired from the CTDB",
+                                  nullptr,
+                                  static_cast<int>(t->repaired_samples));
     if (t->stats->cache_errors)
         r.status += RipWorker::tr(", paranoia checked the drive's cache");
     if (t->deemphasized)
