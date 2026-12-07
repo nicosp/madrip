@@ -106,9 +106,9 @@ static void test_tags(void)
 {
     madrip_tags *t = madrip_tags_new();
     CHECK(t != NULL);
-    CHECK(madrip_tags_set(t, "title", "One"));
-    CHECK(madrip_tags_add(t, "Artists", "A"));
-    CHECK(madrip_tags_add(t, "ARTISTS", "B"));
+    CHECK(madrip_tags_set(t, "title", "One", NULL) == MADRIP_OK);
+    CHECK(madrip_tags_add(t, "Artists", "A", NULL) == MADRIP_OK);
+    CHECK(madrip_tags_add(t, "ARTISTS", "B", NULL) == MADRIP_OK);
     CHECK(madrip_tags_count(t) == 3);
     CHECK(strcmp(madrip_tags_get(t, "TITLE"), "One") == 0);
     CHECK(strcmp(madrip_tags_get(t, "Title"), "One") == 0);
@@ -118,22 +118,23 @@ static void test_tags(void)
     CHECK(!madrip_tags_at(t, 3, &k, &v));
 
     /* set replaces every value. */
-    CHECK(madrip_tags_set(t, "ARTISTS", "C"));
+    CHECK(madrip_tags_set(t, "ARTISTS", "C", NULL) == MADRIP_OK);
     CHECK(madrip_tags_count(t) == 2);
-    CHECK(madrip_tags_set(t, "TITLE", NULL));
+    CHECK(madrip_tags_set(t, "TITLE", NULL, NULL) == MADRIP_OK);
     CHECK(madrip_tags_get(t, "TITLE") == NULL);
 
     /* Invalid keys. */
-    CHECK(!madrip_tags_set(t, "", "x"));
-    CHECK(!madrip_tags_set(t, "A=B", "x"));
-    CHECK(!madrip_tags_set(t, "caf\xc3\xa9", "x"));
+    CHECK(madrip_tags_set(t, "", "x", NULL) == MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_tags_set(t, "A=B", "x", NULL) == MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_tags_set(t, "caf\xc3\xa9", "x", NULL) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
 
     /* merge keeps src's several values and replaces dst's. */
     madrip_tags *src = madrip_tags_new();
-    CHECK(madrip_tags_add(src, "GENRE", "Rock"));
-    CHECK(madrip_tags_add(src, "GENRE", "Pop"));
-    CHECK(madrip_tags_add(src, "ARTISTS", "D"));
-    CHECK(madrip_tags_merge(t, src));
+    CHECK(madrip_tags_add(src, "GENRE", "Rock", NULL) == MADRIP_OK);
+    CHECK(madrip_tags_add(src, "GENRE", "Pop", NULL) == MADRIP_OK);
+    CHECK(madrip_tags_add(src, "ARTISTS", "D", NULL) == MADRIP_OK);
+    CHECK(madrip_tags_merge(t, src, NULL) == MADRIP_OK);
     CHECK(madrip_tags_count(t) == 3);
     CHECK(strcmp(madrip_tags_get(t, "ARTISTS"), "D") == 0);
     madrip_tags *copy = madrip_tags_copy(t);
@@ -450,9 +451,9 @@ static void test_wav_tags(const madrip_track *t, madrip_tags *tags)
     char path[1024];
     path_of(path, sizeof(path), "tagged.wav");
     const char *paths[] = {path};
-    CHECK(madrip_tags_set(tags, "COMMENT", "short"));
-    CHECK(madrip_tags_set(tags, "ARTIST", "One"));
-    CHECK(madrip_tags_add(tags, "ARTIST", "Two"));
+    CHECK(madrip_tags_set(tags, "COMMENT", "short", NULL) == MADRIP_OK);
+    CHECK(madrip_tags_set(tags, "ARTIST", "One", NULL) == MADRIP_OK);
+    CHECK(madrip_tags_add(tags, "ARTIST", "Two", NULL) == MADRIP_OK);
 
     uint64_t frames = (uint64_t)t->length * MADRIP_FRAMES_PER_SECTOR;
     madrip_writer *w = NULL;
@@ -496,7 +497,7 @@ static void test_wav_tags(const madrip_track *t, madrip_tags *tags)
     char *big = malloc(30001);
     memset(big, 'y', 30000);
     big[30000] = '\0';
-    CHECK(madrip_tags_set(tags, "COMMENT", big));
+    CHECK(madrip_tags_set(tags, "COMMENT", big, NULL) == MADRIP_OK);
     CHECK_OK(madrip_output_update_tags(out, path, tags, &err), err);
     long big_size = 0;
     d = check_wav(path, t, &big_size, &tail);
@@ -507,7 +508,7 @@ static void test_wav_tags(const madrip_track *t, madrip_tags *tags)
     free(big);
 
     /* Smaller again: the file shrinks to fit. */
-    CHECK(madrip_tags_set(tags, "COMMENT", "short"));
+    CHECK(madrip_tags_set(tags, "COMMENT", "short", NULL) == MADRIP_OK);
     CHECK_OK(madrip_output_update_tags(out, path, tags, &err), err);
     long small = 0;
     d = check_wav(path, t, &small, &tail);
@@ -524,8 +525,8 @@ static void test_wav_tags(const madrip_track *t, madrip_tags *tags)
     if (f)
         fclose(f);
     CHECK(madrip_output_update_tags(out, path, tags, &err) == MADRIP_ERR_PARSE);
-    madrip_tags_set(tags, "COMMENT", NULL);
-    madrip_tags_set(tags, "ARTIST", NULL);
+    madrip_tags_set(tags, "COMMENT", NULL, NULL);
+    madrip_tags_set(tags, "ARTIST", NULL, NULL);
     madrip_output_free(out);
 }
 
@@ -579,8 +580,8 @@ static void test_encoders(madrip_drive *drive, const madrip_toc *toc)
     const char *paths[] = {flac, wav, pcm};
 
     madrip_tags *tags = madrip_tags_new();
-    CHECK(madrip_tags_set(tags, "TITLE", "Caf\xc3\xa9"));
-    CHECK(madrip_tags_set(tags, "TRACKNUMBER", "2"));
+    CHECK(madrip_tags_set(tags, "TITLE", "Caf\xc3\xa9", NULL) == MADRIP_OK);
+    CHECK(madrip_tags_set(tags, "TRACKNUMBER", "2", NULL) == MADRIP_OK);
 
     uint64_t frames = (uint64_t)t->length * MADRIP_FRAMES_PER_SECTOR;
     madrip_writer *w = NULL;
@@ -612,7 +613,8 @@ static void test_encoders(madrip_drive *drive, const madrip_toc *toc)
     free(data);
 
     /* Tags rewritten in the padding... */
-    CHECK(madrip_tags_set(tags, "REPLAYGAIN_TRACK_GAIN", "-1.23 dB"));
+    CHECK(madrip_tags_set(tags, "REPLAYGAIN_TRACK_GAIN", "-1.23 dB", NULL) ==
+          MADRIP_OK);
     CHECK_OK(madrip_output_update_tags(out[0], flac, tags, &err), err);
     CHECK(tag_is(flac, "REPLAYGAIN_TRACK_GAIN", "-1.23 dB"));
     CHECK(tag_is(flac, "TITLE", "Caf\xc3\xa9"));
@@ -620,7 +622,7 @@ static void test_encoders(madrip_drive *drive, const madrip_toc *toc)
     char *big = malloc(20001);
     memset(big, 'x', 20000);
     big[20000] = '\0';
-    CHECK(madrip_tags_set(tags, "COMMENT", big));
+    CHECK(madrip_tags_set(tags, "COMMENT", big, NULL) == MADRIP_OK);
     CHECK_OK(madrip_output_update_tags(out[0], flac, tags, &err), err);
     CHECK(tag_is(flac, "COMMENT", big));
     CHECK(tag_is(flac, "REPLAYGAIN_TRACK_GAIN", "-1.23 dB"));
@@ -926,11 +928,11 @@ static void test_mp3(madrip_drive *drive, const madrip_toc *toc)
         path_of(path, sizeof(path), names[c]);
         const char *paths[] = {path};
         madrip_tags *tags = madrip_tags_new();
-        CHECK(madrip_tags_set(tags, "TITLE", "Caf\xc3\xa9"));
-        CHECK(madrip_tags_set(tags, "TRACKNUMBER", "2"));
-        CHECK(madrip_tags_set(tags, "TRACKTOTAL", "3"));
-        CHECK(madrip_tags_add(tags, "ARTISTS", "A"));
-        CHECK(madrip_tags_add(tags, "ARTISTS", "B"));
+        CHECK(madrip_tags_set(tags, "TITLE", "Caf\xc3\xa9", NULL) == MADRIP_OK);
+        CHECK(madrip_tags_set(tags, "TRACKNUMBER", "2", NULL) == MADRIP_OK);
+        CHECK(madrip_tags_set(tags, "TRACKTOTAL", "3", NULL) == MADRIP_OK);
+        CHECK(madrip_tags_add(tags, "ARTISTS", "A", NULL) == MADRIP_OK);
+        CHECK(madrip_tags_add(tags, "ARTISTS", "B", NULL) == MADRIP_OK);
 
         const madrip_track *t = madrip_toc_track(toc, 2);
         madrip_writer *w = NULL;
@@ -970,7 +972,8 @@ static void test_mp3(madrip_drive *drive, const madrip_toc *toc)
 
         /* Tags added later go in the padding: the file keeps its size and
          * its audio. */
-        CHECK(madrip_tags_set(tags, "REPLAYGAIN_TRACK_GAIN", "-1.23 dB"));
+        CHECK(madrip_tags_set(tags, "REPLAYGAIN_TRACK_GAIN", "-1.23 dB",
+                              NULL) == MADRIP_OK);
         CHECK_OK(madrip_output_update_tags(mp3, path, tags, &err), err);
         data = read_file(path, &size);
         CHECK(data && (size_t)size == tag + audio_size && id3_size(data) == tag);
@@ -983,7 +986,7 @@ static void test_mp3(madrip_drive *drive, const madrip_toc *toc)
         char *big = malloc(20001);
         memset(big, 'x', 20000);
         big[20000] = '\0';
-        CHECK(madrip_tags_set(tags, "COMMENT", big));
+        CHECK(madrip_tags_set(tags, "COMMENT", big, NULL) == MADRIP_OK);
         CHECK_OK(madrip_output_update_tags(mp3, path, tags, &err), err);
         data = read_file(path, &size);
         size_t tag2 = data ? id3_size(data) : 0;

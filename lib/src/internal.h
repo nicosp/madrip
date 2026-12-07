@@ -12,6 +12,7 @@
 #include <madrip/core.h>
 #include <madrip/accuraterip.h>
 #include <madrip/ctdb.h>
+#include <madrip/tags.h>
 
 #include "compat.h"
 
@@ -243,6 +244,25 @@ static inline void madrip_frames_progress(madrip_progress_cb progress,
 {
     if (progress)
         progress(progress_data, (int64_t)done, (int64_t)total);
+}
+
+/* madrip_tags_set(), _add() and _merge(), as the library uses them: true
+ * when they did, the details let go (the caller says what failed). */
+static inline bool tags_set(madrip_tags *tags, const char *key,
+                            const char *value)
+{
+    return madrip_tags_set(tags, key, value, NULL) == MADRIP_OK;
+}
+
+static inline bool tags_add(madrip_tags *tags, const char *key,
+                            const char *value)
+{
+    return madrip_tags_add(tags, key, value, NULL) == MADRIP_OK;
+}
+
+static inline bool tags_merge(madrip_tags *tags, const madrip_tags *src)
+{
+    return madrip_tags_merge(tags, src, NULL) == MADRIP_OK;
 }
 
 #endif

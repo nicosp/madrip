@@ -22,6 +22,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#include <madrip/core.h>
 #include <madrip/export.h>
 
 #ifdef __cplusplus
@@ -41,16 +42,22 @@ MADRIP_API madrip_tags *madrip_tags_copy(const madrip_tags *tags);
 
 /**
  * Give @p key the single value @p value, replacing any it had; a NULL
- * value removes the key.  Returns false if the key is not valid (empty,
- * or not printable ASCII without '=') or memory runs out.
+ * value removes the key.  Keys are kept in upper case.  Errors:
+ * MADRIP_ERR_INVALID_ARGUMENT for a key that is not a tag's name (empty,
+ * or not printable ASCII without '='), MADRIP_ERR_NO_MEMORY.
  */
-MADRIP_API bool madrip_tags_set(madrip_tags *tags, const char *key,
-                                const char *value);
-/** Add one more value for @p key, after the ones it has. */
-MADRIP_API bool madrip_tags_add(madrip_tags *tags, const char *key,
-                                const char *value);
-/** Set every key @p src has to its values there, keeping the others. */
-MADRIP_API bool madrip_tags_merge(madrip_tags *tags, const madrip_tags *src);
+MADRIP_API madrip_status madrip_tags_set(madrip_tags *tags, const char *key,
+                                         const char *value, madrip_error *err);
+/** Add one more value for @p key, after the ones it has; errors as
+ * madrip_tags_set()'s, and MADRIP_ERR_INVALID_ARGUMENT for a NULL
+ * @p value. */
+MADRIP_API madrip_status madrip_tags_add(madrip_tags *tags, const char *key,
+                                         const char *value, madrip_error *err);
+/** Set every key @p src has to its values there, keeping the others.
+ * Errors: MADRIP_ERR_NO_MEMORY. */
+MADRIP_API madrip_status madrip_tags_merge(madrip_tags *tags,
+                                           const madrip_tags *src,
+                                           madrip_error *err);
 
 /** The first value of @p key, or NULL. */
 MADRIP_API const char *madrip_tags_get(const madrip_tags *tags,

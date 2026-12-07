@@ -174,11 +174,9 @@ bool madrip_gain_to_tags(const madrip_gain *gain, bool album, bool true_peak,
     const char *peak_key = album ? "REPLAYGAIN_ALBUM_PEAK"
                                  : "REPLAYGAIN_TRACK_PEAK";
     if (!gain->valid)
-        return madrip_tags_set(tags, gain_key, NULL) &&
-               madrip_tags_set(tags, peak_key, NULL);
+        return tags_set(tags, gain_key, NULL) && tags_set(tags, peak_key, NULL);
     char g[32], p[32];
     snprintf(g, sizeof(g), "%.2f dB", gain->gain);
     snprintf(p, sizeof(p), "%.6f", true_peak ? gain->true_peak : gain->peak);
-    return madrip_tags_set(tags, gain_key, g) &&
-           madrip_tags_set(tags, peak_key, p);
+    return tags_set(tags, gain_key, g) && tags_set(tags, peak_key, p);
 }

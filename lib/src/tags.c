@@ -39,7 +39,7 @@ void madrip_tags_free(madrip_tags *tags)
 madrip_tags *madrip_tags_copy(const madrip_tags *tags)
 {
     madrip_tags *copy = madrip_tags_new();
-    if (copy && tags && !madrip_tags_merge(copy, tags)) {
+    if (copy && tags && madrip_tags_merge(copy, tags, NULL) != MADRIP_OK) {
         madrip_tags_free(copy);
         return NULL;
     }
@@ -47,23 +47,40 @@ madrip_tags *madrip_tags_copy(const madrip_tags *tags)
 }
 
 /* Vorbis comment field names: 0x20 to 0x7D, without '='. */
-static char *normalize_key(const char *key)
+static bool valid_key(const char *key)
 {
     if (!key || !*key)
-        return NULL;
-    size_t n = strlen(key);
-    char *k = malloc(n + 1);
-    if (!k)
-        return NULL;
-    for (size_t i = 0; i <= n; i++) {
-        char c = key[i];
-        if (i < n && (c < 0x20 || c > 0x7D || c == '=')) {
-            free(k);
-            return NULL;
-        }
-        k[i] = c >= 'a' && c <= 'z' ? (char)(c - 'a' + 'A') : c;
-    }
+        return false;
+    for (const char *c = key; *c; c++)
+        if (*c < 0x20 || *c > 0x7D || *c == '=')
+            return false;
+    return true;
+}
+
+/* @key, valid_key(), in upper case: malloc'd, or NULL out of memory. */
+static char *normalize_key(const char *key)
+{
+    char *k = madrip_strdup(key);
+    for (char *c = k; c && *c; c++)
+        if (*c >= 'a' && *c <= 'z')
+            *c = (char)(*c - 'a' + 'A');
     return k;
+}
+
+/* @key normalized in *@k, or why not. */
+static madrip_status key_of(const madrip_tags *tags, const char *key, char **k,
+                            madrip_error *err)
+{
+    if (!tags)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no tags");
+    if (!valid_key(key))
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "\"%s\" is not a tag's name: printable "
+                                "ASCII, without '='",
+                                key ? key : "(null)");
+    if (!(*k = normalize_key(key)))
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    return MADRIP_OK;
 }
 
 static void remove_key(madrip_tags *tags, const char *key)
@@ -99,47 +116,58 @@ static bool append(madrip_tags *tags, char *key, const char *value)
     return true;
 }
 
-bool madrip_tags_set(madrip_tags *tags, const char *key, const char *value)
+madrip_status madrip_tags_set(madrip_tags *tags, const char *key,
+                              const char *value, madrip_error *err)
 {
-    char *k = tags ? normalize_key(key) : NULL;
-    if (!k)
-        return false;
+    char *k;
+    madrip_status st = key_of(tags, key, &k, err);
+    if (st != MADRIP_OK)
+        return st;
     remove_key(tags, k);
     if (!value) {
         free(k);
-        return true;
-    }
-    if (!append(tags, k, value)) {
+    } else if (!append(tags, k, value)) {
         free(k);
-        return false;
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     }
-    return true;
+    madrip_clear_error(err);
+    return MADRIP_OK;
 }
 
-bool madrip_tags_add(madrip_tags *tags, const char *key, const char *value)
+madrip_status madrip_tags_add(madrip_tags *tags, const char *key,
+                              const char *value, madrip_error *err)
 {
-    char *k = tags && value ? normalize_key(key) : NULL;
-    if (!k)
-        return false;
+    if (!value)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no value to add");
+    char *k;
+    madrip_status st = key_of(tags, key, &k, err);
+    if (st != MADRIP_OK)
+        return st;
     if (!append(tags, k, value)) {
         free(k);
-        return false;
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     }
-    return true;
+    madrip_clear_error(err);
+    return MADRIP_OK;
 }
 
-bool madrip_tags_merge(madrip_tags *tags, const madrip_tags *src)
+madrip_status madrip_tags_merge(madrip_tags *tags, const madrip_tags *src,
+                                madrip_error *err)
 {
     if (!tags || !src)
-        return false;
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no tags");
     /* Drop the keys src has first, so that its multiple values survive. */
     for (size_t i = 0; i < src->count; i++)
         remove_key(tags, src->entries[i].key);
-    for (size_t i = 0; i < src->count; i++)
-        if (!madrip_tags_add(tags, src->entries[i].key,
-                             src->entries[i].value))
-            return false;
-    return true;
+    for (size_t i = 0; i < src->count; i++) {
+        madrip_status st = madrip_tags_add(tags, src->entries[i].key,
+                                           src->entries[i].value, err);
+        if (st != MADRIP_OK)
+            return st;
+    }
+    madrip_clear_error(err);
+    return MADRIP_OK;
 }
 
 const char *madrip_tags_get(const madrip_tags *tags, const char *key)

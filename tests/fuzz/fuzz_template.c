@@ -16,10 +16,10 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     madrip_tags *tags = madrip_tags_new();
     madrip_error err;
     if (text && tags && (t = madrip_template_parse(text, &err))) {
-        madrip_tags_set(tags, "ARTIST", "Some Artist");
-        madrip_tags_set(tags, "TITLE", "A Title: With / Slashes");
-        madrip_tags_set(tags, "TRACKNUMBER", "7");
-        madrip_tags_set(tags, "DATE", "1999-02-03");
+        madrip_tags_set(tags, "ARTIST", "Some Artist", NULL);
+        madrip_tags_set(tags, "TITLE", "A Title: With / Slashes", NULL);
+        madrip_tags_set(tags, "TRACKNUMBER", "7", NULL);
+        madrip_tags_set(tags, "DATE", "1999-02-03", NULL);
         char *out = NULL;
         if (madrip_template_format(t, tags, &out, &err) == MADRIP_OK)
             madrip_free(out);

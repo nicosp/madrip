@@ -79,7 +79,7 @@ int main(int argc, char **argv)
                 if (!eq)
                     continue;
                 *eq = '\0';
-                if (!madrip_tags_add(tags, line, eq + 1)) {
+                if (madrip_tags_add(tags, line, eq + 1, NULL) != MADRIP_OK) {
                     fprintf(stderr, "bad tag: %s\n", line);
                     free(text);
                     goto out;
@@ -103,7 +103,7 @@ int main(int argc, char **argv)
             goto out;
         }
         *eq = '\0';
-        if (!madrip_tags_add(tags, argv[i], eq + 1)) {
+        if (madrip_tags_add(tags, argv[i], eq + 1, NULL) != MADRIP_OK) {
             fprintf(stderr, "bad tag: %s\n", argv[i]);
             goto out;
         }

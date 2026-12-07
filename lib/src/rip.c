@@ -1038,7 +1038,7 @@ static madrip_status checked_copy(const madrip_tags *tags, madrip_tags **out,
                                       "out of memory")
                    : madrip_vocab_check(key, value, spelt, strlen(value) + 1,
                                         err);
-        if (st == MADRIP_OK && !madrip_tags_add(copy, key, spelt))
+        if (st == MADRIP_OK && !tags_add(copy, key, spelt))
             st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
         free(spelt);
         if (st != MADRIP_OK) {
@@ -1094,9 +1094,9 @@ static bool apply_edits(madrip_tags *tags, const madrip_tags *edits)
     const char *key, *value;
     bool ok = true;
     for (size_t i = 0; ok && madrip_tags_at(edits, i, &key, &value); i++)
-        ok = *value ? madrip_tags_add(values, key, value)
-                    : madrip_tags_set(tags, key, NULL) || true;
-    ok = ok && madrip_tags_merge(tags, values);
+        ok = *value ? tags_add(values, key, value)
+                    : tags_set(tags, key, NULL) || true;
+    ok = ok && tags_merge(tags, values);
     madrip_tags_free(values);
     return ok;
 }
@@ -1113,25 +1113,25 @@ static madrip_tags *track_tags(const madrip_rip *r, const madrip_track *t)
     char number[16], total[16];
     snprintf(number, sizeof(number), "%d", t->number);
     snprintf(total, sizeof(total), "%d", r->audio_count);
-    bool ok = madrip_tags_set(tags, "TRACKNUMBER", number) &&
-              madrip_tags_set(tags, "TRACKTOTAL", total);
+    bool ok = tags_set(tags, "TRACKNUMBER", number) &&
+              tags_set(tags, "TRACKTOTAL", total);
     /* The MCN is the release's UPC/EAN barcode. */
     if (ok && r->toc.mcn[0])
-        ok = madrip_tags_set(tags, "BARCODE", r->toc.mcn);
+        ok = tags_set(tags, "BARCODE", r->toc.mcn);
     /* The release's metadata over what the disc says... */
     if (ok && r->release) {
-        ok = madrip_tags_merge(tags, madrip_release_album_tags(r->release));
+        ok = tags_merge(tags, madrip_release_album_tags(r->release));
         const madrip_tags *track = madrip_release_track_tags(r->release,
                                                              t->number);
         if (ok && track)
-            ok = madrip_tags_merge(tags, track);
+            ok = tags_merge(tags, track);
     }
     /* ...except the ISRC, which the disc gives for this very pressing... */
     if (ok && t->isrc[0])
-        ok = madrip_tags_set(tags, "ISRC", t->isrc);
+        ok = tags_set(tags, "ISRC", t->isrc);
     /* ...then the options'; and the caller's over everything. */
     if (ok && r->o.tags)
-        ok = madrip_tags_merge(tags, r->o.tags);
+        ok = tags_merge(tags, r->o.tags);
     if (ok)
         ok = apply_edits(tags, r->album_edits) &&
              apply_edits(tags, r->track_edits[t->number]);
@@ -1662,7 +1662,7 @@ static bool add_naming_tags(const madrip_rip *r, madrip_tags *tags)
     if (madrip_tags_get(tags, "MUSICBRAINZ_DISCID") ||
         madrip_disc_ids_compute(&r->toc, &ids, &e) != MADRIP_OK)
         return true;
-    return madrip_tags_set(tags, "MUSICBRAINZ_DISCID", ids.musicbrainz);
+    return tags_set(tags, "MUSICBRAINZ_DISCID", ids.musicbrainz);
 }
 
 /* Format @i's file for a track tagged @tags, from the naming template. */
@@ -1685,8 +1685,8 @@ static madrip_status track_path(const madrip_rip *r, size_t i,
         codec[k] = (char)toupper((unsigned char)enc->name[k]);
     codec[k] = '\0';
     madrip_tags *naming_tags = madrip_tags_copy(tags);
-    if (!naming_tags || !madrip_tags_set(naming_tags, "CODEC", codec) ||
-        !madrip_tags_set(naming_tags, "FORMAT", codec) ||
+    if (!naming_tags || !tags_set(naming_tags, "CODEC", codec) ||
+        !tags_set(naming_tags, "FORMAT", codec) ||
         !add_naming_tags(r, naming_tags)) {
         madrip_tags_free(naming_tags);
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
@@ -2171,7 +2171,7 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
     if (!(done->tags = track_tags(r, t)))
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     if (n == 0 && !madrip_tags_get(done->tags, "TITLE") &&
-        !madrip_tags_set(done->tags, "TITLE", "Hidden track"))
+        !tags_set(done->tags, "TITLE", "Hidden track"))
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     r->ripped_count++; /* from here on, madrip_rip_free() frees it */
 
@@ -2944,11 +2944,11 @@ static madrip_tags *album_tags(const madrip_rip *r)
     madrip_tags *tags = madrip_tags_new();
     bool ok = tags != NULL;
     if (ok && r->toc.mcn[0])
-        ok = madrip_tags_set(tags, "BARCODE", r->toc.mcn);
+        ok = tags_set(tags, "BARCODE", r->toc.mcn);
     if (ok && r->release)
-        ok = madrip_tags_merge(tags, madrip_release_album_tags(r->release));
+        ok = tags_merge(tags, madrip_release_album_tags(r->release));
     if (ok && r->o.tags)
-        ok = madrip_tags_merge(tags, r->o.tags);
+        ok = tags_merge(tags, r->o.tags);
     if (ok)
         ok = apply_edits(tags, r->album_edits);
     if (!ok) {
@@ -3749,8 +3749,8 @@ static char *album_dir(const madrip_rip *r)
     codec[k] = '\0';
     char *name = NULL;
     madrip_error e;
-    if (!madrip_tags_set(tags, "CODEC", codec) ||
-        !madrip_tags_set(tags, "FORMAT", codec) || !add_naming_tags(r, tags) ||
+    if (!tags_set(tags, "CODEC", codec) || !tags_set(tags, "FORMAT", codec) ||
+        !add_naming_tags(r, tags) ||
         madrip_template_path(r->naming, tags, &name, &e) != MADRIP_OK) {
         madrip_tags_free(tags);
         return madrip_strdup(r->dirs[0]);
@@ -4193,7 +4193,7 @@ static madrip_status check_unwritten(madrip_rip *r, const bool *chosen,
             }
             madrip_tags *tags = track_tags(r, t);
             if (tags && n == 0 && !madrip_tags_get(tags, "TITLE") &&
-                !madrip_tags_set(tags, "TITLE", "Hidden track")) {
+                !tags_set(tags, "TITLE", "Hidden track")) {
                 madrip_tags_free(tags);
                 tags = NULL;
             }

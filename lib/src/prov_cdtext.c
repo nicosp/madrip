@@ -93,7 +93,7 @@ static bool add(madrip_tags *tags, const char *key, const char *value,
         return true;
     *found = true;
     char *fixed = image ? undo_latin1(value) : NULL;
-    bool ok = madrip_tags_set(tags, key, fixed ? fixed : value);
+    bool ok = tags_set(tags, key, fixed ? fixed : value);
     free(fixed);
     return ok;
 }
@@ -177,7 +177,7 @@ static madrip_status cdtext_lookup(void *settings, const madrip_lookup *l,
         /* A track without a performer is by the album's. */
         if (ok && track_found && !madrip_tags_get(tags, "ARTIST") &&
             album_artist && *album_artist)
-            ok = madrip_tags_set(tags, "ARTIST", album_artist);
+            ok = tags_set(tags, "ARTIST", album_artist);
         found = found || track_found;
     }
     if (!ok)

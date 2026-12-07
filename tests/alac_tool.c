@@ -42,7 +42,7 @@ static int encode(const char *in_path, const char *out_path, size_t chunk)
     int16_t *buf = malloc(chunk * 4);
     madrip_error err;
     madrip_tags *tags = madrip_tags_new();
-    madrip_tags_add(tags, "TITLE", "alac_tool");
+    madrip_tags_add(tags, "TITLE", "alac_tool", NULL);
     madrip_status st = e->open(stream, NULL, out, tags, NULL, 0, &err);
     size_t n;
     while (st == MADRIP_OK && (n = fread(buf, 4, chunk, in)) > 0)

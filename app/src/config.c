@@ -1140,11 +1140,10 @@ madrip_status madrip_config_check_value(madrip_ctx *ctx, const char *section,
         if (!tags)
             return app_error(err, MADRIP_ERR_NO_MEMORY,
                                     "out of memory");
-        bool ok = madrip_tags_add(tags, key, value);
+        st = madrip_tags_add(tags, key, value, err);
         madrip_tags_free(tags);
-        if (!ok)
-            return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                    "\"%s\" is not a tag's name", key);
+        if (st != MADRIP_OK)
+            return st;
         /* MusicBrainz's vocabulary, for the tags that have one. */
         madrip_error e;
         if (madrip_vocab_check(key, value, NULL, 0, &e) != MADRIP_OK) {

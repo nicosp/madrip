@@ -360,7 +360,7 @@ static void test_whole(madrip_ctx *ctx)
     o.offset_auto = false;
     o.offset = 0;
     madrip_tags *tags = madrip_tags_new();
-    madrip_tags_set(tags, "ALBUM", "Given");
+    madrip_tags_set(tags, "ALBUM", "Given", NULL);
     o.tags = tags;
     madrip_rip_callbacks cb;
     madrip_rip_callbacks_init(&cb);
@@ -425,7 +425,7 @@ static void test_kept(madrip_ctx *ctx)
     o.providers = "none";
     o.overwrite = false;
     madrip_tags *tags = madrip_tags_new();
-    madrip_tags_set(tags, "ALBUM", "Given");
+    madrip_tags_set(tags, "ALBUM", "Given", NULL);
     o.tags = tags;
     madrip_rip_callbacks cb;
     madrip_rip_callbacks_init(&cb);
@@ -685,9 +685,9 @@ static void test_edits(madrip_ctx *ctx)
 
     madrip_tags *album = madrip_tags_new(), *two = madrip_tags_new(),
                 *three = madrip_tags_new();
-    madrip_tags_set(album, "ALBUM", "Edited Album");
-    madrip_tags_set(two, "TITLE", "Edited Two");
-    madrip_tags_set(three, "TITLE", ""); /* out */
+    madrip_tags_set(album, "ALBUM", "Edited Album", NULL);
+    madrip_tags_set(two, "TITLE", "Edited Two", NULL);
+    madrip_tags_set(three, "TITLE", "", NULL); /* out */
     CHECK_OK(madrip_rip_set_album_tags(rip, album, &err), err);
     CHECK_OK(madrip_rip_set_track_tags(rip, 2, two, &err), err);
     CHECK_OK(madrip_rip_set_track_tags(rip, 3, three, &err), err);
@@ -732,7 +732,7 @@ static void test_set_options(madrip_ctx *ctx)
     CHECK_OK(madrip_rip_open(rip, &err), err);
     CHECK_OK(madrip_rip_lookup(rip, &err), err);
     madrip_tags *two = madrip_tags_new();
-    madrip_tags_set(two, "TITLE", "Edited Two");
+    madrip_tags_set(two, "TITLE", "Edited Two", NULL);
     CHECK_OK(madrip_rip_set_track_tags(rip, 2, two, &err), err);
     madrip_tags_free(two);
 

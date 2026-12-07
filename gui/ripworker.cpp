@@ -417,9 +417,9 @@ static madrip_tags *to_tags(const QMap<QString, QString> &edits)
         for (const QString &value : values) {
             QByteArray v = value.trimmed().toUtf8();
             if (first)
-                madrip_tags_set(t, k.constData(), v.constData());
+                madrip_tags_set(t, k.constData(), v.constData(), NULL);
             else if (!v.isEmpty())
-                madrip_tags_add(t, k.constData(), v.constData());
+                madrip_tags_add(t, k.constData(), v.constData(), NULL);
             first = false;
         }
     }

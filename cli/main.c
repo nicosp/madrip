@@ -1318,10 +1318,10 @@ static int set_track_tags(const struct options *o, madrip_rip *rip)
             ret = EXIT_FAILURE;
             break;
         }
-        if (!madrip_tags_add(by_track[n], key, eq + 1)) {
-            fprintf(stderr, "madrip: --track-tag %s: \"%s\" is not a tag's "
-                            "name\n", s, key);
-            ret = EXIT_USAGE;
+        madrip_error e;
+        if (madrip_tags_add(by_track[n], key, eq + 1, &e) != MADRIP_OK) {
+            fprintf(stderr, "madrip: --track-tag %s: %s\n", s, e.message);
+            ret = e.status == MADRIP_ERR_NO_MEMORY ? EXIT_FAILURE : EXIT_USAGE;
         }
     }
     madrip_error err;
@@ -2342,9 +2342,11 @@ static int run(int argc, char **argv, struct options *o)
             }
             memcpy(key, v, n);
             key[n] = '\0';
-            if (!madrip_tags_add(o->tags, key, eq + 1)) {
-                fprintf(stderr, "madrip: bad tag \"%s\"\n", v);
-                return EXIT_USAGE;
+            madrip_error e;
+            if (madrip_tags_add(o->tags, key, eq + 1, &e) != MADRIP_OK) {
+                fprintf(stderr, "madrip: -T %s: %s\n", v, e.message);
+                return e.status == MADRIP_ERR_NO_MEMORY ? EXIT_FAILURE
+                                                        : EXIT_USAGE;
             }
         } else if (take(argc, argv, &i, "-p", "--paranoia", &v)) {
             if (!parse_level(v, &o->paranoia)) {

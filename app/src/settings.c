@@ -81,9 +81,9 @@ static bool rebuild_tags(madrip_settings *s)
     for (size_t i = 0;
          ok && madrip_config_entry(s->file, "tags", i, &key, &value, NULL);
          i++)
-        ok = madrip_tags_add(t, key, value);
+        ok = madrip_tags_add(t, key, value, NULL) == MADRIP_OK;
     if (ok && s->added)
-        ok = madrip_tags_merge(t, s->added);
+        ok = madrip_tags_merge(t, s->added, NULL) == MADRIP_OK;
     if (!ok) {
         madrip_tags_free(t);
         return false;
@@ -241,7 +241,8 @@ bool madrip_settings_add_tag(madrip_settings *s, const char *key,
         return false;
     if (!s->added && !(s->added = madrip_tags_new()))
         return false;
-    return madrip_tags_add(s->added, key, value) && rebuild_tags(s);
+    return madrip_tags_add(s->added, key, value, NULL) == MADRIP_OK &&
+           rebuild_tags(s);
 }
 
 const char *madrip_settings_get(const madrip_settings *s,

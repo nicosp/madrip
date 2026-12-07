@@ -70,16 +70,16 @@ static void bad(const char *tmpl, const char *where)
 int main(void)
 {
     tags = madrip_tags_new();
-    madrip_tags_set(tags, "TITLE", "Mr Z.");
-    madrip_tags_set(tags, "ARTIST", "Five");
-    madrip_tags_set(tags, "ALBUM", "Invincible");
-    madrip_tags_set(tags, "TRACKNUMBER", "7");
-    madrip_tags_set(tags, "TRACKTOTAL", "12");
-    madrip_tags_set(tags, "DISCNUMBER", "1");
-    madrip_tags_set(tags, "DISCTOTAL", "1");
-    madrip_tags_set(tags, "DATE", "1999-11-08");
-    madrip_tags_add(tags, "GENRE", "Pop");
-    madrip_tags_add(tags, "GENRE", "Dance");
+    madrip_tags_set(tags, "TITLE", "Mr Z.", NULL);
+    madrip_tags_set(tags, "ARTIST", "Five", NULL);
+    madrip_tags_set(tags, "ALBUM", "Invincible", NULL);
+    madrip_tags_set(tags, "TRACKNUMBER", "7", NULL);
+    madrip_tags_set(tags, "TRACKTOTAL", "12", NULL);
+    madrip_tags_set(tags, "DISCNUMBER", "1", NULL);
+    madrip_tags_set(tags, "DISCTOTAL", "1", NULL);
+    madrip_tags_set(tags, "DATE", "1999-11-08", NULL);
+    madrip_tags_add(tags, "GENRE", "Pop", NULL);
+    madrip_tags_add(tags, "GENRE", "Dance", NULL);
 
     /* Fields. */
     TEXT("%title%", "Mr Z.");
@@ -90,12 +90,12 @@ int main(void)
     TEXT("%comment%", "?");
     /* %album artist% falls back to the artist; %artist% to the album's. */
     TEXT("%album artist%", "Five");
-    madrip_tags_set(tags, "ALBUMARTIST", "Various Artists");
+    madrip_tags_set(tags, "ALBUMARTIST", "Various Artists", NULL);
     TEXT("%album artist% / %artist%", "Various Artists / Five");
-    madrip_tags_set(tags, "ARTIST", NULL);
+    madrip_tags_set(tags, "ARTIST", NULL, NULL);
     TEXT("%artist%", "Various Artists");
-    madrip_tags_set(tags, "ARTIST", "Five");
-    madrip_tags_set(tags, "ALBUMARTIST", NULL);
+    madrip_tags_set(tags, "ARTIST", "Five", NULL);
+    madrip_tags_set(tags, "ALBUMARTIST", NULL, NULL);
 
     /* [...] keeps what is inside only if a field in it was found. */
     TEXT("[%comment% - ]%title%", "Mr Z.");
@@ -173,16 +173,16 @@ int main(void)
 
     /* Paths: the template's '/' separates; a value's does not. */
     PATH(MADRIP_TEMPLATE_DEFAULT, "Five/Invincible/07 - Mr Z");
-    madrip_tags_set(tags, "DISCTOTAL", "2");
-    madrip_tags_set(tags, "DISCNUMBER", "2");
+    madrip_tags_set(tags, "DISCTOTAL", "2", NULL);
+    madrip_tags_set(tags, "DISCNUMBER", "2", NULL);
     PATH(MADRIP_TEMPLATE_DEFAULT, "Five/Invincible/2-07 - Mr Z");
     /* A disc no database knows: its disc ID tells it from another. */
     {
         madrip_tags *known = tags;
         tags = madrip_tags_new();
-        madrip_tags_set(tags, "TRACKNUMBER", "7");
+        madrip_tags_set(tags, "TRACKNUMBER", "7", NULL);
         madrip_tags_set(tags, "MUSICBRAINZ_DISCID",
-                        "KG.NY06lnFMeS7Ks1mw0UPzgJX4-");
+                        "KG.NY06lnFMeS7Ks1mw0UPzgJX4-", NULL);
         PATH(MADRIP_TEMPLATE_DEFAULT, "Unknown Artist/Unknown Album "
                                       "[KG.NY06lnFMeS7Ks1mw0UPzgJX4-]/07");
         PATH(MADRIP_TEMPLATE_ALBUM_DEFAULT,
@@ -190,13 +190,13 @@ int main(void)
         madrip_tags_free(tags);
         tags = known;
     }
-    madrip_tags_set(tags, "TITLE", "AC/DC: \"Back\" <in> Black?");
+    madrip_tags_set(tags, "TITLE", "AC/DC: \"Back\" <in> Black?", NULL);
     PATH("%artist%/%title%", "Five/AC_DC_ _Back_ _in_ Black_");
-    madrip_tags_set(tags, "ALBUM", "..");
+    madrip_tags_set(tags, "ALBUM", "..", NULL);
     PATH("%album%/x", "_/x");
-    madrip_tags_set(tags, "ALBUM", " spaced. ");
+    madrip_tags_set(tags, "ALBUM", " spaced. ", NULL);
     PATH("%album%\\x", "spaced/x");
-    madrip_tags_set(tags, "ALBUM", "con");
+    madrip_tags_set(tags, "ALBUM", "con", NULL);
     PATH("%album%/nul.txt/com1/COM0/lpt9x", "_con/_nul.txt/_com1/COM0/lpt9x");
     PATH("a//b/", "a/b");
     PATH("", "_");
@@ -206,7 +206,7 @@ int main(void)
     char long_title[400];
     memset(long_title, 'x', 199);
     strcpy(long_title + 199, "\xc3\xa9yyy");
-    madrip_tags_set(tags, "TITLE", long_title);
+    madrip_tags_set(tags, "TITLE", long_title, NULL);
     madrip_error err;
     madrip_template *t = NULL;
     char *got = NULL;

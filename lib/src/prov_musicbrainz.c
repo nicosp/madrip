@@ -135,12 +135,12 @@ static const cJSON *children(const cJSON *array)
 
 static bool set(madrip_tags *t, const char *key, const char *value)
 {
-    return !value || madrip_tags_set(t, key, value);
+    return !value || tags_set(t, key, value);
 }
 
 static bool add(madrip_tags *t, const char *key, const char *value)
 {
-    return !value || madrip_tags_add(t, key, value);
+    return !value || tags_add(t, key, value);
 }
 
 static char *lower(const char *s)
@@ -157,8 +157,7 @@ static bool set_lower(madrip_tags *t, const char *key, const char *value,
     if (!value)
         return true;
     char *l = lower(value);
-    bool ok = l && (multi ? madrip_tags_add(t, key, l)
-                          : madrip_tags_set(t, key, l));
+    bool ok = l && (multi ? tags_add(t, key, l) : tags_set(t, key, l));
     free(l);
     return ok;
 }
