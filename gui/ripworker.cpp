@@ -432,6 +432,11 @@ void RipWorker::rip(const QVector<int> &tracks, const TagEdits &edits)
         emit failed(tr("Read the disc first."), false);
         return;
     }
+    /* None, a NULL list, would be every track to the library. */
+    if (tracks.isEmpty()) {
+        emit failed(tr("Choose the tracks to rip."), false);
+        return;
+    }
     madrip_error e;
     madrip_tags *album = to_tags(edits.album);
     madrip_rip_set_album_tags(rip_, album, &e);
@@ -443,12 +448,9 @@ void RipWorker::rip(const QVector<int> &tracks, const TagEdits &edits)
         madrip_tags_free(t);
     }
     stop_ = false;
-    bool selected[MADRIP_MAX_TRACKS + 1] = {};
-    for (int n : tracks)
-        if (n >= 1 && n <= MADRIP_MAX_TRACKS)
-            selected[n] = true;
     madrip_error err;
-    madrip_status st = madrip_rip_run(rip_, selected, &err);
+    madrip_status st = madrip_rip_run(rip_, tracks.constData(),
+                                      static_cast<size_t>(tracks.size()), &err);
     /* An offset found from the disc: for the window to keep, once the
      * session, which points into the settings, is let go. */
     madrip_rip_summary found;

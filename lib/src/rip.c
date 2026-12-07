@@ -4492,7 +4492,7 @@ static madrip_status repair_rip(madrip_rip *r, bool whole, madrip_error *err)
     return write_reports(r, whole, err);
 }
 
-madrip_status madrip_rip_run(madrip_rip *r, const bool *selected,
+madrip_status madrip_rip_run(madrip_rip *r, const int *tracks, size_t count,
                              madrip_error *err)
 {
     if (!r)
@@ -4505,19 +4505,29 @@ madrip_status madrip_rip_run(madrip_rip *r, const bool *selected,
 
     /* What is refused before anything is read leaves the session to run
      * again: another selection, or overwrite set. */
+    if (!tracks != !count)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no tracks to rip: NULL and 0 for all");
     bool chosen[MADRIP_MAX_TRACKS + 1] = {false};
-    int count = 0;
+    for (size_t i = 0; i < count; i++) {
+        if (tracks[i] < 1 || tracks[i] > MADRIP_MAX_TRACKS)
+            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                    "track %d is not on the disc", tracks[i]);
+        chosen[tracks[i]] = true;
+    }
+    int audio_chosen = 0;
     for (int n = 1; n <= MADRIP_MAX_TRACKS; n++) {
         const madrip_track *t = madrip_toc_track(&r->toc, n);
         bool data = r->o.data_tracks != MADRIP_DATA_NONE;
-        chosen[n] = selected ? selected[n] : t && (t->audio || data);
+        if (!tracks)
+            chosen[n] = t && (t->audio || data);
         if (chosen[n] && (!t || (!t->audio && !data)))
             return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                     "track %d is %s", n,
                                     t ? "a data track, which data tracks "
                                         "raw or iso keeps"
                                       : "not on the disc");
-        count += chosen[n] && t->audio;
+        audio_chosen += chosen[n] && t->audio;
         if (r->o.single_file && t && t->audio && !chosen[n])
             return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                     "one file holds the whole disc: track "
@@ -4526,7 +4536,7 @@ madrip_status madrip_rip_run(madrip_rip *r, const bool *selected,
     if (r->audio_count == 0)
         return madrip_set_error(err, MADRIP_ERR_NOT_AUDIO,
                                 "no audio tracks to rip");
-    if (r->to_stdout && !r->o.test && count > 1 && !r->o.single_file &&
+    if (r->to_stdout && !r->o.test && audio_chosen > 1 && !r->o.single_file &&
         strcmp(madrip_output_encoder(r->outputs[0])->name, "pcm") != 0)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "standard output takes one %s track, or "

@@ -1471,6 +1471,8 @@ static int rip_disc(struct options *o, const char *device)
 
     /* -t, checked before the lookup makes anyone wait. */
     bool selected[MADRIP_MAX_TRACKS + 1] = {false};
+    int tracks[MADRIP_MAX_TRACKS];
+    size_t track_count = 0;
     if (o->tracks) {
         const madrip_toc *toc = madrip_rip_toc(rip);
         if (!parse_tracks(o->tracks, selected)) {
@@ -1489,6 +1491,8 @@ static int rip_disc(struct options *o, const char *device)
                 madrip_rip_free(rip);
                 return EXIT_USAGE;
             }
+            if (selected[n])
+                tracks[track_count++] = n;
         }
     }
 
@@ -1522,7 +1526,8 @@ static int rip_disc(struct options *o, const char *device)
         _setmode(_fileno(stdout), _O_BINARY);
 #endif
     if (st == MADRIP_OK)
-        st = madrip_rip_run(rip, o->tracks ? selected : NULL, &err);
+        st =
+            madrip_rip_run(rip, track_count ? tracks : NULL, track_count, &err);
     if (report.show && report.last_percent >= 0)
         fprintf(stderr, "\r");
     /* An offset found from this disc, the drive not in AccurateRip's

@@ -265,9 +265,8 @@ static void test_copied(madrip_ctx *ctx)
     if (!rip)
         return;
     CHECK_OK(madrip_rip_open(rip, &err), err);
-    bool selected[MADRIP_MAX_TRACKS + 1] = {false};
-    selected[1] = true;
-    CHECK_OK(madrip_rip_run(rip, selected, &err), err);
+    const int selected[] = {1};
+    CHECK_OK(madrip_rip_run(rip, selected, 1, &err), err);
     CHECK(exists("rip-work/copied/pcm/01.pcm"));
     CHECK(exists("rip-work/copied/wav/01.wav"));
     madrip_rip_free(rip);
@@ -294,7 +293,7 @@ static void test_some(madrip_ctx *ctx)
         return;
     CHECK(madrip_rip_toc(rip) == NULL);
     /* Out of order: no disc open yet. */
-    CHECK(madrip_rip_run(rip, NULL, &err) == MADRIP_ERR_STATE);
+    CHECK(madrip_rip_run(rip, NULL, 0, &err) == MADRIP_ERR_STATE);
     CHECK(madrip_rip_lookup(rip, &err) == MADRIP_ERR_STATE);
     CHECK_OK(madrip_rip_open(rip, &err), err);
     CHECK(madrip_rip_open(rip, &err) == MADRIP_ERR_STATE);
@@ -311,9 +310,8 @@ static void test_some(madrip_ctx *ctx)
     CHECK(madrip_rip_chosen(rip) == NULL);
     CHECK_OK(madrip_rip_choose(rip, 0, &err), err);
 
-    bool selected[MADRIP_MAX_TRACKS + 1] = {false};
-    selected[2] = true;
-    CHECK_OK(madrip_rip_run(rip, selected, &err), err);
+    const int selected[] = {2};
+    CHECK_OK(madrip_rip_run(rip, selected, 1, &err), err);
     CHECK(s.done_count == 1 && s.done_tracks[0] == 2);
     CHECK(s.progress > 0 && s.progress_track == 2);
     CHECK(s.last_total > 0 && s.last_done == s.last_total);
@@ -343,7 +341,7 @@ static void test_some(madrip_ctx *ctx)
     CHECK(log && strstr(log, "pcm, wav (wav:tags=false, wav:tags=true)\n"));
     free(log);
     /* Again: the last run's results go, not added to. */
-    CHECK_OK(madrip_rip_run(rip, selected, &err), err);
+    CHECK_OK(madrip_rip_run(rip, selected, 1, &err), err);
     madrip_rip_summary_get(rip, &sum, NULL);
     CHECK(sum.tracks == 1 && sum.exact == 1 && sum.ok);
     CHECK(madrip_rip_track_at(rip, 1) == NULL);
@@ -374,17 +372,32 @@ static void test_whole(madrip_ctx *ctx)
         CHECK_OK(madrip_rip_open(rip, &err), err);
         CHECK_OK(madrip_rip_lookup(rip, &err), err);
         CHECK(madrip_rip_release_count(rip) == 0);
-        /* A track not on the disc. */
-        bool selected[MADRIP_MAX_TRACKS + 1] = {false};
-        selected[4] = true;
-        CHECK(madrip_rip_run(rip, selected, &err) ==
+        /* A track not on the disc, or no track a disc has; no tracks,
+         * or a count without them. */
+        const int selected[] = {4}, none[] = {0}, past[] = {100};
+        CHECK(madrip_rip_run(rip, selected, 1, &err) ==
               MADRIP_ERR_INVALID_ARGUMENT);
+        CHECK(strstr(err.message, "track 4 is not on the disc") != NULL);
+        CHECK(madrip_rip_run(rip, none, 1, &err) ==
+              MADRIP_ERR_INVALID_ARGUMENT);
+        CHECK(madrip_rip_run(rip, past, 1, &err) ==
+              MADRIP_ERR_INVALID_ARGUMENT);
+        CHECK(madrip_rip_run(rip, selected, 0, &err) ==
+              MADRIP_ERR_INVALID_ARGUMENT);
+        CHECK(madrip_rip_run(rip, NULL, 2, &err) ==
+              MADRIP_ERR_INVALID_ARGUMENT);
+        /* Twice, and out of order: tracks 1 and 2, once each. */
+        const int twice[] = {2, 1, 2};
+        CHECK_OK(madrip_rip_run(rip, twice, 3, &err), err);
+        madrip_rip_summary sum;
+        madrip_rip_summary_get(rip, &sum, NULL);
+        CHECK(sum.tracks == 2);
         madrip_rip_free(rip);
     }
     CHECK_NEW(rip, madrip_rip_new(ctx, &o, &cb, &err), err);
     if (rip) {
         CHECK_OK(madrip_rip_open(rip, &err), err);
-        CHECK_OK(madrip_rip_run(rip, NULL, &err), err);
+        CHECK_OK(madrip_rip_run(rip, NULL, 0, &err), err);
         madrip_rip_summary sum;
         madrip_rip_summary_get(rip, &sum, NULL);
         CHECK(sum.tracks == 3 && sum.exact == 3);
@@ -422,14 +435,14 @@ static void test_kept(madrip_ctx *ctx)
     CHECK_NEW(rip, madrip_rip_new(ctx, &o, &cb, &err), err);
     if (rip) {
         CHECK_OK(madrip_rip_open(rip, &err), err);
-        CHECK(madrip_rip_run(rip, NULL, &err) == MADRIP_ERR_EXISTS);
+        CHECK(madrip_rip_run(rip, NULL, 0, &err) == MADRIP_ERR_EXISTS);
         CHECK(strstr(err.message, "rip-work/whole/01.pcm is there already "
                                   "(and 3 more of the rip's files)"));
         CHECK(s.progress == 0);
         /* Refused before reading: the session runs again, overwriting. */
         o.overwrite = true;
         CHECK_OK(madrip_rip_set_options(rip, &o, &err), err);
-        CHECK_OK(madrip_rip_run(rip, NULL, &err), err);
+        CHECK_OK(madrip_rip_run(rip, NULL, 0, &err), err);
         CHECK(s.progress > 0);
         madrip_rip_free(rip);
     }
@@ -439,7 +452,7 @@ static void test_kept(madrip_ctx *ctx)
     CHECK_NEW(rip, madrip_rip_new(ctx, &o, &cb, &err), err);
     if (rip) {
         CHECK_OK(madrip_rip_open(rip, &err), err);
-        CHECK(madrip_rip_run(rip, NULL, &err) == MADRIP_ERR_EXISTS);
+        CHECK(madrip_rip_run(rip, NULL, 0, &err) == MADRIP_ERR_EXISTS);
         CHECK(strstr(err.message, "rip-work/whole/Unknown Artist - "
                                   "Given.log is there already: "));
         madrip_rip_free(rip);
@@ -449,7 +462,7 @@ static void test_kept(madrip_ctx *ctx)
     CHECK_NEW(rip, madrip_rip_new(ctx, &o, &cb, &err), err);
     if (rip) {
         CHECK_OK(madrip_rip_open(rip, &err), err);
-        CHECK(madrip_rip_run(rip, NULL, &err) == MADRIP_ERR_EXISTS);
+        CHECK(madrip_rip_run(rip, NULL, 0, &err) == MADRIP_ERR_EXISTS);
         madrip_rip_free(rip);
     }
     o.resume = false;
@@ -457,8 +470,7 @@ static void test_kept(madrip_ctx *ctx)
     /* Some tracks, named otherwise: only their log, named for them, is
      * there already. */
     o.single_file = false;
-    bool two[MADRIP_MAX_TRACKS + 1] = {false};
-    two[2] = true;
+    const int two[] = {2};
     for (int pass = 0; pass < 2; pass++) {
         o.naming = pass ? "b%tracknumber%" : "a%tracknumber%";
         o.overwrite = pass == 0;
@@ -467,9 +479,9 @@ static void test_kept(madrip_ctx *ctx)
             break;
         CHECK_OK(madrip_rip_open(rip, &err), err);
         if (pass == 0) {
-            CHECK_OK(madrip_rip_run(rip, two, &err), err);
+            CHECK_OK(madrip_rip_run(rip, two, 1, &err), err);
         } else {
-            CHECK(madrip_rip_run(rip, two, &err) == MADRIP_ERR_EXISTS);
+            CHECK(madrip_rip_run(rip, two, 1, &err) == MADRIP_ERR_EXISTS);
             CHECK(strstr(err.message, "rip-work/whole/Unknown Artist - Given "
                                       "(track 2).log is there already: "));
             CHECK(!exists("rip-work/whole/b02.pcm"));
@@ -504,7 +516,7 @@ static void test_cancel(madrip_ctx *ctx)
         if (by_call)
             s.cancel_rip = rip;
         CHECK_OK(madrip_rip_open(rip, &err), err);
-        CHECK(madrip_rip_run(rip, NULL, &err) == MADRIP_ERR_CANCELLED);
+        CHECK(madrip_rip_run(rip, NULL, 0, &err) == MADRIP_ERR_CANCELLED);
         CHECK(s.done_count == 0);
         CHECK(s.progress == 3);
         /* The track stopped has no files left. */
@@ -577,9 +589,8 @@ static void test_sizes(madrip_ctx *ctx)
     CHECK(madrip_rip_set_options(rip, &o, &err) == MADRIP_OK);
     o.size = 0;
     CHECK(madrip_rip_set_options(rip, &o, &err) == MADRIP_ERR_INVALID_ARGUMENT);
-    bool one[MADRIP_MAX_TRACKS + 1] = {false};
-    one[1] = true;
-    CHECK_OK(madrip_rip_run(rip, one, &err), err);
+    const int one[] = {1};
+    CHECK_OK(madrip_rip_run(rip, one, 1, &err), err);
 
     /* The summary: the first version's, as long as it is, and the
      * whole. */
@@ -632,7 +643,7 @@ static madrip_status rip_into(madrip_ctx *ctx, const char *dir)
     if (!rip)
         return MADRIP_OK;
     CHECK_OK(madrip_rip_open(rip, &err), err);
-    madrip_status st = madrip_rip_run(rip, NULL, &err);
+    madrip_status st = madrip_rip_run(rip, NULL, 0, &err);
     CHECK(st == err.status);
     madrip_rip_free(rip);
     return st;
@@ -686,7 +697,7 @@ static void test_edits(madrip_ctx *ctx)
     madrip_tags_free(two);
     madrip_tags_free(three);
 
-    CHECK_OK(madrip_rip_run(rip, NULL, &err), err);
+    CHECK_OK(madrip_rip_run(rip, NULL, 0, &err), err);
     CHECK(exists("rip-work/edited/01 - First.pcm"));
     CHECK(exists("rip-work/edited/02 - Edited Two.pcm"));
     CHECK(exists("rip-work/edited/03.pcm"));
@@ -739,7 +750,7 @@ static void test_set_options(madrip_ctx *ctx)
     o2.naming = "%tracknumber%[ - %title%]";
     o2.device = "elsewhere.cue"; /* ignored: the drive is open */
     CHECK_OK(madrip_rip_set_options(rip, &o2, &err), err);
-    CHECK_OK(madrip_rip_run(rip, NULL, &err), err);
+    CHECK_OK(madrip_rip_run(rip, NULL, 0, &err), err);
     CHECK(exists("rip-work/after/01 - First.wav"));
     CHECK(exists("rip-work/after/02 - Edited Two.wav"));
     CHECK(!exists("rip-work/before/01.pcm"));
@@ -762,7 +773,7 @@ static void test_then_rip(madrip_ctx *ctx)
         return;
     CHECK_OK(madrip_rip_open(rip, &err), err);
     CHECK_OK(madrip_rip_lookup(rip, &err), err);
-    CHECK_OK(madrip_rip_run(rip, NULL, &err), err);
+    CHECK_OK(madrip_rip_run(rip, NULL, 0, &err), err);
     madrip_rip_summary sum;
     madrip_rip_summary_get(rip, &sum, NULL);
     CHECK(sum.tracks == 3 && sum.ok);
@@ -770,7 +781,7 @@ static void test_then_rip(madrip_ctx *ctx)
 
     o.test = false;
     CHECK_OK(madrip_rip_set_options(rip, &o, &err), err);
-    CHECK_OK(madrip_rip_run(rip, NULL, &err), err);
+    CHECK_OK(madrip_rip_run(rip, NULL, 0, &err), err);
     madrip_rip_summary_get(rip, &sum, NULL);
     CHECK(sum.tracks == 3 && sum.ok);
     CHECK(exists("rip-work/tested/pcm/01.pcm"));
@@ -813,7 +824,7 @@ static void test_verify_methods(madrip_ctx *ctx)
     if (!rip)
         return;
     CHECK_OK(madrip_rip_open(rip, &err), err);
-    CHECK_OK(madrip_rip_run(rip, NULL, &err), err);
+    CHECK_OK(madrip_rip_run(rip, NULL, 0, &err), err);
     madrip_rip_summary sum;
     madrip_rip_summary_get(rip, &sum, NULL);
     CHECK(sum.tracks == 3 && sum.exact == 3 && sum.verified == 0 &&

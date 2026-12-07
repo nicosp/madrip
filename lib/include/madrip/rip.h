@@ -577,26 +577,29 @@ MADRIP_API madrip_status madrip_rip_set_track_tags(madrip_rip *rip,
                                                    madrip_error *err);
 
 /**
- * Rip: @p selected[n] for each track n to rip (MADRIP_MAX_TRACKS + 1 of
- * them), or NULL for every audio track.  The cue sheet needs the whole
- * audio session; the log is written whichever were ripped.  A track
- * read with sectors skipped does not stop the rip:
+ * Rip the @p count tracks numbered in @p tracks, in any order (one
+ * named twice is ripped once), or with @p tracks NULL and @p count 0,
+ * every audio track (and the data tracks, if
+ * madrip_rip_options.data_tracks keeps them).  The cue sheet needs the
+ * whole audio session; the log is written whichever were ripped.  A
+ * track read with sectors skipped does not stop the rip:
  * madrip_rip_summary_get() says how many were exact.  Errors:
- * MADRIP_ERR_INVALID_ARGUMENT for a track that is not an audio track of
- * the disc, MADRIP_ERR_EXISTS for files there already (without
- * madrip_rip_options.overwrite), MADRIP_ERR_CANCELLED,
- * and what reading, writing and the reports fail with.  Those refused
- * before anything is read (a selection not on the disc, files there
- * already) leave the session, and the last run's results, as they
- * were.  MADRIP_ERR_STATE before madrip_rip_open().
+ * MADRIP_ERR_INVALID_ARGUMENT for no tracks (@p count 0 with @p tracks
+ * not NULL, or the other way round), or a track that is not on the disc
+ * or is a data track not kept, MADRIP_ERR_EXISTS for files there already
+ * (without madrip_rip_options.overwrite), MADRIP_ERR_CANCELLED, and what
+ * reading, writing and the reports fail with.  Those refused before anything is
+ * read (a selection not on the disc, files there already) leave the session,
+ * and the last run's results, as they were.  MADRIP_ERR_STATE before
+ * madrip_rip_open().
  *
  * It may be called again, after any of these or a rip that succeeded:
  * with other tracks, or after madrip_rip_set_options().  The run before
  * is forgotten then: its tracks (madrip_rip_track_at()) and summary are
  * the new run's.
  */
-MADRIP_API madrip_status madrip_rip_run(madrip_rip *rip, const bool *selected,
-                                        madrip_error *err);
+MADRIP_API madrip_status madrip_rip_run(madrip_rip *rip, const int *tracks,
+                                        size_t count, madrip_error *err);
 
 /** Where a rip's read offset came from: madrip_rip_summary.offset_from. */
 typedef enum madrip_offset_from {
