@@ -1440,7 +1440,7 @@ struct progress {
     bool encode;
 };
 
-static void on_progress(void *opaque, int32_t done, int32_t total)
+static void on_progress(void *opaque, int64_t done, int64_t total)
 {
     const struct progress *p = opaque;
     const madrip_rip *r = p->r;

@@ -234,4 +234,15 @@ void shift_search_ar(const shift_capture *c, uint32_t v1,
 void shift_search_ctdb(const shift_capture *c, const madrip_ctdb *db,
                        int nth, shift_result *best);
 
+/* @progress, if not NULL, told of @done frames of @total: the frames
+ * counted unsigned, as the files' and checksums' are, the callback's
+ * signed (a CD's frames are far from either's limit). */
+static inline void madrip_frames_progress(madrip_progress_cb progress,
+                                          void *progress_data, uint64_t done,
+                                          uint64_t total)
+{
+    if (progress)
+        progress(progress_data, (int64_t)done, (int64_t)total);
+}
+
 #endif

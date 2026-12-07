@@ -195,8 +195,8 @@ static int feed(void *opaque, const int16_t *samples, size_t frames)
         pos = b;
     }
     p->pos = end;
-    if (p->o->progress)
-        p->o->progress(p->o->progress_data, p->pos, p->total);
+    madrip_frames_progress(p->o->progress, p->o->progress_data, p->pos,
+                           p->total);
     return 0;
 }
 

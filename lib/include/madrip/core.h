@@ -409,12 +409,14 @@ typedef int (*madrip_pcm_sink)(void *callback_data, const int16_t *samples,
                                size_t frames);
 
 /**
- * Called after each sector with the sectors read so far and in all.  It
- * only reports: an operation is cancelled through its madrip_cancel_cb,
- * as every operation is.
+ * How far an operation is: @p done of @p total, in the unit it documents
+ * (sectors for a read, frames for madrip_verify_files() and
+ * madrip_repair_files(), tracks for pregap detection).  It only
+ * reports: an operation is cancelled through its madrip_cancel_cb, as
+ * every operation is.
  */
-typedef void (*madrip_progress_cb)(void *callback_data, int32_t done,
-                                   int32_t total);
+typedef void (*madrip_progress_cb)(void *callback_data, int64_t done,
+                                   int64_t total);
 
 /**
  * Polled while an operation runs (after each sector read, during a

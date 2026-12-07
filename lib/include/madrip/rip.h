@@ -277,8 +277,8 @@ typedef struct madrip_rip_callbacks {
     void *callback_data; /**< what each callback is called with */
     /** How far @p track is: its reads, then writing its files.  NULL for
      * none. */
-    void (*progress)(void *callback_data, int track, int32_t done,
-                     int32_t total);
+    void (*progress)(void *callback_data, int track, int64_t done,
+                     int64_t total);
     /** Polled throughout (each sector read, each network request): true
      * stops what the session is doing with MADRIP_ERR_CANCELLED.  NULL
      * for never; madrip_rip_cancel() stops it too. */

@@ -119,7 +119,7 @@ private slots:
     void releaseChosen(int item);
 
     void onDiscRead(const DiscInfo &disc);
-    void onProgress(int track, int done, int total);
+    void onProgress(int track, qint64 done, qint64 total);
     void onMessage(int level, const QString &text);
     void onTrackDone(const TrackResult &track);
     void onRipped(const QString &summary, bool exact);

@@ -141,7 +141,7 @@ signals:
      * off). */
     void cover(const QByteArray &image);
     void discRead(const DiscInfo &disc);
-    void progress(int track, int done, int total);
+    void progress(int track, qint64 done, qint64 total);
     void message(int level, const QString &text);
     void trackDone(const TrackResult &track);
     void ripped(const QString &summary, bool exact);
@@ -161,13 +161,13 @@ signals:
     void runAfter(const QString &command, const QStringList &environment);
 
 private:
-  static void onProgress(void *opaque, int track, int32_t done,
-                         int32_t total);
+  static void onProgress(void *opaque, int track, int64_t done,
+                         int64_t total);
   static bool onCancelled(void *opaque);
   static void onMessage(void *opaque, madrip_log_level level,
                         const char *text);
   static void onTrackDone(void *opaque, const madrip_rip_track *track);
-  static void onFilesProgress(void *opaque, uint64_t done, uint64_t total);
+  static void onFilesProgress(void *opaque, int64_t done, int64_t total);
   /* The settings' verify methods and servers, or false and failed. */
   bool checkOptions(madrip_rip_options *o);
 

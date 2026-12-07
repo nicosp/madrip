@@ -1593,23 +1593,22 @@ void MainWindow::showAbout()
     AboutDialog(this).exec();
 }
 
-void MainWindow::onProgress(int track, int done, int total)
+void MainWindow::onProgress(int track, qint64 done, qint64 total)
 {
     if (track < 0) {
         /* Verify or Repair: the files read, in thousandths. */
-        progress_->setValue(total > 0 ? done * 1000 / total : 0);
+        progress_->setValue(total > 0 ? static_cast<int>(done * 1000 / total)
+                                      : 0);
         return;
     }
     int row = rowOf(track);
     if (row < 0 || total <= 0)
         return;
     /* Its reads, then writing its files: each its share of total. */
-    table_->item(row, Status)->setText(
-        tr("Ripping %1%").arg(static_cast<int>(qint64(done) * 100 / total)));
+    table_->item(row, Status)->setText(tr("Ripping %1%").arg(static_cast<int>(done * 100 / total)));
     if (ripSectors_ <= 0)
         return;
-    qint64 sectors = doneSectors_ + qint64(done) * disc_.tracks[row].sectors /
-                                        total;
+    qint64 sectors = doneSectors_ + done * disc_.tracks[row].sectors / total;
     progress_->setValue(static_cast<int>(sectors * 1000 / ripSectors_));
     /* The status bar: which track, how far the whole rip is, and, once
        there is enough to go on, about how long it has left. */

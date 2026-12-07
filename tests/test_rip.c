@@ -79,7 +79,7 @@ static unsigned char *disc; /* the image's audio */
 struct seen {
     int progress, done_tracks[8], done_count;
     int progress_track;
-    int32_t last_done, last_total;
+    int64_t last_done, last_total;
     int backwards; /* progress that went back within a track */
     int stop_after; /* progress calls before stopping; 0: never */
     /* With stop_after: madrip_rip_cancel() on it, not the callback. */
@@ -89,7 +89,7 @@ struct seen {
 
 static char *slurp_text(const char *path);
 
-static void on_progress(void *opaque, int track, int32_t done, int32_t total)
+static void on_progress(void *opaque, int track, int64_t done, int64_t total)
 {
     struct seen *s = opaque;
     s->progress++;

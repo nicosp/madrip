@@ -93,8 +93,8 @@ static int walk_feed(void *opaque, const int16_t *samples, size_t frames)
         w->sink(w->opaque, a, samples + 2 * (a - w->pos), (size_t)(b - a));
     w->pos += frames;
     w->done += frames;
-    if (w->o->progress)
-        w->o->progress(w->o->progress_data, w->done, w->total);
+    madrip_frames_progress(w->o->progress, w->o->progress_data, w->done,
+                           w->total);
     return 0;
 }
 

@@ -822,7 +822,7 @@ static const char *method_title(madrip_verify_method m)
     return m == MADRIP_VERIFY_ACCURATERIP ? "AccurateRip" : "the CTDB";
 }
 
-static void verify_progress(void *opaque, uint64_t done, uint64_t total)
+static void verify_progress(void *opaque, int64_t done, int64_t total)
 {
     const struct options *o = opaque;
     if (!o->quiet && total)
@@ -1221,11 +1221,11 @@ struct report {
     int last_percent;
 };
 
-static void rip_progress(void *opaque, int track, int32_t done, int32_t total)
+static void rip_progress(void *opaque, int track, int64_t done, int64_t total)
 {
     struct report *p = opaque;
     if (p->show) {
-        int percent = total ? (int)((int64_t)done * 100 / total) : 100;
+        int percent = total ? (int)(done * 100 / total) : 100;
         if (track != p->track || percent != p->last_percent) {
             fprintf(stderr, "\rTrack %02d: %3d%%", track, percent);
             p->track = track;
