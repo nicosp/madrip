@@ -112,7 +112,8 @@ void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
 {
     TrackResult r;
     r.number = t->number;
-    r.exact = t->stats->skips == 0;
+    r.good = t->result == MADRIP_TRACK_VERIFIED ||
+             t->result == MADRIP_TRACK_UNVERIFIED;
     if (t->is_data) {
         r.status = t->extracted
                        ? RipWorker::tr("Files copied out: %n", nullptr,

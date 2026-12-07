@@ -134,6 +134,8 @@ static void on_done(void *opaque, const madrip_rip_track *t)
         s->done_tracks[s->done_count++] = t->number;
     CHECK(t->path_count == 2);
     CHECK(t->stats->skips == 0);
+    /* No database asked: exact, and nothing to vouch for it. */
+    CHECK(t->exact && t->result == MADRIP_TRACK_UNVERIFIED);
 }
 
 static void options(madrip_rip_options *o, struct seen *s, const char *dir)
@@ -804,7 +806,7 @@ static void test_verify_methods(madrip_ctx *ctx)
     madrip_rip_summary sum;
     madrip_rip_summary_get(rip, &sum, NULL);
     CHECK(sum.tracks == 3 && sum.exact == 3 && sum.verified == 0 &&
-          sum.unverified == 0 && sum.contradicted == 0);
+          sum.unverified == 0 && sum.contradicted == 0 && sum.ok);
     CHECK(s.backwards == 0);
     CHECK(s.last_done == s.last_total);
     madrip_rip_free(rip);

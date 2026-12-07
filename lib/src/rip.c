@@ -1296,7 +1296,24 @@ static bool verifies_by(const madrip_rip *r, madrip_verify_method m)
 /* Read without sectors skipped. */
 static bool track_exact(const madrip_rip_track *d)
 {
+    if (d->is_data)
+        return d->data.edc_errors == 0;
     return d->stats->skips == 0 && !d->secure_unresolved;
+}
+
+/* Set what @d came to from the rest of it: before the caller is told of
+ * it, and again whenever it changes (a repair). */
+static void settle_track(madrip_rip_track *d)
+{
+    d->exact = track_exact(d);
+    if (!d->exact)
+        d->result = MADRIP_TRACK_INEXACT;
+    else if (d->verified)
+        d->result = MADRIP_TRACK_VERIFIED;
+    else if (d->contradicted)
+        d->result = MADRIP_TRACK_CONTRADICTED;
+    else
+        d->result = MADRIP_TRACK_UNVERIFIED;
 }
 
 /* Keeps the last @size frames of what it is given, or the first. */
@@ -1943,6 +1960,7 @@ static madrip_status finish_kept(madrip_rip *r, int n, const madrip_track *t,
         "track %d: kept from the rip before: its files are there, their "
         "audio as the databases' rips",
         n);
+    settle_track(pub);
     if (r->cb.track_done)
         r->cb.track_done(r->cb.opaque, pub);
     return MADRIP_OK;
@@ -2581,6 +2599,7 @@ static madrip_status write_track(madrip_rip *r, struct ripped *done,
         track_read_free(use);
         if ((st = verify_track(r, n, t, pub, err)) != MADRIP_OK)
             return st;
+        settle_track(pub);
         if (r->cb.track_done)
             r->cb.track_done(r->cb.opaque, pub);
         return MADRIP_OK;
@@ -2680,6 +2699,7 @@ static madrip_status write_track(madrip_rip *r, struct ripped *done,
             "back the same and were skipped: the rip "
             "is not exact",
             n, pub->stats->skips);
+    settle_track(pub);
     if (r->cb.track_done)
         r->cb.track_done(r->cb.opaque, pub);
     return MADRIP_OK;
@@ -3662,6 +3682,7 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
         say(r, MADRIP_LOG_INFO, "track %d: its last %d sectors are run-out, "
                                 "not user data: left out of the ISO",
             n, (int)d->pub.data.left_out);
+    settle_track(&d->pub);
     if (r->cb.track_done)
         r->cb.track_done(r->cb.opaque, &d->pub);
     return MADRIP_OK;
@@ -4247,6 +4268,7 @@ static madrip_status repair_rip(madrip_rip *r, bool whole, madrip_error *err)
         r->cap_track = -1; /* its samples as read are not the files' */
         verify_track(r, pub->number, madrip_toc_track(&r->toc, pub->number),
                      pub, err);
+        settle_track(pub);
         r->repaired++;
         say(r, pub->verified ? MADRIP_LOG_INFO : MADRIP_LOG_WARNING,
             "track %d: %llu samples repaired from the CTDB's parity data%s",
@@ -4492,6 +4514,7 @@ madrip_status madrip_rip_summary_get_sized(const madrip_rip *r,
     s->unverified = r->unverified;
     s->contradicted = r->contradicted;
     s->repaired = r->repaired;
+    s->ok = s->exact == s->tracks && !s->contradicted && !s->data_misread;
     madrip_sized_out(summary, size, s, sizeof(*s));
     madrip_clear_error(err);
     return MADRIP_OK;

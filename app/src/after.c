@@ -93,10 +93,7 @@ char **madrip_after_environment(const madrip_rip *rip)
     if (!rip || madrip_rip_summary_get(rip, &sum, &err) != MADRIP_OK)
         return NULL;
     struct env e = {NULL, 0, 0, false};
-    env_int(&e, "MADRIP_EXIT",
-            sum.exact < sum.tracks || sum.contradicted || sum.data_misread
-                ? 3
-                : 0);
+    env_int(&e, "MADRIP_EXIT", sum.ok ? 0 : 3);
 
     const char *log = sum.log_path ? sum.log_path : "";
     char *dir = sum.log_path ? dir_of(sum.log_path) : app_strdup("");

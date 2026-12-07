@@ -1575,9 +1575,7 @@ static int rip_disc(struct options *o, const char *device)
     madrip_rip_free(rip);
     if (keep)
         save_drive_offset(o, &found_drive, found.offset);
-    return sum.exact < sum.tracks || sum.contradicted || sum.data_misread
-               ? EXIT_INEXACT
-               : EXIT_SUCCESS;
+    return sum.ok ? EXIT_SUCCESS : EXIT_INEXACT;
 }
 
 static int cmd_rip(struct options *o)

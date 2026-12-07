@@ -115,6 +115,25 @@ MADRIP_API madrip_status madrip_verify_parse(const char *list,
                                              madrip_verify_method *methods,
                                              int *count, madrip_error *err);
 
+/** What a track's rip came to, all things considered
+ * (madrip_rip_track.result): what a caller shows, and what decides
+ * whether the rip is good (madrip_rip_summary.ok). */
+typedef enum madrip_track_result {
+    /** A database vouches for it (madrip_rip_track.verified_by): the
+     * audio is as other people's rips of the disc. */
+    MADRIP_TRACK_VERIFIED,
+    /** Read exactly, as far as madrip can tell, but no database vouches
+     * for it: none knows the track, or none was asked.  A data track read
+     * without errors is this too. */
+    MADRIP_TRACK_UNVERIFIED,
+    /** Read exactly, as far as madrip can tell, but a database knows the
+     * track and none of its rips matches: a sign of a misread. */
+    MADRIP_TRACK_CONTRADICTED,
+    /** Not exact: sectors skipped, its reads never agreeing as often as
+     * asked, or (a data track) sectors not as their EDC says. */
+    MADRIP_TRACK_INEXACT,
+} madrip_track_result;
+
 /** A track ripped, for madrip_rip_callbacks.track_done and
  * madrip_rip_track_at(). */
 typedef struct madrip_rip_track {
@@ -222,6 +241,13 @@ typedef struct madrip_rip_track {
      * (madrip_rip_options.repair); its checksums are the repaired
      * audio's. */
     uint64_t repaired_samples;
+    /** What it came to: the fields above, weighed as the summary and the
+     * log weigh them.  Use it rather than working it out. */
+    madrip_track_result result;
+    /** Read exactly: no sector skipped, its reads agreeing as often as
+     * asked; for a data track, every sector as its EDC says.  Not exact
+     * is MADRIP_TRACK_INEXACT. */
+    bool exact;
 } madrip_rip_track;
 
 /** What a session tells its caller as it goes, for madrip_rip_new():
@@ -591,6 +617,10 @@ typedef struct madrip_rip_summary {
     madrip_offset_from offset_from; /**< where offset came from */
     /** Tracks repaired from the CTDB's parity data as the rip ended. */
     int repaired;
+    /** The rip is good: every track exact, none contradicted by a
+     * database, every data track read without errors.  The command line's
+     * exit status and the "after" hooks' MADRIP_EXIT say the same. */
+    bool ok;
 } madrip_rip_summary;
 
 /**

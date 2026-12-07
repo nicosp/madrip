@@ -1649,9 +1649,7 @@ void MainWindow::onTrackDone(const TrackResult &track)
     QTableWidgetItem *status = table_->item(row, Status);
     status->setText(track.status);
     status->setToolTip(track.paths.join(QLatin1Char('\n')));
-    status->setForeground(track.exact && !track.status.startsWith(tr("No match"))
-                              ? palette().text()
-                              : QBrush(Qt::red));
+    status->setForeground(track.good ? palette().text() : QBrush(Qt::red));
 }
 
 void MainWindow::onRipped(const QString &summary, bool exact)

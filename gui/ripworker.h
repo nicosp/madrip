@@ -55,7 +55,9 @@ struct DiscInfo {
 
 struct TrackResult {
     int number = 0;
-    bool exact = true;
+    /* Verified, or exact with no database to say otherwise: shown as
+     * usual; else (inexact, or contradicted) in red. */
+    bool good = true;
     QString status; /* "Accurate (38 + 29 of 69)", say */
     QStringList paths;
 };
