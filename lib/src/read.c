@@ -282,39 +282,43 @@ static bool read_again(madrip_drive *drive, sector_reader rd, void *opaque,
  * time: MADRIP_TEST_FLAKY=LSN:COUNT:READS[:c2] makes plain reads of
  * sectors [LSN, LSN + COUNT) come back wrong, otherwise each time, their
  * first READS times (and flagged by C2, with :c2), as a worn disc's
- * might. */
+ * might.  Each drive opened counts its own reads: a drive is used from
+ * one thread at a time, so they need no lock. */
+void madrip_drive_flaky_init(madrip_drive *drive)
+{
+    const char *v = drive->is_image ? getenv("MADRIP_TEST_FLAKY") : NULL;
+    long a, b, c;
+    char flag[4] = "";
+    if (!v || sscanf(v, "%ld:%ld:%ld:%3s", &a, &b, &c, flag) < 3 || a < 0 ||
+        a > INT32_MAX || b <= 0 || b >= 100000 || c < 0 || c > INT32_MAX)
+        return;
+    struct madrip_flaky *f = calloc(1, sizeof(*f));
+    if (!f || !(f->done = calloc((size_t)b, sizeof(*f->done)))) {
+        free(f);
+        return;
+    }
+    f->first = (int32_t)a;
+    f->count = (int32_t)b;
+    f->reads = (int32_t)c;
+    f->c2 = strcmp(flag, "c2") == 0;
+    drive->flaky = f;
+}
+
 static void test_flaky(madrip_drive *drive, int16_t *samples, int32_t lsn,
                        int32_t n, madrip_read_stats *stats)
 {
-    static int32_t first = -1, count, reads, *done;
-    static bool c2, parsed;
-    if (!drive->is_image)
-        return;
-    if (!parsed) {
-        parsed = true;
-        const char *v = getenv("MADRIP_TEST_FLAKY");
-        long a, b, c;
-        char flag[4] = "";
-        if (v && sscanf(v, "%ld:%ld:%ld:%3s", &a, &b, &c, flag) >= 3 &&
-            a >= 0 && b > 0 && b < 100000 && c >= 0 &&
-            (done = calloc((size_t)b, sizeof(*done)))) {
-            first = (int32_t)a;
-            count = (int32_t)b;
-            reads = (int32_t)c;
-            c2 = strcmp(flag, "c2") == 0;
-        }
-    }
-    if (first < 0)
+    struct madrip_flaky *f = drive->flaky;
+    if (!f)
         return;
     for (int32_t i = 0; i < n; i++) {
-        int32_t k = lsn + i - first;
-        if (k < 0 || k >= count || done[k] >= reads)
+        int32_t k = lsn + i - f->first;
+        if (k < 0 || k >= f->count || f->done[k] >= f->reads)
             continue;
-        done[k]++;
+        f->done[k]++;
         int16_t *s = samples + (size_t)i * SAMPLES_PER_SECTOR;
         for (int j = 0; j < SAMPLES_PER_SECTOR; j++)
-            s[j] = (int16_t)(s[j] ^ (7 * done[k] + j % 5 + 1));
-        if (c2) {
+            s[j] = (int16_t)(s[j] ^ (7 * f->done[k] + j % 5 + 1));
+        if (f->c2) {
             int64_t at = (int64_t)lsn + i - drive->c2_map_first;
             if (drive->c2_map && at >= 0 && at < drive->c2_map_count)
                 drive->c2_map[at] = 1;

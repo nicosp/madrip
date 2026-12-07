@@ -63,10 +63,21 @@ struct madrip_drive {
     unsigned char *c2_map;
     int64_t c2_map_first;
     int32_t c2_map_count;
+    /* MADRIP_TEST_FLAKY's, for the tests: an image's sectors [first,
+     * first + count) read wrong their first reads times, done[i] so far
+     * for each.  NULL when it is not set. */
+    struct madrip_flaky {
+        int32_t first, count, reads, *done;
+        bool c2;
+    } *flaky;
 };
 
 /* Mark in @map the sectors from @first, @count of them, that plain reads
  * with C2 pointers find flagged, until called with NULL. */
+/* @drive's MADRIP_TEST_FLAKY (see read.c), for an image when the
+ * environment has it: drive->flaky, which madrip_drive_close() frees. */
+void madrip_drive_flaky_init(madrip_drive *drive);
+
 void madrip_drive_c2_map(madrip_drive *drive, unsigned char *map, int64_t first,
                          int32_t count);
 

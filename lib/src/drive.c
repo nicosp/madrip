@@ -181,6 +181,7 @@ static madrip_drive *drive_open_in(madrip_ctx *ctx, const char *device,
         d->is_image = false;
         break;
     }
+    madrip_drive_flaky_init(d);
     if (!d->is_image && (d->system_max = system_max_bytes(d->device)) &&
         d->system_max < (long)MADRIP_DEFAULT_READ_SECTORS * MADRIP_SECTOR_BYTES)
         madrip_log(ctx, MADRIP_LOG_INFO,
@@ -209,6 +210,9 @@ static void drive_close_in(madrip_drive *drive)
     if (drive->cdda)
         cdio_cddap_close_no_free_cdio(drive->cdda);
     cdio_destroy(drive->cdio);
+    if (drive->flaky)
+        free(drive->flaky->done);
+    free(drive->flaky);
     free(drive->device);
     free(drive);
 }
