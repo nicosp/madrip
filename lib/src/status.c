@@ -35,6 +35,8 @@ const char *madrip_status_string(madrip_status status)
         return "cannot write";
     case MADRIP_ERR_EXISTS:
         return "a file is there already";
+    case MADRIP_ERR_STATE:
+        return "not now: called out of order";
     }
     return "unknown error";
 }

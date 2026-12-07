@@ -228,10 +228,11 @@ void TestGui::readAndRip()
     QVERIFY(w.grab().save(QStringLiteral("gui-work/window.png")));
 }
 
-/* Test: the tracks read and checked, nothing written; the session spent,
- * so Rip needs the disc read again. */
+/* Test: the tracks read and checked, nothing written; then Rip, with the
+ * session kept, rips them. */
 void TestGui::testDisc()
 {
+    QDir(QStringLiteral("gui-work/test-rips")).removeRecursively();
     QString conf = QStringLiteral("gui-work/test.conf");
     writeFile(conf, "[output]\n"
                     "format = flac\n"
@@ -262,9 +263,8 @@ void TestGui::testDisc()
                  QStringLiteral("3 of 3 tracks read exactly; nothing was "
                                 "written")),
              qPrintable(w.statusBar()->currentMessage()));
-    QVERIFY(w.statusBar()->currentMessage().contains(
-        QStringLiteral("Refresh reads the disc again")));
-    QVERIFY(!rip->isEnabled() && !test->isEnabled());
+    /* The session is kept: it rips without reading the disc again. */
+    QVERIFY(rip->isEnabled() && test->isEnabled());
     QVERIFY(table->item(0, 6)->text().startsWith(QStringLiteral("Not "
                                                                 "verified")));
     QDir out(QStringLiteral("gui-work/test-rips"));
@@ -272,9 +272,14 @@ void TestGui::testDisc()
                                             QDir::NoDotAndDotDot | QDir::Hidden)
                                   .isEmpty(),
              qPrintable(out.entryList().join(QLatin1Char(' '))));
-    /* Read again, it rips. */
-    read->trigger();
-    QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
+    rip->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(
+        w.statusBar()->currentMessage().startsWith(QStringLiteral("Done")),
+        60000);
+    QVERIFY2(w.statusBar()->currentMessage().contains(
+                 QStringLiteral("3 of 3 tracks read exactly")),
+             qPrintable(w.statusBar()->currentMessage()));
+    QVERIFY(!out.entryList(QDir::AllEntries | QDir::NoDotAndDotDot).isEmpty());
 }
 
 void TestGui::settingsKeepTheFile()

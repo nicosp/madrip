@@ -295,8 +295,11 @@ static void test_some(madrip_ctx *ctx)
         return;
     CHECK(s.configured == 2);
     CHECK(madrip_rip_toc(rip) == NULL);
-    CHECK(madrip_rip_run(rip, NULL, &err) == MADRIP_ERR_INVALID_ARGUMENT);
+    /* Out of order: no disc open yet. */
+    CHECK(madrip_rip_run(rip, NULL, &err) == MADRIP_ERR_STATE);
+    CHECK(madrip_rip_lookup(rip, &err) == MADRIP_ERR_STATE);
     CHECK_OK(madrip_rip_open(rip, &err), err);
+    CHECK(madrip_rip_open(rip, &err) == MADRIP_ERR_STATE);
     const madrip_toc *toc = madrip_rip_toc(rip);
     CHECK(toc && toc->track_count == 3);
     CHECK(madrip_rip_drive(rip) != NULL);
@@ -338,8 +341,11 @@ static void test_some(madrip_ctx *ctx)
                                     "a disc image needs none") == 0);
     CHECK(sum.album_gain && !sum.cue_sheet);
     CHECK(sum.log_path && exists(sum.log_path));
-    /* Once. */
-    CHECK(madrip_rip_run(rip, selected, &err) == MADRIP_ERR_INVALID_ARGUMENT);
+    /* Again: the last run's results go, not added to. */
+    CHECK_OK(madrip_rip_run(rip, selected, &err), err);
+    madrip_rip_summary_get(rip, &sum, NULL);
+    CHECK(sum.tracks == 1 && sum.exact == 1 && sum.ok);
+    CHECK(madrip_rip_track_at(rip, 1) == NULL);
     madrip_rip_free(rip);
 }
 
@@ -769,9 +775,8 @@ static void test_edits(madrip_ctx *ctx)
           strstr(sheet, "TRACK 02 AUDIO\r\n    TITLE \"Edited Two\""));
     CHECK(sheet && !strstr(sheet, "TITLE \"Third\""));
     free(sheet);
-    /* After the rip, too late. */
-    CHECK(madrip_rip_set_album_tags(rip, NULL, &err) ==
-          MADRIP_ERR_INVALID_ARGUMENT);
+    /* After the rip, for the next. */
+    CHECK_OK(madrip_rip_set_album_tags(rip, NULL, &err), err);
     madrip_rip_free(rip);
 }
 
@@ -813,8 +818,38 @@ static void test_set_options(madrip_ctx *ctx)
     CHECK(exists("rip-work/after/01 - First.wav"));
     CHECK(exists("rip-work/after/02 - Edited Two.wav"));
     CHECK(!exists("rip-work/before/01.pcm"));
-    CHECK(madrip_rip_set_options(rip, &o2, &err) ==
-          MADRIP_ERR_INVALID_ARGUMENT);
+    madrip_rip_free(rip);
+}
+
+/* A test, then the rip, in one session: the disc is read and looked up
+ * once. */
+static void test_then_rip(madrip_ctx *ctx)
+{
+    madrip_error err;
+    madrip_rip_options o;
+    options(&o, "rip-work/tested");
+    o.test = true;
+    remove("rip-work/tested/pcm/01.pcm"); /* the last time's */
+    remove("rip-work/tested/wav/03.wav");
+    madrip_rip *rip = NULL;
+    CHECK_NEW(rip, madrip_rip_new(ctx, &o, NULL, &err), err);
+    if (!rip)
+        return;
+    CHECK_OK(madrip_rip_open(rip, &err), err);
+    CHECK_OK(madrip_rip_lookup(rip, &err), err);
+    CHECK_OK(madrip_rip_run(rip, NULL, &err), err);
+    madrip_rip_summary sum;
+    madrip_rip_summary_get(rip, &sum, NULL);
+    CHECK(sum.tracks == 3 && sum.ok);
+    CHECK(!exists("rip-work/tested/pcm/01.pcm"));
+
+    o.test = false;
+    CHECK_OK(madrip_rip_set_options(rip, &o, &err), err);
+    CHECK_OK(madrip_rip_run(rip, NULL, &err), err);
+    madrip_rip_summary_get(rip, &sum, NULL);
+    CHECK(sum.tracks == 3 && sum.ok);
+    CHECK(exists("rip-work/tested/pcm/01.pcm"));
+    CHECK(exists("rip-work/tested/wav/03.wav"));
     madrip_rip_free(rip);
 }
 
@@ -893,6 +928,7 @@ int main(int argc, char **argv)
     test_unwritable(ctx);
     test_sizes(ctx);
     test_set_options(ctx);
+    test_then_rip(ctx);
     test_verify_methods(ctx);
     madrip_ctx_free(ctx);
     free(disc);

@@ -20,9 +20,14 @@
  *    the album's ReplayGain tagged; the cue sheet and the log written
  *    next to the first track of each format.
  *
+ * A session may run again: a test (madrip_rip_options.test), then
+ * madrip_rip_set_options() and the rip, reads the disc and asks the
+ * providers once.  A call made out of this order (a lookup before the
+ * disc is open, say) fails with MADRIP_ERR_STATE.
+ *
  * Nothing is printed: what happens goes to the callbacks.  The calls
  * block, so a window makes them on a thread of its own; a session is not
- * shared between threads.
+ * shared between threads, but for madrip_rip_cancel().
  */
 
 #ifndef MADRIP_RIP_H
@@ -497,15 +502,14 @@ MADRIP_API void madrip_rip_free(madrip_rip *rip);
 MADRIP_API void madrip_rip_cancel(madrip_rip *rip);
 
 /**
- * Change a session's options before it rips: the settings changed, the
- * disc did not.  What it has read and found (the TOC, the releases, the
- * one chosen, the tags set) stays; the formats are set up anew.  The
- * device is not changed (the drive is open): @p options' is ignored.
+ * Change a session's options, before it rips or between runs: the
+ * settings changed, the disc did not.  What it has read and found (the TOC, the
+ * releases, the one chosen, the tags set) stays; the formats are set up anew.
+ * The device is not changed (the drive is open): @p options' is ignored.
  * @p options is copied, as madrip_rip_new()'s are.  On an error the
  * session is as it was.  The
  * providers are asked only by madrip_rip_lookup(): to ask new ones, call
- * it again.  MADRIP_ERR_INVALID_ARGUMENT once it has ripped, and as
- * madrip_rip_new() for the options.
+ * it again.  Fails as madrip_rip_new() does for the options.
  */
 MADRIP_API madrip_status madrip_rip_set_options(
     madrip_rip *rip, const madrip_rip_options *options, madrip_error *err);
@@ -564,7 +568,7 @@ MADRIP_API const char *madrip_rip_musicbrainz_url(const madrip_rip *rip);
  * track's, the cue sheet's and log's name's, and the disc's one file's;
  * for a track, that track's (0: what is before track 1).  A tag whose
  * value is "" is taken out.  @p tags is copied; NULL takes back what was
- * set.  Before madrip_rip_run().
+ * set.  For the runs after.
  */
 MADRIP_API madrip_status madrip_rip_set_album_tags(madrip_rip *rip,
                                                    const madrip_tags *tags,
@@ -587,8 +591,13 @@ MADRIP_API madrip_status madrip_rip_set_track_tags(madrip_rip *rip,
  * madrip_rip_options.overwrite), MADRIP_ERR_CANCELLED,
  * and what reading, writing and the reports fail with.  Those refused
  * before anything is read (a selection not on the disc, files there
- * already) leave the session to run again: with other tracks, or after
- * madrip_rip_set_options() with overwrite.
+ * already) leave the session, and the last run's results, as they
+ * were.  MADRIP_ERR_STATE before madrip_rip_open().
+ *
+ * It may be called again, after any of these or a rip that succeeded:
+ * with other tracks, or after madrip_rip_set_options().  The run before
+ * is forgotten then: its tracks (madrip_rip_track_at()) and summary are
+ * the new run's.
  */
 MADRIP_API madrip_status madrip_rip_run(madrip_rip *rip, const bool *selected,
                                         madrip_error *err);

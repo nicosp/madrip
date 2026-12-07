@@ -133,6 +133,8 @@ struct madrip_rip {
     /* MusicBrainz's page adding the disc, if it did not know its ID. */
     char musicbrainz_url[MADRIP_MUSICBRAINZ_URL_SIZE];
 
+    /* A run's, from here to image_tags: reset_run() frees and clears
+     * them, but for the drive's speed, for the session to run again. */
     bool ran;
     madrip_accuraterip *ar; /* NULL without AccurateRip */
     madrip_ctdb *ctdb;      /* NULL without the CTDB */
@@ -601,10 +603,6 @@ madrip_status madrip_rip_set_options(madrip_rip *r,
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no rip, or no options of a size madrip "
                                 "knows");
-    if (r->ran)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "the disc is ripped already: its options "
-                                "are past changing");
 #ifndef MADRIP_HAVE_ISO9660
     if (options->data_tracks == MADRIP_DATA_DIRECTORY)
         return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
@@ -676,10 +674,10 @@ madrip_status madrip_rip_set_options(madrip_rip *r,
     return MADRIP_OK;
 }
 
-void madrip_rip_free(madrip_rip *r)
+/* Free what a run made, and clear its state, for the session to run
+ * again: as madrip_rip_new() left it, but for the drive's speed. */
+static void reset_run(madrip_rip *r)
 {
-    if (!r)
-        return;
     for (int i = 0; i < r->ripped_count; i++) {
         track_read_free(&r->ripped[i].held);
         track_read_free(&r->ripped[i].base);
@@ -688,22 +686,12 @@ void madrip_rip_free(madrip_rip *r)
         for (size_t k = 0; k < MADRIP_RIP_MAX_FORMATS; k++)
             free(r->ripped[i].paths[k]);
     }
-    for (size_t i = 0; i < r->output_count; i++) {
-        madrip_output_free(r->outputs[i]);
-        free(r->dirs[i]);
-    }
-    for (size_t i = 0; i < r->list_count; i++)
-        madrip_releases_free(r->lists[i]);
-    madrip_releases_free(r->searched);
-    madrip_template_free(r->naming);
     madrip_accuraterip_free(r->ar);
     madrip_ctdb_free(r->ctdb);
     if (r->cap)
         shift_capture_free(r->cap);
     free(r->cap);
     madrip_replaygain_free(r->rg);
-    madrip_drive_close(r->drive);
-    free_strings(r->option_strings);
     free(r->log_path);
     free(r->cover);
     if (r->image)
@@ -713,6 +701,32 @@ void madrip_rip_free(madrip_rip *r)
     for (int i = 0; i < r->data_count; i++)
         free(r->data[i].paths[0]);
     madrip_tags_free(r->image_tags);
+
+    int speed_set = r->speed_set;
+    bool speed_warned = r->speed_warned;
+    memset(&r->ran, 0,
+           offsetof(madrip_rip, image_tags) + sizeof(r->image_tags) -
+               offsetof(madrip_rip, ran));
+    r->speed_set = speed_set;
+    r->speed_warned = speed_warned;
+    r->cap_track = -1;
+}
+
+void madrip_rip_free(madrip_rip *r)
+{
+    if (!r)
+        return;
+    reset_run(r);
+    for (size_t i = 0; i < r->output_count; i++) {
+        madrip_output_free(r->outputs[i]);
+        free(r->dirs[i]);
+    }
+    for (size_t i = 0; i < r->list_count; i++)
+        madrip_releases_free(r->lists[i]);
+    madrip_releases_free(r->searched);
+    madrip_template_free(r->naming);
+    madrip_drive_close(r->drive);
+    free_strings(r->option_strings);
     madrip_tags_free(r->album_edits);
     madrip_tags_free(r->option_tags);
     for (int i = 0; i <= MADRIP_MAX_TRACKS; i++)
@@ -730,7 +744,7 @@ madrip_status madrip_rip_open(madrip_rip *r, madrip_error *err)
     if (check_cancel(r, err) != MADRIP_OK)
         return MADRIP_ERR_CANCELLED;
     if (r->drive)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+        return madrip_set_error(err, MADRIP_ERR_STATE,
                                 "the disc is open already");
     madrip_error e;
     if (!(r->drive = madrip_drive_open(r->ctx, r->o.device, &e)))
@@ -828,9 +842,12 @@ madrip_status madrip_rip_search(madrip_rip *r, const char *artist,
 {
     if (found)
         *found = 0;
-    if (!r || !r->drive)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no disc to search for");
+    if (!r)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no rip");
+    if (!r->drive)
+        return madrip_set_error(err, MADRIP_ERR_STATE,
+                                "no disc to search for: madrip_rip_open() "
+                                "first");
     if (check_cancel(r, err) != MADRIP_OK)
         return MADRIP_ERR_CANCELLED;
     /* The first provider of the list that can search, and is built. */
@@ -878,9 +895,12 @@ madrip_status madrip_rip_search(madrip_rip *r, const char *artist,
 
 madrip_status madrip_rip_lookup(madrip_rip *r, madrip_error *err)
 {
-    if (!r || !r->drive)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no disc to look up");
+    if (!r)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no rip");
+    if (!r->drive)
+        return madrip_set_error(err, MADRIP_ERR_STATE,
+                                "no disc to look up: madrip_rip_open() "
+                                "first");
     if (check_cancel(r, err) != MADRIP_OK)
         return MADRIP_ERR_CANCELLED;
     for (size_t i = 0; i < r->list_count; i++)
@@ -1019,12 +1039,9 @@ static madrip_status checked_copy(const madrip_tags *tags, madrip_tags **out,
     return MADRIP_OK;
 }
 
-static madrip_status set_edits(madrip_rip *r, madrip_tags **slot,
-                               const madrip_tags *tags, madrip_error *err)
+static madrip_status set_edits(madrip_tags **slot, const madrip_tags *tags,
+                               madrip_error *err)
 {
-    if (r->ran)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "the rip has been run already");
     madrip_tags *copy = NULL;
     madrip_status st = tags ? checked_copy(tags, &copy, err) : MADRIP_OK;
     if (st != MADRIP_OK)
@@ -1041,7 +1058,7 @@ madrip_status madrip_rip_set_album_tags(madrip_rip *r,
 {
     if (!r)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no rip");
-    return set_edits(r, &r->album_edits, tags, err);
+    return set_edits(&r->album_edits, tags, err);
 }
 
 madrip_status madrip_rip_set_track_tags(madrip_rip *r, int number,
@@ -1051,7 +1068,7 @@ madrip_status madrip_rip_set_track_tags(madrip_rip *r, int number,
     if (!r || number < 0 || number > MADRIP_MAX_TRACKS)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no rip, or no track %d", number);
-    return set_edits(r, &r->track_edits[number], tags, err);
+    return set_edits(&r->track_edits[number], tags, err);
 }
 
 /* @edits over @tags: their values in place of its, and their keys of ""
@@ -4450,14 +4467,13 @@ static madrip_status repair_rip(madrip_rip *r, bool whole, madrip_error *err)
 madrip_status madrip_rip_run(madrip_rip *r, const bool *selected,
                              madrip_error *err)
 {
-    if (!r || !r->drive)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no disc to rip");
+    if (!r)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no rip");
+    if (!r->drive)
+        return madrip_set_error(err, MADRIP_ERR_STATE,
+                                "no disc to rip: madrip_rip_open() first");
     if (check_cancel(r, err) != MADRIP_OK)
         return MADRIP_ERR_CANCELLED;
-    if (r->ran)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "this rip has been run already");
 
     /* What is refused before anything is read leaves the session to run
      * again: another selection, or overwrite set. */
@@ -4502,6 +4518,8 @@ madrip_status madrip_rip_run(madrip_rip *r, const bool *selected,
     madrip_status st = check_unwritten(r, chosen, whole_chosen, err);
     if (st != MADRIP_OK)
         return st;
+    if (r->ran)
+        reset_run(r); /* the last run's tracks and reports go */
     r->ran = true;
     if (r->o.test && r->o.directory && *r->o.directory) {
         /* For the reads' temporary files. */

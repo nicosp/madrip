@@ -62,7 +62,8 @@ typedef enum madrip_status {
     MADRIP_ERR_NOT_AUDIO, /**< The track holds data, not audio. */
     MADRIP_ERR_READ, /**< Reading audio failed. */
     MADRIP_ERR_SINK, /**< The PCM sink reported an error. */
-    MADRIP_ERR_CANCELLED, /**< The progress callback asked to stop. */
+    MADRIP_ERR_CANCELLED, /**< A cancel callback, or madrip_rip_cancel(),
+                               stopped it. */
     MADRIP_ERR_NETWORK, /**< A server could not be reached, or failed. */
     MADRIP_ERR_PARSE, /**< A server's answer, or a file, made no sense. */
     /** Built without what this needs, or the system has not got it. */
@@ -77,6 +78,9 @@ typedef enum madrip_status {
     /** A file to be written is there already, and is not to be written
      * over (madrip_rip_options.overwrite). */
     MADRIP_ERR_EXISTS,
+    /** A call made when it cannot be: a session's before its disc is
+     * open, say. */
+    MADRIP_ERR_STATE,
 } madrip_status;
 
 /** Where an error is reported.  Optional: pass NULL to ignore details. */

@@ -1497,7 +1497,7 @@ bool MainWindow::startRip(bool test)
         statusBar()->showMessage(tr("Tick the tracks to rip."));
         return false;
     }
-    canRip_ = false; /* a session rips once */
+    canRip_ = false; /* until it is done */
     testing_ = test;
     progress_->setValue(0);
     setBusy(true);
@@ -1663,13 +1663,13 @@ void MainWindow::onRipped(const QString &summary, bool exact)
                        ? tr("In the file, as track 1's pregap")
                        : tr("Silence: the cue sheet's PREGAP"));
     progress_->setValue(progress_->maximum());
+    /* After a test the session is kept: Rip rips what was tested. */
+    canRip_ = testing_;
     setBusy(false);
     onMessage(exact ? MADRIP_LOG_INFO : MADRIP_LOG_WARNING, summary);
     if (testing_) {
-        /* The session is spent: the disc is read again to rip it. */
         testing_ = false;
-        statusBar()->showMessage(
-            tr("%1. Refresh reads the disc again to rip it.").arg(summary));
+        statusBar()->showMessage(summary);
         return;
     }
     statusBar()->showMessage(exact ? tr("Done: %1").arg(summary)

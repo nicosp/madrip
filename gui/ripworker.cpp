@@ -507,7 +507,14 @@ void RipWorker::rip(const QVector<int> &tracks, const TagEdits &edits)
             madrip_after_environment_free(env);
         }
     }
-    closeSession();
+    /* A test leaves the session to rip, the options as they were. */
+    bool kept = false;
+    if (options_.test) {
+        options_.test = false;
+        kept = madrip_rip_set_options(rip_, &options_, nullptr) == MADRIP_OK;
+    }
+    if (!kept)
+        closeSession();
     if (keep)
         emit offsetFound(drive, int(found.offset));
     emit ripped(summary, exact);
@@ -532,7 +539,7 @@ void RipWorker::ripTest(const QVector<int> &tracks, const TagEdits &edits)
 }
 
 /* rip() with @flag of the options set: for this rip, which is the
- * session's last. */
+ * session's last unless it is a test. */
 void RipWorker::ripOnce(const QVector<int> &tracks, const TagEdits &edits,
                         bool madrip_rip_options::*flag)
 {
