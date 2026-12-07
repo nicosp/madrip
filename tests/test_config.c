@@ -493,16 +493,16 @@ static void test_paths(void)
     CHECK_OK(madrip_config_user_path(&path, &err), err);
     CHECK(path && strcmp(path, "C:\\Users\\me\\AppData\\Roaming/madrip/"
                                "madrip.conf") == 0);
-    free(path);
+    madrip_app_free(path);
     set_env("USERPROFILE", "C:\\Users\\me");
     CHECK_OK(madrip_config_expand_path("~/Music", &path, &err), err);
     CHECK(path && strcmp(path, "C:\\Users\\me/Music") == 0);
-    free(path);
+    madrip_app_free(path);
 #else
     set_env("XDG_CONFIG_HOME", "/xdg");
     CHECK_OK(madrip_config_user_path(&path, &err), err);
     CHECK(path && strcmp(path, "/xdg/madrip/madrip.conf") == 0);
-    free(path);
+    madrip_app_free(path);
     /* A relative one is ignored, as the specification says. */
     set_env("XDG_CONFIG_HOME", "relative");
     set_env("HOME", "/home/me");
@@ -513,13 +513,13 @@ static void test_paths(void)
 #else
     CHECK(path && strcmp(path, "/home/me/.config/madrip/madrip.conf") == 0);
 #endif
-    free(path);
+    madrip_app_free(path);
     CHECK_OK(madrip_config_expand_path("~/Music", &path, &err), err);
     CHECK(path && strcmp(path, "/home/me/Music") == 0);
-    free(path);
+    madrip_app_free(path);
     CHECK_OK(madrip_config_expand_path("~", &path, &err), err);
     CHECK(path && strcmp(path, "/home/me") == 0);
-    free(path);
+    madrip_app_free(path);
     set_env("XDG_CONFIG_HOME", NULL);
     set_env("HOME", NULL);
     CHECK(madrip_config_user_path(&path, &err) == MADRIP_ERR_UNSUPPORTED);
@@ -528,10 +528,10 @@ static void test_paths(void)
     /* Only a "~/" at the start is the home directory. */
     CHECK_OK(madrip_config_expand_path("a/~/b", &path, &err), err);
     CHECK(path && strcmp(path, "a/~/b") == 0);
-    free(path);
+    madrip_app_free(path);
     CHECK_OK(madrip_config_expand_path("~user/b", &path, &err), err);
     CHECK(path && strcmp(path, "~user/b") == 0);
-    free(path);
+    madrip_app_free(path);
 }
 
 /* Make a configuration file at @path. */
@@ -558,7 +558,7 @@ static void finds(const char *program_dir, const char *want,
                 line, path ? path : "nothing", (int)place, want, (int)kind);
         failures++;
     }
-    free(path);
+    madrip_app_free(path);
 }
 
 /* Next to the program, the user's, the system's: the first there. */
@@ -623,13 +623,13 @@ static void test_search(const char *program)
             CHECK(place == MADRIP_CONFIG_SYSTEM);
             CHECK(strstr(path, "/madrip/madrip.conf") != NULL);
         }
-        free(path);
+        madrip_app_free(path);
     }
     /* Without the program's directory, the user's comes first. */
     char *first = NULL;
     CHECK_OK(madrip_config_search_path(NULL, 0, &first, NULL, &err), err);
     CHECK(first && strcmp(first, want[1]) == 0);
-    free(first);
+    madrip_app_free(first);
 
     /* The first that is there, the system's last. */
     char *none = NULL;
@@ -637,7 +637,7 @@ static void test_search(const char *program)
     CHECK_OK(madrip_config_find(prog, &none, &place, &err), err);
     /* Only the build's own SYSCONFDIR may already hold one. */
     CHECK(!none || place == MADRIP_CONFIG_SYSTEM);
-    free(none);
+    madrip_app_free(none);
     for (size_t i = n; i-- > 0;) {
         make_file(want[i]);
         finds(prog, want[i], kinds[i], __LINE__);
@@ -675,7 +675,7 @@ static void test_search(const char *program)
         } else {
             fclose(f);
         }
-        free(dir);
+        madrip_app_free(dir);
     }
 }
 

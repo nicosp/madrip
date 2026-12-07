@@ -14,9 +14,12 @@ drives, the TOC and reading. See `lib/include/madrip/madrip.h`. In short:
 - opaque handles, and nothing printed: a call that makes an object returns
   it, or NULL, and the others a status; why one failed comes in a
   `madrip_error`, a status plus a message, and log messages go to the
-  context's handler;
-- blocking calls, with a progress callback that can cancel; a GUI runs them
-  on a worker thread;
+  context's handler; memory a call gives the caller (a string, a
+  picture's bytes) is freed with `madrip_free()`, or libmadrip-app's with
+  `madrip_app_free()`, not `free()`, as each library may have its own C
+  runtime;
+- blocking calls, with a progress callback and a cancel callback, asked
+  between reads; a GUI runs them on a worker thread;
 - the options, callbacks, summary and read statistics a caller allocates
   start with their size, set by their `_init` macro, so that a later library with more
   fields still reads a program built against an older one; the rest of

@@ -840,7 +840,7 @@ QString MainWindow::windowStatePath() const
         madrip_error err;
         if (madrip_config_user_path(&user, &err) == MADRIP_OK && user)
             dir = QFileInfo(QString::fromUtf8(user)).absolutePath();
-        free(user);
+        madrip_app_free(user);
     }
     return dir.isEmpty() ? QString()
                          : dir + QStringLiteral("/window.ini");
@@ -999,7 +999,7 @@ void MainWindow::refreshDrives()
                                  &err) == MADRIP_OK &&
         configured)
         current = QString::fromUtf8(configured);
-    free(configured);
+    madrip_app_free(configured);
     if (!current.isEmpty() && drives_->findData(current) < 0)
         drives_->addItem(QFileInfo(current).isFile()
                              ? QFileInfo(current).fileName()
@@ -1547,7 +1547,7 @@ void MainWindow::editSettings()
             return;
         }
         writePath = QString::fromUtf8(user);
-        free(user);
+        madrip_app_free(user);
     }
     /* The drive chosen (or the default drive), for its own settings: not
      * a disc image's, nor in the tests, which touch no drive. */

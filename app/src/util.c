@@ -10,6 +10,7 @@
 
 #include "app_internal.h"
 #include <madrip/core.h>
+#include <madrip-app/config.h>
 
 madrip_status app_error(madrip_error *err, madrip_status status,
                         const char *fmt, ...)
@@ -22,6 +23,11 @@ madrip_status app_error(madrip_error *err, madrip_status status,
         va_end(ap);
     }
     return status;
+}
+
+void madrip_app_free(void *ptr)
+{
+    free(ptr);
 }
 
 void app_clear_error(madrip_error *err)

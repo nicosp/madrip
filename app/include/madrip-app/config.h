@@ -53,6 +53,14 @@
 extern "C" {
 #endif
 
+/**
+ * Free memory a libmadrip-app call gave the caller to own (a path, a
+ * report: its documentation says so); NULL does nothing.  Not free(),
+ * nor madrip_free(): each library may have its own C runtime, as a
+ * Windows DLL may.
+ */
+MADRIP_APP_API void madrip_app_free(void *ptr);
+
 /** A configuration, as read from its file and changed since. */
 typedef struct madrip_config madrip_config;
 
@@ -256,7 +264,7 @@ typedef enum madrip_config_place {
 
 /**
  * The @p index th place a configuration file is looked for, in order
- * (malloc'd; free it): *path is NULL past the last.  The file need not
+ * (madrip_app_free() frees it): *path is NULL past the last.  The file need not
  * exist.
  * 1. @p program_dir/madrip.conf, if @p program_dir is not NULL
  *    (madrip_app_program_dir());
@@ -278,8 +286,8 @@ MADRIP_APP_API madrip_status madrip_config_search_path(const char *program_dir,
 
 /**
  * The first file of madrip_config_search_path() that is there: the one
- * to read (malloc'd; free it).  *path is NULL, and the status MADRIP_OK,
- * when there is none.  The files are not merged: the first one found
+ * to read (madrip_app_free() frees it).  *path is NULL, and the status
+ * MADRIP_OK, when there is none.  The files are not merged: the first one found
  * holds the whole configuration.
  */
 MADRIP_APP_API madrip_status madrip_config_find(const char *program_dir,
@@ -289,7 +297,7 @@ MADRIP_APP_API madrip_status madrip_config_find(const char *program_dir,
 
 /**
  * Where a user's own configuration file goes, which need not exist yet
- * (malloc'd; free it).
+ * (madrip_app_free() frees it).
  * - Windows: `%APPDATA%\madrip\madrip.conf`
  * - elsewhere, $XDG_CONFIG_HOME/madrip/madrip.conf if that is set (and an
  *   absolute path), else
@@ -302,14 +310,14 @@ MADRIP_APP_API madrip_status madrip_config_user_path(char **path,
 
 /**
  * The directory of the running program's executable, links resolved
- * (malloc'd; free it).  Errors: MADRIP_ERR_UNSUPPORTED where the system
- * does not say (OpenBSD, say).
+ * (madrip_app_free() frees it).  Errors: MADRIP_ERR_UNSUPPORTED where the
+ * system does not say (OpenBSD, say).
  */
 MADRIP_APP_API madrip_status madrip_app_program_dir(char **dir,
                                                     madrip_error *err);
 
 /** @p value with a "~/" at its start made the home directory
- * (malloc'd; free it). */
+ * (madrip_app_free() frees it). */
 MADRIP_APP_API madrip_status madrip_config_expand_path(const char *value,
                                                    char **out,
                                                    madrip_error *err);

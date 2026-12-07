@@ -108,6 +108,11 @@ madrip_ctx *madrip_ctx_new(madrip_error *err)
     return c;
 }
 
+void madrip_free(void *ptr)
+{
+    free(ptr);
+}
+
 void madrip_ctx_free(madrip_ctx *ctx)
 {
     if (!ctx)

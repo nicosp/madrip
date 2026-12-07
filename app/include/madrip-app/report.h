@@ -15,6 +15,7 @@
 #include <stdbool.h>
 
 #include <madrip/rip.h>
+#include <madrip-app/config.h>
 #include <madrip-app/export.h>
 
 #ifdef __cplusplus
@@ -26,8 +27,8 @@ extern "C" {
  * then indented lines for its checksums, how it was read, its
  * ReplayGain (if @p replaygain: it was measured), what AccurateRip and
  * the CTDB said, and whether it is verified; a data track's mode, sectors
- * and EDC.  Each line ends in '\n'.  malloc'd (free() it); NULL when out
- * of memory.
+ * and EDC.  Each line ends in '\n'.  madrip_app_free() frees it; NULL
+ * when out of memory.
  */
 MADRIP_APP_API char *madrip_app_report_track(const madrip_rip_track *track,
                                              bool replaygain);

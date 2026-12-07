@@ -88,7 +88,7 @@ MADRIP_API madrip_template *madrip_template_parse(const char *text,
 /** Free @p tmpl; NULL does nothing. */
 MADRIP_API void madrip_template_free(madrip_template *tmpl);
 
-/** The text the template gives for @p tags (malloc'd; free it). */
+/** The text the template gives for @p tags (madrip_free() frees it). */
 MADRIP_API madrip_status madrip_template_format(const madrip_template *tmpl,
                                                 const madrip_tags *tags,
                                                 char **text,
@@ -101,7 +101,7 @@ MADRIP_API madrip_status madrip_template_format(const madrip_template *tmpl,
  * template's own text): <tt>/ \\ : * ? \" \< \> |</tt> and control
  * characters, a leading or trailing space, a trailing dot, "." and "..",
  * and Windows' reserved names (CON, NUL, COM1, ...).  Each part is cut
- * to 200 bytes, at a character boundary.
+ * to 200 bytes, at a character boundary.  madrip_free() frees *@p path.
  */
 MADRIP_API madrip_status madrip_template_path(const madrip_template *tmpl,
                                               const madrip_tags *tags,

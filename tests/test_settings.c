@@ -133,7 +133,7 @@ int main(void)
     CHECK_OK(madrip_settings_get_path(s, "drive", "device", &path, &err),
              err);
     CHECK(path && path[0] != '~' && strstr(path, "/disc.cue"));
-    free(path);
+    madrip_app_free(path);
     CHECK_OK(madrip_settings_get_path(s, "accuraterip", "server", &path,
                                       &err),
              err);
@@ -144,7 +144,7 @@ int main(void)
     CHECK_OK(madrip_settings_get_path(s, "drive", "device", &path, &err),
              err);
     CHECK(path == NULL);
-    free(path);
+    madrip_app_free(path);
 
     /* Overrides over the file, checked as it is. */
     CHECK_OK(madrip_settings_override(s, ctx, "drive", "retries", "7", &err),

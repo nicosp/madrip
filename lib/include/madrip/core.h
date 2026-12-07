@@ -95,6 +95,14 @@ MADRIP_API const char *madrip_status_string(madrip_status status);
 /** The libmadrip version, as MADRIP_VERSION_STRING was when it was built. */
 MADRIP_API const char *madrip_version(void);
 
+/**
+ * Free memory a libmadrip call gave the caller to own (a string, a
+ * picture's bytes: its documentation says so); NULL does nothing.  Not
+ * free(): the library and its caller may each have their own C runtime,
+ * as a Windows DLL may.
+ */
+MADRIP_API void madrip_free(void *ptr);
+
 /** A library libmadrip uses, for an "about" or a bug report. */
 typedef struct madrip_component {
     const char *name;    /**< "libFLAC" */

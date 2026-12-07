@@ -67,7 +67,7 @@ void RipWorker::fetchCover()
         emit message(MADRIP_LOG_WARNING,
                      tr("Cover art: %1").arg(QString::fromUtf8(err.message)));
     }
-    free(data);
+    madrip_free(data);
     emit cover(image);
 }
 
@@ -201,7 +201,7 @@ void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
     if (char *report = madrip_app_report_track(t, self->options_.replaygain)) {
         emit self->message(MADRIP_LOG_INFO,
                            QString::fromUtf8(report).trimmed());
-        free(report);
+        madrip_app_free(report);
     }
     emit self->trackDone(r);
 }
@@ -350,7 +350,7 @@ QString RipWorker::ripDirectory(const madrip_settings *settings)
                                            &path, &err) == MADRIP_OK && path
                       ? QString::fromUtf8(path)
                       : QString::fromUtf8(set);
-    free(path);
+    madrip_app_free(path);
     return QDir(dir).absolutePath();
 }
 

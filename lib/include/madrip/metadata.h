@@ -213,7 +213,7 @@ MADRIP_API madrip_releases *madrip_provider_lookup(madrip_provider *provider,
  * The front cover of @p release from the Cover Art Archive, which has
  * MusicBrainz releases' (by their MUSICBRAINZ_ALBUMID).  @p size: 250,
  * 500 or 1200 pixels at most, or 0 as it was put there.  @p server: NULL
- * for https://coverartarchive.org.  *@p data (malloc'd; free it) and
+ * for https://coverartarchive.org.  *@p data (madrip_free() frees it) and
  * *@p length are the image, a JPEG or PNG (madrip_picture_probe()); NULL
  * and MADRIP_OK when there is none: no cover there, or a release that is
  * not MusicBrainz's.  Errors: MADRIP_ERR_INVALID_ARGUMENT for a @p size

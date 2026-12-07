@@ -46,7 +46,7 @@ static void expect(const char *tmpl, const char *want, bool path)
                 got ? got : err.message, want);
         failures++;
     }
-    free(got);
+    madrip_free(got);
     madrip_template_free(t);
 }
 
@@ -213,11 +213,11 @@ int main(void)
     CHECK((t = madrip_template_parse("%title%", &err)));
     CHECK(madrip_template_path(t, tags, &got, &err) == MADRIP_OK);
     CHECK(got && strlen(got) == 199); /* the é would not fit whole */
-    free(got);
+    madrip_free(got);
     /* No tags at all. */
     CHECK(madrip_template_format(t, NULL, &got, &err) == MADRIP_OK);
     CHECK(got && strcmp(got, "?") == 0);
-    free(got);
+    madrip_free(got);
     madrip_template_free(t);
 
     /* Syntax errors, and where. */

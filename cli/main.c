@@ -133,7 +133,7 @@ struct options {
     const char *config_path;            /* --config FILE */
     bool no_config;                     /* --no-config */
     madrip_settings *rip_settings;
-    char *owned[2];                     /* its device and output, expanded */
+    char *owned[2]; /* its device and output, expanded (madrip_app_free()) */
 };
 
 static volatile sig_atomic_t interrupted;
@@ -1268,7 +1268,7 @@ static void rip_track_done(void *opaque, const madrip_rip_track *t)
     char *report = madrip_app_report_track(t, o->replaygain && !o->test);
     if (report)
         fputs(report, stderr);
-    free(report);
+    madrip_app_free(report);
 }
 
 /* -O must name a format that is written: it would do nothing else. */
@@ -1774,6 +1774,15 @@ static void config_warning(void *opaque, const char *message)
     fprintf(stderr, "madrip: warning: %s\n", message);
 }
 
+/* A copy of @s, malloc'd; NULL for NULL. */
+static char *copy_string(const char *s)
+{
+    char *p = s ? malloc(strlen(s) + 1) : NULL;
+    if (p)
+        strcpy(p, s);
+    return p;
+}
+
 /* Which configuration file to read: --config's, else the first there of
  * the one next to the program, the user's and the system's
  * (malloc'd; NULL if there is none). */
@@ -1781,20 +1790,18 @@ static char *config_to_read(const struct options *o,
                             madrip_config_place *place, bool *given)
 {
     *given = o->config_path != NULL;
-    if (*given) {
-        char *p = malloc(strlen(o->config_path) + 1);
-        if (p)
-            strcpy(p, o->config_path);
-        return p;
-    }
+    if (*given)
+        return copy_string(o->config_path);
     madrip_error err;
     char *dir = NULL, *path = NULL;
     if (madrip_app_program_dir(&dir, &err) != MADRIP_OK)
         dir = NULL; /* then not next to the program */
     if (madrip_config_find(dir, &path, place, &err) != MADRIP_OK)
         fprintf(stderr, "madrip: %s\n", err.message);
-    free(dir);
-    return path;
+    madrip_app_free(dir);
+    char *copy = copy_string(path);
+    madrip_app_free(path);
+    return copy;
 }
 
 /* A path setting, "~/" expanded, kept in o->owned[@slot]. */
@@ -1808,7 +1815,7 @@ static const char *setting_path(struct options *o, size_t slot,
         fprintf(stderr, "madrip: %s\n", err.message);
         return madrip_settings_get(o->rip_settings, section, key, NULL);
     }
-    free(o->owned[slot]);
+    madrip_app_free(o->owned[slot]);
     o->owned[slot] = path;
     return path;
 }
@@ -2100,14 +2107,14 @@ static int cmd_config(struct options *o, int argc, char **argv)
                               : "madrip: config: unknown action \"%s\"\n",
                 verb, args, args == 1 ? "" : "s");
         free(found);
-        free(default_path);
+        madrip_app_free(default_path);
         return EXIT_USAGE;
     }
     if (strcmp(verb, "path") == 0) {
         /* The file madrip reads, or where one would go. */
         printf("%s\n", read_path);
         free(found);
-        free(default_path);
+        madrip_app_free(default_path);
         return EXIT_SUCCESS;
     }
 
@@ -2115,7 +2122,7 @@ static int cmd_config(struct options *o, int argc, char **argv)
     if (!c) {
         fprintf(stderr, "madrip: %s\n", err.message);
         free(found);
-        free(default_path);
+        madrip_app_free(default_path);
         return EXIT_USAGE;
     }
     int ret = EXIT_SUCCESS;
@@ -2153,7 +2160,7 @@ static int cmd_config(struct options *o, int argc, char **argv)
     }
     madrip_config_free(c);
     free(found);
-    free(default_path);
+    madrip_app_free(default_path);
     return ret;
 }
 
@@ -2471,7 +2478,7 @@ int main(int argc, char **argv)
     madrip_tags_free(o.tags);
     madrip_settings_free(o.rip_settings);
     for (size_t i = 0; i < sizeof(o.owned) / sizeof(o.owned[0]); i++)
-        free(o.owned[i]);
+        madrip_app_free(o.owned[i]);
     madrip_ctx_free(o.ctx);
     return ret;
 }

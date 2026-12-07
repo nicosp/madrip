@@ -22,7 +22,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         madrip_tags_set(tags, "DATE", "1999-02-03");
         char *out = NULL;
         if (madrip_template_format(t, tags, &out, &err) == MADRIP_OK)
-            free(out);
+            madrip_free(out);
     }
     madrip_template_free(t);
     madrip_tags_free(tags);
