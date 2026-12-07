@@ -201,7 +201,8 @@ static void test_options(madrip_ctx *ctx)
     madrip_rip *rip = NULL;
 
     madrip_rip_options_init(&o);
-    CHECK(o.offset_auto && o.paranoia == -1 && o.replaygain && o.true_peak);
+    CHECK(o.offset_auto && o.paranoia == MADRIP_PARANOIA_AUTO && o.replaygain &&
+          o.true_peak);
     CHECK(o.verify_count == 2 && o.verify[0] == MADRIP_VERIFY_ACCURATERIP &&
           o.skip_unbuilt_providers && !o.formats);
 
@@ -632,7 +633,7 @@ static void test_sizes(madrip_ctx *ctx)
     madrip_rip *rip = NULL;
     if (old) {
         madrip_rip_options_init_sized(old, first);
-        CHECK(old->size == first && old->paranoia == -1 &&
+        CHECK(old->size == first && old->paranoia == MADRIP_PARANOIA_AUTO &&
               old->cover_size == 500 && !old->cover_art_server);
         memcpy((char *)old + sizeof(old->size), (char *)&o + sizeof(o.size),
                first - sizeof(o.size));

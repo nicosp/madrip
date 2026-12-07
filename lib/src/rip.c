@@ -285,7 +285,7 @@ void madrip_rip_options_init_sized(madrip_rip_options *o, size_t size)
     memset(o, 0, size);
     o->size = size;
     MADRIP_SET_DEFAULT(o, offset_auto, true);
-    MADRIP_SET_DEFAULT(o, paranoia, -1);
+    MADRIP_SET_DEFAULT(o, paranoia, MADRIP_PARANOIA_AUTO);
     MADRIP_SET_DEFAULT(o, replaygain, true);
     MADRIP_SET_DEFAULT(o, true_peak, true);
     MADRIP_SET_DEFAULT(o, skip_unbuilt_providers, true);
@@ -1552,9 +1552,9 @@ static void speed_name(int speed, const char *unset, char *out, size_t size)
         snprintf(out, size, "%dx", speed);
 }
 
-static int paranoia_level(const madrip_rip *r)
+static madrip_paranoia paranoia_level(const madrip_rip *r)
 {
-    if (r->o.paranoia >= 0)
+    if (r->o.paranoia != MADRIP_PARANOIA_AUTO)
         return r->o.paranoia;
     return madrip_drive_is_image(r->drive) ? MADRIP_PARANOIA_OFF
                                            : MADRIP_PARANOIA_FULL;

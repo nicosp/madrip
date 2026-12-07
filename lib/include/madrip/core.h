@@ -406,6 +406,8 @@ typedef bool (*madrip_cancel_cb)(void *opaque);
 /** How madrip_read_options.paranoia reads: how hard it checks, and
  * retries, with libcdio-paranoia. */
 typedef enum madrip_paranoia {
+    /** FULL for drives, OFF for disc images: the default. */
+    MADRIP_PARANOIA_AUTO = -1,
     /** Read once, correct nothing.  The default for disc images, which read
      * back the same every time. */
     MADRIP_PARANOIA_OFF = 0,
@@ -467,8 +469,9 @@ typedef struct madrip_read_options {
      * madrip_read_options_init() sets: a later libmadrip, with fields
      * added, takes their defaults for what it does not cover. */
     size_t size;
-    /** -1 (the default) picks FULL for drives and OFF for images. */
-    int paranoia;
+    /** MADRIP_PARANOIA_AUTO (the default) picks FULL for drives and OFF
+     * for images. */
+    madrip_paranoia paranoia;
     /** Retries of a sector before paranoia skips it; 0 for the default. */
     int max_retries;
     madrip_pcm_sink sink;        /**< Where the audio goes. */

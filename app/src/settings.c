@@ -552,10 +552,10 @@ static madrip_status rip_options(madrip_settings *s, madrip_rip_options *o,
         o->offset = (int32_t)n;
     }
     v = madrip_settings_get(s, "drive", "paranoia", NULL);
-    o->paranoia = !v                       ? -1
-                  : same_word(v, "off")    ? MADRIP_PARANOIA_OFF
+    o->paranoia = !v                        ? MADRIP_PARANOIA_AUTO
+                  : same_word(v, "off")     ? MADRIP_PARANOIA_OFF
                   : same_word(v, "overlap") ? MADRIP_PARANOIA_OVERLAP
-                                           : MADRIP_PARANOIA_FULL;
+                                            : MADRIP_PARANOIA_FULL;
     o->max_retries = (int)madrip_settings_get_int(s, "drive", "retries", 20);
     o->plain_first = madrip_settings_get_bool(s, "drive", "plain-first");
     o->repair = madrip_settings_get_bool(s, "verify", "repair");

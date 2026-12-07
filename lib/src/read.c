@@ -27,7 +27,7 @@ void madrip_read_options_init_sized(madrip_read_options *options, size_t size)
         return;
     memset(options, 0, size);
     options->size = size;
-    MADRIP_SET_DEFAULT(options, paranoia, -1);
+    MADRIP_SET_DEFAULT(options, paranoia, MADRIP_PARANOIA_AUTO);
 }
 
 void madrip_read_stats_init_sized(madrip_read_stats *stats, size_t size)
@@ -557,8 +557,8 @@ static madrip_status read_range(madrip_drive *drive, int32_t start,
                                 "a read offset of %d samples is more than "
                                 "%d", options->offset, MADRIP_MAX_OFFSET);
 
-    int level = options->paranoia;
-    if (level < 0)
+    madrip_paranoia level = options->paranoia;
+    if (level == MADRIP_PARANOIA_AUTO)
         level = drive->is_image ? MADRIP_PARANOIA_OFF : MADRIP_PARANOIA_FULL;
     int retries = options->max_retries > 0 ? options->max_retries : 20;
     int mode;
@@ -574,7 +574,7 @@ static madrip_status read_range(madrip_drive *drive, int32_t start,
         break;
     default:
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "unknown paranoia level %d", level);
+                                "unknown paranoia level %d", (int)level);
     }
 
     /* The frames wanted, and the sectors holding them: one more when they

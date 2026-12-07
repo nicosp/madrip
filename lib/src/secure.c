@@ -7,7 +7,7 @@
 
 #include "secure.h"
 
-int secure_passes(int algorithm, int passes)
+int secure_passes(madrip_secure_read algorithm, int passes)
 {
     int least = algorithm == MADRIP_SECURE_REREAD ? 2 : 1;
     if (passes <= 0)
@@ -36,7 +36,7 @@ int secure_agreeing(const madrip_track_read *reads, int count, uint32_t crc32)
 }
 
 secure_step secure_next(const madrip_track_read *reads, int count,
-                        int algorithm, int passes)
+                        madrip_secure_read algorithm, int passes)
 {
     const madrip_track_read *last = &reads[count - 1];
     bool reread = algorithm == MADRIP_SECURE_REREAD;

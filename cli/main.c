@@ -111,7 +111,7 @@ struct options {
     const char *cover_size;             /* --cover-size */
     const char *cover_file;             /* --cover-file */
     const char *cover_server;           /* --cover-art-server */
-    int paranoia;                       /* -1: by the drive */
+    madrip_paranoia paranoia; /* AUTO: by the drive */
     int retries;                        /* 0: the default */
     int plain_first;                    /* -1, 0 or 1: --[no-]plain-first */
     int repair; /* -1, 0 or 1: --[no-]repair */
@@ -1718,7 +1718,7 @@ static int cmd_watch(struct options *o)
     return ret;
 }
 
-static bool parse_level(const char *s, int *level)
+static bool parse_level(const char *s, madrip_paranoia *level)
 {
     if (strcmp(s, "off") == 0)
         *level = MADRIP_PARANOIA_OFF;
@@ -1866,7 +1866,8 @@ static int load_settings(struct options *o)
     } given[] = {
         {"drive", "device", o->device},
         {"drive", "offset", o->offset},
-        {"drive", "paranoia", o->paranoia >= 0 ? levels[o->paranoia] : NULL},
+        {"drive", "paranoia",
+         o->paranoia != MADRIP_PARANOIA_AUTO ? levels[o->paranoia] : NULL},
         {"drive", "plain-first", tri(o->plain_first)},
         {"verify", "repair", tri(o->repair)},
         {"drive", "speed", o->speed},
@@ -1948,7 +1949,7 @@ static int load_settings(struct options *o)
     o->verify_methods = madrip_settings_get(st, "verify", "methods", NULL);
     o->ctdb_server = madrip_settings_get(st, "ctdb", "server", NULL);
     const char *level = madrip_settings_get(st, "drive", "paranoia", NULL);
-    o->paranoia = -1; /* by the drive */
+    o->paranoia = MADRIP_PARANOIA_AUTO; /* by the drive */
     if (level)
         parse_level(lowered(level, word, sizeof(word)), &o->paranoia);
     o->retries = (int)madrip_settings_get_int(st, "drive", "retries", 20);
@@ -2443,7 +2444,7 @@ int main(int argc, char **argv)
     argv = utf8_argv(&argc, argv);
 #endif
     struct options o = {0};
-    o.paranoia = -1;
+    o.paranoia = MADRIP_PARANOIA_AUTO;
     o.replaygain = -1;
     o.true_peak = -1;
     o.quiet = -1;

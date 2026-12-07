@@ -426,7 +426,8 @@ static void check_sizes(madrip_drive *drive, const madrip_toc *toc)
     size_t frames = 0;
     if (o) {
         madrip_read_options_init_sized(o, first);
-        CHECK(o->size == first && o->paranoia == -1 && !o->c2);
+        CHECK(o->size == first && o->paranoia == MADRIP_PARANOIA_AUTO &&
+              !o->c2);
         o->sink = count_sink;
         o->sink_opaque = &frames;
         CHECK_OK(madrip_read_track(drive, toc, 1, o, &err), err);
@@ -441,7 +442,7 @@ static void check_sizes(madrip_drive *drive, const madrip_toc *toc)
     size_t part = offsetof(madrip_read_options, max_retries);
     memset(&big, 0xAA, sizeof(big));
     madrip_read_options_init_sized(&big, part);
-    CHECK(big.size == part && big.paranoia == -1);
+    CHECK(big.size == part && big.paranoia == MADRIP_PARANOIA_AUTO);
     bool kept = true;
     for (size_t i = part; i < sizeof(big); i++)
         kept = kept && bytes[i] == 0xAA;

@@ -26,7 +26,7 @@ typedef enum secure_step {
 
 /* @passes as asked (0: the algorithm's default), checked: 1 to
  * MADRIP_PASSES_MAX for paranoia, 2 to it for re-read. */
-int secure_passes(int algorithm, int passes);
+int secure_passes(madrip_secure_read algorithm, int passes);
 
 /* The most reads a track gets before it gives up (its first included). */
 int secure_max_reads(int passes);
@@ -41,7 +41,7 @@ int secure_agreeing(const madrip_track_read *reads, int count, uint32_t crc32);
 /* After the last of @count reads: what next, for @algorithm and
  * @passes (checked). */
 secure_step secure_next(const madrip_track_read *reads, int count,
-                        int algorithm, int passes);
+                        madrip_secure_read algorithm, int passes);
 
 /* Sectors of other audio to be read between two reads of a track, for
  * a drive's cache to have let go of the first: a minute of audio, more

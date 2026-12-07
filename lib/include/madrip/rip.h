@@ -339,8 +339,9 @@ typedef struct madrip_rip_options {
      * for images. */
     bool offset_auto;
     int32_t offset;      /**< samples, without offset_auto */
-    int paranoia;        /**< MADRIP_PARANOIA_*, or -1: full for drives,
-                              off for images */
+    /** MADRIP_PARANOIA_AUTO (the default): full for drives, off for
+     * images. */
+    madrip_paranoia paranoia;
     int max_retries;     /**< 0: 20 */
     /** Read a track a database asked (verify) knows without paranoia
      * first, which is fast: its rips check it.  Only if they do not vouch
@@ -437,7 +438,7 @@ typedef struct madrip_rip_options {
      * MADRIP_SECURE_REREAD (the default), until @c passes reads give the same
      * CRC32 (0: 1 for paranoia, 2 for re-read; at most MADRIP_PASSES_MAX).  The
      * first pass's read counts. */
-    int secure_read;
+    madrip_secure_read secure_read;
     int passes;          /**< reads that must agree; 0 for the default */
     /** Read and check only, writing nothing: no audio file, cue sheet,
      * log or cover; the tracks are read as for a rip (secure reads

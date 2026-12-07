@@ -40,7 +40,7 @@ static int reads_of(const char *s, madrip_track_read *out)
     return n;
 }
 
-static secure_step next(const char *s, int algorithm, int passes)
+static secure_step next(const char *s, madrip_secure_read algorithm, int passes)
 {
     madrip_track_read r[MADRIP_RIP_MAX_READS];
     int n = reads_of(s, r);
