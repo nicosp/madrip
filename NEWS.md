@@ -20,7 +20,8 @@ Windows and macOS.
   pressings' rips included; `madrip verify` checks a rip later from its
   files, data tracks too (each sector's EDC, the log's CRC32).
 - **Testing:** `madrip rip --test`, and Test in the window, read and
-  check a disc as a rip would, writing nothing.
+  check a disc as a rip would, writing nothing; in the window, Rip then
+  rips it without reading the disc again.
 - **Repairing:** as a rip ends, tracks the CTDB contradicts are repaired
   from its parity data by themselves (`--no-repair` not to); `madrip
   repair` fixes a damaged rip from the CTDB's
@@ -97,8 +98,13 @@ Windows and macOS.
   app on a disk image, for Linux a Flatpak; and the source with the
   libraries it needs that are not released yet.
 - **The libraries:** `libmadrip`, and `libmadrip-app` for the settings
-  madrip's programs share; each header can be included alone; a
-  reference made with Doxygen
+  madrip's programs share; each header can be included alone.  A rip
+  session (`madrip_rip`) copies its options, may run more than once (a
+  test, then the rip), is stopped by one cancel callback or
+  `madrip_rip_cancel()` from any thread, says what each track came to
+  (`madrip_track_result`) and whether the rip is good
+  (`madrip_rip_summary.ok`), and fails a call made out of order with
+  `MADRIP_ERR_STATE`.  A reference made with Doxygen
   ([nicosp.github.io/madrip](https://nicosp.github.io/madrip/)).
 
 Not yet stable: `libmadrip`'s API and ABI may change before 1.0.  On

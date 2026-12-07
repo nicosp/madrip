@@ -193,8 +193,8 @@ typedef struct madrip_config_key {
     /** CHOICE: the words, '|' between them ("off|overlap|full"); INT:
      * words taken besides numbers ("auto"), or NULL. */
     const char *values;
-    /** INT: the smallest number taken. */
-    long min, max;           /**< INT: the largest */
+    long min;                /**< INT: the smallest number taken */
+    long max;                /**< INT: the largest */
     /** What applies when it is not set, as text; NULL where there is no
      * one value (the default drive, say): description says.  An empty
      * value is not set, but for a STRING or PATH, where it is empty. */

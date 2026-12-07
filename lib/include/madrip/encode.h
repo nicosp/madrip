@@ -98,8 +98,8 @@ typedef struct madrip_picture {
     const unsigned char *data; /**< the image file's bytes */
     size_t size;       /**< bytes at data */
     const char *mime;  /**< "image/jpeg" or "image/png" */
-    /** width in pixels, 0 if not known */
-    int width, height; /**< height in pixels, 0 if not known */
+    int width;         /**< in pixels, 0 if not known */
+    int height;        /**< in pixels, 0 if not known */
     int depth;         /**< bits per pixel, 0 if not known */
 } madrip_picture;
 

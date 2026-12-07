@@ -4687,7 +4687,6 @@ madrip_status madrip_rip_summary_get_sized(const madrip_rip *r,
     s->ctdb_checked = r->ctdb_checked;
     s->ctdb_accurate = r->ctdb_accurate;
     s->offset = r->offset;
-    s->offset_source = r->offset_source;
     s->offset_from = r->offset_from;
     s->album_gain = r->album_gain;
     s->album = r->album;

@@ -144,7 +144,8 @@ typedef enum madrip_track_result {
  * madrip_rip_track_at().  libmadrip makes it, and later versions add
  * fields only at its end; what other structs it has to say is behind a
  * pointer, so that they can grow too.  Every pointer is valid (never
- * NULL) as long as the track is (see madrip_rip_track_at()).
+ * NULL), and the track with them, until the session runs again or is
+ * freed; track_done's track too, after the callback returns.
  */
 typedef struct madrip_rip_track {
     int number;              /**< on the disc; 0: what is before track 1 */
@@ -197,13 +198,14 @@ typedef struct madrip_rip_track {
      * v1 checksums alone. */
     bool shifted;
     int32_t shift;           /**< in samples, if shifted */
-    /** The rips that matched shifted, of shift_total. */
-    uint32_t shift_confidence, shift_total; /**< its rips in the database */
-    /** Read plainly first (madrip_rip_options.plain_first); and that read
-     * not vouched for, so read again with paranoia, whose read was kept:
-     * plain_crc32 is the plain read's, for what it says (a misread, or the
-     * same audio: one the databases do not know). */
-    bool plain, plain_failed; /**< not vouched for, so read again */
+    uint32_t shift_confidence; /**< the rips that matched shifted */
+    uint32_t shift_total; /**< its rips in the database */
+    /** Read plainly first (madrip_rip_options.plain_first). */
+    bool plain;
+    /** That read not vouched for, so read again with paranoia, whose read
+     * was kept: plain_crc32 is the plain read's, for what it says (a
+     * misread, or the same audio: one the databases do not know). */
+    bool plain_failed;
     uint32_t plain_crc32;    /**< the plain read's CRC32, if plain_failed */
     /** The plain read's C2 pointers flagged this many sectors: errors
      * occurred, so it was not kept, whatever the databases said. */
@@ -283,7 +285,7 @@ typedef struct madrip_rip_callbacks {
     /** What the person ripping is told: MADRIP_LOG_INFO for what was
      * found or decided (the read offset, say), MADRIP_LOG_WARNING for
      * what went wrong but did not stop the rip (a provider that failed,
-     * sectors skipped). */
+     * sectors skipped).  @p text is valid during the call only. */
     void (*message)(void *opaque, madrip_log_level level, const char *text);
     /** A track is done: read, written, tagged and checked. */
     void (*track_done)(void *opaque, const madrip_rip_track *track);
@@ -355,11 +357,12 @@ typedef struct madrip_rip_options {
     bool plain_first;
     /** The drive's read speed (madrip_drive_set_speed()): -1 to leave it
      * as it is (the default), MADRIP_SPEED_MAX, or times a CD's speed.
-     * paranoia_speed is the speed for paranoia's reads (of a track no
-     * database knows, and the plain read's fallback): -1 for the same as
-     * speed.  Slower reads can recover sectors faster ones miss.  Disc
-     * images have none. */
-    int speed, paranoia_speed; /**< for paranoia's reads; -1: speed */
+     * Disc images have none. */
+    int speed;
+    /** The speed for paranoia's reads (of a track no database knows, and
+     * the plain read's fallback): -1 for the same as speed.  Slower reads
+     * can recover sectors faster ones miss. */
+    int paranoia_speed;
 
     /* What to write. */
     /** Comma-separated: "flac,mp3"; NULL: flac if this build has it, else
@@ -516,9 +519,11 @@ MADRIP_API madrip_status madrip_rip_set_options(
 
 /** Open the drive or image and read its TOC. */
 MADRIP_API madrip_status madrip_rip_open(madrip_rip *rip, madrip_error *err);
-/** The drive or image open, or NULL before madrip_rip_open(). */
+/** The drive or image open, or NULL before madrip_rip_open(); the
+ * session's, until madrip_rip_free(). */
 MADRIP_API madrip_drive *madrip_rip_drive(const madrip_rip *rip);
-/** The disc's TOC, or NULL before madrip_rip_open(). */
+/** The disc's TOC, or NULL before madrip_rip_open(); valid until
+ * madrip_rip_free(). */
 MADRIP_API const madrip_toc *madrip_rip_toc(const madrip_rip *rip);
 
 /**
@@ -548,18 +553,22 @@ MADRIP_API madrip_status madrip_rip_search(madrip_rip *rip,
 /** How many releases were found, from every provider. */
 MADRIP_API size_t madrip_rip_release_count(const madrip_rip *rip);
 /** The @p index th release found: the lookup's, provider by provider,
- * then the search's; NULL past the last. */
+ * then the search's; NULL past the last.  A lookup's release is valid
+ * until the next madrip_rip_lookup(), a search's until the next
+ * madrip_rip_search(), and both until madrip_rip_free(); their indexes
+ * change with either. */
 MADRIP_API const madrip_release *madrip_rip_release_at(const madrip_rip *rip,
                                                        size_t index);
 /** Choose the @p index th release to tag with, or SIZE_MAX for none. */
 MADRIP_API madrip_status madrip_rip_choose(madrip_rip *rip, size_t index,
                                            madrip_error *err);
-/** The release chosen, or NULL. */
+/** The release chosen, or NULL; valid as madrip_rip_release_at()'s. */
 MADRIP_API const madrip_release *madrip_rip_chosen(const madrip_rip *rip);
 /** After madrip_rip_lookup(), if MusicBrainz was asked and none of its
  * releases matched the disc ID: the page that adds the disc to it
  * (madrip_disc_ids_musicbrainz_url()), which the rip's messages and log
- * give too; else NULL.  It lasts until the next lookup. */
+ * give too; else NULL.  It lasts until the next lookup, or
+ * madrip_rip_free(). */
 MADRIP_API const char *madrip_rip_musicbrainz_url(const madrip_rip *rip);
 
 /**
@@ -634,7 +643,6 @@ typedef struct madrip_rip_summary {
     int ctdb_checked;       /**< by the CUETools database */
     int ctdb_accurate;      /**< of those, accurate */
     int32_t offset;         /**< the read offset used */
-    const char *offset_source; /**< how it was found */
     bool album_gain;        /**< the album's ReplayGain was measured */
     madrip_gain album;      /**< if album_gain */
     bool cue_sheet;         /**< cue sheets were written */
@@ -648,7 +656,8 @@ typedef struct madrip_rip_summary {
                                  after the audio tracks) */
     int data_misread;       /**< of those, with sectors not as their EDC
                                  says: not exact */
-    /** The first format's log, or NULL if none was written. */
+    /** The first format's log, or NULL if none was written; the
+     * session's, valid until it runs again or is freed. */
     const char *log_path;
     madrip_offset_from offset_from; /**< where offset came from */
     /** Tracks repaired from the CTDB's parity data as the rip ended. */
@@ -671,7 +680,9 @@ madrip_rip_summary_get_sized(const madrip_rip *rip, madrip_rip_summary *summary,
 /** What the rip came to, after madrip_rip_run(), in @p summary. */
 #define madrip_rip_summary_get(rip, summary, err)                              \
     madrip_rip_summary_get_sized((rip), (summary), sizeof *(summary), (err))
-/** The @p index th track ripped, in order; NULL past the last. */
+/** The @p index th track ripped, in order (the data tracks after the
+ * audio ones); NULL past the last.  Valid, with what it points to,
+ * until the session runs again or is freed. */
 MADRIP_API const madrip_rip_track *madrip_rip_track_at(const madrip_rip *rip,
                                                        size_t index);
 

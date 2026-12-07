@@ -563,8 +563,8 @@ typedef enum madrip_data_mode {
 /** What madrip_read_data_track() read. */
 typedef struct madrip_data_result {
     int mode;              /**< 1, or 2 (CD-ROM XA); 0 if not known */
-    /** LSN of the track's data: its INDEX 01 */
-    int32_t start, length; /**< Sectors of the track's data */
+    int32_t start; /**< LSN of the track's data: its INDEX 01. */
+    int32_t length; /**< Sectors of the track's data. */
     int32_t sectors;       /**< Sectors written. */
     /** Sectors at the end left out of an ISO: run-out, not user data. */
     int32_t left_out;
@@ -578,10 +578,11 @@ typedef struct madrip_data_result {
     /** Raw sectors whose EDC, the error-detecting code each data sector
      * carries (Mode 1 and Mode 2 Form 1; Form 2 when it has one), was
      * checked. */
-    int32_t edc_checked, edc_errors;
-    /**< Those of them whose bytes it never matched, read again as many
+    int32_t edc_checked;
+    /** Those of them whose bytes it never matched, read again as many
      * times as a read error is.  Such a sector was misread: the track is
      * not exact. */
+    int32_t edc_errors;
 } madrip_data_result;
 
 /** Takes @p size bytes of a data track; MADRIP_OK, or an error to stop. */

@@ -337,8 +337,7 @@ static void test_some(madrip_ctx *ctx)
     madrip_rip_summary sum;
     madrip_rip_summary_get(rip, &sum, NULL);
     CHECK(sum.tracks == 1 && sum.exact == 1 && sum.checked == 0);
-    CHECK(sum.offset == 0 && strcmp(sum.offset_source,
-                                    "a disc image needs none") == 0);
+    CHECK(sum.offset == 0 && sum.offset_from == MADRIP_OFFSET_FROM_IMAGE);
     CHECK(sum.album_gain && !sum.cue_sheet);
     CHECK(sum.log_path && exists(sum.log_path));
     /* Again: the last run's results go, not added to. */
@@ -388,7 +387,7 @@ static void test_whole(madrip_ctx *ctx)
         madrip_rip_summary_get(rip, &sum, NULL);
         CHECK(sum.tracks == 3 && sum.exact == 3);
         CHECK(sum.cue_sheet && !sum.album_gain);
-        CHECK(strcmp(sum.offset_source, "given") == 0);
+        CHECK(sum.offset_from == MADRIP_OFFSET_FROM_GIVEN);
         /* Named from the tags given. */
         CHECK(sum.log_path &&
               strcmp(sum.log_path,

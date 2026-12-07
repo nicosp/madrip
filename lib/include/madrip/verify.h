@@ -125,8 +125,8 @@ typedef struct madrip_verify_track {
     int number;          /**< its number on the disc */
     char *path;          /**< the file its INDEX 01 is in */
     madrip_checksums sums; /**< the files' audio's */
-    /** The log has its CRC32. */
-    bool in_log, log_matches; /**< and the files' is the same */
+    bool in_log; /**< the log has its CRC32 */
+    bool log_matches; /**< and the files' is the same */
     uint32_t log_crc32;  /**< the log's */
     /** Written de-emphasised (the log says): not the disc's audio, so not
      * checked. */
@@ -158,10 +158,11 @@ typedef struct madrip_verify_data_track {
     uint32_t sectors;    /**< raw: whole sectors; else 2048-byte ones */
     bool whole;          /**< raw: a whole number of sectors */
     /** Raw: sectors that have an EDC, checked against it. */
-    uint32_t edc_checked, edc_errors; /**< sectors not as their EDC says */
+    uint32_t edc_checked;
+    uint32_t edc_errors; /**< of those, not as their EDC says */
     uint32_t crc32;      /**< the file's, all of it */
-    /** The log has its CRC32. */
-    bool in_log, log_matches; /**< and the file's is the same */
+    bool in_log; /**< the log has its CRC32 */
+    bool log_matches; /**< and the file's is the same */
     uint32_t log_crc32;  /**< the log's */
 } madrip_verify_data_track;
 
@@ -170,8 +171,8 @@ typedef struct madrip_verify_report {
     madrip_toc toc;      /**< the disc's, as read */
     bool toc_from_log;   /**< else from the cue sheet */
     char *log_path;      /**< the log read, or NULL */
-    /** How AccurateRip answered. */
-    madrip_db_state accuraterip, ctdb; /**< how the CTDB did */
+    madrip_db_state accuraterip; /**< how AccurateRip answered */
+    madrip_db_state ctdb; /**< how the CTDB did */
     /** Why AccurateRip could not be asked (MADRIP_DB_UNREACHABLE). */
     char accuraterip_problem[256], ctdb_problem[256]; /**< the CTDB's */
     /** The audio tracks found in the files, in order (not track 0). */
