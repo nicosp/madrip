@@ -129,17 +129,16 @@ void madrip_provider_set_cancel(madrip_provider *provider,
     }
 }
 
-madrip_releases *madrip_provider_lookup(madrip_provider *provider,
-                                        madrip_drive *drive,
-                                        const madrip_toc *toc,
-                                        madrip_error *err)
+static madrip_releases *provider_lookup_in(madrip_provider *provider,
+                                           madrip_drive *drive,
+                                           const madrip_toc *toc,
+                                           madrip_error *err)
 {
     if (!provider || !toc) {
         madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                          "no provider or TOC");
         return NULL;
     }
-    madrip_use_ctx(provider->ctx);
 
     madrip_disc_ids ids;
     if (madrip_disc_ids_compute(toc, &ids, err) != MADRIP_OK)
@@ -163,10 +162,21 @@ madrip_releases *madrip_provider_lookup(madrip_provider *provider,
     return list;
 }
 
-madrip_releases *madrip_provider_search(madrip_provider *provider,
+madrip_releases *madrip_provider_lookup(madrip_provider *provider,
+                                        madrip_drive *drive,
                                         const madrip_toc *toc,
-                                        const char *artist, const char *title,
                                         madrip_error *err)
+{
+    madrip_ctx *saved = madrip_use_ctx(provider ? provider->ctx : NULL);
+    madrip_releases *ret = provider_lookup_in(provider, drive, toc, err);
+    madrip_restore_ctx(saved);
+    return ret;
+}
+
+static madrip_releases *provider_search_in(madrip_provider *provider,
+                                           const madrip_toc *toc,
+                                           const char *artist,
+                                           const char *title, madrip_error *err)
 {
     if (!provider || !toc) {
         madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
@@ -187,7 +197,6 @@ madrip_releases *madrip_provider_search(madrip_provider *provider,
                          provider->cls->info.name);
         return NULL;
     }
-    madrip_use_ctx(provider->ctx);
 
     madrip_disc_ids ids;
     if (madrip_disc_ids_compute(toc, &ids, err) != MADRIP_OK)
@@ -207,6 +216,18 @@ madrip_releases *madrip_provider_search(madrip_provider *provider,
     }
     madrip_clear_error(err);
     return list;
+}
+
+madrip_releases *madrip_provider_search(madrip_provider *provider,
+                                        const madrip_toc *toc,
+                                        const char *artist, const char *title,
+                                        madrip_error *err)
+{
+    madrip_ctx *saved = madrip_use_ctx(provider ? provider->ctx : NULL);
+    madrip_releases *ret =
+        provider_search_in(provider, toc, artist, title, err);
+    madrip_restore_ctx(saved);
+    return ret;
 }
 
 /* --------------------------------------------------------------------- */

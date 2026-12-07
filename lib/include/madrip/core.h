@@ -146,7 +146,9 @@ typedef enum madrip_log_level {
 } madrip_log_level;
 
 /** Receives libmadrip's messages, and libcdio's.  It is called from the
- * thread making the libmadrip call that logs. */
+ * thread making the libmadrip call that logs, and must not call libmadrip
+ * itself: libcdio, whose message it may be receiving, aborts the process
+ * if its log handler logs again on the same thread. */
 typedef void (*madrip_log_cb)(void *callback_data, madrip_log_level level,
                               const char *message);
 

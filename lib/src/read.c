@@ -187,15 +187,22 @@ void madrip_drive_c2_map(madrip_drive *drive, unsigned char *map, int64_t first,
     drive->c2_map_count = map ? count : 0;
 }
 
-bool madrip_drive_timed_read(madrip_drive *drive, int32_t lsn, int *ms)
+static bool drive_timed_read_in(madrip_drive *drive, int32_t lsn, int *ms)
 {
     int16_t buf[SAMPLES_PER_SECTOR];
-    madrip_use_ctx(drive->ctx);
     int64_t began = madrip_monotonic_ms();
     bool ok =
         cdio_read_audio_sectors(drive->cdio, buf, lsn, 1) == DRIVER_OP_SUCCESS;
     *ms = (int)(madrip_monotonic_ms() - began);
     return ok;
+}
+
+bool madrip_drive_timed_read(madrip_drive *drive, int32_t lsn, int *ms)
+{
+    madrip_ctx *saved = madrip_use_ctx(drive ? drive->ctx : NULL);
+    bool ret = drive_timed_read_in(drive, lsn, ms);
+    madrip_restore_ctx(saved);
+    return ret;
 }
 
 /* One command's read of @n sectors from @lsn: their audio to @samples
@@ -525,10 +532,10 @@ static madrip_status read_paranoia(madrip_drive *drive, int32_t start,
 
 /* Read [@start, @start + @length) shifted by the read offset, the drive
  * reading at most up to @readable_end. */
-static madrip_status read_range(madrip_drive *drive, int32_t start,
-                                int32_t length, int32_t readable_end,
-                                const madrip_read_options *caller,
-                                madrip_error *err)
+static madrip_status read_range_in(madrip_drive *drive, int32_t start,
+                                   int32_t length, int32_t readable_end,
+                                   const madrip_read_options *caller,
+                                   madrip_error *err)
 {
     madrip_read_options own;
     const madrip_read_options *options =
@@ -537,7 +544,6 @@ static madrip_status read_range(madrip_drive *drive, int32_t start,
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no drive, options (of a size madrip "
                                 "knows) or sink");
-    madrip_use_ctx(drive->ctx);
     /* The read counts into this library's stats, and the caller's get
      * what of them their struct holds, when it ends. */
     madrip_read_stats *out = options->stats;
@@ -620,6 +626,18 @@ static madrip_status read_range(madrip_drive *drive, int32_t start,
     if (st == MADRIP_OK)
         madrip_clear_error(err);
     return st;
+}
+
+static madrip_status read_range(madrip_drive *drive, int32_t start,
+                                int32_t length, int32_t readable_end,
+                                const madrip_read_options *caller,
+                                madrip_error *err)
+{
+    madrip_ctx *saved = madrip_use_ctx(drive ? drive->ctx : NULL);
+    madrip_status ret =
+        read_range_in(drive, start, length, readable_end, caller, err);
+    madrip_restore_ctx(saved);
+    return ret;
 }
 
 madrip_status madrip_read_audio(madrip_drive *drive, int32_t start,

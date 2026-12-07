@@ -19,13 +19,12 @@
 #include "internal.h"
 #include <madrip/core.h>
 
-char **madrip_drive_list(madrip_ctx *ctx, madrip_error *err)
+static char **drive_list_in(madrip_ctx *ctx, madrip_error *err)
 {
     if (!ctx) {
         madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no context");
         return NULL;
     }
-    madrip_use_ctx(ctx);
 
     char **found = cdio_get_devices(DRIVER_DEVICE);
     size_t n = 0;
@@ -49,6 +48,14 @@ char **madrip_drive_list(madrip_ctx *ctx, madrip_error *err)
     cdio_free_device_list(found);
     madrip_clear_error(err);
     return list;
+}
+
+char **madrip_drive_list(madrip_ctx *ctx, madrip_error *err)
+{
+    madrip_ctx *saved = madrip_use_ctx(ctx);
+    char **result = drive_list_in(ctx, err);
+    madrip_restore_ctx(saved);
+    return result;
 }
 
 void madrip_drive_list_free(char **devices)
@@ -114,14 +121,13 @@ static long system_max_bytes(const char *device)
 #endif
 }
 
-madrip_drive *madrip_drive_open(madrip_ctx *ctx, const char *device,
-                                madrip_error *err)
+static madrip_drive *drive_open_in(madrip_ctx *ctx, const char *device,
+                                   madrip_error *err)
 {
     if (!ctx) {
         madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no context");
         return NULL;
     }
-    madrip_use_ctx(ctx);
     if (device && !*device)
         device = NULL; /* the default drive, named as libcdio names it */
 
@@ -187,16 +193,31 @@ madrip_drive *madrip_drive_open(madrip_ctx *ctx, const char *device,
     return d;
 }
 
-void madrip_drive_close(madrip_drive *drive)
+madrip_drive *madrip_drive_open(madrip_ctx *ctx, const char *device,
+                                madrip_error *err)
+{
+    madrip_ctx *saved = madrip_use_ctx(ctx);
+    madrip_drive *result = drive_open_in(ctx, device, err);
+    madrip_restore_ctx(saved);
+    return result;
+}
+
+static void drive_close_in(madrip_drive *drive)
 {
     if (!drive)
         return;
-    madrip_use_ctx(drive->ctx);
     if (drive->cdda)
         cdio_cddap_close_no_free_cdio(drive->cdda);
     cdio_destroy(drive->cdio);
     free(drive->device);
     free(drive);
+}
+
+void madrip_drive_close(madrip_drive *drive)
+{
+    madrip_ctx *saved = madrip_use_ctx(drive ? drive->ctx : NULL);
+    drive_close_in(drive);
+    madrip_restore_ctx(saved);
 }
 
 madrip_status madrip_drive_eject(madrip_ctx *ctx, const char *device,
@@ -235,8 +256,8 @@ const char *madrip_drive_device(const madrip_drive *drive)
     return drive ? drive->device : NULL;
 }
 
-madrip_status madrip_drive_set_speed(madrip_drive *drive, int speed,
-                                     madrip_error *err)
+static madrip_status drive_set_speed_in(madrip_drive *drive, int speed,
+                                        madrip_error *err)
 {
     if (!drive || speed < 0)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
@@ -245,7 +266,6 @@ madrip_status madrip_drive_set_speed(madrip_drive *drive, int speed,
         return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
                                 "%s: a disc image has no speed",
                                 drive->device);
-    madrip_use_ctx(drive->ctx);
     /* 0 is the fastest to Linux's CDROM_SELECT_SPEED, and to libcdio's
      * MMC SET CD SPEED (0xFFFF). */
     driver_return_code_t rc = cdio_set_speed(drive->cdio, speed);
@@ -260,6 +280,15 @@ madrip_status madrip_drive_set_speed(madrip_drive *drive, int speed,
                                 speed);
     madrip_clear_error(err);
     return MADRIP_OK;
+}
+
+madrip_status madrip_drive_set_speed(madrip_drive *drive, int speed,
+                                     madrip_error *err)
+{
+    madrip_ctx *saved = madrip_use_ctx(drive ? drive->ctx : NULL);
+    madrip_status ret = drive_set_speed_in(drive, speed, err);
+    madrip_restore_ctx(saved);
+    return ret;
 }
 
 madrip_status madrip_drive_set_max_read(madrip_drive *drive, int sectors,
@@ -354,15 +383,14 @@ bool madrip_drive_info_name(const madrip_drive_info *info, char *name,
     return named > 0;
 }
 
-madrip_status madrip_drive_get_info(madrip_drive *drive,
-                                    madrip_drive_info *info,
-                                    madrip_error *err)
+static madrip_status drive_get_info_in(madrip_drive *drive,
+                                       madrip_drive_info *info,
+                                       madrip_error *err)
 {
     if (!drive || !info)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no drive or no place for its information");
     memset(info, 0, sizeof(*info));
-    madrip_use_ctx(drive->ctx);
     if (drive->is_image) {
         madrip_clear_error(err);
         return MADRIP_OK;
@@ -377,4 +405,13 @@ madrip_status madrip_drive_get_info(madrip_drive *drive,
     copy_field(info->revision, sizeof(info->revision), hw.psz_revision);
     madrip_clear_error(err);
     return MADRIP_OK;
+}
+
+madrip_status madrip_drive_get_info(madrip_drive *drive,
+                                    madrip_drive_info *info, madrip_error *err)
+{
+    madrip_ctx *saved = madrip_use_ctx(drive ? drive->ctx : NULL);
+    madrip_status ret = drive_get_info_in(drive, info, err);
+    madrip_restore_ctx(saved);
+    return ret;
 }

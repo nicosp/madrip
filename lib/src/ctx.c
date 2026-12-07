@@ -10,7 +10,10 @@
  *   default exits the process on errors.  It is replaced once, by
  *   cdio_handler(), which hands each message to the context the thread is
  *   working for: a thread-local that madrip_use_ctx() sets on entry to
- *   each call that can reach libcdio.
+ *   each call that can reach libcdio, and madrip_restore_ctx() puts back
+ *   as it returns, so that a call made from a callback (another
+ *   context's, say) leaves its caller's be, and no context is named once
+ *   its call is over: a message from libcdio outside one goes nowhere.
  * - libcurl's global initialisation, which it counts itself
  *   (madrip_http_new() and madrip_http_free()).
  * - libcdio-paranoia's per-read callback takes no user pointer; read.c
@@ -81,10 +84,17 @@ static void install_cdio_handler(void)
     cdio_log_set_handler(cdio_handler);
 }
 
-void madrip_use_ctx(madrip_ctx *ctx)
+madrip_ctx *madrip_use_ctx(madrip_ctx *ctx)
 {
     madrip_call_once(&cdio_once, install_cdio_handler);
+    madrip_ctx *saved = current_ctx;
     current_ctx = ctx;
+    return saved;
+}
+
+void madrip_restore_ctx(madrip_ctx *saved)
+{
+    current_ctx = saved;
 }
 
 madrip_ctx *madrip_ctx_new(madrip_error *err)
@@ -103,7 +113,7 @@ madrip_ctx *madrip_ctx_new(madrip_error *err)
         return NULL;
     }
     /* libcdio's handler goes in now, before anything reaches libcdio. */
-    madrip_use_ctx(c);
+    madrip_call_once(&cdio_once, install_cdio_handler);
     madrip_clear_error(err);
     return c;
 }

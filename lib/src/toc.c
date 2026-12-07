@@ -47,14 +47,13 @@ static void copy_code(const madrip_drive *drive, const char *what, int track,
     cdio_free(src);
 }
 
-madrip_status madrip_read_toc(madrip_drive *drive, madrip_toc *toc,
-                              madrip_error *err)
+static madrip_status read_toc_in(madrip_drive *drive, madrip_toc *toc,
+                                 madrip_error *err)
 {
     if (!drive || !toc)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no drive or no place for the TOC");
     memset(toc, 0, sizeof(*toc));
-    madrip_use_ctx(drive->ctx);
 
     track_t first = cdio_get_first_track_num(drive->cdio);
     track_t count = cdio_get_num_tracks(drive->cdio);
@@ -130,6 +129,15 @@ madrip_status madrip_read_toc(madrip_drive *drive, madrip_toc *toc,
 
     madrip_clear_error(err);
     return MADRIP_OK;
+}
+
+madrip_status madrip_read_toc(madrip_drive *drive, madrip_toc *toc,
+                              madrip_error *err)
+{
+    madrip_ctx *saved = madrip_use_ctx(drive ? drive->ctx : NULL);
+    madrip_status ret = read_toc_in(drive, toc, err);
+    madrip_restore_ctx(saved);
+    return ret;
 }
 
 const madrip_track *madrip_toc_track(const madrip_toc *toc, int number)

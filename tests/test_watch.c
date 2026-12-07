@@ -53,9 +53,15 @@ void madrip_clear_error(madrip_error *err)
     }
 }
 
-void madrip_use_ctx(madrip_ctx *ctx)
+madrip_ctx *madrip_use_ctx(madrip_ctx *ctx)
 {
     (void)ctx;
+    return NULL;
+}
+
+void madrip_restore_ctx(madrip_ctx *saved)
+{
+    (void)saved;
 }
 
 void madrip_log(const madrip_ctx *ctx, madrip_log_level level, const char *fmt,

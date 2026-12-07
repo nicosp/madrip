@@ -91,9 +91,9 @@ static void append(char *buf, size_t size, const char *s)
     buf[used + n] = '\0';
 }
 
-madrip_watch *madrip_watch_new(madrip_ctx *ctx,
-                               const madrip_watch_options *options,
-                               madrip_error *err)
+static madrip_watch *watch_new_in(madrip_ctx *ctx,
+                                  const madrip_watch_options *options,
+                                  madrip_error *err)
 {
     madrip_watch_options o;
     madrip_watch_options_init(&o);
@@ -135,7 +135,6 @@ madrip_watch *madrip_watch_new(madrip_ctx *ctx,
     w->ctx = ctx;
     w->o = o;
     w->o.methods = NULL; /* the caller's, gone after */
-    madrip_use_ctx(ctx);
     /* Why each could not, for the error if none can. */
     char why[sizeof(err->message)] = "";
     madrip_status st = MADRIP_ERR_UNSUPPORTED;
@@ -163,6 +162,16 @@ madrip_watch *madrip_watch_new(madrip_ctx *ctx,
     madrip_watch_free(w);
     madrip_set_error(err, st, "discs put in cannot be noticed (%s)", why);
     return NULL;
+}
+
+madrip_watch *madrip_watch_new(madrip_ctx *ctx,
+                               const madrip_watch_options *options,
+                               madrip_error *err)
+{
+    madrip_ctx *saved = madrip_use_ctx(ctx);
+    madrip_watch *ret = watch_new_in(ctx, options, err);
+    madrip_restore_ctx(saved);
+    return ret;
 }
 
 madrip_watch_method madrip_watch_get_method(const madrip_watch *watch)
@@ -244,10 +253,9 @@ void madrip_watch_gone(madrip_watch *w, const char *device)
     drop(&gone);
 }
 
-void madrip_watch_look(madrip_watch *w, bool report_changes,
-                       watch_has_disc has_disc)
+static void watch_look_in(madrip_watch *w, bool report_changes,
+                          watch_has_disc has_disc)
 {
-    madrip_use_ctx(w->ctx);
     char **list = madrip_drive_list(w->ctx, NULL);
     if (!list)
         return;
@@ -277,4 +285,12 @@ void madrip_watch_look(madrip_watch *w, bool report_changes,
         }
     }
     madrip_drive_list_free(list);
+}
+
+void madrip_watch_look(madrip_watch *w, bool report_changes,
+                       watch_has_disc has_disc)
+{
+    madrip_ctx *saved = madrip_use_ctx(w ? w->ctx : NULL);
+    watch_look_in(w, report_changes, has_disc);
+    madrip_restore_ctx(saved);
 }

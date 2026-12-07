@@ -100,10 +100,13 @@ int madrip_drive_chunk(const madrip_drive *drive, int chunk, int sector_bytes);
 #define MADRIP_PRINTF(fmt, args)
 #endif
 
-/* Say that this thread now works for @ctx: libcdio's messages, which its
- * process-wide log handler receives, go to @ctx's handler.  Every entry
- * point that can reach libcdio calls it first. */
-void madrip_use_ctx(madrip_ctx *ctx);
+/* Say that this thread now works for @ctx (NULL: none): libcdio's
+ * messages, which its process-wide log handler receives, go to @ctx's
+ * handler.  Every entry point that can reach libcdio calls it first, and
+ * madrip_restore_ctx() with what it returns as it returns. */
+madrip_ctx *madrip_use_ctx(madrip_ctx *ctx);
+/* Put back the context madrip_use_ctx() returned. */
+void madrip_restore_ctx(madrip_ctx *saved);
 
 void madrip_log(const madrip_ctx *ctx, madrip_log_level level,
                 const char *fmt, ...) MADRIP_PRINTF(3, 4);

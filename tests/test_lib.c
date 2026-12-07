@@ -287,6 +287,20 @@ static void check_contexts(void)
           err.status == MADRIP_ERR_NOT_FOUND);
     CHECK(cb.libcdio > 0 && ca.messages == seen);
 
+    /* Once a call is over, no context is the thread's: what reaches
+     * libcdio without one (an ISO's files) tells no one. */
+    FILE *f = fopen("not-an.iso", "wb");
+    if (f) {
+        fputs("not an ISO 9660 image\n", f);
+        fclose(f);
+    }
+    int a_seen = ca.messages, b_seen = cb.messages;
+    madrip_iso_extraction x;
+    CHECK(madrip_iso_extract("not-an.iso", "not-an-iso.d", &x, &err) !=
+          MADRIP_OK);
+    CHECK(ca.messages == a_seen && cb.messages == b_seen);
+    remove("not-an.iso");
+
     /* Without a context, nothing opens. */
     CHECK(!(d = madrip_drive_open(NULL, "x.cue", &err)) &&
           err.status == MADRIP_ERR_INVALID_ARGUMENT);

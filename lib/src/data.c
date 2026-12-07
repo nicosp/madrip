@@ -149,8 +149,8 @@ static uint32_t be32_at(const unsigned char *p)
            (uint32_t)p[2] << 8 | p[3];
 }
 
-bool madrip_data_track_hfs_in_track(madrip_drive *d, int32_t start,
-                                    int32_t length)
+static bool data_track_hfs_in_track_in(madrip_drive *d, int32_t start,
+                                       int32_t length)
 {
     /* The map: 512-byte blocks from 1, as many as its first entry says;
      * an Apple_HFS partition's volume header 1024 bytes into it, "BD"
@@ -185,7 +185,16 @@ bool madrip_data_track_hfs_in_track(madrip_drive *d, int32_t start,
     return false;
 }
 
-bool madrip_data_track_has_hfs(madrip_drive *d, int32_t start)
+bool madrip_data_track_hfs_in_track(madrip_drive *d, int32_t start,
+                                    int32_t length)
+{
+    madrip_ctx *saved = madrip_use_ctx(d ? d->ctx : NULL);
+    bool ret = data_track_hfs_in_track_in(d, start, length);
+    madrip_restore_ctx(saved);
+    return ret;
+}
+
+static bool data_track_has_hfs_in(madrip_drive *d, int32_t start)
 {
     /* An Apple driver descriptor ("ER") in its first sector, a partition
      * map ("PM") 512 bytes on: a hybrid's Mac side. */
@@ -200,7 +209,15 @@ bool madrip_data_track_has_hfs(madrip_drive *d, int32_t start)
     return u && u[0] == 'E' && u[1] == 'R' && u[512] == 'P' && u[513] == 'M';
 }
 
-madrip_status madrip_read_data_track(
+bool madrip_data_track_has_hfs(madrip_drive *d, int32_t start)
+{
+    madrip_ctx *saved = madrip_use_ctx(d ? d->ctx : NULL);
+    bool ret = data_track_has_hfs_in(d, start);
+    madrip_restore_ctx(saved);
+    return ret;
+}
+
+static madrip_status read_data_track_in(
     madrip_drive *d, const madrip_toc *toc, int number, madrip_data_mode mode,
     int max_retries, madrip_data_sink sink, void *sink_data,
     madrip_progress_cb progress, madrip_cancel_cb cancel, void *callback_data,
@@ -360,4 +377,18 @@ done:
     if (st == MADRIP_OK)
         madrip_clear_error(err);
     return st;
+}
+
+madrip_status madrip_read_data_track(
+    madrip_drive *d, const madrip_toc *toc, int number, madrip_data_mode mode,
+    int max_retries, madrip_data_sink sink, void *sink_data,
+    madrip_progress_cb progress, madrip_cancel_cb cancel, void *callback_data,
+    madrip_data_result *result, madrip_error *err)
+{
+    madrip_ctx *saved = madrip_use_ctx(d ? d->ctx : NULL);
+    madrip_status ret =
+        read_data_track_in(d, toc, number, mode, max_retries, sink, sink_data,
+                           progress, cancel, callback_data, result, err);
+    madrip_restore_ctx(saved);
+    return ret;
 }
