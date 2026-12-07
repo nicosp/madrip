@@ -898,9 +898,13 @@ static int cmd_verify(struct options *o)
     if (r->toc_from_log)
         fprintf(stderr, "TOC:         from the log, %s\n", r->log_path);
     else
-        fprintf(stderr, "TOC:         from the cue sheet%s: an audio-only "
-                        "disc is assumed\n",
-                r->log_path ? " (the log has none)" : ", without a log");
+        fprintf(stderr,
+                "TOC:         from the cue sheet%s: an audio-only "
+                "disc is assumed\n",
+                r->log_path      ? " (the log has none)"
+                : r->log_foreign ? " (the log beside it is another "
+                                   "ripper's, left out)"
+                                 : ", without a log");
     print_db("AccurateRip:", r->accuraterip, r->accuraterip_problem);
     print_db("CTDB:", r->ctdb, r->ctdb_problem);
     for (size_t i = 0; i < r->count; i++) {
@@ -1041,9 +1045,13 @@ static int cmd_repair(struct options *o)
     if (r->toc_from_log)
         fprintf(stderr, "TOC:         from the log, %s\n", r->log_path);
     else
-        fprintf(stderr, "TOC:         from the cue sheet%s: an audio-only "
-                        "disc is assumed\n",
-                r->log_path ? " (the log has none)" : ", without a log");
+        fprintf(stderr,
+                "TOC:         from the cue sheet%s: an audio-only "
+                "disc is assumed\n",
+                r->log_path      ? " (the log has none)"
+                : r->log_foreign ? " (the log beside it is another "
+                                   "ripper's, left out)"
+                                 : ", without a log");
     char offset[64] = "", conf[96];
     if (r->offset)
         snprintf(offset, sizeof(offset), ", its audio %+d samples apart",

@@ -1005,7 +1005,17 @@ madrip_status ripfiles_load(const char *cue, const char *log_path,
         st = madrip_log_parse(text, size, parsed, err);
         free(text);
         text = NULL;
-        if (st != MADRIP_OK) {
+        if (st == MADRIP_ERR_PARSE && !log_path) {
+            /* Found, not given: another ripper's (EAC's, cyanrip's),
+             * which the cue sheet does without. */
+            rf->foreign_log = true;
+            free(rf->log_path);
+            rf->log_path = NULL;
+            free(parsed);
+            parsed = NULL;
+            st = MADRIP_OK;
+            madrip_clear_error(err);
+        } else if (st != MADRIP_OK) {
             char why[256];
             snprintf(why, sizeof(why), "%s", err ? err->message : "");
             madrip_set_error(err, st, "%s: %s", rf->log_path, why);

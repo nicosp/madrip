@@ -62,6 +62,9 @@ struct ripfiles {
     /* The disc's TOC: the log's, or else the cue sheet's. */
     madrip_toc toc;
     bool toc_from_log;
+    /* The log beside the cue sheet (find_log) is another ripper's: left
+     * out, log and log_path NULL. */
+    bool foreign_log;
 };
 
 /* Read @cue's rip: the log at @log_path, or with @find_log the one beside

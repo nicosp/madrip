@@ -187,6 +187,9 @@ typedef struct madrip_verify_report {
     /** Data tracks not found, not whole sectors, with sectors not as
      * their EDC says, or not the log's. */
     int data_problems;
+    /** The log beside the cue sheet is not madrip's (another ripper's):
+     * left out, the TOC the cue sheet's. */
+    bool log_foreign;
 } madrip_verify_report;
 
 /**

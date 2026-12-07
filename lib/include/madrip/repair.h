@@ -119,6 +119,9 @@ typedef struct madrip_repair_report {
     /** What was written into out_dir: the cue sheet and its files. */
     char **written;
     size_t written_count;      /**< of @c written */
+    /** The log beside the cue sheet is not madrip's (another ripper's):
+     * left out, the TOC the cue sheet's. */
+    bool log_foreign;
 } madrip_repair_report;
 
 /**

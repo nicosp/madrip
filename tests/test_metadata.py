@@ -507,7 +507,16 @@ def check_verify(madrip, cue, work, name, servers, nocaa):
     assert out.count('Verified by AccurateRip') == 3, out
     out = verify('--log', log + '.away', sheet)
     assert out.count(', as the log\'s') == 3, out
-    os.rename(log + '.away', log)
+    # Another ripper's log beside it: left out, the cue sheet's TOC; given
+    # with --log, refused.
+    with open(log, 'w', encoding='utf-8') as f:
+        f.write('cyanrip 0.9.3 (release)\nOffset:         +48 samples\n')
+    out = verify(sheet)
+    assert "the log beside it is another ripper's, left out" in out, out
+    assert out.count('Verified by AccurateRip') == 3, out
+    assert "not one of madrip's logs" in verify('--log', log, sheet,
+                                                 expect=1)
+    os.replace(log + '.away', log)
 
     # A sample changed in track 3: neither database vouches for it, and
     # its CRC32 is not the log's.

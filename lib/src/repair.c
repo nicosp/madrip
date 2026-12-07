@@ -790,6 +790,7 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
         goto done;
     r->toc = rf.toc;
     r->toc_from_log = rf.toc_from_log;
+    r->log_foreign = rf.foreign_log;
     if (rf.log_path && !(r->log_path = madrip_strdup(rf.log_path))) {
         st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
         goto done;
