@@ -65,7 +65,7 @@ madrip_status madrip_file_error(madrip_error *err, madrip_status otherwise,
     madrip_status st = madrip_errno_status(error, otherwise);
     if (error)
         return madrip_set_error(err, st, "%s: %s: %s", path, what,
-                                strerror(error));
+                                MADRIP_STRERROR(error));
     return madrip_set_error(err, st, "%s: %s", path, what);
 }
 

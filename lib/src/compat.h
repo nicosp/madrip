@@ -11,6 +11,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <time.h>
 
 /* Options. */
 bool madrip_parse_bool(const char *value, bool *out);
@@ -83,6 +84,14 @@ void madrip_call_once(madrip_once *once, void (*fn)(void));
 
 /* Milliseconds from an arbitrary start, never going back. */
 int64_t madrip_monotonic_ms(void);
+
+/* strerror(), thread-safe: @error's text in @buf, which it returns. */
+const char *madrip_strerror(int error, char *buf, size_t size);
+/* gmtime(), thread-safe: @t in UTC in *@out; false if it cannot be. */
+bool madrip_gmtime(time_t t, struct tm *out);
+/* madrip_strerror() into a buffer that lasts to the end of the enclosing
+ * block: for an error's message, as strerror() was. */
+#define MADRIP_STRERROR(error) madrip_strerror((error), (char[128]){0}, 128)
 void madrip_sleep_ms(int64_t ms);
 
 /* A flag one thread sets and another reads: madrip_rip_cancel()'s. */

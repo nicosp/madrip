@@ -340,14 +340,14 @@ int madrip_after_run(const char *command, char *const *environment,
     free(env);
     if (rc != 0) {
         app_error(err, app_errno_status(rc, MADRIP_ERR_UNSUPPORTED),
-                  "cannot run \"%s\": %s", command, strerror(rc));
+                  "cannot run \"%s\": %s", command, APP_STRERROR(rc));
         return -1;
     }
     int status;
     while (waitpid(pid, &status, 0) < 0)
         if (errno != EINTR) {
             app_error(err, MADRIP_ERR_UNSUPPORTED, "\"%s\": %s", command,
-                      strerror(errno));
+                      APP_STRERROR(errno));
             return -1;
         }
     app_clear_error(err);

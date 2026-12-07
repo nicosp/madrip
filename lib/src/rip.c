@@ -3137,10 +3137,9 @@ static void build_log(const madrip_rip *r, text *t)
 {
     const madrip_rip_options *o = &r->o;
     char when[64] = "";
-    time_t now = time(NULL);
-    const struct tm *utc = gmtime(&now);
-    if (utc)
-        strftime(when, sizeof(when), "%Y-%m-%d %H:%M:%S UTC", utc);
+    struct tm utc;
+    if (madrip_gmtime(time(NULL), &utc))
+        strftime(when, sizeof(when), "%Y-%m-%d %H:%M:%S UTC", &utc);
     textf(t, "madrip %s, rip log, %s\n\n", madrip_version(), when);
 
     madrip_drive_info info;

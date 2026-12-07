@@ -284,7 +284,7 @@ madrip_status madrip_path_make_parents(const char *file, madrip_error *err)
             madrip_status st = madrip_set_error(
                 err, madrip_errno_status(error, MADRIP_ERR_WRITE),
                 "cannot create the directory %.*s: %s", (int)(c - p), p,
-                strerror(error));
+                MADRIP_STRERROR(error));
             free(p);
             return st;
         }
@@ -423,3 +423,24 @@ void madrip_sleep_ms(int64_t ms)
         ;
 }
 #endif
+
+const char *madrip_strerror(int error, char *buf, size_t size)
+{
+#ifdef _WIN32
+    if (strerror_s(buf, size, error) != 0)
+#else
+    /* POSIX's, which returns an int: _GNU_SOURCE is not defined here. */
+    if (strerror_r(error, buf, size) != 0)
+#endif
+        snprintf(buf, size, "error %d", error);
+    return buf;
+}
+
+bool madrip_gmtime(time_t t, struct tm *out)
+{
+#ifdef _WIN32
+    return gmtime_s(out, &t) == 0;
+#else
+    return gmtime_r(&t, out) != NULL;
+#endif
+}

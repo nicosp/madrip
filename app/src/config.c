@@ -424,7 +424,7 @@ madrip_config *madrip_config_load(const char *path, bool missing_ok,
             return c;
         }
         app_error(err, app_errno_status(errno, MADRIP_ERR_OPEN), "%s: %s", path,
-                  strerror(errno));
+                  APP_STRERROR(errno));
         return NULL;
     }
 
@@ -730,7 +730,7 @@ madrip_status madrip_config_save(const madrip_config *c, const char *path,
     FILE *f = app_fopen(tmp, "wb");
     if (!f) {
         st = app_error(err, app_errno_status(errno, MADRIP_ERR_WRITE), "%s: %s",
-                       tmp, strerror(errno));
+                       tmp, APP_STRERROR(errno));
         free(tmp);
         return st;
     }

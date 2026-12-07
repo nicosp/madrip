@@ -138,7 +138,8 @@ madrip_drive *madrip_drive_open(madrip_ctx *ctx, const char *device,
             madrip_set_error(err, MADRIP_ERR_OPEN, "no CD drive found");
         else if (error)
             madrip_set_error(err, madrip_errno_status(error, MADRIP_ERR_OPEN),
-                             "cannot open \"%s\": %s", device, strerror(error));
+                             "cannot open \"%s\": %s", device,
+                             MADRIP_STRERROR(error));
         else
             madrip_set_error(err, MADRIP_ERR_OPEN, "cannot open \"%s\"",
                              device);

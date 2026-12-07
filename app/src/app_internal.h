@@ -58,4 +58,10 @@ bool app_parse_int(const char *value, long min, long max, long *out);
 /* A copy (malloc'd), or NULL. */
 char *app_strdup(const char *s);
 
+/* strerror(), thread-safe: @error's text in @buf, which it returns. */
+const char *app_strerror(int error, char *buf, size_t size);
+/* app_strerror() into a buffer that lasts to the end of the enclosing
+ * block: for an error's message, as strerror() was. */
+#define APP_STRERROR(error) app_strerror((error), (char[128]){0}, 128)
+
 #endif

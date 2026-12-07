@@ -3,8 +3,13 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+#if !defined(_WIN32)
+#define _POSIX_C_SOURCE 200809L /* POSIX's strerror_r() */
+#endif
+
 #include <errno.h>
 #include <stdarg.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -159,3 +164,14 @@ int app_rename(const char *from, const char *to)
     return rename(from, to);
 }
 #endif
+
+const char *app_strerror(int error, char *buf, size_t size)
+{
+#ifdef _WIN32
+    if (strerror_s(buf, size, error) != 0)
+#else
+    if (strerror_r(error, buf, size) != 0)
+#endif
+        snprintf(buf, size, "error %d", error);
+    return buf;
+}

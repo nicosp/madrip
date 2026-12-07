@@ -342,7 +342,7 @@ static madrip_status kernel_listen(struct linux_watch *b, madrip_error *err)
         bind(b->kernel, (struct sockaddr *)&addr, sizeof(addr)) != 0)
         return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
                                 "cannot listen to the kernel: %s",
-                                strerror(errno));
+                                MADRIP_STRERROR(errno));
     return MADRIP_OK;
 }
 
@@ -387,7 +387,7 @@ madrip_status madrip_watch_start(madrip_watch *w, madrip_watch_method method,
         release(b);
         return madrip_set_error(
             err, madrip_errno_status(error, MADRIP_ERR_NO_MEMORY),
-            "cannot watch the drives: %s", strerror(error));
+            "cannot watch the drives: %s", MADRIP_STRERROR(error));
     }
     fcntl(b->wake[0], F_SETFD, FD_CLOEXEC);
     fcntl(b->wake[1], F_SETFD, FD_CLOEXEC);
@@ -398,7 +398,7 @@ madrip_status madrip_watch_start(madrip_watch *w, madrip_watch_method method,
         release(b);
         return madrip_set_error(
             err, madrip_errno_status(error, MADRIP_ERR_NO_MEMORY),
-            "cannot watch the drives: %s", strerror(error));
+            "cannot watch the drives: %s", MADRIP_STRERROR(error));
     }
     return MADRIP_OK;
 }
