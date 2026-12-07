@@ -20,37 +20,35 @@
 #include <madrip-app/config.h>
 #include <madrip-app/settings.h>
 
+/* A path's value, "~/" expanded once, as the settings are made. */
+struct expanded {
+    const madrip_config_key *key; /* the schema's, MADRIP_CONFIG_PATH */
+    char *value;                  /* NULL: none, or it could not be */
+    madrip_error error;           /* why not, if it could not be */
+};
+
 struct madrip_settings {
     madrip_config *file;      /* NULL: none read */
     char *path;               /* the file's */
     madrip_config_place place;
-    bool loaded;              /* madrip_settings_load() was called */
-    madrip_config *overrides; /* in memory only */
-    madrip_tags *added;       /* madrip_settings_add_tag()'s, or NULL */
+    bool has_file;            /* not no_file: madrip_settings_save() writes */
+    madrip_config *overrides; /* never NULL */
+    madrip_tags *added;       /* madrip_settings_options.tags, or NULL */
     madrip_tags *tags;        /* the file's [tags] under them, or NULL */
-    /* What madrip_settings_rip_options() points to. */
-    char *device, *directory;
-    /* madrip_settings_get_path()'s, the last for each section and key. */
-    struct expanded {
-        char *section, *key, *value;
-    } *paths;
+    struct expanded *paths; /* each of the schema's paths */
     size_t path_count;
+    /* What madrip_settings_rip_options() points to. */
     char *format_options, *provider_options, *drive_options;
 };
 
-madrip_settings *madrip_settings_new(madrip_error *err)
+static madrip_status derive(madrip_settings *s, madrip_error *err);
+
+void madrip_settings_options_init_sized(madrip_settings_options *o, size_t size)
 {
-    madrip_settings *s = calloc(1, sizeof(*s));
-    if (!s) {
-        app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
-        return NULL;
-    }
-    if (!(s->overrides = madrip_config_new(err))) {
-        free(s);
-        return NULL;
-    }
-    app_clear_error(err);
-    return s;
+    if (!o || size < sizeof(o->size))
+        return;
+    memset(o, 0, size);
+    o->size = size;
 }
 
 void madrip_settings_free(madrip_settings *s)
@@ -61,26 +59,31 @@ void madrip_settings_free(madrip_settings *s)
     madrip_config_free(s->overrides);
     madrip_tags_free(s->added);
     madrip_tags_free(s->tags);
-    free(s->device);
-    free(s->directory);
     free(s->format_options);
     free(s->provider_options);
     free(s->drive_options);
     free(s->path);
-    for (size_t i = 0; i < s->path_count; i++) {
-        free(s->paths[i].section);
-        free(s->paths[i].key);
+    for (size_t i = 0; i < s->path_count; i++)
         free(s->paths[i].value);
-    }
     free(s->paths);
     free(s);
 }
 
-/* The file's [tags], the added ones over them; false without memory. */
-static bool rebuild_tags(madrip_settings *s)
+static madrip_settings *fail(madrip_settings *s)
 {
-    madrip_tags_free(s->tags);
-    s->tags = NULL;
+    madrip_settings_free(s);
+    return NULL;
+}
+
+static madrip_settings *out_of_memory(madrip_settings *s, madrip_error *err)
+{
+    app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    return fail(s);
+}
+
+/* The file's [tags], the added ones over them; false without memory. */
+static bool merge_tags(madrip_settings *s)
+{
     size_t count = madrip_config_count(s->file, "tags");
     if (!count && !s->added)
         return true;
@@ -103,57 +106,120 @@ static bool rebuild_tags(madrip_settings *s)
     return true;
 }
 
-madrip_status madrip_settings_load(madrip_settings *s, const char *path,
-                                   madrip_ctx *ctx,
-                                   madrip_config_warning_fn warn,
-                                   void *warn_data, madrip_error *err)
+/* Each of the schema's paths, expanded: a value that cannot be (a "~/"
+ * without a home directory) keeps why, for madrip_settings_get_path(). */
+static bool expand_paths(madrip_settings *s)
 {
-    if (!s)
-        return app_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no settings");
-    madrip_config_free(s->file);
-    s->file = NULL;
-    free(s->path);
-    s->path = NULL;
+    size_t n = 0;
+    for (size_t i = 0; madrip_config_schema(i); i++)
+        n += madrip_config_schema(i)->type == MADRIP_CONFIG_PATH;
+    if (n && !(s->paths = calloc(n, sizeof(*s->paths))))
+        return false;
+    const madrip_config_key *k;
+    for (size_t i = 0; (k = madrip_config_schema(i)) != NULL; i++) {
+        if (k->type != MADRIP_CONFIG_PATH)
+            continue;
+        struct expanded *e = &s->paths[s->path_count++];
+        e->key = k;
+        app_clear_error(&e->error);
+        const char *v = madrip_settings_get(s, k->section, k->key, NULL);
+        /* Empty is not set: the default drive, say. */
+        if (v && *v &&
+            madrip_config_expand_path(v, &e->value, &e->error) ==
+                MADRIP_ERR_NO_MEMORY)
+            return false;
+    }
+    return true;
+}
 
-    char *found = NULL;
-    madrip_config_place place = MADRIP_CONFIG_USER;
+/* Every override checked as the file's values are. */
+static madrip_status check_overrides(madrip_ctx *ctx, const madrip_config *c,
+                                     madrip_error *err)
+{
+    const char *section;
+    for (size_t i = 0; (section = madrip_config_section(c, i)) != NULL; i++) {
+        const char *key, *value;
+        for (size_t j = 0;
+             madrip_config_entry(c, section, j, &key, &value, NULL); j++) {
+            madrip_error e;
+            if (madrip_config_check_value(ctx, section, key, value, &e) !=
+                MADRIP_OK)
+                return app_error(err, e.status, "[%s] %s: %s", section, key,
+                                 e.message);
+        }
+    }
+    return MADRIP_OK;
+}
+
+/* The configuration file @path, or the first madrip_config_find() finds,
+ * read and checked into @s. */
+static madrip_status read_file(madrip_settings *s, const char *path,
+                               madrip_ctx *ctx, madrip_config_warning_fn warn,
+                               void *warn_data, madrip_error *err)
+{
     madrip_status st;
+    s->place = MADRIP_CONFIG_USER;
     if (path) {
-        found = app_strdup(path);
-        if (!found)
+        if (!(s->path = app_strdup(path)))
             return app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     } else {
         char *dir = NULL;
         madrip_error ignored;
         if (madrip_app_program_dir(&dir, &ignored) != MADRIP_OK)
             dir = NULL; /* then not next to the program */
-        st = madrip_config_find(dir, &found, &place, err);
+        st = madrip_config_find(dir, &s->path, &s->place, err);
         free(dir);
         if (st != MADRIP_OK)
             return st;
     }
+    if (!s->path)
+        return MADRIP_OK; /* none: save writes the user's */
+    madrip_error e;
+    if (!(s->file = madrip_config_load(s->path, false, &e)))
+        return app_error_forward(err, &e);
+    return madrip_config_validate(s->file, ctx, warn, warn_data, err);
+}
 
-    madrip_config *c = NULL;
-    if (found) {
-        madrip_error e;
-        c = madrip_config_load(found, false, &e);
-        st = c ? madrip_config_validate(c, ctx, warn, warn_data, err)
-               : app_error_forward(err, &e);
-        if (st != MADRIP_OK) {
-            madrip_config_free(c);
-            free(found);
-            rebuild_tags(s);
-            return st;
+madrip_settings *madrip_settings_new(madrip_ctx *ctx,
+                                     const madrip_settings_options *options,
+                                     madrip_error *err)
+{
+    madrip_settings_options o;
+    madrip_settings_options_init(&o);
+    if (options) {
+        /* The first version's fields: up to warn_data. */
+        if (options->size < offsetof(madrip_settings_options, warn_data) +
+                                sizeof(options->warn_data)) {
+            app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                      "options of a size libmadrip-app does not know");
+            return NULL;
         }
+        memcpy(&o, options,
+               options->size < sizeof(o) ? options->size : sizeof(o));
+        o.size = sizeof(o);
     }
-    s->file = c;
-    s->path = found;
-    s->place = place;
-    s->loaded = true;
-    if (!rebuild_tags(s))
-        return app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    madrip_settings *s = calloc(1, sizeof(*s));
+    if (!s) {
+        app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return NULL;
+    }
+    s->overrides = o.overrides ? madrip_config_copy(o.overrides, err)
+                               : madrip_config_new(err);
+    if (!s->overrides)
+        return fail(s);
+    if (o.overrides && check_overrides(ctx, s->overrides, err) != MADRIP_OK)
+        return fail(s);
+    if (o.tags && !(s->added = madrip_tags_copy(o.tags)))
+        return out_of_memory(s, err);
+    if (!o.no_file) {
+        s->has_file = true;
+        if (read_file(s, o.path, ctx, o.warn, o.warn_data, err) != MADRIP_OK)
+            return fail(s);
+    }
+    if (derive(s, err) != MADRIP_OK)
+        return fail(s);
     app_clear_error(err);
-    return MADRIP_OK;
+    return s;
 }
 
 bool madrip_settings_drive_section(const madrip_drive_info *drive,
@@ -167,54 +233,59 @@ bool madrip_settings_drive_section(const madrip_drive_info *drive,
     return madrip_drive_info_name(drive, section + n, size - n);
 }
 
-madrip_status madrip_settings_save(madrip_settings *s, madrip_ctx *ctx,
-                                   const char *section, const char *key,
-                                   const char *value, madrip_error *err)
+madrip_settings *madrip_settings_save(const madrip_settings *s, madrip_ctx *ctx,
+                                      const char *section, const char *key,
+                                      const char *value, madrip_error *err)
 {
-    if (!s || !section || !key)
-        return app_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no setting");
-    if (!s->loaded)
-        return app_error(err, MADRIP_ERR_UNSUPPORTED,
-                         "no configuration file is in use");
-    madrip_status st = MADRIP_OK;
-    if (value && (st = madrip_config_check_value(ctx, section, key, value,
-                                                 err)) != MADRIP_OK)
-        return st;
+    if (!s || !section || !key) {
+        app_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no setting");
+        return NULL;
+    }
+    if (!s->has_file) {
+        app_error(err, MADRIP_ERR_UNSUPPORTED,
+                  "no configuration file is in use");
+        return NULL;
+    }
+    if (value &&
+        madrip_config_check_value(ctx, section, key, value, err) != MADRIP_OK)
+        return NULL;
     /* The file read, as it is now; written there, or where it was the
      * system's (not the user's to change) or none, to the user's. */
-    char *write = NULL;
-    if (s->path && s->place != MADRIP_CONFIG_SYSTEM)
-        write = app_strdup(s->path);
-    else if ((st = madrip_config_user_path(&write, err)) != MADRIP_OK)
-        return st;
-    if (!write)
-        return app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    madrip_settings *n = calloc(1, sizeof(*n));
+    if (!n) {
+        app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return NULL;
+    }
+    n->has_file = true;
+    n->place = s->place == MADRIP_CONFIG_SYSTEM ? MADRIP_CONFIG_USER : s->place;
+    if (s->path && s->place != MADRIP_CONFIG_SYSTEM) {
+        if (!(n->path = app_strdup(s->path)))
+            return out_of_memory(n, err);
+    } else if (madrip_config_user_path(&n->path, err) != MADRIP_OK) {
+        return fail(n);
+    }
     madrip_config *c = s->path ? madrip_config_load(s->path, true, err)
                                : madrip_config_new(err);
-    if (!c) {
-        free(write);
-        return err ? err->status : MADRIP_ERR_NO_MEMORY;
-    }
-    st = madrip_config_set(c, section, key, value, err);
+    if (!c)
+        return fail(n);
+    madrip_status st = madrip_config_set(c, section, key, value, err);
     if (st == MADRIP_OK)
-        st = madrip_config_save(c, write, err);
+        st = madrip_config_save(c, n->path, err);
     madrip_config_free(c);
-    /* The settings take it, that key alone (what madrip_settings_get()
-     * gave for the others stays), and the file is now the one written. */
-    if (st == MADRIP_OK && !s->file && !(s->file = madrip_config_new(err)))
-        st = err ? err->status : MADRIP_ERR_NO_MEMORY;
-    if (st == MADRIP_OK)
-        st = madrip_config_set(s->file, section, key, value, err);
-    if (st != MADRIP_OK) {
-        free(write);
-        return st;
-    }
-    free(s->path);
-    s->path = write;
-    if (s->place == MADRIP_CONFIG_SYSTEM)
-        s->place = MADRIP_CONFIG_USER;
+    if (st != MADRIP_OK)
+        return fail(n);
+    /* The new settings: @s's, that key alone of the file changed. */
+    if (!(n->file = s->file ? madrip_config_copy(s->file, err)
+                            : madrip_config_new(err)) ||
+        !(n->overrides = madrip_config_copy(s->overrides, err)))
+        return fail(n);
+    if (s->added && !(n->added = madrip_tags_copy(s->added)))
+        return out_of_memory(n, err);
+    if (madrip_config_set(n->file, section, key, value, err) != MADRIP_OK ||
+        derive(n, err) != MADRIP_OK)
+        return fail(n);
     app_clear_error(err);
-    return MADRIP_OK;
+    return n;
 }
 
 const char *madrip_settings_path(const madrip_settings *s,
@@ -230,30 +301,6 @@ const char *madrip_settings_path(const madrip_settings *s,
 const madrip_config *madrip_settings_file(const madrip_settings *s)
 {
     return s ? s->file : NULL;
-}
-
-madrip_status madrip_settings_override(madrip_settings *s, madrip_ctx *ctx,
-                                       const char *section, const char *key,
-                                       const char *value, madrip_error *err)
-{
-    if (!s)
-        return app_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no settings");
-    madrip_status st = madrip_config_check_value(ctx, section, key, value,
-                                                 err);
-    if (st == MADRIP_OK)
-        st = madrip_config_set(s->overrides, section, key, value, err);
-    return st;
-}
-
-bool madrip_settings_add_tag(madrip_settings *s, const char *key,
-                             const char *value)
-{
-    if (!s || !key || !value)
-        return false;
-    if (!s->added && !(s->added = madrip_tags_new()))
-        return false;
-    return madrip_tags_add(s->added, key, value, NULL) == MADRIP_OK &&
-           rebuild_tags(s);
 }
 
 const char *madrip_settings_get(const madrip_settings *s,
@@ -310,70 +357,29 @@ long madrip_settings_get_int(const madrip_settings *s, const char *section,
     return v && app_parse_int(v, LONG_MIN, LONG_MAX, &n) ? n : fallback;
 }
 
-/* A path's value, "~/" expanded, in *@path (malloc'd; NULL for none). */
-static madrip_status expanded_path(const madrip_settings *s,
-                                   const char *section, const char *key,
-                                   char **path, madrip_error *err)
-{
-    *path = NULL;
-    const char *v = madrip_settings_get(s, section, key, NULL);
-    if (!v || !*v) {
-        app_clear_error(err); /* empty is not set: the default drive, say */
-        return MADRIP_OK;
-    }
-    return madrip_config_expand_path(v, path, err);
-}
-
-/* @s's slot for @section and @key's expanded path, made if need be. */
-static struct expanded *path_slot(madrip_settings *s, const char *section,
-                                  const char *key)
-{
-    for (size_t i = 0; i < s->path_count; i++)
-        if (strcmp(s->paths[i].section, section) == 0 &&
-            strcmp(s->paths[i].key, key) == 0)
-            return &s->paths[i];
-    struct expanded *more =
-        realloc(s->paths, (s->path_count + 1) * sizeof(*more));
-    if (!more)
-        return NULL;
-    s->paths = more;
-    struct expanded *e = &more[s->path_count];
-    e->section = app_strdup(section);
-    e->key = app_strdup(key);
-    e->value = NULL;
-    if (!e->section || !e->key) {
-        free(e->section);
-        free(e->key);
-        return NULL;
-    }
-    s->path_count++;
-    return e;
-}
-
-madrip_status madrip_settings_get_path(madrip_settings *s, const char *section,
-                                       const char *key, const char **path,
-                                       madrip_error *err)
+madrip_status madrip_settings_get_path(const madrip_settings *s,
+                                       const char *section, const char *key,
+                                       const char **path, madrip_error *err)
 {
     if (!path)
         return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                          "nowhere to put the path");
     *path = NULL;
-    if (!s || !section || !key)
-        return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                         "no settings, section or key");
-    char *value;
-    madrip_status st = expanded_path(s, section, key, &value, err);
-    if (st != MADRIP_OK || !value)
-        return st;
-    struct expanded *e = path_slot(s, section, key);
-    if (!e) {
-        free(value);
-        return app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    const madrip_config_key *k =
+        s && section && key ? madrip_config_schema_find(section, key) : NULL;
+    for (size_t i = 0; k && i < s->path_count; i++) {
+        const struct expanded *e = &s->paths[i];
+        if (e->key != k)
+            continue;
+        if (e->error.status != MADRIP_OK)
+            return app_error(err, e->error.status, "%s", e->error.message);
+        *path = e->value;
+        app_clear_error(err);
+        return MADRIP_OK;
     }
-    free(e->value);
-    e->value = value;
-    *path = value;
-    return MADRIP_OK;
+    return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                     "[%s] %s is not a path setting", section ? section : "",
+                     key ? key : "");
 }
 
 /* Each option of @section, the file's then the overrides', to @set. */
@@ -573,6 +579,22 @@ static char *section_lines(const madrip_settings *s, const char *prefix,
     return l.s;
 }
 
+/* What the settings work out once, as they are made: the tags, the
+ * paths expanded, and the rip options' named settings. */
+static madrip_status derive(madrip_settings *s, madrip_error *err)
+{
+    bool none[3];
+    if (!merge_tags(s) || !expand_paths(s))
+        return app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    s->format_options = section_lines(s, "format.", &none[0]);
+    s->provider_options = section_lines(s, "metadata.", &none[1]);
+    s->drive_options = section_lines(s, "drive.", &none[2]);
+    if ((!s->format_options && !none[0]) ||
+        (!s->provider_options && !none[1]) || (!s->drive_options && !none[2]))
+        return app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    return MADRIP_OK;
+}
+
 /* Each format of @formats given its options from the file, to find a
  * wrong one now, with its file and line, not when a rip starts. */
 static madrip_status check_formats(const madrip_settings *s,
@@ -597,26 +619,17 @@ static madrip_status check_formats(const madrip_settings *s,
 
 /* The settings' options, as this library has them: the caller's may be
  * of another version (madrip_settings_rip_options_sized()). */
-static madrip_status rip_options(madrip_settings *s, madrip_rip_options *o,
-                                 madrip_error *err)
+static madrip_status rip_options(const madrip_settings *s,
+                                 madrip_rip_options *o, madrip_error *err)
 {
     madrip_rip_options_init(o);
     madrip_status st;
 
-    free(s->device);
-    free(s->directory);
-    free(s->format_options);
-    free(s->provider_options);
-    free(s->drive_options);
-    s->device = s->directory = NULL;
-    s->format_options = s->provider_options = s->drive_options = NULL;
-    if ((st = expanded_path(s, "drive", "device", &s->device, err)) !=
-            MADRIP_OK ||
-        (st = expanded_path(s, "output", "directory", &s->directory, err)) !=
-            MADRIP_OK)
+    if ((st = madrip_settings_get_path(s, "drive", "device", &o->device,
+                                       err)) != MADRIP_OK ||
+        (st = madrip_settings_get_path(s, "output", "directory", &o->directory,
+                                       err)) != MADRIP_OK)
         return st;
-    o->device = s->device;
-    o->directory = s->directory;
 
     const char *v = madrip_settings_get(s, "drive", "offset", NULL);
     long n;
@@ -669,13 +682,6 @@ static madrip_status rip_options(madrip_settings *s, madrip_rip_options *o,
     o->formats = madrip_settings_get(s, "output", "format", NULL);
     if ((st = check_formats(s, o->formats, err)) != MADRIP_OK)
         return st;
-    bool none[3];
-    s->format_options = section_lines(s, "format.", &none[0]);
-    s->provider_options = section_lines(s, "metadata.", &none[1]);
-    s->drive_options = section_lines(s, "drive.", &none[2]);
-    if ((!s->format_options && !none[0]) ||
-        (!s->provider_options && !none[1]) || (!s->drive_options && !none[2]))
-        return app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     o->format_options = s->format_options;
     o->provider_options = s->provider_options;
     o->drive_options = s->drive_options;
@@ -729,7 +735,7 @@ static madrip_status rip_options(madrip_settings *s, madrip_rip_options *o,
     return MADRIP_OK;
 }
 
-madrip_status madrip_settings_rip_options_sized(madrip_settings *s,
+madrip_status madrip_settings_rip_options_sized(const madrip_settings *s,
                                                 madrip_rip_options *o,
                                                 size_t size, madrip_error *err)
 {

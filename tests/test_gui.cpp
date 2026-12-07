@@ -927,22 +927,22 @@ void TestGui::windowState()
         MainWindow w(QString(), true);
         /* "~/" the home directory, as the command line takes it. */
         madrip_error herr;
-        madrip_settings *home = madrip_settings_new(&herr);
-        QVERIFY2(home, herr.message);
         madrip_ctx *hctx = madrip_ctx_new(&herr);
         QVERIFY2(hctx, herr.message);
-        QCOMPARE(madrip_settings_override(home, hctx, "output", "directory",
-                                          "~/Rips", &herr),
-                 MADRIP_OK);
-        const char *expanded = nullptr;
-        QCOMPARE(madrip_settings_get_path(home, "output", "directory",
-                                          &expanded, &herr),
-                 MADRIP_OK);
-        QCOMPARE(RipWorker::ripDirectory(home, expanded),
+        madrip_config *over = madrip_config_new(&herr);
+        QVERIFY2(over, herr.message);
+        QCOMPARE(
+            madrip_config_set(over, "output", "directory", "~/Rips", &herr),
+            MADRIP_OK);
+        madrip_settings_options so;
+        madrip_settings_options_init(&so);
+        so.no_file = true;
+        so.overrides = over;
+        madrip_settings *home = madrip_settings_new(hctx, &so, &herr);
+        madrip_config_free(over);
+        QVERIFY2(home, herr.message);
+        QCOMPARE(RipWorker::ripDirectory(home),
                  QDir::homePath() + QStringLiteral("/Rips"));
-        /* Not expanded: as written, relative to here. */
-        QCOMPARE(RipWorker::ripDirectory(home, nullptr),
-                 QDir::current().absoluteFilePath(QStringLiteral("~/Rips")));
         madrip_settings_free(home);
         madrip_ctx_free(hctx);
         /* No directory set: the Music folder. */

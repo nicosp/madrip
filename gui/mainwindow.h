@@ -93,6 +93,8 @@ public:
                             const TagEdits &edits);
     void requestRipTest(const QVector<int> &tracks, const TagEdits &edits);
     void requestReconfigure();
+    /* The worker's settings: the window's, made again. */
+    void settingsChanged(const SharedSettings &settings);
     void requestEject(const QString &device);
     void requestSearch(const QString &artist, const QString &title);
     void requestVerify(const QString &cue);
@@ -187,7 +189,7 @@ private:
     QString configPath_;
     bool noConfig_;
     madrip_ctx *ctx_ = nullptr;
-    madrip_settings *settings_ = nullptr;
+    SharedSettings settings_; /* readSettings()'s, or saved since */
     /* Discs put in and taken out, as gui/notice-discs says; none in
      * the tests, which read no drive. */
     madrip_watch *watch_ = nullptr;

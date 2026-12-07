@@ -132,7 +132,8 @@ struct options {
     /* The settings: the configuration file under the options. */
     const char *config_path;            /* --config FILE */
     bool no_config;                     /* --no-config */
-    madrip_settings *rip_settings;
+    madrip_settings *rip_settings; /* the latest: after any saved */
+    madrip_settings *first_settings; /* what the fields above point into */
 };
 
 static volatile sig_atomic_t interrupted;
@@ -357,8 +358,8 @@ static int open_drive(const struct options *o, madrip_drive **drive)
 
 /* Save @offset as @drive's own read offset, [drive.MODEL] offset, in the
  * configuration file, saying so; not with --no-config. */
-static bool save_drive_offset(const struct options *o,
-                              const madrip_drive_info *drive, int32_t offset)
+static bool save_drive_offset(struct options *o, const madrip_drive_info *drive,
+                              int32_t offset)
 {
     char section[160], value[16];
     madrip_error err;
@@ -367,12 +368,17 @@ static bool save_drive_offset(const struct options *o,
         return false;
     snprintf(value, sizeof(value), "%d", (int)offset);
     fflush(stdout); /* what was found, before what became of it */
-    if (madrip_settings_save(o->rip_settings, o->ctx, section, "offset", value,
-                             &err) != MADRIP_OK) {
+    madrip_settings *saved = madrip_settings_save(
+        o->rip_settings, o->ctx, section, "offset", value, &err);
+    if (!saved) {
         fprintf(stderr, "madrip: the read offset was not saved: %s\n",
                 err.message);
         return false;
     }
+    /* The next rip's, with it; the first stay for what points into them. */
+    if (o->rip_settings != o->first_settings)
+        madrip_settings_free(o->rip_settings);
+    o->rip_settings = saved;
     fprintf(stderr,
             "madrip: read offset %+d saved for %s %s: %s.offset in "
             "%s\n",
@@ -702,7 +708,7 @@ static void print_candidates(const madrip_offset_candidate *c, size_t n,
                 c[i].tracks, c[i].tracks == 1 ? "" : "s", c[i].confidence);
 }
 
-static int cmd_offset(const struct options *o)
+static int cmd_offset(struct options *o)
 {
     madrip_drive *drive;
     int ret = open_drive(o, &drive);
@@ -1822,13 +1828,14 @@ static const char *setting_path(struct options *o, const char *section,
     return path;
 }
 
-/* Put one option given on the command line over the file. */
-static bool override(struct options *o, const char *section, const char *key,
-                     const char *value)
+/* One option given on the command line, checked, into @overrides. */
+static bool override(struct options *o, madrip_config *overrides,
+                     const char *section, const char *key, const char *value)
 {
     madrip_error err;
-    if (madrip_settings_override(o->rip_settings, o->ctx, section, key, value,
-                                 &err) == MADRIP_OK)
+    if (madrip_config_check_value(o->ctx, section, key, value, &err) ==
+            MADRIP_OK &&
+        madrip_config_set(overrides, section, key, value, &err) == MADRIP_OK)
         return true;
     /* Named as it was given: the option, not the setting. */
     const madrip_config_key *k = madrip_config_schema_find(section, key);
@@ -1847,31 +1854,50 @@ static const char *tri(int value)
 
 /* The settings: the configuration file, the command line over it, the
  * defaults under both; then what the rest of madrip reads, from them. */
+static int given_settings(struct options *o, madrip_config *overrides);
+static int read_settings(struct options *o);
+
 static int load_settings(struct options *o)
 {
     madrip_error err;
-    if (!(o->rip_settings = madrip_settings_new(&err))) {
+    madrip_config *overrides = madrip_config_new(&err);
+    if (!overrides) {
         fprintf(stderr, "madrip: %s\n", err.message);
         return EXIT_FAILURE;
     }
-    if (!o->no_config &&
-        madrip_settings_load(o->rip_settings, o->config_path, o->ctx,
-                             config_warning, NULL, &err) != MADRIP_OK) {
-        fprintf(stderr, "madrip: %s\n", err.message);
-        return EXIT_USAGE;
+    int ret = given_settings(o, overrides);
+    if (ret == EXIT_SUCCESS) {
+        madrip_settings_options so;
+        madrip_settings_options_init(&so);
+        so.no_file = o->no_config;
+        so.path = o->config_path;
+        so.overrides = overrides;
+        so.tags = o->tags;
+        so.warn = config_warning;
+        o->rip_settings = madrip_settings_new(o->ctx, &so, &err);
+        o->first_settings = o->rip_settings;
+        if (!o->rip_settings) {
+            fprintf(stderr, "madrip: %s\n", err.message);
+            ret =
+                err.status == MADRIP_ERR_NO_MEMORY ? EXIT_FAILURE : EXIT_USAGE;
+        }
     }
+    madrip_config_free(overrides);
+    return ret == EXIT_SUCCESS ? read_settings(o) : ret;
+}
 
+/* The options given, into @overrides. */
+static int given_settings(struct options *o, madrip_config *overrides)
+{
+    madrip_error err;
     /* The options given. */
     static const char *const levels[] = {
         [MADRIP_PARANOIA_OFF] = "off",
         [MADRIP_PARANOIA_OVERLAP] = "overlap",
         [MADRIP_PARANOIA_FULL] = "full",
     };
-    char retries[16], verbose[16];
+    char retries[16];
     snprintf(retries, sizeof(retries), "%d", o->retries);
-    long v = madrip_settings_get_int(o->rip_settings, "cli", "verbose", 0) +
-             o->verbose; /* each -v adds one */
-    snprintf(verbose, sizeof(verbose), "%d", v < 0 ? 0 : v > 2 ? 2 : (int)v);
     const struct {
         const char *section, *key, *value;
     } given[] = {
@@ -1911,11 +1937,10 @@ static int load_settings(struct options *o)
         {"cover", "file", o->cover_file},
         {"cover", "server", o->cover_server},
         {"cli", "quiet", tri(o->quiet)},
-        {"cli", "verbose", o->verbose ? verbose : NULL},
     };
     for (size_t i = 0; i < sizeof(given) / sizeof(given[0]); i++)
-        if (given[i].value &&
-            !override(o, given[i].section, given[i].key, given[i].value))
+        if (given[i].value && !override(o, overrides, given[i].section,
+                                        given[i].key, given[i].value))
             return EXIT_USAGE;
 
     /* -O FORMAT:NAME=VALUE and -M PROVIDER:NAME=VALUE. */
@@ -1934,24 +1959,22 @@ static int load_settings(struct options *o)
             }
             snprintf(section, sizeof(section), "%s.%s",
                      pass ? "metadata" : "format", name);
-            if (madrip_settings_override(o->rip_settings, o->ctx, section, option,
-                                         value, &err) != MADRIP_OK) {
+            if (madrip_config_check_value(o->ctx, section, option, value,
+                                          &err) != MADRIP_OK ||
+                madrip_config_set(overrides, section, option, value, &err) !=
+                    MADRIP_OK) {
                 fprintf(stderr, "madrip: %s %s: %s\n", pass ? "-M" : "-O", s,
                         err.message);
                 return EXIT_USAGE;
             }
         }
     }
-    /* -T KEY=VALUE, over the file's tags. */
-    const char *key, *value;
-    for (size_t i = 0; madrip_tags_at(o->tags, i, &key, &value); i++) {
-        if (!madrip_settings_add_tag(o->rip_settings, key, value)) {
-            fprintf(stderr, "madrip: out of memory\n");
-            return EXIT_FAILURE;
-        }
-    }
+    return EXIT_SUCCESS;
+}
 
-    /* What the rest of madrip reads. */
+/* What the rest of madrip reads, from the settings. */
+static int read_settings(struct options *o)
+{
     const madrip_settings *st = o->rip_settings;
     madrip_setting_source source;
     char word[16];
@@ -1977,7 +2000,9 @@ static int load_settings(struct options *o)
     const char *peak = madrip_settings_get(st, "replaygain", "peak", NULL);
     o->true_peak = strcmp(lowered(peak, word, sizeof(word)), "sample") != 0;
     o->quiet = madrip_settings_get_bool(st, "cli", "quiet");
-    o->verbose = (int)madrip_settings_get_int(st, "cli", "verbose", 0);
+    /* The file's, each -v adding one. */
+    long v = madrip_settings_get_int(st, "cli", "verbose", 0) + o->verbose;
+    o->verbose = v < 0 ? 0 : v > 2 ? 2 : (int)v;
     return EXIT_SUCCESS;
 }
 
@@ -2480,7 +2505,9 @@ int main(int argc, char **argv)
     }
     int ret = run(argc, argv, &o);
     madrip_tags_free(o.tags);
-    madrip_settings_free(o.rip_settings);
+    if (o.rip_settings != o.first_settings)
+        madrip_settings_free(o.rip_settings);
+    madrip_settings_free(o.first_settings);
     madrip_ctx_free(o.ctx);
     return ret;
 }

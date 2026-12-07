@@ -21,8 +21,7 @@
 #include <madrip-app/settings.h>
 #include <madrip-app/report.h>
 
-RipWorker::RipWorker(madrip_ctx *ctx, madrip_settings *settings)
-    : ctx_(ctx), settings_(settings)
+RipWorker::RipWorker(madrip_ctx *ctx) : ctx_(ctx)
 {
     madrip_rip_options_init(&options_);
 }
@@ -227,15 +226,20 @@ static ReleaseInfo describe(const madrip_release *rel)
     return info;
 }
 
+void RipWorker::setSettings(const SharedSettings &settings)
+{
+    settings_ = settings;
+}
+
 void RipWorker::readDisc(const QString &device)
 {
     closeSession();
     stop_ = false;
     madrip_error err;
-    madrip_status st = madrip_settings_rip_options(settings_, &options_, &err);
-    directory_ = ripDirectory(settings_, st == MADRIP_OK ? options_.directory
-                                                         : nullptr)
-                     .toUtf8();
+    optionsSettings_ = settings_;
+    madrip_status st =
+        madrip_settings_rip_options(settings_.get(), &options_, &err);
+    directory_ = ripDirectory(settings_.get()).toUtf8();
     options_.directory = directory_.constData();
     /* The window's choice of drive over the settings'; kept as long as
      * the session, which holds the options. */
@@ -334,8 +338,7 @@ void RipWorker::search(const QString &artist, const QString &title)
                                                  : QString::fromUtf8(err.message));
 }
 
-QString RipWorker::ripDirectory(const madrip_settings *settings,
-                                const char *expanded)
+QString RipWorker::ripDirectory(const madrip_settings *settings)
 {
     madrip_setting_source source;
     const char *set = madrip_settings_get(settings, "output", "directory",
@@ -347,6 +350,11 @@ QString RipWorker::ripDirectory(const madrip_settings *settings,
     }
     /* As the command line takes it: "~/" the home directory; relative,
      * to the directory the window was started in. */
+    const char *expanded = nullptr;
+    madrip_error err;
+    if (madrip_settings_get_path(settings, "output", "directory", &expanded,
+                                 &err) != MADRIP_OK)
+        expanded = nullptr; /* as written, then */
     return QDir(QString::fromUtf8(expanded ? expanded : set)).absolutePath();
 }
 
@@ -356,22 +364,21 @@ void RipWorker::reconfigure()
         return;
     madrip_rip_options o;
     madrip_error err;
-    madrip_status st = madrip_settings_rip_options(settings_, &o, &err);
+    madrip_status st = madrip_settings_rip_options(settings_.get(), &o, &err);
     if (!device_.isEmpty())
         o.device = device_.constData();
-    QByteArray directory =
-        ripDirectory(settings_, st == MADRIP_OK ? o.directory : nullptr)
-            .toUtf8();
+    QByteArray directory = ripDirectory(settings_.get()).toUtf8();
     o.directory = directory.constData();
     if (st == MADRIP_OK)
         st = madrip_rip_set_options(rip_, &o, &err);
     if (st != MADRIP_OK) {
-        /* Its options point into the settings as they were: gone. */
+        /* Its options, the settings as they were: not to go on with. */
         closeSession();
         emit reconfigured(false, QString::fromUtf8(err.message));
         return;
     }
     options_ = o;
+    optionsSettings_ = settings_;
     directory_ = directory; /* the session's, now */
     options_.directory = directory_.constData();
     emit reconfigured(true, QString());
@@ -496,8 +503,7 @@ void RipWorker::rip(const QVector<int> &tracks, const TagEdits &edits)
      * rip made, while the session still knows it. */
     QString after = options_.test
                         ? QString()
-                        : QString::fromUtf8(madrip_settings_get(
-                              settings_, "output", "after", nullptr));
+                        : QString::fromUtf8(madrip_settings_get(settings_.get(), "output", "after", nullptr));
     QStringList afterEnv;
     if (!after.trimmed().isEmpty()) {
         if (char **env = madrip_after_environment(rip_)) {
@@ -570,7 +576,7 @@ bool RipWorker::checkOptions(madrip_rip_options *o)
     closeSession(); /* the files, not the disc */
     stop_ = false;
     madrip_error err;
-    if (madrip_settings_rip_options(settings_, o, &err) != MADRIP_OK) {
+    if (madrip_settings_rip_options(settings_.get(), o, &err) != MADRIP_OK) {
         emit failed(QString::fromUtf8(err.message), false);
         return false;
     }

@@ -72,6 +72,15 @@ typedef struct madrip_config madrip_config;
 MADRIP_APP_API madrip_config *madrip_config_new(madrip_error *err);
 
 /**
+ * A copy of @p config, its lines, comments and line numbers as they are.
+ * @return the copy, which madrip_config_free() frees, or NULL: why in
+ *   @p err (MADRIP_ERR_INVALID_ARGUMENT for no @p config,
+ *   MADRIP_ERR_NO_MEMORY).
+ */
+MADRIP_APP_API madrip_config *madrip_config_copy(const madrip_config *config,
+                                                 madrip_error *err);
+
+/**
  * Parse a configuration from @p size bytes of @p text.  @p name, as a
  * file name, starts the messages of errors ("madrip.conf:3: ...").
  * Errors: MADRIP_ERR_PARSE, with the line, for a line that is neither a

@@ -109,8 +109,7 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
 {
     setWindowTitle(QStringLiteral("madrip"));
     madrip_error err;
-    if (!(ctx_ = madrip_ctx_new(&err)) ||
-        !(settings_ = madrip_settings_new(&err))) {
+    if (!(ctx_ = madrip_ctx_new(&err))) {
         QMessageBox::critical(nullptr, QStringLiteral("madrip"),
                               QString::fromUtf8(err.message));
         return;
@@ -476,8 +475,11 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
                               .arg(track)
                               .arg(error));
             });
-    worker_ = new RipWorker(ctx_, settings_);
+    worker_ = new RipWorker(ctx_);
     worker_->moveToThread(&thread_);
+    qRegisterMetaType<SharedSettings>();
+    connect(this, &MainWindow::settingsChanged, worker_,
+            &RipWorker::setSettings);
     connect(this, &MainWindow::requestRead, worker_, &RipWorker::readDisc);
     connect(this, &MainWindow::requestChoose, worker_, &RipWorker::choose);
     connect(this, &MainWindow::requestRip, worker_, &RipWorker::rip);
@@ -577,12 +579,7 @@ void MainWindow::showDestination()
                 });
         statusBar()->addPermanentWidget(destination_);
     }
-    /* Here, on the window's thread: the worker takes its rip options'. */
-    const char *expanded = nullptr;
-    madrip_error err;
-    madrip_settings_get_path(settings_, "output", "directory", &expanded,
-                             &err);
-    QString dir = RipWorker::ripDirectory(settings_, expanded);
+    QString dir = RipWorker::ripDirectory(settings_.get());
     QString shown = QDir::toNativeSeparators(dir);
     /* ~ for the home folder where that is how it is written; Windows
      * gives the whole path. */
@@ -663,7 +660,7 @@ MainWindow::~MainWindow()
     delete worker_;
     if (ctx_)
         madrip_ctx_set_log_handler(ctx_, nullptr, nullptr);
-    madrip_settings_free(settings_);
+    settings_.reset();
     madrip_ctx_free(ctx_);
 }
 
@@ -676,12 +673,11 @@ void MainWindow::post(int level, const QString &text)
 
 void MainWindow::loadSettings()
 {
-    if (!noConfig_)
-        readSettings();
+    readSettings();
     showDestination();
     /* The window's colours, as they say (or the system's). */
     applyTheme(themeFromName(QString::fromUtf8(
-        madrip_settings_get(settings_, "gui", "theme", nullptr))));
+        madrip_settings_get(settings_.get(), "gui", "theme", nullptr))));
     startWatch();
 }
 
@@ -695,7 +691,7 @@ void MainWindow::startWatch()
      * none, or none it knows, for none. */
     QVector<madrip_watch_method> methods;
     const QList<QByteArray> names =
-        QByteArray(madrip_settings_get(settings_, "gui", "notice-discs",
+        QByteArray(madrip_settings_get(settings_.get(), "gui", "notice-discs",
                                        nullptr))
             .split(',');
     for (const QByteArray &name : names)
@@ -816,14 +812,26 @@ void MainWindow::readSettings()
 {
     madrip_error err;
     QByteArray given = configPath_.toUtf8();
-    if (madrip_settings_load(settings_,
-                             configPath_.isEmpty() ? nullptr
-                                                   : given.constData(),
-                             ctx_, settingsWarning, this, &err) != MADRIP_OK)
+    madrip_settings_options so;
+    madrip_settings_options_init(&so);
+    so.no_file = noConfig_;
+    so.path = configPath_.isEmpty() ? nullptr : given.constData();
+    so.warn = settingsWarning;
+    so.warn_data = this;
+    madrip_settings *s = madrip_settings_new(ctx_, &so, &err);
+    if (!s) {
         onMessage(MADRIP_LOG_ERROR,
                   tr("The settings are not used: %1")
                       .arg(QString::fromUtf8(err.message)));
-    const char *path = madrip_settings_path(settings_, nullptr);
+        /* The defaults, then, and no file to save to. */
+        so.no_file = true;
+        s = madrip_settings_new(ctx_, &so, &err);
+    }
+    settings_ = shareSettings(s);
+    emit settingsChanged(settings_);
+    if (noConfig_)
+        return;
+    const char *path = madrip_settings_path(settings_.get(), nullptr);
     if (path)
         onMessage(MADRIP_LOG_INFO,
                   tr("Settings from %1").arg(QString::fromUtf8(path)));
@@ -836,7 +844,7 @@ QString MainWindow::windowStatePath() const
     /* Beside the settings read (next to the program, or the user's), or
      * where the user's would be; not the system's. */
     madrip_config_place place = MADRIP_CONFIG_USER;
-    const char *path = madrip_settings_path(settings_, &place);
+    const char *path = madrip_settings_path(settings_.get(), &place);
     QString dir;
     if (path && place != MADRIP_CONFIG_SYSTEM) {
         dir = QFileInfo(QString::fromUtf8(path)).absolutePath();
@@ -1000,7 +1008,7 @@ void MainWindow::refreshDrives()
         current = lastDrive_;
     const char *configured = nullptr;
     if (current.isEmpty() &&
-        madrip_settings_get_path(settings_, "drive", "device", &configured,
+        madrip_settings_get_path(settings_.get(), "drive", "device", &configured,
                                  &err) == MADRIP_OK &&
         configured)
         current = QString::fromUtf8(configured);
@@ -1196,7 +1204,7 @@ void MainWindow::releaseChosen(int item)
 void MainWindow::showTracks()
 {
     const char *dataMode =
-        madrip_settings_get(settings_, "output", "data-tracks", nullptr);
+        madrip_settings_get(settings_.get(), "output", "data-tracks", nullptr);
     bool keepData = dataMode && qstrcmp(dataMode, "none") != 0;
     const ReleaseInfo *r = disc_.chosen >= 0 ? &disc_.releases[disc_.chosen]
                                              : nullptr;
@@ -1346,7 +1354,7 @@ int MainWindow::driveMaxRead(const QString &device) const
                              : QString();
     if (section.isEmpty() || !settings_)
         return 0;
-    const char *v = madrip_settings_get(settings_, section.toUtf8().constData(),
+    const char *v = madrip_settings_get(settings_.get(), section.toUtf8().constData(),
                                         "max-read", nullptr);
     bool ok = false;
     int n = v ? QString::fromUtf8(v).toInt(&ok) : 0;
@@ -1467,7 +1475,7 @@ bool MainWindow::startRip(bool test)
         return false;
     }
     /* One file holds the whole disc: every track goes in it. */
-    if (madrip_settings_get_bool(settings_, "output", "single-file")) {
+    if (madrip_settings_get_bool(settings_.get(), "output", "single-file")) {
         bool all = true;
         for (int row = 0; row < table_->rowCount(); row++) {
             QTableWidgetItem *tick = table_->item(row, Rip);
@@ -1538,7 +1546,7 @@ void MainWindow::editSettings()
         return;
     }
     madrip_config_place place = MADRIP_CONFIG_USER;
-    const char *found = madrip_settings_path(settings_, &place);
+    const char *found = madrip_settings_path(settings_.get(), &place);
     QString readPath = found ? QString::fromUtf8(found) : configPath_;
     QString writePath = readPath;
     if (configPath_.isEmpty() &&
@@ -1576,14 +1584,14 @@ void MainWindow::editSettings()
         return;
     /* The disc read stays: the session takes the new settings (the
      * worker's queue keeps them before any rip asked after). */
-    QByteArray providers = madrip_settings_get(settings_, "metadata",
+    QByteArray providers = madrip_settings_get(settings_.get(), "metadata",
                                                "providers", nullptr);
     loadSettings();
     if (canRip_)
         emit requestReconfigure();
     setBusy(false);
     if (canRip_ && providers != QByteArray(madrip_settings_get(
-                                    settings_, "metadata", "providers",
+                                    settings_.get(), "metadata", "providers",
                                     nullptr)))
         statusBar()->showMessage(tr("Settings saved. The metadata providers "
                                     "changed: Refresh looks the disc up "
@@ -1662,7 +1670,7 @@ void MainWindow::onRipped(const QString &summary, bool exact)
     QTableWidgetItem *s = hidden >= 0 ? table_->item(hidden, Status) : nullptr;
     if (s && (s->text() == tr("Waiting") ||
               s->text().startsWith(tr("Ripping"))))
-        s->setText(madrip_settings_get_bool(settings_, "output", "single-file")
+        s->setText(madrip_settings_get_bool(settings_.get(), "output", "single-file")
                        ? tr("In the file, as track 1's pregap")
                        : tr("Silence: the cue sheet's PREGAP"));
     progress_->setValue(progress_->maximum());
@@ -1733,21 +1741,25 @@ void MainWindow::onOffsetFound(const madrip_drive_info &drive, int offset)
         !madrip_settings_drive_section(&drive, section, sizeof(section)))
         return;
     snprintf(value, sizeof(value), "%d", offset);
-    if (madrip_settings_save(settings_, ctx_, section, "offset", value,
-                             &err) != MADRIP_OK) {
+    madrip_settings *saved = madrip_settings_save(settings_.get(), ctx_,
+                                                  section, "offset", value,
+                                                  &err);
+    if (!saved) {
         onMessage(MADRIP_LOG_WARNING,
                   tr("The read offset found, %1, was not saved: %2")
                       .arg(offset)
                       .arg(QString::fromUtf8(err.message)));
         return;
     }
+    settings_ = shareSettings(saved);
+    emit settingsChanged(settings_);
     onMessage(MADRIP_LOG_INFO,
               tr("Read offset %1 saved for %2, its own setting in %3.")
                   .arg(offset > 0 ? QStringLiteral("+%1").arg(offset)
                                   : QString::number(offset))
                   .arg(name)
                   .arg(QString::fromUtf8(
-                      madrip_settings_path(settings_, nullptr))));
+                      madrip_settings_path(settings_.get(), nullptr))));
 }
 
 void MainWindow::onRunAfter(const QString &command,

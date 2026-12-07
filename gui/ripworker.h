@@ -14,6 +14,7 @@
 #include <QVector>
 
 #include <atomic>
+#include <memory>
 
 #include <madrip/core.h>
 #include <madrip/metadata.h>
@@ -74,6 +75,15 @@ Q_DECLARE_METATYPE(TrackResult)
 Q_DECLARE_METATYPE(TagEdits)
 Q_DECLARE_METATYPE(madrip_drive_info)
 
+/* Settings the window and its worker share: they never change, so either
+ * thread reads them, and the last to let go of them frees them. */
+using SharedSettings = std::shared_ptr<madrip_settings>;
+inline SharedSettings shareSettings(madrip_settings *settings)
+{
+    return SharedSettings(settings, madrip_settings_free);
+}
+Q_DECLARE_METATYPE(SharedSettings)
+
 /*
  * A rip session (madrip/rip.h) on a thread of its own: the window asks
  * through queued slots and hears through signals.  It lives in that
@@ -86,13 +96,10 @@ class RipWorker : public QObject
 public:
   /* Where rips go: the settings' output.directory, or, where they leave
    * it at its default (the current directory, which means nothing to a
-   * window opened from a menu), the user's Music folder.  @expanded:
-   * output.directory with "~/" expanded (madrip_settings_get_path()'s,
-   * or madrip_rip_options.directory), NULL to take it as written. */
-  static QString ripDirectory(const madrip_settings *settings,
-                              const char *expanded);
+   * window opened from a menu), the user's Music folder. */
+  static QString ripDirectory(const madrip_settings *settings);
 
-  RipWorker(madrip_ctx *ctx, madrip_settings *settings);
+  explicit RipWorker(madrip_ctx *ctx);
   ~RipWorker() override;
 
   /* Stop what runs, at its next check. */
@@ -102,38 +109,40 @@ public:
   }
 
 public slots:
-    /* A new session on @device (empty: the default drive), its TOC and
-     * the releases found: discRead, or failed. */
-    void readDisc(const QString &device);
-    /* The release to tag with: an index of DiscInfo::releases, or -1. */
-    void choose(int index);
-    /* Rip the tracks numbered, with @edits over the release's tags, then
-     * let the session go: trackDone for each, then ripped or failed. */
-    void rip(const QVector<int> &tracks, const TagEdits &edits);
-    /* rip(), writing over the files there already, after exists. */
-    void ripOverwriting(const QVector<int> &tracks, const TagEdits &edits);
-    /* rip(), keeping the tracks whose files are there already and as the
-     * databases' rips (madrip_rip_options.resume), after exists. */
-    void ripResuming(const QVector<int> &tracks, const TagEdits &edits);
-    /* rip(), writing nothing: the tracks read and checked as a rip would
-     * (madrip_rip_options.test). */
-    void ripTest(const QVector<int> &tracks, const TagEdits &edits);
-    /* The settings changed (and were read again): the session takes them,
-     * keeping the disc, its releases and the tags edited; reconfigured,
-     * or, where they will not do, the session let go and why. */
-    void reconfigure();
-    /* Search MusicBrainz by artist and title (either empty): searched,
-     * with every release (those found last), how many were found, or -1
-     * and why not. */
-    void search(const QString &artist, const QString &title);
-    /* Let the session go, then open @device's tray: ejected or failed. */
-    void eject(const QString &device);
-    /* A finished rip, from its cue sheet's files (madrip verify): the
-     * report a line at a time as messages, then checked or failed. */
-    void verifyRip(const QString &cue);
-    /* The rip of @cue repaired from the CTDB's parity data into @dir
-     * (madrip repair): the same. */
-    void repairRip(const QString &cue, const QString &dir);
+  /* The settings to read from now on: the window's, made again. */
+  void setSettings(const SharedSettings &settings);
+  /* A new session on @device (empty: the default drive), its TOC and
+   * the releases found: discRead, or failed. */
+  void readDisc(const QString &device);
+  /* The release to tag with: an index of DiscInfo::releases, or -1. */
+  void choose(int index);
+  /* Rip the tracks numbered, with @edits over the release's tags, then
+   * let the session go: trackDone for each, then ripped or failed. */
+  void rip(const QVector<int> &tracks, const TagEdits &edits);
+  /* rip(), writing over the files there already, after exists. */
+  void ripOverwriting(const QVector<int> &tracks, const TagEdits &edits);
+  /* rip(), keeping the tracks whose files are there already and as the
+   * databases' rips (madrip_rip_options.resume), after exists. */
+  void ripResuming(const QVector<int> &tracks, const TagEdits &edits);
+  /* rip(), writing nothing: the tracks read and checked as a rip would
+   * (madrip_rip_options.test). */
+  void ripTest(const QVector<int> &tracks, const TagEdits &edits);
+  /* The settings changed (and were read again): the session takes them,
+   * keeping the disc, its releases and the tags edited; reconfigured,
+   * or, where they will not do, the session let go and why. */
+  void reconfigure();
+  /* Search MusicBrainz by artist and title (either empty): searched,
+   * with every release (those found last), how many were found, or -1
+   * and why not. */
+  void search(const QString &artist, const QString &title);
+  /* Let the session go, then open @device's tray: ejected or failed. */
+  void eject(const QString &device);
+  /* A finished rip, from its cue sheet's files (madrip verify): the
+   * report a line at a time as messages, then checked or failed. */
+  void verifyRip(const QString &cue);
+  /* The rip of @cue repaired from the CTDB's parity data into @dir
+   * (madrip repair): the same. */
+  void repairRip(const QString &cue, const QString &dir);
 
 signals:
     /* reconfigure()'s answer: @kept, or the session let go and @error. */
@@ -182,9 +191,10 @@ private:
                bool madrip_rip_options::*flag);
 
   madrip_ctx *ctx_;
-  madrip_settings *settings_;
+  SharedSettings settings_;
   madrip_rip *rip_ = nullptr;
-  madrip_rip_options options_; /* points into settings_ and device_ */
+  SharedSettings optionsSettings_; /* those options_ points into */
+  madrip_rip_options options_; /* points into them and device_ */
   QByteArray device_;
   QByteArray directory_; /* ripDirectory()'s, while the options use it */
   std::atomic<bool> stop_{false};

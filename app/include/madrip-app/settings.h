@@ -15,7 +15,12 @@
  *
  * The keys are the schema's, and each format's and provider's options
  * ([format.NAME], [metadata.NAME]); every value is checked as the file's
- * are.  A madrip_settings is not shared between threads.
+ * are.
+ *
+ * Settings do not change once made: every string they give lasts as long
+ * as they do, and they may be shared between threads.  Other settings
+ * are made for other values: madrip_settings_new() again, or
+ * madrip_settings_save(), which gives the settings with a value saved.
  */
 
 #ifndef MADRIP_APP_SETTINGS_H
@@ -42,29 +47,61 @@ typedef struct madrip_settings madrip_settings;
 typedef enum madrip_setting_source {
     MADRIP_SETTING_DEFAULT,  /**< the schema's (or there is none) */
     MADRIP_SETTING_FILE,     /**< the configuration file */
-    MADRIP_SETTING_OVERRIDE, /**< madrip_settings_override() */
+    MADRIP_SETTING_OVERRIDE, /**< madrip_settings_options.overrides */
 } madrip_setting_source;
 
-/**
- * Settings with the defaults alone.
- * @return the settings, which madrip_settings_free() frees, or NULL: why
- *   in @p err.
- */
-MADRIP_APP_API madrip_settings *madrip_settings_new(madrip_error *err);
-/** Free @p settings; NULL does nothing. */
-MADRIP_APP_API void madrip_settings_free(madrip_settings *settings);
+/** What settings are made of: madrip_settings_new()'s. */
+typedef struct madrip_settings_options {
+    /** sizeof the struct, as madrip_settings_options_init() sets: a
+     * later libmadrip-app, with fields added, takes their defaults for
+     * what it does not cover. */
+    size_t size;
+    /** Read no configuration file: the overrides and the defaults alone
+     * (as madrip --no-config).  madrip_settings_save() then has nowhere
+     * to write.  Default false. */
+    bool no_file;
+    /** The configuration file to read, which must be there; NULL (the
+     * default) for the first there of madrip_config_find() (next to the
+     * program, the user's, the system's), if any.  It is checked
+     * (madrip_config_validate(), with @c warn): a bad value fails with
+     * its file and line. */
+    const char *path;
+    /** Values for these settings alone, over the file's: the command
+     * line's options, say.  A format's or provider's option goes in
+     * "format.NAME" or "metadata.NAME".  Each is checked as the file's
+     * are (madrip_config_check_value()).  Copied; NULL (the default) for
+     * none. */
+    const madrip_config *overrides;
+    /** Tags over the file's [tags]: a key here stands for the file's
+     * values of it.  Copied; NULL (the default) for none. */
+    const madrip_tags *tags;
+    /** What is unknown in the file, which is let be: NULL (the default)
+     * to say nothing. */
+    madrip_config_warning_fn warn;
+    void *warn_data; /**< What @c warn is called with. */
+} madrip_settings_options;
+
+/** The defaults, for @p size bytes of @p options: what
+ * madrip_settings_options_init() calls. */
+MADRIP_APP_API void
+madrip_settings_options_init_sized(madrip_settings_options *options,
+                                   size_t size);
+/** Set @p options to the defaults, and its size. */
+#define madrip_settings_options_init(options)                                  \
+    madrip_settings_options_init_sized((options), sizeof *(options))
 
 /**
- * Read the configuration file: @p path, which must be there, or if NULL
- * the first there of madrip_config_find() (next to the program, the
- * user's, the system's), if any.  It is checked
- * (madrip_config_validate(), with @p ctx, @p warn and @p warn_data): a bad
- * value fails with its file and line, and nothing is taken from it.
- * A file read before is let go.
+ * Settings from @p options (NULL: the defaults, which read the file
+ * madrip_config_find() finds); @p ctx checks the values (formats' and
+ * providers' options).
+ * @return the settings, which madrip_settings_free() frees, or NULL: why
+ *   in @p err (the file's errors with its file and line).
  */
-MADRIP_APP_API madrip_status madrip_settings_load(
-    madrip_settings *settings, const char *path, madrip_ctx *ctx,
-    madrip_config_warning_fn warn, void *warn_data, madrip_error *err);
+MADRIP_APP_API madrip_settings *
+madrip_settings_new(madrip_ctx *ctx, const madrip_settings_options *options,
+                    madrip_error *err);
+/** Free @p settings; NULL does nothing. */
+MADRIP_APP_API void madrip_settings_free(madrip_settings *settings);
 
 /** The file read, or NULL; @p place, if not NULL and there is one, says
  * where it was found (MADRIP_CONFIG_USER for one given by path). */
@@ -98,39 +135,23 @@ MADRIP_APP_API void madrip_settings_drive_setup(const madrip_settings *settings,
  * set does: checked (madrip_config_check_value(), with @p ctx), and
  * written to the file read, the rest of it kept as it is on disk now;
  * where that was the system's, or none was found, to the user's (made
- * from the system's), which the settings then stand for.  The settings
- * take it too: what madrip_settings_get() gave before for that key alone
- * changes, so not while a rip whose options came from them lasts.  The
- * file on disk may have changed since it was read: only this key of
- * it is the settings'.  MADRIP_ERR_UNSUPPORTED
- * if madrip_settings_load() was not called (no configuration file in use,
- * as with --no-config).
+ * from the system's).  @p settings stay as they are.
+ * @return the settings with the value saved: those of @p settings, that
+ *   key alone changed (the file on disk may have changed since it was
+ *   read: only this key of it is taken), and the file the one written.
+ *   madrip_settings_free() frees them.  NULL, why in @p err:
+ *   MADRIP_ERR_UNSUPPORTED for settings that read no file
+ *   (madrip_settings_options.no_file), or what checking and writing
+ *   fail with.
  */
-MADRIP_APP_API madrip_status madrip_settings_save(
-    madrip_settings *settings, madrip_ctx *ctx, const char *section,
-    const char *key, const char *value, madrip_error *err);
+MADRIP_APP_API madrip_settings *
+madrip_settings_save(const madrip_settings *settings, madrip_ctx *ctx,
+                     const char *section, const char *key, const char *value,
+                     madrip_error *err);
 
 /** The configuration read, or NULL. */
 MADRIP_APP_API const madrip_config *madrip_settings_file(
     const madrip_settings *settings);
-
-/**
- * Set @p key for this run, over the file; checked as the file's values
- * are (madrip_config_check_value(), with @p ctx).  A format's or
- * provider's option goes to "format.NAME" or "metadata.NAME".
- */
-MADRIP_APP_API madrip_status madrip_settings_override(
-    madrip_settings *settings, madrip_ctx *ctx, const char *section,
-    const char *key, const char *value, madrip_error *err);
-
-/**
- * A tag for this run, over the file's [tags]: the first given for a key
- * stands for the file's values of it, more add to it.  @p key is any tag
- * name madrip_tags takes.  False if it does not, or without memory.
- */
-MADRIP_APP_API bool madrip_settings_add_tag(madrip_settings *settings,
-                                            const char *key,
-                                            const char *value);
 
 /**
  * The value in effect, and where it came from if @p source is not NULL;
@@ -152,17 +173,14 @@ MADRIP_APP_API long madrip_settings_get_int(const madrip_settings *settings,
                                             const char *section,
                                             const char *key, long fallback);
 
-/** A path's value, "~/" made the home directory, in *@p path: the
- * settings', valid until the next madrip_settings_get_path() of the same
- * @p section and @p key, or madrip_settings_free().  NULL where there is
- * none, an empty value ("device =") included.  Errors:
- * MADRIP_ERR_UNSUPPORTED for "~/" without a home directory,
- * MADRIP_ERR_NO_MEMORY. */
-MADRIP_APP_API madrip_status madrip_settings_get_path(madrip_settings *settings,
-                                                      const char *section,
-                                                      const char *key,
-                                                      const char **path,
-                                                      madrip_error *err);
+/** A path's value, "~/" made the home directory, in *@p path; NULL
+ * where there is none, an empty value ("device =") included.  Errors:
+ * MADRIP_ERR_INVALID_ARGUMENT for a key that is not a path's in the
+ * schema (MADRIP_CONFIG_PATH), MADRIP_ERR_UNSUPPORTED for "~/" without
+ * a home directory. */
+MADRIP_APP_API madrip_status
+madrip_settings_get_path(const madrip_settings *settings, const char *section,
+                         const char *key, const char **path, madrip_error *err);
 
 /** Give @p output its format's options: the file's [format.NAME], then
  * the overrides. */
@@ -188,7 +206,7 @@ MADRIP_APP_API const madrip_tags *madrip_settings_tags(
  * size smaller than the first version's.
  */
 MADRIP_APP_API madrip_status madrip_settings_rip_options_sized(
-    madrip_settings *settings, madrip_rip_options *options, size_t size,
+    const madrip_settings *settings, madrip_rip_options *options, size_t size,
     madrip_error *err);
 /**
  * The options of a rip (rip.h) from the settings, in @p options: the
@@ -197,9 +215,7 @@ MADRIP_APP_API madrip_status madrip_settings_rip_options_sized(
  * checked here, so that an error names its line); the directory, names
  * and tags; ReplayGain; the providers and their options
  * ([metadata.NAME]); AccurateRip.  What they point to is @p settings',
- * valid until the next call or madrip_settings_free(): long enough for
- * madrip_rip_new() or madrip_rip_set_options(), which copy them.  Fails
- * as madrip_settings_rip_options_sized().
+ * as long as they last.  Fails as madrip_settings_rip_options_sized().
  */
 #define madrip_settings_rip_options(settings, options, err)                    \
     madrip_settings_rip_options_sized((settings), (options),                   \

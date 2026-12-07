@@ -68,12 +68,39 @@ static void count_warning(void *opaque, const char *message)
     warnings++;
 }
 
+/* Settings from @path (NULL: no file) with @overrides and @tags. */
+static madrip_settings *make(madrip_ctx *ctx, const char *path,
+                             const madrip_config *overrides,
+                             const madrip_tags *tags, madrip_error *err)
+{
+    madrip_settings_options so;
+    madrip_settings_options_init(&so);
+    so.no_file = path == NULL;
+    so.path = path;
+    so.overrides = overrides;
+    so.tags = tags;
+    so.warn = count_warning;
+    return madrip_settings_new(ctx, &so, err);
+}
+
+/* The file's text, or "" if it cannot be read. */
+static void read_back(char *text, size_t size)
+{
+    text[0] = '\0';
+    FILE *f = fopen(FILE_NAME, "rb");
+    if (f) {
+        text[fread(text, 1, size - 1, f)] = '\0';
+        fclose(f);
+    }
+}
+
 int main(void)
 {
     madrip_error err;
     madrip_ctx *ctx = NULL;
     madrip_settings *s = NULL;
-    if (!(ctx = madrip_ctx_new(&err)) || !(s = madrip_settings_new(&err))) {
+    if (!(ctx = madrip_ctx_new(&err)) ||
+        !(s = make(ctx, NULL, NULL, NULL, &err))) {
         fprintf(stderr, "%s\n", err.message);
         return 1;
     }
@@ -94,6 +121,17 @@ int main(void)
     CHECK(!madrip_settings_get_bool(s, "cli", "quiet"));
     CHECK(madrip_settings_get_int(s, "drive", "offset", -1) == -1); /* auto */
     CHECK(madrip_settings_tags(s) == NULL);
+    /* No file read: nothing to save to. */
+    CHECK(madrip_settings_save(s, ctx, "drive", "retries", "3", &err) == NULL &&
+          err.status == MADRIP_ERR_UNSUPPORTED);
+    madrip_settings_free(s);
+
+    /* Options of a size it does not know. */
+    madrip_settings_options small;
+    madrip_settings_options_init(&small);
+    small.size = sizeof(small.size);
+    CHECK(madrip_settings_new(ctx, &small, &err) == NULL &&
+          err.status == MADRIP_ERR_INVALID_ARGUMENT);
 
     /* The file over them. */
     write_file("[drive]\n"
@@ -113,9 +151,7 @@ int main(void)
                "[elsewhere]\n"
                "k = v\n");
     warnings = 0;
-    CHECK_OK(madrip_settings_load(s, FILE_NAME, ctx, count_warning, NULL,
-                                  &err),
-             err);
+    CHECK_NEW(s, make(ctx, FILE_NAME, NULL, NULL, &err), err);
     CHECK(warnings == 1); /* [elsewhere] */
     CHECK(is(madrip_settings_path(s, NULL), FILE_NAME));
     CHECK(madrip_settings_file(s) != NULL);
@@ -128,91 +164,102 @@ int main(void)
         CHECK(ro.verify_count == 2 && ro.verify[0] == MADRIP_VERIFY_CTDB &&
               ro.verify[1] == MADRIP_VERIFY_ACCURATERIP);
         CHECK(ro.speed == 8 && ro.paranoia_speed == MADRIP_SPEED_MAX);
+        CHECK(ro.device && strstr(ro.device, "/disc.cue"));
     }
-    const char *path = NULL;
+    /* Paths: "~/" expanded, for as long as the settings last. */
+    const char *path = NULL, *again = NULL;
     CHECK_OK(madrip_settings_get_path(s, "drive", "device", &path, &err),
              err);
     CHECK(path && path[0] != '~' && strstr(path, "/disc.cue"));
-    /* Another key's leaves it be; the same key's again is the same. */
-    const char *other = NULL, *again = NULL;
-    CHECK_OK(madrip_settings_get_path(s, "output", "directory", &other, &err),
-             err);
-    CHECK(path && strstr(path, "/disc.cue"));
     CHECK_OK(madrip_settings_get_path(s, "drive", "device", &again, &err), err);
-    CHECK(again && strstr(again, "/disc.cue"));
+    CHECK(again == path);
     CHECK(madrip_settings_get_path(s, "drive", "device", NULL, &err) ==
           MADRIP_ERR_INVALID_ARGUMENT);
-    CHECK_OK(madrip_settings_get_path(s, "accuraterip", "server", &path,
-                                      &err),
+    /* Only the schema's paths. */
+    CHECK(madrip_settings_get_path(s, "accuraterip", "server", &again, &err) ==
+              MADRIP_ERR_INVALID_ARGUMENT &&
+          again == NULL);
+    CHECK_OK(madrip_settings_get_path(s, "output", "directory", &again, &err),
              err);
-    CHECK(path == NULL);
-    /* Empty is not set: the default drive. */
-    CHECK_OK(madrip_settings_override(s, ctx, "drive", "device", "", &err),
-             err);
-    CHECK_OK(madrip_settings_get_path(s, "drive", "device", &path, &err),
-             err);
-    CHECK(path == NULL);
+    CHECK(again && strcmp(again, ".") == 0);
 
-    /* Overrides over the file, checked as it is. */
-    CHECK_OK(madrip_settings_override(s, ctx, "drive", "retries", "7", &err),
-             err);
-    CHECK(is(madrip_settings_get(s, "drive", "retries", &src), "7"));
-    CHECK(src == MADRIP_SETTING_OVERRIDE);
-    CHECK(madrip_settings_override(s, ctx, "drive", "retries", "0", &err) ==
-          MADRIP_ERR_INVALID_ARGUMENT);
-    CHECK(is(madrip_settings_get(s, "drive", "retries", NULL), "7"));
-    CHECK(madrip_settings_override(s, ctx, "drive", "tracks", "1", &err) ==
-          MADRIP_ERR_INVALID_ARGUMENT);
-    CHECK(madrip_settings_override(s, ctx, "format.ogg", "q", "1", &err) ==
-          MADRIP_ERR_INVALID_ARGUMENT);
-
+    /* Overrides over the file, checked as it is, and copied. */
+    madrip_config *over = NULL;
+    CHECK_NEW(over, madrip_config_new(&err), err);
+    madrip_config_set(over, "drive", "retries", "7", &err);
+    madrip_config_set(over, "drive", "device", "", &err);
+    if (flac && flac->available)
+        madrip_config_set(over, "format.flac", "compression-level", "3", &err);
+    madrip_tags *added = madrip_tags_new();
     /* Tags: the first added for a key stands for the file's; more add. */
-    const madrip_tags *t = madrip_settings_tags(s);
-    CHECK(t && is(madrip_tags_get(t, "COMMENT"), "file"));
-    CHECK(madrip_settings_add_tag(s, "GENRE", "Rock"));
-    CHECK(madrip_settings_add_tag(s, "GENRE", "Jazz"));
-    CHECK(madrip_settings_add_tag(s, "MY TAG", "spaces are fine here"));
-    CHECK(!madrip_settings_add_tag(s, "A=B", "x"));
-    t = madrip_settings_tags(s);
-    size_t genres = 0;
-    const char *key, *value;
-    for (size_t i = 0; madrip_tags_at(t, i, &key, &value); i++) {
-        if (strcmp(key, "GENRE") == 0) {
-            CHECK(strcmp(value, genres ? "Jazz" : "Rock") == 0);
-            genres++;
-        }
-    }
-    CHECK(genres == 2);
-    CHECK(is(madrip_tags_get(t, "COMMENT"), "file"));
-    CHECK(is(madrip_tags_get(t, "MY TAG"), "spaces are fine here"));
-
-    /* Options: the file's, then the overrides; an error names the line. */
-    if (flac && flac->available) {
-        madrip_output *out = NULL;
-        CHECK_NEW(out, madrip_output_new("flac", &err), err);
-        CHECK_OK(madrip_settings_override(s, ctx, "format.flac",
-                                          "compression-level", "3", &err),
+    CHECK(madrip_tags_add(added, "GENRE", "Rock", &err) == MADRIP_OK);
+    CHECK(madrip_tags_add(added, "GENRE", "Jazz", &err) == MADRIP_OK);
+    CHECK(madrip_tags_add(added, "MY TAG", "spaces are fine here", &err) ==
+          MADRIP_OK);
+    madrip_settings *o = NULL;
+    CHECK_NEW(o, make(ctx, FILE_NAME, over, added, &err), err);
+    madrip_config_set(over, "drive", "retries", "9", &err);
+    madrip_tags_free(added);
+    if (o) {
+        CHECK(is(madrip_settings_get(o, "drive", "retries", &src), "7"));
+        CHECK(src == MADRIP_SETTING_OVERRIDE);
+        /* Empty is not set: the default drive. */
+        CHECK_OK(madrip_settings_get_path(o, "drive", "device", &path, &err),
                  err);
-        CHECK_OK(madrip_settings_apply_output(s, out, &err), err);
-        madrip_output_free(out);
+        CHECK(path == NULL);
+        const madrip_tags *t = madrip_settings_tags(o);
+        size_t genres = 0;
+        const char *key, *value;
+        for (size_t i = 0; madrip_tags_at(t, i, &key, &value); i++) {
+            if (strcmp(key, "GENRE") == 0) {
+                CHECK(strcmp(value, genres ? "Jazz" : "Rock") == 0);
+                genres++;
+            }
+        }
+        CHECK(genres == 2);
+        CHECK(is(madrip_tags_get(t, "COMMENT"), "file"));
+        CHECK(is(madrip_tags_get(t, "MY TAG"), "spaces are fine here"));
+
+        /* Options: the file's, then the overrides. */
+        if (flac && flac->available) {
+            madrip_output *out = NULL;
+            CHECK_NEW(out, madrip_output_new("flac", &err), err);
+            CHECK_OK(madrip_settings_apply_output(o, out, &err), err);
+            madrip_output_free(out);
+        }
+        const madrip_provider_info *mb = madrip_provider_find("musicbrainz");
+        if (mb && mb->available) {
+            madrip_provider *p = NULL;
+            CHECK_NEW(p, madrip_provider_new(ctx, "musicbrainz", &err), err);
+            CHECK_OK(madrip_settings_apply_provider(o, p, &err), err);
+            madrip_provider_free(p);
+        }
+        madrip_settings_free(o);
     }
-    const madrip_provider_info *mb = madrip_provider_find("musicbrainz");
-    if (mb && mb->available) {
-        madrip_provider *p = NULL;
-        CHECK_NEW(p, madrip_provider_new(ctx, "musicbrainz", &err), err);
-        CHECK_OK(madrip_settings_apply_provider(s, p, &err), err);
-        madrip_provider_free(p);
+    /* A bad override fails them, naming it. */
+    static const char *const bad[][3] = {{"drive", "retries", "0"},
+                                         {"drive", "tracks", "1"},
+                                         {"format.ogg", "q", "1"}};
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        madrip_config *b = madrip_config_new(&err);
+        madrip_config_set(b, bad[i][0], bad[i][1], bad[i][2], &err);
+        CHECK(make(ctx, NULL, b, NULL, &err) == NULL &&
+              err.status == MADRIP_ERR_INVALID_ARGUMENT);
+        char named[64];
+        snprintf(named, sizeof(named), "[%s] %s:", bad[i][0], bad[i][1]);
+        CHECK(strstr(err.message, named) != NULL);
+        madrip_config_free(b);
     }
+    madrip_config_free(over);
+    madrip_settings_free(s);
 
     /* Empty values: not set, so the defaults, but for text and paths,
      * where empty is a value. */
     {
-        madrip_settings *e = madrip_settings_new(&err);
-        CHECK(e != NULL);
         write_file("[drive]\nretries =\n[verify]\nmethods =\n"
                    "[gui]\nnotice-discs =\n[cover]\nfile =\n");
-        CHECK_OK(madrip_settings_load(e, FILE_NAME, ctx, NULL, NULL, &err),
-                 err);
+        madrip_settings *e = NULL;
+        CHECK_NEW(e, make(ctx, FILE_NAME, NULL, NULL, &err), err);
         madrip_setting_source source;
         CHECK(is(madrip_settings_get(e, "drive", "retries", &source), "20") &&
               source == MADRIP_SETTING_DEFAULT);
@@ -240,71 +287,71 @@ int main(void)
         CHECK(!madrip_settings_drive_section(&info, section, 12));
 
         /* In a file: checked as [drive] offset is; other keys warned of. */
-        madrip_settings *d = NULL;
-        CHECK_NEW(d, madrip_settings_new(&err), err);
         write_file("[drive.Optiarc_DVD_RW_AD-7740H]\noffset = many\n");
-        CHECK(madrip_settings_load(d, FILE_NAME, ctx, NULL, NULL, &err) ==
-              MADRIP_ERR_INVALID_ARGUMENT);
+        CHECK(make(ctx, FILE_NAME, NULL, NULL, &err) == NULL &&
+              err.status == MADRIP_ERR_INVALID_ARGUMENT);
         CHECK(strstr(err.message, "[drive.Optiarc_DVD_RW_AD-7740H] offset"));
-        /* Not loaded: nothing to save to. */
-        CHECK(madrip_settings_save(d, ctx, "drive.X", "offset", "1", &err) ==
-              MADRIP_ERR_UNSUPPORTED);
         write_file("# mine\n[drive.Some_Drive]\nspeed = 4\noffset = 6\n");
         warnings = 0;
-        CHECK_OK(
-            madrip_settings_load(d, FILE_NAME, ctx, count_warning, NULL, &err),
-            err);
+        madrip_settings *d = NULL;
+        CHECK_NEW(d, make(ctx, FILE_NAME, NULL, NULL, &err), err);
         CHECK(warnings == 1);
 
-        /* Saved: into the file, the rest of it as it was, and taken. */
-        CHECK(madrip_settings_save(d, ctx, "drive.Optiarc_DVD_RW_AD-7740H",
-                                   "offset", "9999",
-                                   &err) == MADRIP_ERR_INVALID_ARGUMENT);
-        CHECK_OK(madrip_settings_save(d, ctx, "drive.Optiarc_DVD_RW_AD-7740H",
-                                      "offset", "48", &err),
-                 err);
-        CHECK(is(madrip_settings_get(d, "drive.Optiarc_DVD_RW_AD-7740H",
-                                     "offset", NULL),
-                 "48"));
-        char text[256] = "";
-        FILE *f = fopen(FILE_NAME, "rb");
-        if (f) {
-            text[fread(text, 1, sizeof(text) - 1, f)] = '\0';
-            fclose(f);
-        }
+        /* Saved: into the file, the rest of it as it was; the settings
+         * saved from stay as they were, and the new ones have it. */
+        const char *drive = "drive.Optiarc_DVD_RW_AD-7740H";
+        CHECK(madrip_settings_save(d, ctx, drive, "offset", "9999", &err) ==
+                  NULL &&
+              err.status == MADRIP_ERR_INVALID_ARGUMENT);
+        madrip_settings *d2 = NULL;
+        CHECK_NEW(d2, madrip_settings_save(d, ctx, drive, "offset", "48", &err),
+                  err);
+        CHECK(madrip_settings_get(d, drive, "offset", NULL) == NULL);
+        CHECK(is(madrip_settings_get(d2, drive, "offset", NULL), "48"));
+        CHECK(is(madrip_settings_path(d2, NULL), FILE_NAME));
+        char text[256];
+        read_back(text, sizeof(text));
         CHECK(is(text, "# mine\n[drive.Some_Drive]\nspeed = 4\noffset = 6\n"
                        "\n[drive.Optiarc_DVD_RW_AD-7740H]\noffset = 48\n"));
 
         /* A rip takes each drive's, as drive_options' lines; auto is
          * none, and what is not a drive's own setting (speed) is let be. */
-        madrip_rip_options ro;
-        CHECK_OK(madrip_settings_rip_options(d, &ro, &err), err);
+        madrip_rip_options ro, before;
+        CHECK_OK(madrip_settings_rip_options(d, &before, &err), err);
+        CHECK(before.drive_options &&
+              is(before.drive_options, "Some_Drive.offset=6\n"));
+        CHECK_OK(madrip_settings_rip_options(d2, &ro, &err), err);
         CHECK(ro.offset_auto);
         CHECK(ro.drive_options &&
               is(ro.drive_options, "Some_Drive.offset=6\n"
                                    "Optiarc_DVD_RW_AD-7740H.offset=48\n"));
-        CHECK_OK(madrip_settings_save(d, ctx, "drive.Optiarc_DVD_RW_AD-7740H",
-                                      "offset", "auto", &err),
-                 err);
-        CHECK_OK(madrip_settings_rip_options(d, &ro, &err), err);
+        madrip_settings *d3 = NULL;
+        CHECK_NEW(d3,
+                  madrip_settings_save(d2, ctx, drive, "offset", "auto", &err),
+                  err);
+        CHECK_OK(madrip_settings_rip_options(d3, &ro, &err), err);
         CHECK(ro.drive_options &&
               is(ro.drive_options, "Some_Drive.offset=6\n"));
+        madrip_settings_free(d2);
+        /* What d's options point to lasts as long as d. */
+        CHECK(is(before.drive_options, "Some_Drive.offset=6\n"));
 
         /* Its max-read: from 1 to madrip's own, which a rip asks for. */
-        CHECK(madrip_settings_save(d, ctx, "drive.Optiarc_DVD_RW_AD-7740H",
-                                   "max-read", "53",
-                                   &err) == MADRIP_ERR_INVALID_ARGUMENT);
-        CHECK(madrip_settings_save(d, ctx, "drive.Optiarc_DVD_RW_AD-7740H",
-                                   "max-read", "7",
-                                   &err) == MADRIP_ERR_INVALID_ARGUMENT);
-        CHECK(madrip_settings_save(d, ctx, "drive.Optiarc_DVD_RW_AD-7740H",
-                                   "read-size", "16",
-                                   &err) == MADRIP_ERR_INVALID_ARGUMENT);
+        CHECK(madrip_settings_save(d3, ctx, drive, "max-read", "53", &err) ==
+                  NULL &&
+              err.status == MADRIP_ERR_INVALID_ARGUMENT);
+        CHECK(madrip_settings_save(d3, ctx, drive, "max-read", "7", &err) ==
+                  NULL &&
+              err.status == MADRIP_ERR_INVALID_ARGUMENT);
+        CHECK(madrip_settings_save(d3, ctx, drive, "read-size", "16", &err) ==
+                  NULL &&
+              err.status == MADRIP_ERR_INVALID_ARGUMENT);
         CHECK(strstr(err.message, "max-read") != NULL);
-        CHECK_OK(madrip_settings_save(d, ctx, "drive.Optiarc_DVD_RW_AD-7740H",
-                                      "max-read", "52", &err),
-                 err);
-        CHECK_OK(madrip_settings_rip_options(d, &ro, &err), err);
+        madrip_settings *d4 = NULL;
+        CHECK_NEW(d4,
+                  madrip_settings_save(d3, ctx, drive, "max-read", "52", &err),
+                  err);
+        CHECK_OK(madrip_settings_rip_options(d4, &ro, &err), err);
         CHECK(ro.drive_options &&
               strstr(ro.drive_options,
                      "Optiarc_DVD_RW_AD-7740H.max-read=52\n") != NULL);
@@ -312,48 +359,35 @@ int main(void)
         CHECK(madrip_drive_info_name(&info, name, sizeof(name)) &&
               is(name, "Optiarc_DVD_RW_AD-7740H"));
         /* Outside a rip: a disc image has none. */
-        madrip_settings_drive_setup(d, NULL);
+        madrip_settings_drive_setup(d4, NULL);
         madrip_settings_drive_setup(NULL, NULL);
         madrip_settings_free(d);
+        madrip_settings_free(d3);
+        madrip_settings_free(d4);
 
         /* Read back from the file: no warning, and a bad one refused. */
         madrip_settings *r = NULL;
-        CHECK_NEW(r, madrip_settings_new(&err), err);
         warnings = 0;
-        CHECK_OK(
-            madrip_settings_load(r, FILE_NAME, ctx, count_warning, NULL, &err),
-            err);
+        CHECK_NEW(r, make(ctx, FILE_NAME, NULL, NULL, &err), err);
         CHECK(warnings == 1); /* [drive.Some_Drive] speed, as before */
-        CHECK(is(madrip_settings_get(r, "drive.Optiarc_DVD_RW_AD-7740H",
-                                     "max-read", NULL),
-                 "52"));
+        CHECK(is(madrip_settings_get(r, drive, "max-read", NULL), "52"));
         madrip_settings_free(r);
         write_file("[drive.Optiarc_DVD_RW_AD-7740H]\nmax-read = 64\n");
-        CHECK_NEW(r, madrip_settings_new(&err), err);
-        CHECK(madrip_settings_load(r, FILE_NAME, ctx, NULL, NULL, &err) ==
-              MADRIP_ERR_INVALID_ARGUMENT);
+        CHECK(make(ctx, FILE_NAME, NULL, NULL, &err) == NULL &&
+              err.status == MADRIP_ERR_INVALID_ARGUMENT);
         CHECK(strstr(err.message, "max-read") != NULL);
-        madrip_settings_free(r);
     }
 
-    /* A bad file: nothing of it is taken, and it says where. */
+    /* A bad file: no settings, and it says where. */
     write_file("[drive]\nretries = 9\n[replaygain]\npeak = loud\n");
-    CHECK(madrip_settings_load(s, FILE_NAME, ctx, NULL, NULL, &err) ==
-          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(make(ctx, FILE_NAME, NULL, NULL, &err) == NULL &&
+          err.status == MADRIP_ERR_INVALID_ARGUMENT);
     CHECK(strstr(err.message, FILE_NAME ":4: [replaygain] peak:") != NULL);
-    CHECK(madrip_settings_file(s) == NULL);
-    CHECK(is(madrip_settings_get(s, "drive", "retries", NULL), "7"));
-    madrip_settings_override(s, ctx, "drive", "retries", "20", &err);
-    /* Without the file, the tags added stay. */
-    t = madrip_settings_tags(s);
-    CHECK(t && madrip_tags_get(t, "COMMENT") == NULL &&
-          is(madrip_tags_get(t, "GENRE"), "Rock"));
     /* A file named must be there. */
     remove(FILE_NAME);
-    CHECK(madrip_settings_load(s, FILE_NAME, ctx, NULL, NULL, &err) ==
-          MADRIP_ERR_NOT_FOUND);
+    CHECK(make(ctx, FILE_NAME, NULL, NULL, &err) == NULL &&
+          err.status == MADRIP_ERR_NOT_FOUND);
 
-    madrip_settings_free(s);
     madrip_ctx_free(ctx);
     if (failures)
         fprintf(stderr, "%d checks failed\n", failures);

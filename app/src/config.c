@@ -191,6 +191,47 @@ madrip_config *madrip_config_new(madrip_error *err)
     return c;
 }
 
+/* *@to, a copy of @from (NULL for NULL); false without memory. */
+static bool copy_field(char **to, const char *from)
+{
+    *to = from ? copy(from) : NULL;
+    return !from || *to;
+}
+
+madrip_config *madrip_config_copy(const madrip_config *c, madrip_error *err)
+{
+    if (!c) {
+        app_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no configuration");
+        return NULL;
+    }
+    madrip_config *d = madrip_config_new(err);
+    if (!d)
+        return NULL;
+    d->crlf = c->crlf;
+    bool ok = copy_field(&d->name, c->name);
+    if (ok && c->count && !(d->lines = calloc(c->count, sizeof(*d->lines))))
+        ok = false;
+    if (ok)
+        d->capacity = c->count;
+    for (size_t i = 0; ok && i < c->count; i++) {
+        const struct line *from = &c->lines[i];
+        struct line *to = &d->lines[i];
+        to->kind = from->kind;
+        to->number = from->number;
+        d->count++; /* freed with the rest, should a copy below fail */
+        ok = copy_field(&to->text, from->text) &&
+             copy_field(&to->section, from->section) &&
+             copy_field(&to->key, from->key) &&
+             copy_field(&to->value, from->value);
+    }
+    if (!ok) {
+        madrip_config_free(d);
+        app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return NULL;
+    }
+    return d;
+}
+
 void madrip_config_free(madrip_config *c)
 {
     if (!c)

@@ -26,10 +26,11 @@ QString configuredLanguage(const QString &configPath, bool noConfig)
     madrip_error err;
     QByteArray path = configPath.toUtf8();
     /* The window reads them again, and says what is wrong in them. */
+    madrip_settings_options so;
+    madrip_settings_options_init(&so);
+    so.path = path.isEmpty() ? nullptr : path.constData();
     if ((ctx = madrip_ctx_new(&err)) &&
-        (settings = madrip_settings_new(&err)) &&
-        madrip_settings_load(settings, path.isEmpty() ? nullptr : path.constData(),
-                             ctx, nullptr, nullptr, &err) == MADRIP_OK) {
+        (settings = madrip_settings_new(ctx, &so, &err))) {
         const char *v = madrip_settings_get(settings, "gui", "language",
                                             nullptr);
         if (v && *v)
