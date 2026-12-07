@@ -82,6 +82,8 @@ struct seen {
     int32_t last_done, last_total;
     int backwards; /* progress that went back within a track */
     int stop_after; /* progress calls before stopping; 0: never */
+    /* With stop_after: madrip_rip_cancel() on it, not the callback. */
+    madrip_rip *cancel_rip;
     char infos[1024];
 };
 
@@ -105,7 +107,7 @@ static madrip_status refuse(void *opaque, madrip_output *output,
     return MADRIP_ERR_INVALID_ARGUMENT;
 }
 
-static bool on_progress(void *opaque, int track, int32_t done, int32_t total)
+static void on_progress(void *opaque, int track, int32_t done, int32_t total)
 {
     struct seen *s = opaque;
     s->progress++;
@@ -115,7 +117,14 @@ static bool on_progress(void *opaque, int track, int32_t done, int32_t total)
     s->progress_track = track;
     s->last_done = done;
     s->last_total = total;
-    return !s->stop_after || s->progress < s->stop_after;
+    if (s->cancel_rip && s->progress >= s->stop_after)
+        madrip_rip_cancel(s->cancel_rip);
+}
+
+static bool on_cancelled(void *opaque)
+{
+    const struct seen *s = opaque;
+    return !s->cancel_rip && s->stop_after && s->progress >= s->stop_after;
 }
 
 static void on_message(void *opaque, madrip_log_level level, const char *text)
@@ -504,31 +513,42 @@ static void test_max_read(madrip_ctx *ctx)
     }
 }
 
+/* Stopped after three sectors: by the cancel callback, or by
+ * madrip_rip_cancel(). */
 static void test_cancel(madrip_ctx *ctx)
 {
-    madrip_error err;
-    madrip_rip_options o;
-    struct seen s = {0};
-    options(&o, &s, "rip-work/cancel");
-    o.providers = "none";
-    s.stop_after = 3;
-    madrip_rip_callbacks cb;
-    madrip_rip_callbacks_init(&cb);
-    cb.opaque = &s;
-    cb.progress = on_progress;
-    cb.message = on_message;
-    cb.track_done = on_done;
-    madrip_rip *rip = NULL;
-    CHECK_NEW(rip, madrip_rip_new(ctx, &o, &cb, &err), err);
-    if (!rip)
-        return;
-    CHECK_OK(madrip_rip_open(rip, &err), err);
-    CHECK(madrip_rip_run(rip, NULL, &err) == MADRIP_ERR_CANCELLED);
-    CHECK(s.done_count == 0);
-    /* The track stopped has no files left. */
-    CHECK(!exists("rip-work/cancel/pcm/01.pcm"));
-    CHECK(!exists("rip-work/cancel/wav/01.wav"));
-    madrip_rip_free(rip);
+    for (int by_call = 0; by_call < 2; by_call++) {
+        madrip_error err;
+        madrip_rip_options o;
+        struct seen s = {0};
+        options(&o, &s, "rip-work/cancel");
+        o.providers = "none";
+        s.stop_after = 3;
+        madrip_rip_callbacks cb;
+        madrip_rip_callbacks_init(&cb);
+        cb.opaque = &s;
+        cb.progress = on_progress;
+        cb.cancelled = on_cancelled;
+        cb.message = on_message;
+        cb.track_done = on_done;
+        madrip_rip *rip = NULL;
+        CHECK_NEW(rip, madrip_rip_new(ctx, &o, &cb, &err), err);
+        if (!rip)
+            return;
+        if (by_call)
+            s.cancel_rip = rip;
+        CHECK_OK(madrip_rip_open(rip, &err), err);
+        CHECK(madrip_rip_run(rip, NULL, &err) == MADRIP_ERR_CANCELLED);
+        CHECK(s.done_count == 0);
+        CHECK(s.progress == 3);
+        /* The track stopped has no files left. */
+        CHECK(!exists("rip-work/cancel/pcm/01.pcm"));
+        CHECK(!exists("rip-work/cancel/wav/01.wav"));
+        /* A cancel lasts. */
+        if (by_call)
+            CHECK(madrip_rip_lookup(rip, &err) == MADRIP_ERR_CANCELLED);
+        madrip_rip_free(rip);
+    }
 }
 
 static char *slurp_text(const char *path)

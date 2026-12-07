@@ -108,6 +108,8 @@ static struct ripped *ripped_of(madrip_rip_track *pub)
 
 struct madrip_rip {
     madrip_ctx *ctx;
+    /* Set by madrip_rip_cancel(), from any thread. */
+    volatile long cancel;
     madrip_rip_options o;
     madrip_rip_callbacks cb;
 
@@ -196,10 +198,26 @@ static void say(const madrip_rip *r, madrip_log_level level, const char *fmt,
     r->cb.message(r->cb.opaque, level, text);
 }
 
+/* MADRIP_ERR_CANCELLED if madrip_rip_cancel() was called: a session's
+ * calls start with it. */
+static madrip_status check_cancel(madrip_rip *r, madrip_error *err)
+{
+    if (madrip_flag_get(&r->cancel))
+        return madrip_set_error(err, MADRIP_ERR_CANCELLED, "cancelled");
+    return MADRIP_OK;
+}
+
 static bool cancelled(void *opaque)
 {
-    const madrip_rip *r = opaque;
-    return r->cb.cancelled && r->cb.cancelled(r->cb.opaque);
+    madrip_rip *r = opaque;
+    return madrip_flag_get(&r->cancel) ||
+           (r->cb.cancelled && r->cb.cancelled(r->cb.opaque));
+}
+
+void madrip_rip_cancel(madrip_rip *r)
+{
+    if (r)
+        madrip_flag_set(&r->cancel);
 }
 
 /* --------------------------------------------------------------------- */
@@ -635,6 +653,8 @@ madrip_status madrip_rip_open(madrip_rip *r, madrip_error *err)
 {
     if (!r)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no rip");
+    if (check_cancel(r, err) != MADRIP_OK)
+        return MADRIP_ERR_CANCELLED;
     if (r->drive)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "the disc is open already");
@@ -737,6 +757,8 @@ madrip_status madrip_rip_search(madrip_rip *r, const char *artist,
     if (!r || !r->drive)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no disc to search for");
+    if (check_cancel(r, err) != MADRIP_OK)
+        return MADRIP_ERR_CANCELLED;
     /* The first provider of the list that can search, and is built. */
     const char *list = r->o.providers ? r->o.providers : "musicbrainz,cdtext";
     char name[32] = "";
@@ -785,6 +807,8 @@ madrip_status madrip_rip_lookup(madrip_rip *r, madrip_error *err)
     if (!r || !r->drive)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no disc to look up");
+    if (check_cancel(r, err) != MADRIP_OK)
+        return MADRIP_ERR_CANCELLED;
     for (size_t i = 0; i < r->list_count; i++)
         madrip_releases_free(r->lists[i]);
     r->list_count = 0;
@@ -1152,6 +1176,8 @@ static madrip_status resolve_offset(madrip_rip *r, madrip_error *err)
         size_t n = 0;
         madrip_read_options ro;
         madrip_read_options_init(&ro);
+        ro.cancel = cancelled;
+        ro.cancel_opaque = r;
         ro.paranoia = r->o.paranoia;
         ro.max_retries = r->o.max_retries;
         madrip_status st = madrip_offset_detect(r->drive, &r->toc, r->ar, &ro,
@@ -1310,14 +1336,21 @@ struct progress {
     bool encode;
 };
 
-static bool on_progress(void *opaque, int32_t done, int32_t total)
+static void on_progress(void *opaque, int32_t done, int32_t total)
 {
     const struct progress *p = opaque;
     const madrip_rip *r = p->r;
     int shares = (p->passes > 1 ? p->passes : 1) + (p->encode ? 1 : 0);
-    return !r->cb.progress ||
-           r->cb.progress(r->cb.opaque, p->track, p->pass * total + done,
-                          shares * total);
+    if (r->cb.progress)
+        r->cb.progress(r->cb.opaque, p->track, p->pass * total + done,
+                       shares * total);
+}
+
+/* cancelled(), for a callback given a struct progress. */
+static bool progress_cancelled(void *opaque)
+{
+    const struct progress *p = opaque;
+    return cancelled(p->r);
 }
 
 static bool verifies_by(const madrip_rip *r, madrip_verify_method m)
@@ -1382,6 +1415,8 @@ static void read_neighbours(madrip_rip *r, const madrip_track *t)
     enum { AROUND = 6 }; /* sectors: more than SHIFT_RANGE + 1 frames */
     madrip_read_options ro;
     madrip_read_options_init(&ro);
+    ro.cancel = cancelled;
+    ro.cancel_opaque = r;
     ro.paranoia = r->o.paranoia;
     ro.max_retries = r->o.max_retries;
     ro.offset = r->offset;
@@ -1828,6 +1863,8 @@ static madrip_status read_once(madrip_rip *r, int n, const madrip_track *t,
 
     madrip_read_options ro;
     madrip_read_options_init(&ro);
+    ro.cancel = cancelled;
+    ro.cancel_opaque = r;
     ro.paranoia = level;
     ro.max_retries = r->o.max_retries;
     ro.sink = madrip_tee_sink;
@@ -1997,7 +2034,8 @@ static madrip_status finish_kept(madrip_rip *r, int n, const madrip_track *t,
     }
     update_tags(r, done);
     p->pass = p->passes;
-    if (!on_progress(p, t->length, t->length))
+    on_progress(p, t->length, t->length);
+    if (cancelled(r))
         return madrip_set_error(err, MADRIP_ERR_CANCELLED, "stopped");
     if ((st = verify_track(r, n, t, pub, err)) != MADRIP_OK)
         return st;
@@ -2209,6 +2247,8 @@ static void read_spacer(madrip_rip *r, int n, int32_t start, int32_t length)
 {
     madrip_read_options ro;
     madrip_read_options_init(&ro);
+    ro.cancel = cancelled;
+    ro.cancel_opaque = r;
     ro.paranoia = MADRIP_PARANOIA_OFF;
     ro.max_retries = r->o.max_retries;
     ro.offset = r->offset;
@@ -2278,6 +2318,8 @@ static madrip_status read_part(madrip_rip *r, int n, int32_t first,
     struct progress progress = {r, n, 0, 1, true};
     madrip_read_options ro;
     madrip_read_options_init(&ro);
+    ro.cancel = cancelled;
+    ro.cancel_opaque = r;
     ro.paranoia = level;
     ro.max_retries = r->o.max_retries;
     ro.offset = r->offset;
@@ -2700,10 +2742,11 @@ static madrip_status write_track(madrip_rip *r, struct ripped *done,
             st = madrip_set_error(err, e.status, "track %d: %s", n, e.message);
         }
         left -= want;
-        if (st == MADRIP_OK &&
-            !on_progress(&progress,
-                         (int32_t)((frames - left) / MADRIP_FRAMES_PER_SECTOR),
-                         sectors))
+        if (st == MADRIP_OK)
+            on_progress(&progress,
+                        (int32_t)((frames - left) / MADRIP_FRAMES_PER_SECTOR),
+                        sectors);
+        if (st == MADRIP_OK && cancelled(r))
             st = madrip_set_error(err, MADRIP_ERR_CANCELLED, "stopped");
     }
     free(buf);
@@ -2882,6 +2925,8 @@ static madrip_status rip_image(madrip_rip *r, madrip_error *err)
         struct progress progress = {r, 0, 0, 1, false};
         madrip_read_options ro;
         madrip_read_options_init(&ro);
+        ro.cancel = cancelled;
+        ro.cancel_opaque = r;
         ro.paranoia = r->o.paranoia;
         ro.max_retries = r->o.max_retries;
         ro.sink = madrip_writer_sink;
@@ -3667,7 +3712,8 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
     }
     struct progress p = {r, n, 0, 1, false};
     st = madrip_read_data_track(r->drive, &r->toc, n, mode, r->o.max_retries,
-                                write_data, f, on_progress, &p, &d->data, err);
+                                write_data, f, on_progress, progress_cancelled,
+                                &p, &d->data, err);
     if (fclose(f) != 0 && st == MADRIP_OK)
         st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write", path);
     if (st != MADRIP_OK) {
@@ -4333,6 +4379,8 @@ madrip_status madrip_rip_run(madrip_rip *r, const bool *selected,
     if (!r || !r->drive)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no disc to rip");
+    if (check_cancel(r, err) != MADRIP_OK)
+        return MADRIP_ERR_CANCELLED;
     if (r->ran)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "this rip has been run already");
@@ -4405,6 +4453,8 @@ madrip_status madrip_rip_run(madrip_rip *r, const bool *selected,
     if (!r->to_stdout) {
         madrip_read_options ro;
         madrip_read_options_init(&ro);
+        ro.cancel = cancelled;
+        ro.cancel_opaque = r;
         ro.max_retries = r->o.max_retries;
         madrip_error e;
         if (madrip_read_pregaps(r->drive, &r->toc, &ro, &e) != MADRIP_OK)

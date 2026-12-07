@@ -52,8 +52,8 @@ typedef struct madrip_repair_options {
     madrip_cancel_cb cancel; /**< true to stop; NULL: never */
     void *cancel_opaque;     /**< for @c cancel */
     /** Frames read, of all (the rip is read twice, and what was written
-     * once); false to stop.  NULL: none. */
-    bool (*progress)(void *opaque, uint64_t done, uint64_t total);
+     * once).  NULL: none.  @c cancel stops it. */
+    void (*progress)(void *opaque, uint64_t done, uint64_t total);
     void *progress_opaque;   /**< for @c progress */
 } madrip_repair_options;
 

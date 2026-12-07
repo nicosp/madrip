@@ -268,11 +268,13 @@ typedef struct madrip_rip_callbacks {
      * added, takes none for those it does not cover. */
     size_t size;
     void *opaque; /**< passed to each callback */
-    /** How far @p track is: its reads, then writing its files; false
-     * stops the rip (MADRIP_ERR_CANCELLED).  NULL for none. */
-    bool (*progress)(void *opaque, int track, int32_t done, int32_t total);
-    /** Whether to stop a network request (a lookup); NULL for never. */
-    bool (*cancelled)(void *opaque);
+    /** How far @p track is: its reads, then writing its files.  NULL for
+     * none. */
+    void (*progress)(void *opaque, int track, int32_t done, int32_t total);
+    /** Polled throughout (each sector read, each network request): true
+     * stops what the session is doing with MADRIP_ERR_CANCELLED.  NULL
+     * for never; madrip_rip_cancel() stops it too. */
+    madrip_cancel_cb cancelled;
     /** What the person ripping is told: MADRIP_LOG_INFO for what was
      * found or decided (the read offset, say), MADRIP_LOG_WARNING for
      * what went wrong but did not stop the rip (a provider that failed,
@@ -477,6 +479,16 @@ MADRIP_API madrip_rip *madrip_rip_new(madrip_ctx *ctx,
                                       madrip_error *err);
 /** Free @p rip, closing its drive; NULL does nothing. */
 MADRIP_API void madrip_rip_free(madrip_rip *rip);
+
+/**
+ * Stop what @p rip is doing, from any thread: a read, a lookup, the rip.
+ * The call it is in returns MADRIP_ERR_CANCELLED soon after (a read
+ * stops after its sector, a network request when it next looks).  The
+ * one exception to a session's calls being made from one thread; it
+ * must not race madrip_rip_free().  It lasts: the session's later calls
+ * are cancelled too, so make a new session to go on.
+ */
+MADRIP_API void madrip_rip_cancel(madrip_rip *rip);
 
 /**
  * Change a session's options before it rips: the settings changed, the

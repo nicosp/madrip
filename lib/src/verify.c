@@ -195,9 +195,8 @@ static int feed(void *opaque, const int16_t *samples, size_t frames)
         pos = b;
     }
     p->pos = end;
-    if (p->o->progress &&
-        !p->o->progress(p->o->progress_opaque, p->pos, p->total))
-        return 1;
+    if (p->o->progress)
+        p->o->progress(p->o->progress_opaque, p->pos, p->total);
     return 0;
 }
 

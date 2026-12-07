@@ -85,4 +85,26 @@ void madrip_call_once(madrip_once *once, void (*fn)(void));
 int64_t madrip_monotonic_ms(void);
 void madrip_sleep_ms(int64_t ms);
 
+/* A flag one thread sets and another reads: madrip_rip_cancel()'s. */
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <intrin.h>
+static inline void madrip_flag_set(volatile long *flag)
+{
+    _InterlockedExchange(flag, 1);
+}
+static inline bool madrip_flag_get(volatile long *flag)
+{
+    return _InterlockedCompareExchange(flag, 0, 0) != 0;
+}
+#else
+static inline void madrip_flag_set(volatile long *flag)
+{
+    __atomic_store_n(flag, 1, __ATOMIC_SEQ_CST);
+}
+static inline bool madrip_flag_get(volatile long *flag)
+{
+    return __atomic_load_n(flag, __ATOMIC_SEQ_CST) != 0;
+}
+#endif
+
 #endif

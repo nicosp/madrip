@@ -351,8 +351,8 @@ struct madrip_read_options; /* below */
  * (a cdrdao image read with --read-subchan rw_raw) is read as the disc
  * was, pre-emphasis flagged only in Q included.
  *
- * @param options its retries (for a damaged Q frame) and progress (over
- *   the tracks) are used; the rest is not.
+ * @param options its retries (for a damaged Q frame), progress (over
+ *   the tracks) and cancel are used; the rest is not.
  * @param drive the drive @p toc was read from.
  * @param toc its tracks' pregap is set.
  * @param err where an error is reported, or NULL.
@@ -387,14 +387,20 @@ typedef int (*madrip_pcm_sink)(void *opaque, const int16_t *samples,
                                size_t frames);
 
 /**
- * Called after each sector with the sectors read so far and in all.
- * Return false to cancel, which makes the read fail with
- * MADRIP_ERR_CANCELLED.
+ * Called after each sector with the sectors read so far and in all.  It
+ * only reports: an operation is cancelled through its madrip_cancel_cb,
+ * as every operation is.
  */
-typedef bool (*madrip_progress_cb)(void *opaque, int32_t done, int32_t total);
+typedef void (*madrip_progress_cb)(void *opaque, int32_t done, int32_t total);
 
-/** Polled while a long operation runs (a network request, a database
- * lookup, a repair); return true to cancel it. */
+/**
+ * Polled while an operation runs (after each sector read, during a
+ * network request, a database lookup, a repair); return true to cancel
+ * it, which makes it fail with MADRIP_ERR_CANCELLED.  Every callback of
+ * libmadrip's that can stop an operation is one of these, and true always
+ * means stop.  It runs on the thread making the call: it may read a flag
+ * another thread sets.
+ */
 typedef bool (*madrip_cancel_cb)(void *opaque);
 
 /** How madrip_read_options.paranoia reads: how hard it checks, and
@@ -485,6 +491,9 @@ typedef struct madrip_read_options {
      * it gives them (madrip_drive_has_c2()), counting the sectors they
      * flag in stats. */
     bool c2;
+    /** Polled after each sector; true cancels the read.  NULL: never. */
+    madrip_cancel_cb cancel;
+    void *cancel_opaque; /**< The cancel callback's. */
 } madrip_read_options;
 
 /** The largest read offset taken, in samples: ten sectors. */
@@ -631,13 +640,14 @@ MADRIP_API madrip_status madrip_iso_extract(const char *iso_path,
  * Read data track @p number of @p toc, as @p mode says, to @p sink: from
  * its INDEX 01 to the next track's pregap (or the lead-out).  A sector is
  * retried @p max_retries times (0: 20); one that never reads is an error.
- * @p progress and @p result may be NULL.
+ * @p progress and @p cancel are called with @p opaque; they and @p result
+ * may be NULL.
  */
 MADRIP_API madrip_status madrip_read_data_track(
     madrip_drive *drive, const madrip_toc *toc, int number,
     madrip_data_mode mode, int max_retries, madrip_data_sink sink,
-    void *sink_opaque, madrip_progress_cb progress, void *progress_opaque,
-    madrip_data_result *result, madrip_error *err);
+    void *sink_opaque, madrip_progress_cb progress, madrip_cancel_cb cancel,
+    void *opaque, madrip_data_result *result, madrip_error *err);
 
 #ifdef __cplusplus
 }

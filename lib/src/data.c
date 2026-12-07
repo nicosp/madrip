@@ -200,14 +200,11 @@ bool madrip_data_track_has_hfs(madrip_drive *d, int32_t start)
     return u && u[0] == 'E' && u[1] == 'R' && u[512] == 'P' && u[513] == 'M';
 }
 
-madrip_status madrip_read_data_track(madrip_drive *d, const madrip_toc *toc,
-                                     int number, madrip_data_mode mode,
-                                     int max_retries, madrip_data_sink sink,
-                                     void *sink_opaque,
-                                     madrip_progress_cb progress,
-                                     void *progress_opaque,
-                                     madrip_data_result *result,
-                                     madrip_error *err)
+madrip_status madrip_read_data_track(
+    madrip_drive *d, const madrip_toc *toc, int number, madrip_data_mode mode,
+    int max_retries, madrip_data_sink sink, void *sink_opaque,
+    madrip_progress_cb progress, madrip_cancel_cb cancel, void *opaque,
+    madrip_data_result *result, madrip_error *err)
 {
     madrip_data_result res = {0};
     const madrip_track *t = toc ? madrip_toc_track(toc, number) : NULL;
@@ -349,8 +346,9 @@ madrip_status madrip_read_data_track(madrip_drive *d, const madrip_toc *toc,
             st = sink(sink_opaque, out, size, err);
         }
         lsn += (int32_t)n;
-        if (st == MADRIP_OK && progress &&
-            !progress(progress_opaque, lsn - t->start, res.length))
+        if (st == MADRIP_OK && progress)
+            progress(opaque, lsn - t->start, res.length);
+        if (st == MADRIP_OK && cancel && cancel(opaque))
             st = madrip_set_error(err, MADRIP_ERR_CANCELLED, "cancelled");
     }
 

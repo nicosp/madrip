@@ -174,11 +174,10 @@ static void check_track(madrip_drive *drive, const madrip_toc *toc, int n,
     CHECK(stats.skips == 0);
 }
 
-static bool cancel_after_10(void *opaque, int32_t done, int32_t total)
+static bool cancel_after_10(void *opaque)
 {
-    (void)opaque;
-    (void)total;
-    return done < 10;
+    const struct compare *c = opaque;
+    return c->calls >= 10;
 }
 
 static int failing_sink(void *opaque, const int16_t *s, size_t frames)
@@ -480,13 +479,14 @@ static void check_errors(madrip_drive *drive, const madrip_toc *toc)
     madrip_read_stats stats;
     madrip_read_stats_init(&stats);
     o.stats = &stats;
-    o.progress = cancel_after_10;
+    o.cancel = cancel_after_10;
+    o.cancel_opaque = &c;
     CHECK(madrip_read_track(drive, toc, 1, &o, &err) == MADRIP_ERR_CANCELLED);
     CHECK(err.status == MADRIP_ERR_CANCELLED);
     CHECK(c.calls == 10);
     CHECK(stats.size == sizeof(stats));
     CHECK(stats.sectors == 10);
-    o.progress = NULL;
+    o.cancel = NULL;
 
     /* Statistics not started with madrip_read_stats_init(). */
     memset(&stats, 0, sizeof(stats));

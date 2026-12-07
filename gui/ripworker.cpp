@@ -71,12 +71,11 @@ void RipWorker::fetchCover()
     emit cover(image);
 }
 
-bool RipWorker::onProgress(void *opaque, int track, int32_t done,
+void RipWorker::onProgress(void *opaque, int track, int32_t done,
                            int32_t total)
 {
     auto *self = static_cast<RipWorker *>(opaque);
     emit self->progress(track, done, total);
-    return !self->stop_;
 }
 
 bool RipWorker::onCancelled(void *opaque)
@@ -553,13 +552,12 @@ void RipWorker::ripOnce(const QVector<int> &tracks, const TagEdits &edits,
 /* ------------------------------------------------------------------ */
 /* A finished rip: madrip verify and madrip repair                     */
 
-bool RipWorker::onFilesProgress(void *opaque, uint64_t done, uint64_t total)
+void RipWorker::onFilesProgress(void *opaque, uint64_t done, uint64_t total)
 {
     auto *self = static_cast<RipWorker *>(opaque);
     /* Not a track's: -1, in thousandths. */
     emit self->progress(-1, total ? static_cast<int>(done * 1000 / total) : 0,
                         1000);
-    return !self->stop_;
 }
 
 bool RipWorker::checkOptions(madrip_rip_options *o)

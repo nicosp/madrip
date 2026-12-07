@@ -161,32 +161,32 @@ signals:
     void runAfter(const QString &command, const QStringList &environment);
 
 private:
-    static bool onProgress(void *opaque, int track, int32_t done,
-                           int32_t total);
-    static bool onCancelled(void *opaque);
-    static void onMessage(void *opaque, madrip_log_level level,
-                          const char *text);
-    static void onTrackDone(void *opaque, const madrip_rip_track *track);
-    static bool onFilesProgress(void *opaque, uint64_t done, uint64_t total);
-    /* The settings' verify methods and servers, or false and failed. */
-    bool checkOptions(madrip_rip_options *o);
+  static void onProgress(void *opaque, int track, int32_t done,
+                         int32_t total);
+  static bool onCancelled(void *opaque);
+  static void onMessage(void *opaque, madrip_log_level level,
+                        const char *text);
+  static void onTrackDone(void *opaque, const madrip_rip_track *track);
+  static void onFilesProgress(void *opaque, uint64_t done, uint64_t total);
+  /* The settings' verify methods and servers, or false and failed. */
+  bool checkOptions(madrip_rip_options *o);
 
-    void closeSession();
-    void ripOnce(const QVector<int> &tracks, const TagEdits &edits,
-                 bool madrip_rip_options::*flag);
+  void closeSession();
+  void ripOnce(const QVector<int> &tracks, const TagEdits &edits,
+               bool madrip_rip_options::*flag);
 
-    madrip_ctx *ctx_;
-    madrip_settings *settings_;
-    madrip_rip *rip_ = nullptr;
-    madrip_rip_options options_; /* points into settings_ and device_ */
-    QByteArray device_;
-    QByteArray directory_; /* ripDirectory()'s, while the options use it */
-    std::atomic<bool> stop_{false};
-    /* Covers fetched for this session's releases. */
-    QHash<const madrip_release *, QByteArray> covers_;
-    size_t lookedUp_ = 0; /* releases the lookup found; a search's after */
-    void describeReleases(DiscInfo &disc) const;
-    void fetchCover();
+  madrip_ctx *ctx_;
+  madrip_settings *settings_;
+  madrip_rip *rip_ = nullptr;
+  madrip_rip_options options_; /* points into settings_ and device_ */
+  QByteArray device_;
+  QByteArray directory_; /* ripDirectory()'s, while the options use it */
+  std::atomic<bool> stop_{false};
+  /* Covers fetched for this session's releases. */
+  QHash<const madrip_release *, QByteArray> covers_;
+  size_t lookedUp_ = 0; /* releases the lookup found; a search's after */
+  void describeReleases(DiscInfo &disc) const;
+  void fetchCover();
 };
 
 #endif

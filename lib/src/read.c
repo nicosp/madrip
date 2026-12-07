@@ -48,7 +48,13 @@ bool madrip_read_options_in(const madrip_read_options *options,
                             madrip_read_options *out)
 {
     madrip_read_options_init(out);
-    return madrip_sized_in(out, sizeof(*out), options, READ_OPTIONS_FIRST);
+    if (!madrip_sized_in(out, sizeof(*out), options, READ_OPTIONS_FIRST))
+        return false;
+    if (MADRIP_HAS_FIELD(options, cancel_opaque)) {
+        out->cancel = options->cancel;
+        out->cancel_opaque = options->cancel_opaque;
+    }
+    return true;
 }
 
 static bool host_is_big_endian(void)
@@ -99,7 +105,9 @@ static madrip_status deliver(shaper *sh, const int16_t *s)
     sh->done++;
     if (o->stats)
         o->stats->sectors++;
-    if (o->progress && !o->progress(o->progress_opaque, sh->done, sh->total))
+    if (o->progress)
+        o->progress(o->progress_opaque, sh->done, sh->total);
+    if (o->cancel && o->cancel(o->cancel_opaque))
         return madrip_set_error(sh->err, MADRIP_ERR_CANCELLED, "cancelled");
     return MADRIP_OK;
 }

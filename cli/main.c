@@ -822,13 +822,12 @@ static const char *method_title(madrip_verify_method m)
     return m == MADRIP_VERIFY_ACCURATERIP ? "AccurateRip" : "the CTDB";
 }
 
-static bool verify_progress(void *opaque, uint64_t done, uint64_t total)
+static void verify_progress(void *opaque, uint64_t done, uint64_t total)
 {
     const struct options *o = opaque;
     if (!o->quiet && total)
         fprintf(stderr, "\rReading the files: %3d%%",
                 (int)(done * 100 / total));
-    return !interrupted;
 }
 
 static bool verify_cancel(void *opaque)
@@ -1217,7 +1216,7 @@ struct report {
     int last_percent;
 };
 
-static bool rip_progress(void *opaque, int track, int32_t done, int32_t total)
+static void rip_progress(void *opaque, int track, int32_t done, int32_t total)
 {
     struct report *p = opaque;
     if (p->show) {
@@ -1228,7 +1227,6 @@ static bool rip_progress(void *opaque, int track, int32_t done, int32_t total)
             p->last_percent = percent;
         }
     }
-    return !interrupted;
 }
 
 /* For cmd_lookup the opaque is the options; for a rip, its report. */
