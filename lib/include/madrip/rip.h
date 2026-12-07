@@ -134,27 +134,35 @@ typedef enum madrip_track_result {
     MADRIP_TRACK_INEXACT,
 } madrip_track_result;
 
-/** A track ripped, for madrip_rip_callbacks.track_done and
- * madrip_rip_track_at(). */
+/**
+ * A track ripped, for madrip_rip_callbacks.track_done and
+ * madrip_rip_track_at().  libmadrip makes it, and later versions add
+ * fields only at its end; what other structs it has to say is behind a
+ * pointer, so that they can grow too.  Every pointer is valid (never
+ * NULL) as long as the track is (see madrip_rip_track_at()).
+ */
 typedef struct madrip_rip_track {
     int number;              /**< on the disc; 0: what is before track 1 */
     /** Each format's file, in the order of the formats: "-" for
      * standard output. */
-    const char *paths[MADRIP_RIP_MAX_FORMATS];
+    const char *const *paths;
     size_t path_count;       /**< how many paths: one per format */
     /** Of the read kept: a pointer, as the struct may grow. */
     const madrip_read_stats *stats;
-    madrip_checksums sums;   /**< of the read kept, of the audio as read */
-    madrip_gain gain;        /**< valid if ReplayGain was measured */
+    /** Of the read kept, of the audio as read. */
+    const madrip_checksums *sums;
+    const madrip_gain *gain; /**< valid if ReplayGain was measured */
     bool deemphasized;       /**< written de-emphasised */
     bool ar_checked;         /**< AccurateRip knows the disc */
-    madrip_ar_result ar;     /**< if ar_checked */
+    const madrip_ar_result *ar; /**< if ar_checked */
     bool ctdb_checked;       /**< the CUETools database was asked */
-    madrip_ctdb_result ctdb; /**< if ctdb_checked, by sums.ctdb_crc32 */
+    /** If ctdb_checked, by sums->ctdb_crc32. */
+    const madrip_ctdb_result *ctdb;
     /** A data track (madrip_rip_options.data_tracks): paths[0] is its one
      * file, @p data says how it went, and the rest is unused. */
     bool is_data;
-    madrip_data_result data; /**< its crc32 of the file as written */
+    /** Its crc32 is of the file as written. */
+    const madrip_data_result *data;
     /** How it was kept: as asked, but raw for a hybrid's HFS side, which
      * madrip cannot make an ISO or directory of. */
     madrip_data_mode kept_as;
@@ -162,14 +170,14 @@ typedef struct madrip_rip_track {
     /** In the disc's first session, so in the cue sheet when raw. */
     bool first_session;
     /** An ISO's file system, its addresses made to count from the track
-     * (iso.shift sectors); iso_problem says why not, if it was not. */
-    madrip_iso_relocation iso;
-    char iso_problem[256];   /**< why not relocated or extracted, or "" */
+     * (iso->shift sectors); iso_problem says why not, if it was not. */
+    const madrip_iso_relocation *iso;
+    const char *iso_problem; /**< why not relocated or extracted, or "" */
     /** MADRIP_DATA_DIRECTORY: its files copied out (paths[0] is the
      * directory); if they could not be, paths[0] is the ISO, kept, and
      * iso_problem says why. */
     bool extracted;
-    madrip_iso_extraction files; /**< if extracted */
+    const madrip_iso_extraction *files; /**< if extracted */
     /** A method of madrip_rip_options.verify vouched for it: verified_by
      * says which, the first in the list that did. */
     bool verified;
@@ -205,8 +213,9 @@ typedef struct madrip_rip_track {
     /** Its reads, the disc's first pass's first; more than one when no
      * database vouched for the first (madrip_rip_options.secure_read),
      * read after the whole disc's first pass.  The kept read is the last. */
-    madrip_track_read reads[MADRIP_RIP_MAX_READS];
-    int read_count;          /**< how many of reads there are */
+    const madrip_track_read *reads;
+    int read_count; /**< how many reads there are, MADRIP_RIP_MAX_READS at most
+                     */
     /** Of the reads that count (not plain ones C2 flagged), how many give
      * the kept read's CRC32; and whether any gave another. */
     int agreeing;

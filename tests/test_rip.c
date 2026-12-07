@@ -280,7 +280,7 @@ static void test_some(madrip_ctx *ctx)
     if (t) {
         CHECK(strcmp(t->paths[0], "rip-work/some/pcm/02.pcm") == 0);
         CHECK(strcmp(t->paths[1], "rip-work/some/wav/02.wav") == 0);
-        CHECK(t->gain.valid);
+        CHECK(t->gain->valid);
         CHECK(!t->ar_checked);
         size_t size = 0;
         unsigned char *pcm = read_all(t->paths[0], &size);

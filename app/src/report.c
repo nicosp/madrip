@@ -56,19 +56,19 @@ static void add(text *t, const char *fmt, ...)
 static void data_track(text *b, const madrip_rip_track *t)
 {
     add(b, "Track %02d: data, Mode %d, %d sectors kept", t->number,
-        t->data.mode, t->data.sectors);
-    if (t->data.left_out)
-        add(b, " (%d of run-out left out)", (int)t->data.left_out);
-    if (t->iso.shift)
-        add(b, ", %u addresses counted from the track", t->iso.addresses);
+        t->data->mode, t->data->sectors);
+    if (t->data->left_out)
+        add(b, " (%d of run-out left out)", (int)t->data->left_out);
+    if (t->iso->shift)
+        add(b, ", %u addresses counted from the track", t->iso->addresses);
     if (t->extracted)
-        add(b, ", %u files copied out", t->files.files);
+        add(b, ", %u files copied out", t->files->files);
     add(b, "\n          %s  CRC32 %08X\n", t->paths[0] ? t->paths[0] : "",
-        t->data.crc32);
-    if (t->data.edc_checked)
+        t->data->crc32);
+    if (t->data->edc_checked)
         add(b, "          EDC: %s\n",
-            t->data.edc_errors ? "sectors NOT as it says: misread"
-                               : "every sector as it says");
+            t->data->edc_errors ? "sectors NOT as it says: misread"
+                                : "every sector as it says");
 }
 
 char *madrip_app_report_track(const madrip_rip_track *t, bool replaygain)
@@ -96,7 +96,7 @@ char *madrip_app_report_track(const madrip_rip_track *t, bool replaygain)
                 "(%u times)\n",
             stats->cache_errors);
     add(&b, "          AccurateRip v1 %08X  v2 %08X  CRC32 %08X\n",
-        t->sums.accuraterip_v1, t->sums.accuraterip_v2, t->sums.crc32);
+        t->sums->accuraterip_v1, t->sums->accuraterip_v2, t->sums->crc32);
     if (t->plain && !t->plain_failed)
         add(&b, "          Read plainly%s: the databases vouch for it\n",
             stats->c2 ? " (C2: no sector flagged)" : "");
@@ -126,7 +126,7 @@ char *madrip_app_report_track(const madrip_rip_track *t, bool replaygain)
                 (int)t->sectors_differed, (int)t->sectors_reread,
                 t->sector_rounds, t->agreeing,
                 t->sectors_paranoia ? ", the rest by paranoia" : "",
-                t->sums.crc32);
+                t->sums->crc32);
         else
             add(&b, "\n          %d of %d the same%s\n", t->agreeing,
                 t->read_count,
@@ -151,14 +151,16 @@ char *madrip_app_report_track(const madrip_rip_track *t, bool replaygain)
             (unsigned long long)t->repaired_samples);
     if (t->deemphasized)
         add(&b, "          De-emphasised\n");
-    if (replaygain && t->gain.valid)
-        add(&b, "          ReplayGain %+.2f dB, peak %.6f (true peak %.6f), "
-                "%.2f LUFS\n",
-            t->gain.gain, t->gain.peak, t->gain.true_peak, t->gain.loudness);
+    if (replaygain && t->gain->valid)
+        add(&b,
+            "          ReplayGain %+.2f dB, peak %.6f (true peak %.6f), "
+            "%.2f LUFS\n",
+            t->gain->gain, t->gain->peak, t->gain->true_peak,
+            t->gain->loudness);
     else if (replaygain)
         add(&b, "          ReplayGain: silence, no gain\n");
     if (t->ar_checked) {
-        const madrip_ar_result *ar = &t->ar;
+        const madrip_ar_result *ar = t->ar;
         if (ar->accurate)
             add(&b, "          AccurateRip: accurate, confidence %u (v2) + "
                     "%u (v1) of %u\n",
@@ -173,7 +175,7 @@ char *madrip_app_report_track(const madrip_rip_track *t, bool replaygain)
             add(&b, "          AccurateRip: not in the database\n");
     }
     if (t->ctdb_checked) {
-        const madrip_ctdb_result *c = &t->ctdb;
+        const madrip_ctdb_result *c = t->ctdb;
         if (c->accurate)
             add(&b, "          CTDB: accurate, confidence %u of %u\n",
                 c->confidence, c->total);

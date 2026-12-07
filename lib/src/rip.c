@@ -52,6 +52,16 @@ struct ripped {
     char *paths[MADRIP_RIP_MAX_FORMATS];
     madrip_read_stats stats; /* pub.stats */
     madrip_rip_track pub;
+    /* What pub's pointers point at (wire_track()). */
+    madrip_checksums sums;
+    madrip_gain gain;
+    madrip_ar_result ar;
+    madrip_ctdb_result ctdb;
+    madrip_data_result data;
+    madrip_iso_relocation iso;
+    char iso_problem[256];
+    madrip_iso_extraction files;
+    madrip_track_read reads[MADRIP_RIP_MAX_READS];
     int kept_from; /* pub.kept: the lossless file whose audio was checked */
     /* Secure reads: read again after the disc's first pass (@step says
      * how), its first read's CRC32 alone kept; when the sectors read so
@@ -70,6 +80,31 @@ struct ripped {
 };
 
 static void track_read_free(struct track_read *tr);
+
+/* Point @d's public track at what @d holds for it: after @d is cleared. */
+static void wire_track(struct ripped *d)
+{
+    madrip_read_stats_init(&d->stats);
+    d->pub.stats = &d->stats;
+    d->pub.paths = (const char *const *)d->paths;
+    d->pub.sums = &d->sums;
+    d->pub.gain = &d->gain;
+    d->pub.ar = &d->ar;
+    d->pub.ctdb = &d->ctdb;
+    d->pub.data = &d->data;
+    d->pub.iso = &d->iso;
+    d->pub.iso_problem = d->iso_problem;
+    d->pub.files = &d->files;
+    d->pub.reads = d->reads;
+}
+
+/* The struct ripped @pub is part of. */
+static struct ripped *ripped_of(madrip_rip_track *pub)
+{
+    /* @pub is a struct ripped's, so the struct is aligned as it is. */
+    return (struct ripped *)(void *)((char *)pub -
+                                     offsetof(struct ripped, pub));
+}
 
 struct madrip_rip {
     madrip_ctx *ctx;
@@ -1297,7 +1332,7 @@ static bool verifies_by(const madrip_rip *r, madrip_verify_method m)
 static bool track_exact(const madrip_rip_track *d)
 {
     if (d->is_data)
-        return d->data.edc_errors == 0;
+        return d->data->edc_errors == 0;
     return d->stats->skips == 0 && !d->secure_unresolved;
 }
 
@@ -1384,7 +1419,7 @@ static bool other_pressing(madrip_rip *r, int n, const madrip_track *t,
     read_neighbours(r, t);
     shift_result found;
     if (m == MADRIP_VERIFY_ACCURATERIP)
-        shift_search_ar(r->cap, pub->sums.accuraterip_v1, r->ar,
+        shift_search_ar(r->cap, ripped_of(pub)->sums.accuraterip_v1, r->ar,
                         ar_number(&r->toc, n), &found);
     else
         shift_search_ctdb(r->cap, r->ctdb, ar_number(&r->toc, n), &found);
@@ -1429,30 +1464,33 @@ static madrip_status verify_track(madrip_rip *r, int n,
         if (m == MADRIP_VERIFY_ACCURATERIP && n && r->ar &&
             madrip_accuraterip_pressings(r->ar)) {
             madrip_accuraterip_verify(r->ar, ar_number(&r->toc, n),
-                                      &pub->sums, &pub->ar);
+                                      &ripped_of(pub)->sums,
+                                      &ripped_of(pub)->ar);
             pub->ar_checked = true;
-            if (pub->ar.silent && !pub->ar.accurate) {
+            if (ripped_of(pub)->ar.silent && !ripped_of(pub)->ar.accurate) {
                 r->silent++;
             } else {
                 r->checked++;
-                r->accurate += pub->ar.accurate;
+                r->accurate += ripped_of(pub)->ar.accurate;
             }
-            ok = pub->ar.accurate;
-            if (!ok && pub->ar.in_database && !pub->ar.silent)
+            ok = ripped_of(pub)->ar.accurate;
+            if (!ok && ripped_of(pub)->ar.in_database &&
+                !ripped_of(pub)->ar.silent)
                 ok = other_pressing(r, n, t, m, pub);
-            pub->contradicted |= !ok && pub->ar.in_database &&
-                                 !pub->ar.silent;
+            pub->contradicted |= !ok && ripped_of(pub)->ar.in_database &&
+                                 !ripped_of(pub)->ar.silent;
         } else if (m == MADRIP_VERIFY_CTDB && n && r->ctdb &&
                    madrip_ctdb_entries(r->ctdb)) {
             madrip_ctdb_verify(r->ctdb, ar_number(&r->toc, n),
-                               pub->sums.ctdb_crc32, &pub->ctdb);
+                               ripped_of(pub)->sums.ctdb_crc32,
+                               &ripped_of(pub)->ctdb);
             pub->ctdb_checked = true;
             r->ctdb_checked++;
-            r->ctdb_accurate += pub->ctdb.accurate;
-            ok = pub->ctdb.accurate;
-            if (!ok && pub->ctdb.in_database)
+            r->ctdb_accurate += ripped_of(pub)->ctdb.accurate;
+            ok = ripped_of(pub)->ctdb.accurate;
+            if (!ok && ripped_of(pub)->ctdb.in_database)
                 ok = other_pressing(r, n, t, m, pub);
-            pub->contradicted |= !ok && pub->ctdb.in_database;
+            pub->contradicted |= !ok && ripped_of(pub)->ctdb.in_database;
         }
         if (ok) {
             pub->contradicted = false;
@@ -1851,28 +1889,34 @@ static bool databases_know(const madrip_rip *r)
 static bool databases_vouch(madrip_rip *r, int n, const madrip_track *t,
                             const madrip_checksums *sums)
 {
-    madrip_rip_track tmp;
-    memset(&tmp, 0, sizeof(tmp));
-    tmp.sums = *sums;
+    /* A track of its own, for other_pressing() to fill in. */
+    struct ripped *tmp = calloc(1, sizeof(*tmp));
+    if (!tmp)
+        return false;
+    wire_track(tmp);
+    tmp->sums = *sums;
+    bool vouched = false;
     int nth = ar_number(&r->toc, n);
     for (int i = 0; i < r->o.verify_count; i++) {
         madrip_verify_method m = r->o.verify[i];
         if (m == MADRIP_VERIFY_ACCURATERIP && r->ar &&
             madrip_accuraterip_pressings(r->ar)) {
-            madrip_accuraterip_verify(r->ar, nth, sums, &tmp.ar);
-            if (tmp.ar.accurate ||
-                (tmp.ar.in_database && !tmp.ar.silent &&
-                 other_pressing(r, n, t, m, &tmp)))
-                return true;
+            madrip_accuraterip_verify(r->ar, nth, sums, &tmp->ar);
+            vouched =
+                tmp->ar.accurate || (tmp->ar.in_database && !tmp->ar.silent &&
+                                     other_pressing(r, n, t, m, &tmp->pub));
         } else if (m == MADRIP_VERIFY_CTDB && r->ctdb &&
                    madrip_ctdb_entries(r->ctdb)) {
-            madrip_ctdb_verify(r->ctdb, nth, sums->ctdb_crc32, &tmp.ctdb);
-            if (tmp.ctdb.accurate ||
-                (tmp.ctdb.in_database && other_pressing(r, n, t, m, &tmp)))
-                return true;
+            madrip_ctdb_verify(r->ctdb, nth, sums->ctdb_crc32, &tmp->ctdb);
+            vouched =
+                tmp->ctdb.accurate || (tmp->ctdb.in_database &&
+                                       other_pressing(r, n, t, m, &tmp->pub));
         }
+        if (vouched)
+            break;
     }
-    return false;
+    free(tmp);
+    return vouched;
 }
 
 /* With resume: track @n's files, all there already, kept if the first
@@ -1916,7 +1960,7 @@ static bool keep_files(madrip_rip *r, int n, const madrip_track *t,
     r->cap_track = -1; /* no other pressing's: only the databases' own */
     if (!databases_vouch(r, n, t, &sums))
         return false;
-    done->pub.sums = sums;
+    done->sums = sums;
     done->kept_from = lossless;
     return true;
 }
@@ -1945,10 +1989,11 @@ static madrip_status finish_kept(madrip_rip *r, int n, const madrip_track *t,
             (st = ripfiles_probe(&cf, err)) != MADRIP_OK ||
             (st = ripfiles_read_file(&cf, madrip_replaygain_sink, r->rg,
                                      err)) != MADRIP_OK ||
-            (st = madrip_replaygain_end_track(r->rg, &pub->gain, err)) !=
-                MADRIP_OK)
+            (st = madrip_replaygain_end_track(r->rg, &ripped_of(pub)->gain,
+                                              err)) != MADRIP_OK)
             return st;
-        madrip_gain_to_tags(&pub->gain, false, r->o.true_peak, done->tags);
+        madrip_gain_to_tags(&ripped_of(pub)->gain, false, r->o.true_peak,
+                            done->tags);
     }
     update_tags(r, done);
     p->pass = p->passes;
@@ -1983,8 +2028,7 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
     struct ripped *done = &r->ripped[r->ripped_count];
     madrip_rip_track *pub = &done->pub;
     memset(done, 0, sizeof(*done));
-    madrip_read_stats_init(&done->stats);
-    pub->stats = &done->stats;
+    wire_track(done);
     pub->number = n;
     if (!(done->tags = track_tags(r, t)))
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
@@ -2005,8 +2049,6 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
     }
     if (st != MADRIP_OK)
         return st;
-    for (size_t i = 0; i < r->output_count; i++)
-        pub->paths[i] = done->paths[i];
     pub->path_count = r->output_count;
 
     uint64_t frames = (uint64_t)t->length * MADRIP_FRAMES_PER_SECTOR;
@@ -2019,7 +2061,7 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
                                   databases_know(r)));
     struct progress progress = {r, n, 0, 1, true};
     if (keep_files(r, n, t, done, frames)) {
-        *silent = pub->sums.silent;
+        *silent = ripped_of(pub)->sums.silent;
         return finish_kept(r, n, t, done, &progress, err);
     }
     struct track_read first = {0};
@@ -2084,9 +2126,9 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
     secure_sectors_free(done->sectors);
     done->sectors = NULL;
     if (!vouched && n) {
-        secure_step step =
-            secure_next(pub->reads, pub->read_count, r->o.secure_read,
-                        secure_passes(r->o.secure_read, r->o.passes));
+        secure_step step = secure_next(
+            ripped_of(pub)->reads, pub->read_count, r->o.secure_read,
+            secure_passes(r->o.secure_read, r->o.passes));
         if (step != SECURE_DONE) {
             /* Its CRC32 alone kept: read again after the disc. */
             done->pending = true;
@@ -2107,7 +2149,7 @@ static void record_read(madrip_rip *r, struct ripped *done,
 {
     madrip_rip_track *pub = &done->pub;
     if (pub->read_count < MADRIP_RIP_MAX_READS) {
-        madrip_track_read *x = &pub->reads[pub->read_count++];
+        madrip_track_read *x = &ripped_of(pub)->reads[pub->read_count++];
         x->crc32 = tr->sums.crc32;
         x->paranoia = paranoia;
         x->c2_sectors = paranoia ? 0 : tr->stats.c2_sectors;
@@ -2122,11 +2164,13 @@ static void secure_tally(madrip_rip_track *pub)
 {
     if (!pub->read_count)
         return;
-    uint32_t kept = pub->reads[pub->read_count - 1].crc32;
-    pub->agreeing = secure_agreeing(pub->reads, pub->read_count, kept);
+    uint32_t kept = ripped_of(pub)->reads[pub->read_count - 1].crc32;
+    pub->agreeing =
+        secure_agreeing(ripped_of(pub)->reads, pub->read_count, kept);
     pub->reads_differed = false;
     for (int i = 0; i < pub->read_count; i++)
-        if (secure_counts(&pub->reads[i]) && pub->reads[i].crc32 != kept)
+        if (secure_counts(&ripped_of(pub)->reads[i]) &&
+            ripped_of(pub)->reads[i].crc32 != kept)
             pub->reads_differed = true;
 }
 
@@ -2521,8 +2565,9 @@ static madrip_status secure_reads(madrip_rip *r, madrip_error *err)
                 return st;
             }
             record_read(r, d, t, &tr, paranoia);
-            secure_step step = secure_next(pub->reads, pub->read_count,
-                                           r->o.secure_read, passes);
+            secure_step step =
+                secure_next(ripped_of(pub)->reads, pub->read_count,
+                            r->o.secure_read, passes);
             if (step == SECURE_AGAIN || step == SECURE_FALLBACK) {
                 if (step == SECURE_FALLBACK)
                     say(r, MADRIP_LOG_INFO, "track %d: %s: read with paranoia",
@@ -2576,12 +2621,12 @@ static madrip_status write_track(madrip_rip *r, struct ripped *done,
     for (size_t i = 0; i < r->output_count; i++)
         paths[i] = done->paths[i];
     madrip_status st = MADRIP_OK;
-    pub->sums = use->sums;
+    ripped_of(pub)->sums = use->sums;
     done->stats = use->stats;
     if (!madrip_drive_is_image(r->drive) && use->seconds > 0)
         pub->speed = (float)((double)t->length / use->seconds /
                              MADRIP_SECTORS_PER_SECOND);
-    *silent = pub->sums.silent;
+    *silent = ripped_of(pub)->sums.silent;
     if (n == 0 && *silent) {
         /* Silence before track 1: the cue sheet's PREGAP, not a file.
          * (@use may be done->held, cleared below.) */
@@ -2674,12 +2719,12 @@ static madrip_status write_track(madrip_rip *r, struct ripped *done,
     track_read_free(use);
 
     if (r->rg) {
-        if ((st = madrip_replaygain_end_track(r->rg, &pub->gain, err)) !=
-            MADRIP_OK)
+        if ((st = madrip_replaygain_end_track(r->rg, &ripped_of(pub)->gain,
+                                              err)) != MADRIP_OK)
             return st;
         /* A track's own file has its gain; the disc's, the album's. */
         if (!r->image) {
-            madrip_gain_to_tags(&pub->gain, false, r->o.true_peak,
+            madrip_gain_to_tags(&ripped_of(pub)->gain, false, r->o.true_peak,
                                 done->tags);
             update_tags(r, done);
         }
@@ -3124,34 +3169,34 @@ static void build_log(const madrip_rip *r, text *t)
                   "not of the disc\n",
                   d->stats->cache_errors);
         exact += track_exact(d);
-        textf(t, "  CRC32:        %08X\n", d->sums.crc32);
+        textf(t, "  CRC32:        %08X\n", d->sums->crc32);
         if (d->number == 0)
             textf(t, "  AccurateRip:  has none of what is before track 1");
         else
             textf(t, "  AccurateRip:  v1 %08X, v2 %08X",
-                  d->sums.accuraterip_v1, d->sums.accuraterip_v2);
+                  d->sums->accuraterip_v1, d->sums->accuraterip_v2);
         if (!d->ar_checked)
             textf(t, "\n");
-        else if (d->ar.accurate)
+        else if (d->ar->accurate)
             textf(t, ": accurate, confidence %u (v2) + %u (v1) of %u\n",
-                  d->ar.confidence_v2, d->ar.confidence_v1, d->ar.total);
-        else if (d->ar.silent)
+                  d->ar->confidence_v2, d->ar->confidence_v1, d->ar->total);
+        else if (d->ar->silent)
             textf(t, ": digital silence, which it does not check\n");
-        else if (d->ar.in_database)
-            textf(t, ": no match among %u rips\n", d->ar.total);
+        else if (d->ar->in_database)
+            textf(t, ": no match among %u rips\n", d->ar->total);
         else
             textf(t, ": not in the database\n");
         if (d->number == 0)
             textf(t, "  CTDB:         has none of what is before track 1\n");
         else {
-            textf(t, "  CTDB:         CRC %08X", d->sums.ctdb_crc32);
+            textf(t, "  CTDB:         CRC %08X", d->sums->ctdb_crc32);
             if (!d->ctdb_checked)
                 textf(t, "\n");
-            else if (d->ctdb.accurate)
+            else if (d->ctdb->accurate)
                 textf(t, ": accurate, confidence %u of %u\n",
-                      d->ctdb.confidence, d->ctdb.total);
-            else if (d->ctdb.in_database)
-                textf(t, ": no match among %u rips\n", d->ctdb.total);
+                      d->ctdb->confidence, d->ctdb->total);
+            else if (d->ctdb->in_database)
+                textf(t, ": no match among %u rips\n", d->ctdb->total);
             else
                 textf(t, ": not in the database\n");
         }
@@ -3195,7 +3240,7 @@ static void build_log(const madrip_rip *r, text *t)
                       d->sector_rounds, d->sector_rounds == 1 ? "" : "s",
                       d->agreeing,
                       d->sectors_paranoia ? "; for some they never did" : "",
-                      d->sums.crc32,
+                      d->sums->crc32,
                       d->sectors_paranoia ? ", or as their last read gave them"
                                           : "");
             if (d->by_sectors && d->sectors_paranoia)
@@ -3269,18 +3314,19 @@ static void build_log(const madrip_rip *r, text *t)
                                         : "pre-emphasis, in the TOC; ",
                   d->deemphasized ? "de-emphasised as written"
                                   : "kept as read (FLAGS PRE)");
-        if (o->replaygain && d->gain.valid)
-            textf(t, "  ReplayGain:   %+.2f dB, peak %.6f, true peak %.6f, "
-                     "%.2f LUFS\n",
-                  d->gain.gain, d->gain.peak, d->gain.true_peak,
-                  d->gain.loudness);
+        if (o->replaygain && d->gain->valid)
+            textf(t,
+                  "  ReplayGain:   %+.2f dB, peak %.6f, true peak %.6f, "
+                  "%.2f LUFS\n",
+                  d->gain->gain, d->gain->peak, d->gain->true_peak,
+                  d->gain->loudness);
         else if (o->replaygain)
             textf(t, "  ReplayGain:   silence\n");
     }
 
     for (int i = 0; i < r->data_count; i++) {
         const madrip_rip_track *d = &r->data[i].pub;
-        const madrip_data_result *x = &d->data;
+        const madrip_data_result *x = d->data;
         textf(t, "\nTrack %02d (data, %s)\n", d->number,
               x->mode == 1   ? "Mode 1"
               : x->mode == 2 ? "Mode 2, CD-ROM XA"
@@ -3320,15 +3366,16 @@ static void build_log(const madrip_rip *r, text *t)
                   x->cooked ? "the drive's own reads, which it checks"
                             : "sectors without one");
         if (d->extracted)
-            textf(t, "  Files:        %u in %u directories, %llu bytes, "
-                     "with %s's names%s\n",
-                  d->files.files, d->files.directories + 1,
-                  (unsigned long long)d->files.bytes, d->files.names,
-                  d->files.skipped ? "; some not made: symbolic links, or "
-                                     "names the same as another's"
-                                   : "");
+            textf(t,
+                  "  Files:        %u in %u directories, %llu bytes, "
+                  "with %s's names%s\n",
+                  d->files->files, d->files->directories + 1,
+                  (unsigned long long)d->files->bytes, d->files->names,
+                  d->files->skipped ? "; some not made: symbolic links, or "
+                                      "names the same as another's"
+                                    : "");
         if (d->kept_as != MADRIP_DATA_RAW) {
-            const madrip_iso_relocation *iso = &d->iso;
+            const madrip_iso_relocation *iso = d->iso;
             if (d->iso_problem[0])
                 textf(t, "  Addresses:    left as read: %s\n",
                       d->iso_problem);
@@ -3494,8 +3541,9 @@ static madrip_status extract_data(madrip_rip *r, int n, char **path,
     target[len - 1 - strlen(".iso.part")] = '\0'; /* the directory */
     snprintf(iso, len + 1, "%s.iso", target);
 
+    struct ripped *own = ripped_of(t);
     madrip_error e;
-    if (madrip_iso_extract(*path, target, &t->files, &e) == MADRIP_OK) {
+    if (madrip_iso_extract(*path, target, &own->files, &e) == MADRIP_OK) {
         t->extracted = true;
         madrip_remove(*path);
         free(iso);
@@ -3503,8 +3551,8 @@ static madrip_status extract_data(madrip_rip *r, int n, char **path,
         *path = target;
         return MADRIP_OK;
     }
-    if (!t->iso_problem[0])
-        snprintf(t->iso_problem, sizeof(t->iso_problem), "%s", e.message);
+    if (!own->iso_problem[0])
+        snprintf(own->iso_problem, sizeof(own->iso_problem), "%s", e.message);
     say(r, MADRIP_LOG_WARNING, "track %d: its files could not be copied "
                                "out (%s): kept as an ISO",
         n, e.message);
@@ -3605,8 +3653,7 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
     free(name);
 
     memset(d, 0, sizeof(*d));
-    madrip_read_stats_init(&d->stats);
-    d->pub.stats = &d->stats;
+    wire_track(d);
     d->paths[0] = path;
     st = madrip_path_make_parents(path, err);
     FILE *f = st == MADRIP_OK ? madrip_fopen(path, "wb") : NULL;
@@ -3619,9 +3666,8 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
         return st;
     }
     struct progress p = {r, n, 0, 1, false};
-    st = madrip_read_data_track(r->drive, &r->toc, n, mode,
-                                r->o.max_retries, write_data, f, on_progress,
-                                &p, &d->pub.data, err);
+    st = madrip_read_data_track(r->drive, &r->toc, n, mode, r->o.max_retries,
+                                write_data, f, on_progress, &p, &d->data, err);
     if (fclose(f) != 0 && st == MADRIP_OK)
         st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write", path);
     if (st != MADRIP_OK) {
@@ -3635,14 +3681,13 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
     /* An ISO that mounts: its addresses counted from the track. */
     if (mode == MADRIP_DATA_ISO || to_dir) {
         madrip_error e;
-        if (madrip_iso_relocate(path, d->pub.data.start, &d->pub.iso, &e) !=
+        if (madrip_iso_relocate(path, d->data.start, &d->iso, &e) !=
             MADRIP_OK) {
-            snprintf(d->pub.iso_problem, sizeof(d->pub.iso_problem), "%s",
-                     e.message);
+            snprintf(d->iso_problem, sizeof(d->iso_problem), "%s", e.message);
             say(r, MADRIP_LOG_WARNING, "track %d: %s", n, e.message);
         }
-        if (d->pub.iso.addresses &&
-            (st = file_crc32(path, &d->pub.data.crc32, err)) != MADRIP_OK) {
+        if (d->iso.addresses &&
+            (st = file_crc32(path, &d->data.crc32, err)) != MADRIP_OK) {
             free(path);
             d->paths[0] = NULL;
             return st;
@@ -3665,23 +3710,24 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
         cdio_get_last_session(r->drive->cdio, &last_session) !=
             DRIVER_OP_SUCCESS ||
         last_session <= 0 || track->start < last_session;
-    d->pub.paths[0] = path;
     d->pub.path_count = 1;
-    d->stats.sectors = d->pub.data.sectors;
-    d->stats.read_errors = d->pub.data.read_errors;
-    d->pub.sums.crc32 = d->pub.data.crc32;
+    d->stats.sectors = d->data.sectors;
+    d->stats.read_errors = d->data.read_errors;
+    d->sums.crc32 = d->data.crc32;
     r->data_count++;
-    if (d->pub.data.edc_errors) {
+    if (d->data.edc_errors) {
         r->data_misread++;
-        say(r, MADRIP_LOG_WARNING, "track %d: %d sectors are not as their "
-                                   "EDC says, read again as often as a "
-                                   "read error is: misread, not exact",
-            n, (int)d->pub.data.edc_errors);
+        say(r, MADRIP_LOG_WARNING,
+            "track %d: %d sectors are not as their "
+            "EDC says, read again as often as a "
+            "read error is: misread, not exact",
+            n, (int)d->data.edc_errors);
     }
-    if (d->pub.data.left_out)
-        say(r, MADRIP_LOG_INFO, "track %d: its last %d sectors are run-out, "
-                                "not user data: left out of the ISO",
-            n, (int)d->pub.data.left_out);
+    if (d->data.left_out)
+        say(r, MADRIP_LOG_INFO,
+            "track %d: its last %d sectors are run-out, "
+            "not user data: left out of the ISO",
+            n, (int)d->data.left_out);
     settle_track(&d->pub);
     if (r->cb.track_done)
         r->cb.track_done(r->cb.opaque, &d->pub);
@@ -3840,14 +3886,14 @@ static madrip_status write_reports(madrip_rip *r, bool whole,
                 if (data) {
                     x++;
                     if (dt->kept_as != MADRIP_DATA_RAW || !dt->first_session ||
-                        (dt->data.mode != 1 && dt->data.mode != 2))
+                        (dt->data->mode != 1 && dt->data->mode != 2))
                         continue;
                     rel[wanted] = relative_to(dir, dt->paths[0]);
                     files[wanted].number = dt->number;
                     files[wanted].path = rel[wanted];
                     files[wanted].tags = NULL;
                     files[wanted].deemphasized = false;
-                    files[wanted].data_mode = dt->data.mode;
+                    files[wanted].data_mode = dt->data->mode;
                 } else {
                     const struct ripped *rp = &r->ripped[a++];
                     rel[wanted] = relative_to(dir, rp->paths[k]);
@@ -4043,16 +4089,16 @@ static madrip_status check_unwritten(madrip_rip *r, const bool *chosen,
 static void forget_verified(madrip_rip *r, madrip_rip_track *pub)
 {
     if (pub->ar_checked) {
-        if (pub->ar.silent && !pub->ar.accurate) {
+        if (ripped_of(pub)->ar.silent && !ripped_of(pub)->ar.accurate) {
             r->silent--;
         } else {
             r->checked--;
-            r->accurate -= pub->ar.accurate;
+            r->accurate -= ripped_of(pub)->ar.accurate;
         }
     }
     if (pub->ctdb_checked) {
         r->ctdb_checked--;
-        r->ctdb_accurate -= pub->ctdb.accurate;
+        r->ctdb_accurate -= ripped_of(pub)->ctdb.accurate;
     }
     if (pub->verified) {
         r->verified--;
@@ -4063,8 +4109,8 @@ static void forget_verified(madrip_rip *r, madrip_rip_track *pub)
     }
     pub->ar_checked = pub->ctdb_checked = false;
     pub->verified = pub->contradicted = pub->shifted = false;
-    memset(&pub->ar, 0, sizeof(pub->ar));
-    memset(&pub->ctdb, 0, sizeof(pub->ctdb));
+    memset(&ripped_of(pub)->ar, 0, sizeof(ripped_of(pub)->ar));
+    memset(&ripped_of(pub)->ctdb, 0, sizeof(ripped_of(pub)->ctdb));
 }
 
 /* Remove what a repair wrote into @dir, and @dir. */
@@ -4098,7 +4144,7 @@ static madrip_status repair_rip(madrip_rip *r, bool whole, madrip_error *err)
     for (int i = 0; i < r->ripped_count; i++) {
         const madrip_rip_track *pub = &r->ripped[i].pub;
         if (pub->number && !pub->verified && pub->ctdb_checked &&
-            pub->ctdb.in_database)
+            pub->ctdb->in_database)
             wanted = true;
     }
     if (!wanted)
@@ -4261,7 +4307,7 @@ static madrip_status repair_rip(madrip_rip *r, bool whole, madrip_error *err)
             continue;
         for (size_t j = 0; j < vr->count; j++)
             if (vr->tracks[j].number == pub->number) {
-                pub->sums = vr->tracks[j].sums;
+                ripped_of(pub)->sums = vr->tracks[j].sums;
                 break;
             }
         forget_verified(r, pub);

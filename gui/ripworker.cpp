@@ -117,14 +117,13 @@ void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
     if (t->is_data) {
         r.status = t->extracted
                        ? RipWorker::tr("Files copied out: %n", nullptr,
-                                       static_cast<int>(t->files.files))
-                   : QString::fromUtf8(t->paths[0]).endsWith(
-                         QLatin1String(".iso"))
+                                       static_cast<int>(t->files->files))
+                   : QString::fromUtf8(t->paths[0]).endsWith(QLatin1String(".iso"))
                        ? RipWorker::tr("Kept as an ISO, %n sectors", nullptr,
-                                       static_cast<int>(t->data.sectors))
+                                       static_cast<int>(t->data->sectors))
                        : RipWorker::tr("Kept raw, %n sectors", nullptr,
-                                       static_cast<int>(t->data.sectors));
-        if (t->data.left_out)
+                                       static_cast<int>(t->data->sectors));
+        if (t->data->left_out)
             r.status += RipWorker::tr(" (run-out left out)");
     } else if (t->stats->skips)
         r.status = RipWorker::tr("%n sectors skipped", nullptr,
@@ -142,13 +141,13 @@ void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
                        .arg(t->shift_total);
     else if (t->verified && t->verified_by == MADRIP_VERIFY_ACCURATERIP)
         r.status = RipWorker::tr("Accurate: AccurateRip, %1 + %2 of %3")
-                       .arg(t->ar.confidence_v2)
-                       .arg(t->ar.confidence_v1)
-                       .arg(t->ar.total);
+                       .arg(t->ar->confidence_v2)
+                       .arg(t->ar->confidence_v1)
+                       .arg(t->ar->total);
     else if (t->verified && t->verified_by == MADRIP_VERIFY_CTDB)
         r.status = RipWorker::tr("Accurate: CTDB, %1 of %2")
-                       .arg(t->ctdb.confidence)
-                       .arg(t->ctdb.total);
+                       .arg(t->ctdb->confidence)
+                       .arg(t->ctdb->total);
     else if (t->contradicted)
         r.status = RipWorker::tr("Not verified: no rip in the databases "
                                  "matches");
