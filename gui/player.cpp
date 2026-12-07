@@ -254,11 +254,11 @@ void Player::play(const QString &device, int track, int start, int sectors,
                 }
                 return 0;
             };
-            o.sink_opaque = &ctx_read;
+            o.sink_data = &ctx_read;
             o.cancel = [](void *opaque) {
                 return static_cast<Ctx *>(opaque)->s->cancelled.load();
             };
-            o.cancel_opaque = &ctx_read;
+            o.cancel_data = &ctx_read;
             st = madrip_read_audio(drive, start, sectors, &o, &err);
             madrip_drive_close(drive);
             s->buffer.endOfData();

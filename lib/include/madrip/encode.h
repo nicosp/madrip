@@ -140,7 +140,7 @@ madrip_writer_open(size_t count, madrip_output *const *outputs,
                    const char *const *paths, const madrip_tags *tags,
                    uint64_t frames, madrip_error *err);
 
-/** A madrip_pcm_sink: pass it with the writer as its opaque pointer. */
+/** A madrip_pcm_sink: pass it the writer as its callback data. */
 MADRIP_API int madrip_writer_sink(void *writer, const int16_t *samples,
                                   size_t frames);
 
@@ -166,19 +166,19 @@ MADRIP_API void madrip_writer_abort(madrip_writer *writer);
  * the read. */
 typedef struct madrip_tee {
     size_t count; /**< Sinks added. */
-    /** The sinks, in order, each with its opaque pointer. */
+    /** The sinks, in order, each with what it is called with. */
     struct {
         madrip_pcm_sink sink;
-        void *opaque;
+        void *sink_data;
     } sinks[MADRIP_TEE_MAX];
 } madrip_tee;
 
 /** An empty tee, to add sinks to (as one zeroed, `= {0}`, is). */
 MADRIP_API void madrip_tee_init(madrip_tee *tee);
-/** Add a sink; false when the tee is full. */
+/** Add a sink, called with @p sink_data; false when the tee is full. */
 MADRIP_API bool madrip_tee_add(madrip_tee *tee, madrip_pcm_sink sink,
-                               void *opaque);
-/** A madrip_pcm_sink: pass it with the tee as its opaque pointer. */
+                               void *sink_data);
+/** A madrip_pcm_sink: pass it the tee as its callback data. */
 MADRIP_API int madrip_tee_sink(void *tee, const int16_t *samples,
                                size_t frames);
 

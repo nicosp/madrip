@@ -597,7 +597,7 @@ static int cmd_lookup(struct options *o)
     ro.format_options = NULL;
     madrip_rip_callbacks cb;
     madrip_rip_callbacks_init(&cb);
-    cb.opaque = o;
+    cb.callback_data = o;
     cb.cancelled = rip_cancelled;
     cb.message = rip_message;
     madrip_disc_ids ids;
@@ -865,7 +865,7 @@ static int cmd_verify(struct options *o)
         fo.accuraterip_server = NULL;
     fo.cancel = verify_cancel;
     fo.progress = verify_progress;
-    fo.progress_opaque = o;
+    fo.progress_data = o;
     madrip_error err;
 
     /* The methods: --verify's, or the setting's, but reading again,
@@ -1037,7 +1037,7 @@ static int cmd_repair(struct options *o)
                                                         : NULL;
     ro.cancel = verify_cancel;
     ro.progress = verify_progress;
-    ro.progress_opaque = o;
+    ro.progress_data = o;
     madrip_error err;
     madrip_repair_report *r = madrip_repair_files(o->ctx, &ro, &err);
     if (!o->quiet)
@@ -1456,7 +1456,7 @@ static int rip_disc(struct options *o, const char *device)
     struct report report = {o, !o->quiet && isatty(fileno(stderr)), 0, -1};
     madrip_rip_callbacks cb;
     madrip_rip_callbacks_init(&cb);
-    cb.opaque = &report;
+    cb.callback_data = &report;
     cb.progress = rip_progress;
     cb.cancelled = rip_cancelled;
     cb.message = rip_message;

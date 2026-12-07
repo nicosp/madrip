@@ -171,11 +171,11 @@ MADRIP_API madrip_status madrip_provider_set_option(madrip_provider *provider,
                                                     const char *value,
                                                     madrip_error *err);
 
-/** What its lookups and searches poll to be cancelled, with @p opaque;
- * NULL, the default, for never. */
+/** What its lookups and searches poll to be cancelled, with
+ * @p cancel_data; NULL, the default, for never. */
 MADRIP_API void madrip_provider_set_cancel(madrip_provider *provider,
                                            madrip_cancel_cb cancel,
-                                           void *opaque);
+                                           void *cancel_data);
 
 /**
  * Search for releases of the disc by @p artist and @p title (either may be
@@ -220,14 +220,10 @@ MADRIP_API madrip_releases *madrip_provider_lookup(madrip_provider *provider,
  * not one of those, MADRIP_ERR_NETWORK, MADRIP_ERR_UNSUPPORTED without
  * libcurl, MADRIP_ERR_CANCELLED.
  */
-MADRIP_API madrip_status madrip_cover_art_fetch(madrip_ctx *ctx,
-                                                const madrip_release *release,
-                                                int size, const char *server,
-                                                madrip_cancel_cb cancel,
-                                                void *opaque,
-                                                unsigned char **data,
-                                                size_t *length,
-                                                madrip_error *err);
+MADRIP_API madrip_status madrip_cover_art_fetch(
+    madrip_ctx *ctx, const madrip_release *release, int size,
+    const char *server, madrip_cancel_cb cancel, void *cancel_data,
+    unsigned char **data, size_t *length, madrip_error *err);
 
 #ifdef __cplusplus
 }

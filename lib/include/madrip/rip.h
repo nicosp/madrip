@@ -274,10 +274,11 @@ typedef struct madrip_rip_callbacks {
      * madrip_rip_callbacks_init() sets: a later libmadrip, with callbacks
      * added, takes none for those it does not cover. */
     size_t size;
-    void *opaque; /**< passed to each callback */
+    void *callback_data; /**< what each callback is called with */
     /** How far @p track is: its reads, then writing its files.  NULL for
      * none. */
-    void (*progress)(void *opaque, int track, int32_t done, int32_t total);
+    void (*progress)(void *callback_data, int track, int32_t done,
+                     int32_t total);
     /** Polled throughout (each sector read, each network request): true
      * stops what the session is doing with MADRIP_ERR_CANCELLED.  NULL
      * for never; madrip_rip_cancel() stops it too. */
@@ -286,9 +287,10 @@ typedef struct madrip_rip_callbacks {
      * found or decided (the read offset, say), MADRIP_LOG_WARNING for
      * what went wrong but did not stop the rip (a provider that failed,
      * sectors skipped).  @p text is valid during the call only. */
-    void (*message)(void *opaque, madrip_log_level level, const char *text);
+    void (*message)(void *callback_data, madrip_log_level level,
+                    const char *text);
     /** A track is done: read, written, tagged and checked. */
-    void (*track_done)(void *opaque, const madrip_rip_track *track);
+    void (*track_done)(void *callback_data, const madrip_rip_track *track);
 } madrip_rip_callbacks;
 
 /**
@@ -299,7 +301,7 @@ typedef struct madrip_rip_callbacks {
  */
 MADRIP_API void madrip_rip_callbacks_init_sized(madrip_rip_callbacks *callbacks,
                                                 size_t size);
-/** No callbacks, the opaque pointer NULL: then set those wanted. */
+/** No callbacks, callback_data NULL: then set those wanted. */
 #define madrip_rip_callbacks_init(callbacks)                                   \
     madrip_rip_callbacks_init_sized((callbacks), sizeof *(callbacks))
 

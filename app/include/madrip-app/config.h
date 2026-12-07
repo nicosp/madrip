@@ -215,7 +215,8 @@ MADRIP_APP_API const madrip_config_key *madrip_config_schema_find(
 /** A message about something the configuration holds that is not used:
  * an unknown key, section, format or provider (from a newer madrip,
  * perhaps), or one this build lacks. */
-typedef void (*madrip_config_warning_fn)(void *opaque, const char *message);
+typedef void (*madrip_config_warning_fn)(void *callback_data,
+                                         const char *message);
 
 /**
  * Check one value as madrip_config_validate() does, before setting it
@@ -233,14 +234,12 @@ MADRIP_APP_API madrip_status madrip_config_check_value(madrip_ctx *ctx,
  * Check every value: the schema's keys against their types, formats'
  * and providers' options against what those take (@p ctx as above),
  * tags' names.  The first bad value fails, MADRIP_ERR_INVALID_ARGUMENT
- * with its line; what is unknown goes to @p warn, if given, and is left
- * as it is.
+ * with its line; what is unknown goes to @p warn, if given, with
+ * @p warn_data, and is left as it is.
  */
-MADRIP_APP_API madrip_status madrip_config_validate(const madrip_config *config,
-                                                madrip_ctx *ctx,
-                                                madrip_config_warning_fn warn,
-                                                void *opaque,
-                                                madrip_error *err);
+MADRIP_APP_API madrip_status madrip_config_validate(
+    const madrip_config *config, madrip_ctx *ctx, madrip_config_warning_fn warn,
+    void *warn_data, madrip_error *err);
 
 /* ------------------------------------------------------------------ */
 /* Where it is                                                         */

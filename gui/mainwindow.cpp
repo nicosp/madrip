@@ -703,7 +703,7 @@ void MainWindow::startWatch()
     madrip_watch_options_init(&o);
     o.methods = methods.constData();
     o.method_count = static_cast<size_t>(methods.size());
-    o.opaque = this;
+    o.callback_data = this;
     /* On the watch's thread: the news goes to the window's. */
     o.callback = [](void *opaque, madrip_watch_event event,
                     const char *device) {

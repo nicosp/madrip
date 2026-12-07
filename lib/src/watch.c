@@ -214,7 +214,7 @@ static struct watch_drive *add(madrip_watch *w, const char *device)
 static void report(madrip_watch *w, madrip_watch_event event,
                    const char *device)
 {
-    w->o.callback(w->o.opaque, event, device);
+    w->o.callback(w->o.callback_data, event, device);
 }
 
 void madrip_watch_set(madrip_watch *w, const char *device, bool disc)

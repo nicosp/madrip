@@ -479,9 +479,9 @@ madrip_status ctdb_fetch_parity(madrip_ctx *ctx, const ctdb_entry *e,
 
 madrip_ctdb *madrip_ctdb_fetch(madrip_ctx *ctx, const madrip_toc *toc,
                                const char *server, madrip_cancel_cb cancel,
-                               void *opaque, madrip_error *err)
+                               void *cancel_data, madrip_error *err)
 {
-    return fetch(ctx, toc, server, false, cancel, opaque, err);
+    return fetch(ctx, toc, server, false, cancel, cancel_data, err);
 }
 
 madrip_ctdb *ctdb_fetch_fuzzy(madrip_ctx *ctx, const madrip_toc *toc,

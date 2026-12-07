@@ -484,7 +484,7 @@ static madrip_status get(const mb_settings *s, const madrip_lookup *l,
     for (int attempt = 0; attempt < 4; attempt++) {
         wait_turn(l->ctx, s->interval_ms * (attempt + 1));
         st = madrip_http_get(l->ctx, url, "application/json", l->cancel,
-                             l->cancel_opaque, res, err);
+                             l->cancel_data, res, err);
         if (st != MADRIP_OK || res->status != 503 || attempt == 3)
             break;
         madrip_http_response_free(res);

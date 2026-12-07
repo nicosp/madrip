@@ -154,11 +154,10 @@ static madrip_status fetch_one(madrip_ctx *ctx, madrip_accuraterip *db,
     return st;
 }
 
-madrip_accuraterip *madrip_accuraterip_fetch(madrip_ctx *ctx,
-                                             const madrip_toc *toc,
-                                             const char *server,
-                                             madrip_cancel_cb cancel,
-                                             void *opaque, madrip_error *err)
+madrip_accuraterip *
+madrip_accuraterip_fetch(madrip_ctx *ctx, const madrip_toc *toc,
+                         const char *server, madrip_cancel_cb cancel,
+                         void *cancel_data, madrip_error *err)
 {
     if (!ctx || !toc) {
         madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no context or TOC");
@@ -175,16 +174,15 @@ madrip_accuraterip *madrip_accuraterip_fetch(madrip_ctx *ctx,
         madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
         return NULL;
     }
-    madrip_status st = fetch_one(ctx, d, server, ids.audio_tracks,
-                                 ids.accuraterip_id1, ids.accuraterip_id2,
-                                 ids.accuraterip_cddb, cancel, opaque, err);
+    madrip_status st = fetch_one(
+        ctx, d, server, ids.audio_tracks, ids.accuraterip_id1,
+        ids.accuraterip_id2, ids.accuraterip_cddb, cancel, cancel_data, err);
     if (st == MADRIP_OK &&
         (ids.accuraterip_session_id1 != ids.accuraterip_id1 ||
          ids.accuraterip_session_cddb != ids.accuraterip_cddb))
         st = fetch_one(ctx, d, server, ids.audio_tracks,
-                       ids.accuraterip_session_id1,
-                       ids.accuraterip_session_id2,
-                       ids.accuraterip_session_cddb, cancel, opaque, err);
+                       ids.accuraterip_session_id1, ids.accuraterip_session_id2,
+                       ids.accuraterip_session_cddb, cancel, cancel_data, err);
     if (st != MADRIP_OK) {
         madrip_accuraterip_free(d);
         return NULL;
@@ -278,8 +276,9 @@ bool madrip_offset_find(const void *data, size_t size,
 madrip_status madrip_offset_lookup(madrip_ctx *ctx,
                                    const madrip_drive_info *info,
                                    const char *server, madrip_cancel_cb cancel,
-                                   void *opaque, bool *found, int32_t *offset,
-                                   uint32_t *submissions, madrip_error *err)
+                                   void *cancel_data, bool *found,
+                                   int32_t *offset, uint32_t *submissions,
+                                   madrip_error *err)
 {
     if (!ctx || !info || !found)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
@@ -304,8 +303,8 @@ madrip_status madrip_offset_lookup(madrip_ctx *ctx,
     char url[512];
     snprintf(url, sizeof(url), "%s/accuraterip/DriveOffsets.bin", server);
     madrip_http_response res;
-    madrip_status st = madrip_http_get(ctx, url, NULL, cancel, opaque, &res,
-                                       err);
+    madrip_status st =
+        madrip_http_get(ctx, url, NULL, cancel, cancel_data, &res, err);
     if (st == MADRIP_OK && res.status != 200)
         st = madrip_set_error(err, MADRIP_ERR_NETWORK,
                               "AccurateRip: %s answered %ld for the drive "
@@ -452,7 +451,7 @@ madrip_status madrip_offset_detect(madrip_drive *drive,
         o.offset = 0;
         o.stats = NULL;
         o.sink = collect_sink;
-        o.sink_opaque = &c;
+        o.sink_data = &c;
         c.frames = 0;
         st = madrip_read_audio(drive, t->start + 450 - MARGIN_SECTORS,
                                SPAN_SECTORS, &o, err);

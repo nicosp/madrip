@@ -1181,7 +1181,7 @@ static void warnf(madrip_config_warning_fn warn, void *opaque,
 
 madrip_status madrip_config_validate(const madrip_config *c, madrip_ctx *ctx,
                                      madrip_config_warning_fn warn,
-                                     void *opaque, madrip_error *err)
+                                     void *warn_data, madrip_error *err)
 {
     if (!c)
         return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
@@ -1195,35 +1195,40 @@ madrip_status madrip_config_validate(const madrip_config *c, madrip_ctx *ctx,
             if (starts_with(l->section, "format.")) {
                 known = true;
                 if (!madrip_encoder_find(after_dot(l->section)))
-                    warnf(warn, opaque, "%s:%d: [%s]: %s is not a format "
-                                        "madrip knows", name, l->number,
-                          l->section, after_dot(l->section));
+                    warnf(warn, warn_data,
+                          "%s:%d: [%s]: %s is not a format "
+                          "madrip knows",
+                          name, l->number, l->section, after_dot(l->section));
             } else if (starts_with(l->section, "drive.")) {
                 known = true; /* a drive's own: any model */
             } else if (starts_with(l->section, "metadata.")) {
                 known = true;
                 if (!madrip_provider_find(after_dot(l->section)))
-                    warnf(warn, opaque, "%s:%d: [%s]: %s is not a metadata "
-                                        "provider madrip knows", name,
-                          l->number, l->section, after_dot(l->section));
+                    warnf(warn, warn_data,
+                          "%s:%d: [%s]: %s is not a metadata "
+                          "provider madrip knows",
+                          name, l->number, l->section, after_dot(l->section));
             }
             if (!known)
-                warnf(warn, opaque, "%s:%d: [%s] is not a section madrip "
-                                    "knows", name, l->number, l->section);
+                warnf(warn, warn_data,
+                      "%s:%d: [%s] is not a section madrip "
+                      "knows",
+                      name, l->number, l->section);
             continue;
         }
         if (l->kind != LINE_ENTRY)
             continue;
         if (schema_section(l->section) &&
             !madrip_config_schema_find(l->section, l->key)) {
-            warnf(warn, opaque, "%s:%d: [%s] %s is not a setting madrip "
-                                "knows", name, l->number, l->section,
-                  l->key);
+            warnf(warn, warn_data,
+                  "%s:%d: [%s] %s is not a setting madrip "
+                  "knows",
+                  name, l->number, l->section, l->key);
             continue;
         }
         if (starts_with(l->section, "drive.") && !same(l->key, "offset") &&
             !same(l->key, "max-read")) {
-            warnf(warn, opaque,
+            warnf(warn, warn_data,
                   "%s:%d: [%s] %s is not a setting a drive "
                   "has its own of",
                   name, l->number, l->section, l->key);

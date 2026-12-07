@@ -547,7 +547,7 @@ static void test_encoders(madrip_drive *drive, const madrip_toc *toc)
     madrip_read_options o;
     madrip_read_options_init(&o);
     o.sink = madrip_tee_sink;
-    o.sink_opaque = &tee;
+    o.sink_data = &tee;
     CHECK_OK(madrip_read_track(drive, toc, 2, &o, &err), err);
     CHECK_OK(madrip_writer_finish(w, &err), err);
     CHECK(counted == frames);
@@ -678,7 +678,7 @@ static void test_checksums(madrip_drive *drive, const madrip_toc *toc)
         madrip_read_options o;
         madrip_read_options_init(&o);
         o.sink = madrip_checksum_sink;
-        o.sink_opaque = &c;
+        o.sink_data = &c;
         CHECK_OK(madrip_read_track(drive, toc, n, &o, &err), err);
         madrip_checksums got, want;
         madrip_checksum_result(&c, &got);
@@ -898,7 +898,7 @@ static void test_mp3(madrip_drive *drive, const madrip_toc *toc)
         madrip_read_options o;
         madrip_read_options_init(&o);
         o.sink = madrip_writer_sink;
-        o.sink_opaque = w;
+        o.sink_data = w;
         CHECK_OK(madrip_read_track(drive, toc, 2, &o, &err), err);
         CHECK_OK(madrip_writer_finish(w, &err), err);
 

@@ -202,8 +202,8 @@ bool madrip_data_track_has_hfs(madrip_drive *d, int32_t start)
 
 madrip_status madrip_read_data_track(
     madrip_drive *d, const madrip_toc *toc, int number, madrip_data_mode mode,
-    int max_retries, madrip_data_sink sink, void *sink_opaque,
-    madrip_progress_cb progress, madrip_cancel_cb cancel, void *opaque,
+    int max_retries, madrip_data_sink sink, void *sink_data,
+    madrip_progress_cb progress, madrip_cancel_cb cancel, void *callback_data,
     madrip_data_result *result, madrip_error *err)
 {
     madrip_data_result res = {0};
@@ -343,12 +343,12 @@ madrip_status madrip_read_data_track(
             res.crc32 = madrip_crc32(res.crc32, out, size);
             res.sectors += (int32_t)(size / (mode == MADRIP_DATA_RAW ? RAW
                                                                      : USER));
-            st = sink(sink_opaque, out, size, err);
+            st = sink(sink_data, out, size, err);
         }
         lsn += (int32_t)n;
         if (st == MADRIP_OK && progress)
-            progress(opaque, lsn - t->start, res.length);
-        if (st == MADRIP_OK && cancel && cancel(opaque))
+            progress(callback_data, lsn - t->start, res.length);
+        if (st == MADRIP_OK && cancel && cancel(callback_data))
             st = madrip_set_error(err, MADRIP_ERR_CANCELLED, "cancelled");
     }
 

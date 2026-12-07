@@ -124,12 +124,12 @@ void madrip_ctx_free(madrip_ctx *ctx)
 }
 
 void madrip_ctx_set_log_handler(madrip_ctx *ctx, madrip_log_cb handler,
-                                void *opaque)
+                                void *handler_data)
 {
     if (!ctx)
         return;
     ctx->log_handler = handler;
-    ctx->log_opaque = opaque;
+    ctx->log_opaque = handler_data;
 }
 
 madrip_status madrip_ctx_set_user_agent(madrip_ctx *ctx, const char *agent,

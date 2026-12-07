@@ -19,7 +19,7 @@
 madrip_status madrip_cover_art_fetch(madrip_ctx *ctx,
                                      const madrip_release *release, int size,
                                      const char *server,
-                                     madrip_cancel_cb cancel, void *opaque,
+                                     madrip_cancel_cb cancel, void *cancel_data,
                                      unsigned char **data, size_t *length,
                                      madrip_error *err)
 {
@@ -47,8 +47,8 @@ madrip_status madrip_cover_art_fetch(madrip_ctx *ctx,
     snprintf(url, sizeof(url), "%s/release/%s/front%s",
              server && *server ? server : CAA, mbid, suffix);
     madrip_http_response r;
-    madrip_status st = madrip_http_get(ctx, url, "image/*", cancel, opaque,
-                                       &r, err);
+    madrip_status st =
+        madrip_http_get(ctx, url, "image/*", cancel, cancel_data, &r, err);
     if (st != MADRIP_OK)
         return st;
     if (r.status == 404) { /* none for this release */

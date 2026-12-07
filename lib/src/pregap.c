@@ -290,9 +290,8 @@ madrip_status madrip_read_pregaps(madrip_drive *drive, madrip_toc *toc,
     for (int i = 0; i < toc->track_count; i++) {
         madrip_track *t = &toc->tracks[i];
         if (options && options->progress)
-            options->progress(options->progress_opaque, i, toc->track_count);
-        if (options && options->cancel &&
-            options->cancel(options->cancel_opaque))
+            options->progress(options->progress_data, i, toc->track_count);
+        if (options && options->cancel && options->cancel(options->cancel_data))
             return madrip_set_error(err, MADRIP_ERR_CANCELLED, "cancelled");
         if (!t->audio)
             continue;
@@ -378,9 +377,8 @@ madrip_status madrip_read_pregaps(madrip_drive *drive, madrip_toc *toc,
         if (!t->audio)
             continue;
         if (options && options->progress)
-            options->progress(options->progress_opaque, i, toc->track_count);
-        if (options && options->cancel &&
-            options->cancel(options->cancel_opaque))
+            options->progress(options->progress_data, i, toc->track_count);
+        if (options && options->cancel && options->cancel(options->cancel_data))
             return madrip_set_error(err, MADRIP_ERR_CANCELLED, "cancelled");
         lsn_t end = t->start + t->length;
         if (i + 1 < toc->track_count) {

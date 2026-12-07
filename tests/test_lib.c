@@ -158,7 +158,7 @@ static void check_track(madrip_drive *drive, const madrip_toc *toc, int n,
     madrip_read_options_init(&o);
     o.paranoia = paranoia;
     o.sink = compare_sink;
-    o.sink_opaque = &c;
+    o.sink_data = &c;
     o.stats = &stats;
 
     const madrip_track *t = madrip_toc_track(toc, n);
@@ -232,7 +232,7 @@ static void check_offsets(madrip_drive *drive, const madrip_toc *toc)
                 o.paranoia = paranoia;
                 o.offset = offsets[k];
                 o.sink = shifted_sink;
-                o.sink_opaque = &c;
+                o.sink_data = &c;
                 CHECK_OK(madrip_read_track(drive, toc, n, &o, &err), err);
                 if (c.mismatches)
                     fprintf(stderr, "track %d, offset %d, paranoia %d: %ld "
@@ -248,7 +248,7 @@ static void check_offsets(madrip_drive *drive, const madrip_toc *toc)
     madrip_read_options_init(&o);
     struct shifted c = {0, 0, 0, 0};
     o.sink = shifted_sink;
-    o.sink_opaque = &c;
+    o.sink_data = &c;
     o.offset = MADRIP_MAX_OFFSET + 1;
     CHECK(madrip_read_track(drive, toc, 1, &o, &err) ==
           MADRIP_ERR_INVALID_ARGUMENT);
@@ -324,13 +324,13 @@ static void check_watch(void)
     int events = 0;
     madrip_watch_options o;
     madrip_watch_options_init(&o);
-    CHECK(o.size == sizeof(o) && !o.callback && !o.opaque && !o.methods &&
-          o.method_count == 0);
+    CHECK(o.size == sizeof(o) && !o.callback && !o.callback_data &&
+          !o.methods && o.method_count == 0);
     madrip_watch *w;
     CHECK(!(w = madrip_watch_new(ctx, &o, &err)) &&
           err.status == MADRIP_ERR_INVALID_ARGUMENT); /* no callback */
     o.callback = watch_event;
-    o.opaque = &events;
+    o.callback_data = &events;
     CHECK(!madrip_watch_new(NULL, &o, &err) &&
           err.status == MADRIP_ERR_INVALID_ARGUMENT);
     CHECK(!madrip_watch_new(ctx, NULL, &err) &&
@@ -429,7 +429,7 @@ static void check_sizes(madrip_drive *drive, const madrip_toc *toc)
         CHECK(o->size == first && o->paranoia == MADRIP_PARANOIA_AUTO &&
               !o->c2);
         o->sink = count_sink;
-        o->sink_opaque = &frames;
+        o->sink_data = &frames;
         CHECK_OK(madrip_read_track(drive, toc, 1, o, &err), err);
         CHECK(frames ==
               (size_t)toc->tracks[0].length * MADRIP_FRAMES_PER_SECTOR);
@@ -455,7 +455,7 @@ static void check_sizes(madrip_drive *drive, const madrip_toc *toc)
     /* Too short to be any version's. */
     madrip_read_options_init(&big);
     big.sink = count_sink;
-    big.sink_opaque = &frames;
+    big.sink_data = &frames;
     big.size = first - 1;
     CHECK(madrip_read_track(drive, toc, 1, &big, &err) ==
           MADRIP_ERR_INVALID_ARGUMENT);
@@ -474,14 +474,14 @@ static void check_errors(madrip_drive *drive, const madrip_toc *toc)
     madrip_read_options o;
     madrip_read_options_init(&o);
     o.sink = compare_sink;
-    o.sink_opaque = &c;
+    o.sink_data = &c;
 
     /* Cancelling: the statistics have what was read. */
     madrip_read_stats stats;
     madrip_read_stats_init(&stats);
     o.stats = &stats;
     o.cancel = cancel_after_10;
-    o.cancel_opaque = &c;
+    o.cancel_data = &c;
     CHECK(madrip_read_track(drive, toc, 1, &o, &err) == MADRIP_ERR_CANCELLED);
     CHECK(err.status == MADRIP_ERR_CANCELLED);
     CHECK(c.calls == 10);

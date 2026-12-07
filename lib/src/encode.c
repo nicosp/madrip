@@ -382,12 +382,12 @@ void madrip_tee_init(madrip_tee *tee)
         memset(tee, 0, sizeof(*tee));
 }
 
-bool madrip_tee_add(madrip_tee *tee, madrip_pcm_sink sink, void *opaque)
+bool madrip_tee_add(madrip_tee *tee, madrip_pcm_sink sink, void *sink_data)
 {
     if (!tee || !sink || tee->count >= MADRIP_TEE_MAX)
         return false;
     tee->sinks[tee->count].sink = sink;
-    tee->sinks[tee->count].opaque = opaque;
+    tee->sinks[tee->count].sink_data = sink_data;
     tee->count++;
     return true;
 }
@@ -396,7 +396,7 @@ int madrip_tee_sink(void *opaque, const int16_t *samples, size_t frames)
 {
     madrip_tee *tee = opaque;
     for (size_t i = 0; i < tee->count; i++) {
-        int r = tee->sinks[i].sink(tee->sinks[i].opaque, samples, frames);
+        int r = tee->sinks[i].sink(tee->sinks[i].sink_data, samples, frames);
         if (r != 0)
             return r;
     }

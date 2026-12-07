@@ -95,7 +95,7 @@ static bool rebuild_tags(madrip_settings *s)
 madrip_status madrip_settings_load(madrip_settings *s, const char *path,
                                    madrip_ctx *ctx,
                                    madrip_config_warning_fn warn,
-                                   void *opaque, madrip_error *err)
+                                   void *warn_data, madrip_error *err)
 {
     if (!s)
         return app_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no settings");
@@ -126,7 +126,7 @@ madrip_status madrip_settings_load(madrip_settings *s, const char *path,
     if (found) {
         madrip_error e;
         c = madrip_config_load(found, false, &e);
-        st = c ? madrip_config_validate(c, ctx, warn, opaque, err)
+        st = c ? madrip_config_validate(c, ctx, warn, warn_data, err)
                : app_error_forward(err, &e);
         if (st != MADRIP_OK) {
             madrip_config_free(c);

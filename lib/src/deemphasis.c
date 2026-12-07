@@ -24,12 +24,12 @@ static const double b0 = 0.46032994, b1 = 0.07193056, b2 = -0.03821788;
 static const double a1 = -0.27880073, a2 = -0.22715665;
 
 void madrip_deemphasis_init(madrip_deemphasis *d, madrip_pcm_sink next,
-                            void *opaque)
+                            void *next_data)
 {
     for (int c = 0; c < 2; c++)
         d->x[c][0] = d->x[c][1] = d->y[c][0] = d->y[c][1] = 0.0;
     d->next = next;
-    d->opaque = opaque;
+    d->next_data = next_data;
 }
 
 static int16_t to_sample(double v)
@@ -58,7 +58,7 @@ int madrip_deemphasis_sink(void *opaque, const int16_t *samples,
                 d->out[i * MADRIP_CHANNELS + (size_t)c] = to_sample(y);
             }
         }
-        int r = d->next(d->opaque, d->out, n);
+        int r = d->next(d->next_data, d->out, n);
         if (r != 0)
             return r;
         samples += n * MADRIP_CHANNELS;

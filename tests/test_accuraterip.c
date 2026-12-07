@@ -128,7 +128,7 @@ static void test_verify(madrip_drive *drive, const madrip_toc *toc)
         madrip_read_options o;
         madrip_read_options_init(&o);
         o.sink = checksum_sink;
-        o.sink_opaque = &c;
+        o.sink_data = &c;
         CHECK_OK(madrip_read_track(drive, toc, t, &o, &err), err);
         madrip_checksums sums;
         madrip_checksum_result(&c, &sums);
@@ -206,7 +206,7 @@ static void test_detect(madrip_drive *drive, const madrip_toc *toc)
         madrip_checksum_init(&ck, (uint64_t)t2->length * 588, false, false);
         o.offset = (int32_t)shifts[k];
         o.sink = checksum_sink;
-        o.sink_opaque = &ck;
+        o.sink_data = &ck;
         CHECK_OK(madrip_read_track(drive, toc, 2, &o, &err), err);
         madrip_checksums sums;
         madrip_checksum_result(&ck, &sums);

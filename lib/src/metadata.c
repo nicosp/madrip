@@ -46,7 +46,7 @@ struct madrip_provider {
     const madrip_provider_class *cls;
     void *settings;
     madrip_cancel_cb cancel;
-    void *cancel_opaque;
+    void *cancel_data;
 };
 
 madrip_provider *madrip_provider_new(madrip_ctx *ctx, const char *name,
@@ -121,11 +121,11 @@ madrip_status madrip_provider_set_option(madrip_provider *provider,
 }
 
 void madrip_provider_set_cancel(madrip_provider *provider,
-                                madrip_cancel_cb cancel, void *opaque)
+                                madrip_cancel_cb cancel, void *cancel_data)
 {
     if (provider) {
         provider->cancel = cancel;
-        provider->cancel_opaque = opaque;
+        provider->cancel_data = cancel_data;
     }
 }
 
@@ -151,8 +151,9 @@ madrip_releases *madrip_provider_lookup(madrip_provider *provider,
         return NULL;
     }
 
-    madrip_lookup lookup = {provider->ctx, drive, toc, &ids,
-                            provider->cancel, provider->cancel_opaque};
+    madrip_lookup lookup = {
+        provider->ctx,        drive, toc, &ids, provider->cancel,
+        provider->cancel_data};
     if (provider->cls->lookup(provider->settings, &lookup, list, err) !=
         MADRIP_OK) {
         madrip_releases_free(list);
@@ -196,8 +197,9 @@ madrip_releases *madrip_provider_search(madrip_provider *provider,
         madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
         return NULL;
     }
-    madrip_lookup lookup = {provider->ctx, NULL, toc, &ids,
-                            provider->cancel, provider->cancel_opaque};
+    madrip_lookup lookup = {
+        provider->ctx,        NULL, toc, &ids, provider->cancel,
+        provider->cancel_data};
     if (provider->cls->search(provider->settings, &lookup, artist, title, list,
                               err) != MADRIP_OK) {
         madrip_releases_free(list);

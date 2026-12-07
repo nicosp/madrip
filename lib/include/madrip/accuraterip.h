@@ -45,7 +45,7 @@ typedef struct madrip_accuraterip madrip_accuraterip;
  * @param toc the disc's.
  * @param server NULL for MADRIP_ACCURATERIP_SERVER.
  * @param cancel polled to cancel, or NULL.
- * @param opaque for @p cancel.
+ * @param cancel_data what @p cancel is called with.
  * @param err where an error is reported, or NULL.
  * @return the entries, which madrip_accuraterip_free() frees (none for a
  *   disc it does not know), or NULL: why in @p err.
@@ -53,7 +53,7 @@ typedef struct madrip_accuraterip madrip_accuraterip;
 MADRIP_API madrip_accuraterip *
 madrip_accuraterip_fetch(madrip_ctx *ctx, const madrip_toc *toc,
                          const char *server, madrip_cancel_cb cancel,
-                         void *opaque, madrip_error *err);
+                         void *cancel_data, madrip_error *err);
 
 /**
  * Entries from a dBAR file's contents, as the server sends them.
@@ -109,7 +109,7 @@ MADRIP_API void madrip_accuraterip_verify(const madrip_accuraterip *db,
  * @param info the drive's, from madrip_drive_get_info().
  * @param server NULL for MADRIP_ACCURATERIP_SERVER.
  * @param cancel polled to cancel, or NULL.
- * @param opaque for @p cancel.
+ * @param cancel_data what @p cancel is called with.
  * @param found whether the list has the drive.
  * @param offset if not NULL, the drive's read offset, in samples.
  * @param submissions if not NULL, how many submitted that offset.
@@ -117,7 +117,7 @@ MADRIP_API void madrip_accuraterip_verify(const madrip_accuraterip *db,
  */
 MADRIP_API madrip_status madrip_offset_lookup(
     madrip_ctx *ctx, const madrip_drive_info *info, const char *server,
-    madrip_cancel_cb cancel, void *opaque, bool *found, int32_t *offset,
+    madrip_cancel_cb cancel, void *cancel_data, bool *found, int32_t *offset,
     uint32_t *submissions, madrip_error *err);
 
 /** The same, in a DriveOffsets.bin file's contents. */

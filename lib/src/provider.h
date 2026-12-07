@@ -23,7 +23,7 @@ typedef struct madrip_lookup {
     const madrip_toc *toc;
     const madrip_disc_ids *ids;
     madrip_cancel_cb cancel; /* may be NULL */
-    void *cancel_opaque;
+    void *cancel_data;
 } madrip_lookup;
 
 typedef struct madrip_provider_class {

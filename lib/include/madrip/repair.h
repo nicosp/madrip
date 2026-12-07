@@ -50,11 +50,11 @@ typedef struct madrip_repair_options {
     const char *out_dir;
     const char *ctdb_server; /**< NULL: the real one */
     madrip_cancel_cb cancel; /**< true to stop; NULL: never */
-    void *cancel_opaque;     /**< for @c cancel */
+    void *cancel_data;     /**< for @c cancel */
     /** Frames read, of all (the rip is read twice, and what was written
      * once).  NULL: none.  @c cancel stops it. */
-    void (*progress)(void *opaque, uint64_t done, uint64_t total);
-    void *progress_opaque;   /**< for @c progress */
+    void (*progress)(void *callback_data, uint64_t done, uint64_t total);
+    void *progress_data;   /**< for @c progress */
 } madrip_repair_options;
 
 /**

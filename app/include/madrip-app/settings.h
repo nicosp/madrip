@@ -58,16 +58,13 @@ MADRIP_APP_API void madrip_settings_free(madrip_settings *settings);
  * Read the configuration file: @p path, which must be there, or if NULL
  * the first there of madrip_config_find() (next to the program, the
  * user's, the system's), if any.  It is checked
- * (madrip_config_validate(), with @p ctx, @p warn and @p opaque): a bad
+ * (madrip_config_validate(), with @p ctx, @p warn and @p warn_data): a bad
  * value fails with its file and line, and nothing is taken from it.
  * A file read before is let go.
  */
-MADRIP_APP_API madrip_status madrip_settings_load(madrip_settings *settings,
-                                                  const char *path,
-                                                  madrip_ctx *ctx,
-                                                  madrip_config_warning_fn warn,
-                                                  void *opaque,
-                                                  madrip_error *err);
+MADRIP_APP_API madrip_status madrip_settings_load(
+    madrip_settings *settings, const char *path, madrip_ctx *ctx,
+    madrip_config_warning_fn warn, void *warn_data, madrip_error *err);
 
 /** The file read, or NULL; @p place, if not NULL and there is one, says
  * where it was found (MADRIP_CONFIG_USER for one given by path). */

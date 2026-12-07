@@ -242,7 +242,7 @@ void RipWorker::readDisc(const QString &device)
         options_.device = device_.constData();
     madrip_rip_callbacks cb;
     madrip_rip_callbacks_init(&cb);
-    cb.opaque = this;
+    cb.callback_data = this;
     cb.progress = onProgress;
     cb.cancelled = onCancelled;
     cb.message = onMessage;
@@ -600,9 +600,9 @@ void RipWorker::verifyRip(const QString &cue)
     fo.accuraterip_server = o.accuraterip_server;
     fo.ctdb_server = o.ctdb_server;
     fo.cancel = onCancelled;
-    fo.cancel_opaque = this;
+    fo.cancel_data = this;
     fo.progress = onFilesProgress;
-    fo.progress_opaque = this;
+    fo.progress_data = this;
     madrip_error err;
     madrip_verify_report *r = madrip_verify_files(ctx_, &fo, &err);
     if (!r) {
@@ -692,9 +692,9 @@ void RipWorker::repairRip(const QString &cue, const QString &dir)
     ro.out_dir = out.constData();
     ro.ctdb_server = o.ctdb_server;
     ro.cancel = onCancelled;
-    ro.cancel_opaque = this;
+    ro.cancel_data = this;
     ro.progress = onFilesProgress;
-    ro.progress_opaque = this;
+    ro.progress_data = this;
     madrip_error err;
     madrip_repair_report *r = madrip_repair_files(ctx_, &ro, &err);
     if (!r) {

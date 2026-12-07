@@ -139,7 +139,7 @@ typedef enum madrip_log_level {
 
 /** Receives libmadrip's messages, and libcdio's.  It is called from the
  * thread making the libmadrip call that logs. */
-typedef void (*madrip_log_cb)(void *opaque, madrip_log_level level,
+typedef void (*madrip_log_cb)(void *callback_data, madrip_log_level level,
                               const char *message);
 
 /**
@@ -153,7 +153,7 @@ typedef void (*madrip_log_cb)(void *opaque, madrip_log_level level,
  */
 MADRIP_API void madrip_ctx_set_log_handler(madrip_ctx *ctx,
                                            madrip_log_cb handler,
-                                           void *opaque);
+                                           void *handler_data);
 
 /**
  * The User-Agent of the context's HTTP requests, by default
@@ -397,7 +397,7 @@ MADRIP_API const madrip_track *madrip_toc_track(const madrip_toc *toc,
  * Encoders are sinks too, so writing raw PCM, WAV or FLAC differs only in
  * the sink passed.
  */
-typedef int (*madrip_pcm_sink)(void *opaque, const int16_t *samples,
+typedef int (*madrip_pcm_sink)(void *callback_data, const int16_t *samples,
                                size_t frames);
 
 /**
@@ -405,7 +405,8 @@ typedef int (*madrip_pcm_sink)(void *opaque, const int16_t *samples,
  * only reports: an operation is cancelled through its madrip_cancel_cb,
  * as every operation is.
  */
-typedef void (*madrip_progress_cb)(void *opaque, int32_t done, int32_t total);
+typedef void (*madrip_progress_cb)(void *callback_data, int32_t done,
+                                   int32_t total);
 
 /**
  * Polled while an operation runs (after each sector read, during a
@@ -415,7 +416,7 @@ typedef void (*madrip_progress_cb)(void *opaque, int32_t done, int32_t total);
  * means stop.  It runs on the thread making the call: it may read a flag
  * another thread sets.
  */
-typedef bool (*madrip_cancel_cb)(void *opaque);
+typedef bool (*madrip_cancel_cb)(void *callback_data);
 
 /** How madrip_read_options.paranoia reads: how hard it checks, and
  * retries, with libcdio-paranoia. */
@@ -489,9 +490,9 @@ typedef struct madrip_read_options {
     /** Retries of a sector before paranoia skips it; 0 for the default. */
     int max_retries;
     madrip_pcm_sink sink;        /**< Where the audio goes. */
-    void *sink_opaque;           /**< The sink's opaque pointer. */
+    void *sink_data; /**< What the sink is called with. */
     madrip_progress_cb progress; /**< Optional. */
-    void *progress_opaque;       /**< The progress callback's. */
+    void *progress_data; /**< What progress is called with. */
     /** Optional, started with madrip_read_stats_init(): filled in when
      * the read ends, whether it succeeds or not.  One of a size no
      * version has is MADRIP_ERR_INVALID_ARGUMENT. */
@@ -510,7 +511,7 @@ typedef struct madrip_read_options {
     bool c2;
     /** Polled after each sector; true cancels the read.  NULL: never. */
     madrip_cancel_cb cancel;
-    void *cancel_opaque; /**< The cancel callback's. */
+    void *cancel_data; /**< What cancel is called with. */
 } madrip_read_options;
 
 /** The largest read offset taken, in samples: ten sectors. */
@@ -596,7 +597,7 @@ typedef struct madrip_data_result {
 } madrip_data_result;
 
 /** Takes @p size bytes of a data track; MADRIP_OK, or an error to stop. */
-typedef madrip_status (*madrip_data_sink)(void *opaque, const void *data,
+typedef madrip_status (*madrip_data_sink)(void *callback_data, const void *data,
                                           size_t size, madrip_error *err);
 
 /** What madrip_iso_relocate() did. */
@@ -658,14 +659,14 @@ MADRIP_API madrip_status madrip_iso_extract(const char *iso_path,
  * Read data track @p number of @p toc, as @p mode says, to @p sink: from
  * its INDEX 01 to the next track's pregap (or the lead-out).  A sector is
  * retried @p max_retries times (0: 20); one that never reads is an error.
- * @p progress and @p cancel are called with @p opaque; they and @p result
- * may be NULL.
+ * @p progress and @p cancel are called with @p callback_data; they and @p
+ * result may be NULL.
  */
 MADRIP_API madrip_status madrip_read_data_track(
     madrip_drive *drive, const madrip_toc *toc, int number,
     madrip_data_mode mode, int max_retries, madrip_data_sink sink,
-    void *sink_opaque, madrip_progress_cb progress, madrip_cancel_cb cancel,
-    void *opaque, madrip_data_result *result, madrip_error *err);
+    void *sink_data, madrip_progress_cb progress, madrip_cancel_cb cancel,
+    void *callback_data, madrip_data_result *result, madrip_error *err);
 
 #ifdef __cplusplus
 }

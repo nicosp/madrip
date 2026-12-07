@@ -50,9 +50,9 @@ bool madrip_read_options_in(const madrip_read_options *options,
     madrip_read_options_init(out);
     if (!madrip_sized_in(out, sizeof(*out), options, READ_OPTIONS_FIRST))
         return false;
-    if (MADRIP_HAS_FIELD(options, cancel_opaque)) {
+    if (MADRIP_HAS_FIELD(options, cancel_data)) {
         out->cancel = options->cancel;
-        out->cancel_opaque = options->cancel_opaque;
+        out->cancel_data = options->cancel_data;
     }
     return true;
 }
@@ -98,7 +98,7 @@ static madrip_status deliver(shaper *sh, const int16_t *s)
     const madrip_read_options *o = sh->o;
     if (sh->done >= sh->total)
         return MADRIP_OK;
-    if (o->sink(o->sink_opaque, s, MADRIP_FRAMES_PER_SECTOR) != 0)
+    if (o->sink(o->sink_data, s, MADRIP_FRAMES_PER_SECTOR) != 0)
         return madrip_set_error(sh->err, MADRIP_ERR_SINK,
                                 "the output failed after %d sectors",
                                 sh->done);
@@ -106,8 +106,8 @@ static madrip_status deliver(shaper *sh, const int16_t *s)
     if (o->stats)
         o->stats->sectors++;
     if (o->progress)
-        o->progress(o->progress_opaque, sh->done, sh->total);
-    if (o->cancel && o->cancel(o->cancel_opaque))
+        o->progress(o->progress_data, sh->done, sh->total);
+    if (o->cancel && o->cancel(o->cancel_data))
         return madrip_set_error(sh->err, MADRIP_ERR_CANCELLED, "cancelled");
     return MADRIP_OK;
 }

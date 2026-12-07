@@ -57,7 +57,7 @@ MADRIP_API void madrip_replaygain_free(madrip_replaygain *rg);
 /** Start measuring a track; its audio goes to madrip_replaygain_sink(). */
 MADRIP_API madrip_status madrip_replaygain_start_track(madrip_replaygain *rg,
                                                        madrip_error *err);
-/** A madrip_pcm_sink: pass it with the measurement as its opaque pointer.
+/** A madrip_pcm_sink: pass it the measurement as its callback data.
  * It fails if no track was started. */
 MADRIP_API int madrip_replaygain_sink(void *rg, const int16_t *samples,
                                       size_t frames);
@@ -139,8 +139,8 @@ MADRIP_API void madrip_checksum_init(madrip_checksum *c, uint64_t frames,
 MADRIP_API void madrip_checksum_set_ctdb(madrip_checksum *c,
                                          uint64_t skip_start,
                                          uint64_t skip_end);
-/** A madrip_pcm_sink: pass it with the madrip_checksum as its opaque
- * pointer.  It never fails. */
+/** A madrip_pcm_sink: pass it the madrip_checksum as its callback data.
+ * It never fails. */
 MADRIP_API int madrip_checksum_sink(void *c, const int16_t *samples,
                                     size_t frames);
 /** The track's checksums, once all its audio has been passed to
@@ -164,18 +164,19 @@ MADRIP_API void madrip_checksum_result(const madrip_checksum *c,
  */
 typedef struct madrip_deemphasis {
     /* Internal state: use the functions. */
-    /** each channel's last two inputs */
-    double x[2][2], y[2][2]; /**< and its last two outputs */
+    double x[2][2]; /**< each channel's last two inputs */
+    double y[2][2]; /**< and its last two outputs */
     madrip_pcm_sink next;    /**< where the filtered samples go */
-    void *opaque;            /**< next's opaque pointer */
+    void *next_data; /**< what next is called with */
     /** the filtered samples, passed to next */
     int16_t out[MADRIP_DEEMPHASIS_CHUNK * MADRIP_CHANNELS];
 } madrip_deemphasis;
 
-/** Start a filter, which passes its samples to @p next with @p opaque. */
+/** Start a filter, which passes its samples to @p next with
+ * @p next_data. */
 MADRIP_API void madrip_deemphasis_init(madrip_deemphasis *d,
-                                       madrip_pcm_sink next, void *opaque);
-/** A madrip_pcm_sink: pass it with the filter as its opaque pointer.
+                                       madrip_pcm_sink next, void *next_data);
+/** A madrip_pcm_sink: pass it the filter as its callback data.
  * It returns what @c next returns, when not 0. */
 MADRIP_API int madrip_deemphasis_sink(void *d, const int16_t *samples,
                                       size_t frames);

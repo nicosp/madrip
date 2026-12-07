@@ -284,7 +284,7 @@ static void test_some(madrip_ctx *ctx)
     o.format_options = "WAV.tags=false\r\n\nwav.tags=true\nflac.nonsense=1";
     madrip_rip_callbacks cb;
     madrip_rip_callbacks_init(&cb);
-    cb.opaque = &s;
+    cb.callback_data = &s;
     cb.progress = on_progress;
     cb.message = on_message;
     cb.track_done = on_done;
@@ -366,7 +366,7 @@ static void test_whole(madrip_ctx *ctx)
     o.tags = tags;
     madrip_rip_callbacks cb;
     madrip_rip_callbacks_init(&cb);
-    cb.opaque = &s;
+    cb.callback_data = &s;
     cb.message = on_message;
     madrip_rip *rip = NULL;
     CHECK_NEW(rip, madrip_rip_new(ctx, &o, &cb, &err), err);
@@ -416,7 +416,7 @@ static void test_kept(madrip_ctx *ctx)
     o.tags = tags;
     madrip_rip_callbacks cb;
     madrip_rip_callbacks_init(&cb);
-    cb.opaque = &s;
+    cb.callback_data = &s;
     cb.progress = on_progress;
     madrip_rip *rip = NULL;
     CHECK_NEW(rip, madrip_rip_new(ctx, &o, &cb, &err), err);
@@ -492,7 +492,7 @@ static void test_cancel(madrip_ctx *ctx)
         s.stop_after = 3;
         madrip_rip_callbacks cb;
         madrip_rip_callbacks_init(&cb);
-        cb.opaque = &s;
+        cb.callback_data = &s;
         cb.progress = on_progress;
         cb.cancelled = on_cancelled;
         cb.message = on_message;
@@ -541,7 +541,7 @@ static void test_sizes(madrip_ctx *ctx)
     o.formats = "pcm";
     madrip_rip_callbacks cb;
     madrip_rip_callbacks_init(&cb);
-    CHECK(cb.size == sizeof(cb) && !cb.opaque && !cb.track_done);
+    CHECK(cb.size == sizeof(cb) && !cb.callback_data && !cb.track_done);
 
     o.size = 0;
     CHECK(!madrip_rip_new(ctx, &o, &cb, &err) &&
@@ -805,7 +805,7 @@ static void test_verify_methods(madrip_ctx *ctx)
     s.progress_track = -1;
     madrip_rip_callbacks cb;
     madrip_rip_callbacks_init(&cb);
-    cb.opaque = &s;
+    cb.callback_data = &s;
     cb.progress = on_progress;
     cb.message = on_message;
     madrip_rip *rip = NULL;

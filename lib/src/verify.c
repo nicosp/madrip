@@ -40,9 +40,9 @@ void madrip_verify_options_init_sized(madrip_verify_options *o, size_t size)
     MADRIP_SET_DEFAULT(o, find_log, true);
 }
 
-/* The first version's fields: up to progress_opaque. */
+/* The first version's fields: up to progress_data. */
 #define VERIFY_OPTIONS_FIRST                                                   \
-    MADRIP_FIELD_END(madrip_verify_options, progress_opaque)
+    MADRIP_FIELD_END(madrip_verify_options, progress_data)
 
 void madrip_verify_report_free(madrip_verify_report *r)
 {
@@ -175,7 +175,7 @@ struct pass {
 static int feed(void *opaque, const int16_t *samples, size_t frames)
 {
     struct pass *p = opaque;
-    if (p->o->cancel && p->o->cancel(p->o->cancel_opaque))
+    if (p->o->cancel && p->o->cancel(p->o->cancel_data))
         return 1;
     uint64_t pos = p->pos, end = pos + frames;
     while (pos < end && p->at < p->count) {
@@ -196,7 +196,7 @@ static int feed(void *opaque, const int16_t *samples, size_t frames)
     }
     p->pos = end;
     if (p->o->progress)
-        p->o->progress(p->o->progress_opaque, p->pos, p->total);
+        p->o->progress(p->o->progress_data, p->pos, p->total);
     return 0;
 }
 
@@ -224,7 +224,7 @@ static madrip_status ask_databases(madrip_ctx *ctx,
         madrip_status st;
         if (o->verify[i] == MADRIP_VERIFY_ACCURATERIP) {
             *ar = madrip_accuraterip_fetch(ctx, &r->toc, o->accuraterip_server,
-                                           o->cancel, o->cancel_opaque, &e);
+                                           o->cancel, o->cancel_data, &e);
             st = *ar ? MADRIP_OK : e.status;
             if (st == MADRIP_ERR_CANCELLED)
                 return madrip_set_error(err, st, "%s", e.message);
@@ -237,7 +237,7 @@ static madrip_status ask_databases(madrip_ctx *ctx,
                          sizeof(r->accuraterip_problem), "%s", e.message);
         } else if (o->verify[i] == MADRIP_VERIFY_CTDB) {
             *ctdb = madrip_ctdb_fetch(ctx, &r->toc, o->ctdb_server, o->cancel,
-                                      o->cancel_opaque, &e);
+                                      o->cancel_data, &e);
             st = *ctdb ? MADRIP_OK : e.status;
             if (st == MADRIP_ERR_CANCELLED)
                 return madrip_set_error(err, st, "%s", e.message);

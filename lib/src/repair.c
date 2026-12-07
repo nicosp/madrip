@@ -44,9 +44,9 @@ void madrip_repair_options_init_sized(madrip_repair_options *o, size_t size)
     MADRIP_SET_DEFAULT(o, find_log, true);
 }
 
-/* The first version's fields: up to progress_opaque. */
+/* The first version's fields: up to progress_data. */
 #define REPAIR_OPTIONS_FIRST                                                   \
-    MADRIP_FIELD_END(madrip_repair_options, progress_opaque)
+    MADRIP_FIELD_END(madrip_repair_options, progress_data)
 
 void madrip_repair_report_free(madrip_repair_report *r)
 {
@@ -85,7 +85,7 @@ struct walk {
 static int walk_feed(void *opaque, const int16_t *samples, size_t frames)
 {
     struct walk *w = opaque;
-    if (w->o->cancel && w->o->cancel(w->o->cancel_opaque))
+    if (w->o->cancel && w->o->cancel(w->o->cancel_data))
         return 1;
     uint64_t a = w->pos > w->from ? w->pos : w->from;
     uint64_t b = w->pos + frames < w->to ? w->pos + frames : w->to;
@@ -94,7 +94,7 @@ static int walk_feed(void *opaque, const int16_t *samples, size_t frames)
     w->pos += frames;
     w->done += frames;
     if (w->o->progress)
-        w->o->progress(w->o->progress_opaque, w->done, w->total);
+        w->o->progress(w->o->progress_data, w->done, w->total);
     return 0;
 }
 
@@ -380,7 +380,7 @@ struct reencode {
 static int reencode_feed(void *opaque, const int16_t *samples, size_t frames)
 {
     struct reencode *r = opaque;
-    if (r->o->cancel && r->o->cancel(r->o->cancel_opaque))
+    if (r->o->cancel && r->o->cancel(r->o->cancel_data))
         return 1;
     while (frames && !r->failed) {
         size_t n = frames < 4096 ? frames : 4096;
@@ -494,7 +494,7 @@ static int reencode_any_feed(void *opaque, const int16_t *samples,
                              size_t frames)
 {
     struct reencode_any *r = opaque;
-    if (r->o->cancel && r->o->cancel(r->o->cancel_opaque))
+    if (r->o->cancel && r->o->cancel(r->o->cancel_data))
         return 1;
     while (frames && !r->failed) {
         size_t n = frames < 4096 ? frames : 4096;
@@ -809,7 +809,7 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
     /* The CTDB first: no reading if it does not know the disc.  Its fuzzy
      * lookup: other TOCs' entries of the same audio can repair it too. */
     if (!(db = ctdb_fetch_fuzzy(ctx, &rf.toc, o->ctdb_server, o->cancel,
-                                o->cancel_opaque, err)))
+                                o->cancel_data, err)))
         goto done;
     r->entries = madrip_ctdb_entries(db);
     if (!r->entries) {
@@ -901,8 +901,7 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
         free(parity);
         parity = NULL;
         if ((st = ctdb_fetch_parity(ctx, e, o->ctdb_server, o->cancel,
-                                    o->cancel_opaque, &parity, err)) !=
-            MADRIP_OK)
+                                    o->cancel_data, &parity, err)) != MADRIP_OK)
             break;
         if (ctdbfix_decode(fix, parity, (int)e->npar, e->crc32, offsets[i],
                            &fixes, &count)) {

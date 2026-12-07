@@ -196,7 +196,7 @@ static void say(const madrip_rip *r, madrip_log_level level, const char *fmt,
     va_start(ap, fmt);
     vsnprintf(text, sizeof(text), fmt, ap);
     va_end(ap);
-    r->cb.message(r->cb.opaque, level, text);
+    r->cb.message(r->cb.callback_data, level, text);
 }
 
 /* MADRIP_ERR_CANCELLED if madrip_rip_cancel() was called: a session's
@@ -212,7 +212,7 @@ static bool cancelled(void *opaque)
 {
     madrip_rip *r = opaque;
     return madrip_flag_get(&r->cancel) ||
-           (r->cb.cancelled && r->cb.cancelled(r->cb.opaque));
+           (r->cb.cancelled && r->cb.cancelled(r->cb.callback_data));
 }
 
 void madrip_rip_cancel(madrip_rip *r)
@@ -1280,7 +1280,7 @@ static madrip_status resolve_offset(madrip_rip *r, madrip_error *err)
         madrip_read_options ro;
         madrip_read_options_init(&ro);
         ro.cancel = cancelled;
-        ro.cancel_opaque = r;
+        ro.cancel_data = r;
         ro.paranoia = r->o.paranoia;
         ro.max_retries = r->o.max_retries;
         madrip_status st = madrip_offset_detect(r->drive, &r->toc, r->ar, &ro,
@@ -1446,7 +1446,7 @@ static void on_progress(void *opaque, int32_t done, int32_t total)
     const madrip_rip *r = p->r;
     int shares = (p->passes > 1 ? p->passes : 1) + (p->encode ? 1 : 0);
     if (r->cb.progress)
-        r->cb.progress(r->cb.opaque, p->track, p->pass * total + done,
+        r->cb.progress(r->cb.callback_data, p->track, p->pass * total + done,
                        shares * total);
 }
 
@@ -1520,7 +1520,7 @@ static void read_neighbours(madrip_rip *r, const madrip_track *t)
     madrip_read_options ro;
     madrip_read_options_init(&ro);
     ro.cancel = cancelled;
-    ro.cancel_opaque = r;
+    ro.cancel_data = r;
     ro.paranoia = r->o.paranoia;
     ro.max_retries = r->o.max_retries;
     ro.offset = r->offset;
@@ -1534,7 +1534,7 @@ static void read_neighbours(madrip_rip *r, const madrip_track *t)
     if (!c->has_before && prev && prev->audio && t->start >= AROUND) {
         struct frames_keep k = {c->before, SHIFT_RANGE + 1, 0, true};
         ro.sink = keep_frames;
-        ro.sink_opaque = &k;
+        ro.sink_data = &k;
         c->has_before = madrip_read_audio(r->drive, t->start - AROUND,
                                           AROUND, &ro, &e) == MADRIP_OK;
     }
@@ -1542,7 +1542,7 @@ static void read_neighbours(madrip_rip *r, const madrip_track *t)
     if (!c->has_after && next && next->audio && end + AROUND <= r->toc.leadout) {
         struct frames_keep k = {c->after, SHIFT_RANGE + 1, 0, false};
         ro.sink = keep_frames;
-        ro.sink_opaque = &k;
+        ro.sink_data = &k;
         c->has_after = madrip_read_audio(r->drive, end, AROUND, &ro, &e) ==
                        MADRIP_OK;
     }
@@ -1965,13 +1965,13 @@ static madrip_status read_once(madrip_rip *r, int n, const madrip_track *t,
     madrip_read_options ro;
     madrip_read_options_init(&ro);
     ro.cancel = cancelled;
-    ro.cancel_opaque = r;
+    ro.cancel_data = r;
     ro.paranoia = level;
     ro.max_retries = r->o.max_retries;
     ro.sink = madrip_tee_sink;
-    ro.sink_opaque = &tee;
+    ro.sink_data = &tee;
     ro.progress = on_progress;
-    ro.progress_opaque = progress;
+    ro.progress_data = progress;
     madrip_read_stats_init(&tr->stats);
     ro.stats = &tr->stats;
     ro.offset = r->offset;
@@ -2144,7 +2144,7 @@ static madrip_status finish_kept(madrip_rip *r, int n, const madrip_track *t,
         n);
     settle_track(pub);
     if (r->cb.track_done)
-        r->cb.track_done(r->cb.opaque, pub);
+        r->cb.track_done(r->cb.callback_data, pub);
     return MADRIP_OK;
 }
 
@@ -2346,7 +2346,7 @@ static void read_spacer(madrip_rip *r, int n, int32_t start, int32_t length)
     madrip_read_options ro;
     madrip_read_options_init(&ro);
     ro.cancel = cancelled;
-    ro.cancel_opaque = r;
+    ro.cancel_data = r;
     ro.paranoia = MADRIP_PARANOIA_OFF;
     ro.max_retries = r->o.max_retries;
     ro.offset = r->offset;
@@ -2417,14 +2417,14 @@ static madrip_status read_part(madrip_rip *r, int n, int32_t first,
     madrip_read_options ro;
     madrip_read_options_init(&ro);
     ro.cancel = cancelled;
-    ro.cancel_opaque = r;
+    ro.cancel_data = r;
     ro.paranoia = level;
     ro.max_retries = r->o.max_retries;
     ro.offset = r->offset;
     ro.sink = sink;
-    ro.sink_opaque = opaque;
+    ro.sink_data = opaque;
     ro.progress = on_progress;
-    ro.progress_opaque = &progress;
+    ro.progress_data = &progress;
     ro.stats = stats;
     ro.c2 = level == MADRIP_PARANOIA_OFF;
     madrip_error e;
@@ -2785,7 +2785,7 @@ static madrip_status write_track(madrip_rip *r, struct ripped *done,
             return st;
         settle_track(pub);
         if (r->cb.track_done)
-            r->cb.track_done(r->cb.opaque, pub);
+            r->cb.track_done(r->cb.callback_data, pub);
         return MADRIP_OK;
     }
 
@@ -2884,7 +2884,7 @@ static madrip_status write_track(madrip_rip *r, struct ripped *done,
             n, pub->stats->skips);
     settle_track(pub);
     if (r->cb.track_done)
-        r->cb.track_done(r->cb.opaque, pub);
+        r->cb.track_done(r->cb.callback_data, pub);
     return MADRIP_OK;
 
 out:
@@ -3021,13 +3021,13 @@ static madrip_status rip_image(madrip_rip *r, madrip_error *err)
         madrip_read_options ro;
         madrip_read_options_init(&ro);
         ro.cancel = cancelled;
-        ro.cancel_opaque = r;
+        ro.cancel_data = r;
         ro.paranoia = r->o.paranoia;
         ro.max_retries = r->o.max_retries;
         ro.sink = madrip_writer_sink;
-        ro.sink_opaque = r->image;
+        ro.sink_data = r->image;
         ro.progress = on_progress;
-        ro.progress_opaque = &progress;
+        ro.progress_data = &progress;
         ro.offset = r->offset;
         st = madrip_read_audio(r->drive, 0, first->start, &ro, &e);
         if (st == MADRIP_ERR_SINK)
@@ -3893,7 +3893,7 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
             n, d->data.left_out);
     settle_track(&d->pub);
     if (r->cb.track_done)
-        r->cb.track_done(r->cb.opaque, &d->pub);
+        r->cb.track_done(r->cb.callback_data, &d->pub);
     return MADRIP_OK;
 }
 
@@ -4360,7 +4360,7 @@ static madrip_status repair_rip(madrip_rip *r, bool whole, madrip_error *err)
         ro.out_dir = tmp;
         ro.ctdb_server = r->o.ctdb_server;
         ro.cancel = cancelled;
-        ro.cancel_opaque = r;
+        ro.cancel_data = r;
         madrip_error e;
         madrip_repair_report *rep = madrip_repair_files(r->ctx, &ro, &e);
         if (!rep) {
@@ -4574,7 +4574,7 @@ madrip_status madrip_rip_run(madrip_rip *r, const bool *selected,
         madrip_read_options ro;
         madrip_read_options_init(&ro);
         ro.cancel = cancelled;
-        ro.cancel_opaque = r;
+        ro.cancel_data = r;
         ro.max_retries = r->o.max_retries;
         madrip_error e;
         if (madrip_read_pregaps(r->drive, &r->toc, &ro, &e) != MADRIP_OK)

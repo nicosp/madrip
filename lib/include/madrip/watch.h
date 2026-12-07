@@ -53,7 +53,7 @@ typedef enum madrip_watch_event {
  * watch's (or on macOS, its dispatch queue), never two at a time: it should
  * hand the news to the caller's own thread, and must not free the watch.
  */
-typedef void (*madrip_watch_cb)(void *opaque, madrip_watch_event event,
+typedef void (*madrip_watch_cb)(void *callback_data, madrip_watch_event event,
                                 const char *device);
 
 /** How a watch hears of discs and drives. */
@@ -96,7 +96,7 @@ typedef struct madrip_watch_options {
      * added, takes their defaults for what it does not cover. */
     size_t size;
     madrip_watch_cb callback; /**< Required. */
-    void *opaque;             /**< The callback's opaque pointer. */
+    void *callback_data;      /**< What the callback is called with. */
     /** The methods to try, in order, the first that starts kept; NULL
      * (the default) for every one available, in madrip_watch_method_get()'s
      * order.  Those not available here are passed over. */
