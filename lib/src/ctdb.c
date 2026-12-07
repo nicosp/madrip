@@ -300,7 +300,7 @@ static bool parse_entry(const char *p, const char *end, ctdb_entry *e)
     for (size_t i = 0; i < len; i++) {
         if (v[i] < '0' || v[i] > '9')
             return false;
-        e->confidence = e->confidence * 10 + (uint32_t)(v[i] - '0');
+        e->confidence = e->confidence * 10 + (v[i] - '0');
     }
     v = attribute(p, end, "trackcrcs", &len);
     if (!v)

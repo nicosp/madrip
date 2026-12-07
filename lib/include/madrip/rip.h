@@ -102,7 +102,7 @@ typedef enum madrip_secure_read {
 typedef struct madrip_track_read {
     uint32_t crc32;      /**< of what it read */
     bool paranoia;       /**< with paranoia; or plainly */
-    uint32_t c2_sectors; /**< plain: sectors the C2 pointers flagged */
+    int32_t c2_sectors; /**< plain: sectors the C2 pointers flagged */
 } madrip_track_read;
 
 /** The default methods, in order. */
@@ -198,8 +198,8 @@ typedef struct madrip_rip_track {
      * v1 checksums alone. */
     bool shifted;
     int32_t shift;           /**< in samples, if shifted */
-    uint32_t shift_confidence; /**< the rips that matched shifted */
-    uint32_t shift_total; /**< its rips in the database */
+    int32_t shift_confidence; /**< the rips that matched shifted */
+    int32_t shift_total; /**< its rips in the database */
     /** Read plainly first (madrip_rip_options.plain_first). */
     bool plain;
     /** That read not vouched for, so read again with paranoia, whose read
@@ -209,7 +209,7 @@ typedef struct madrip_rip_track {
     uint32_t plain_crc32;    /**< the plain read's CRC32, if plain_failed */
     /** The plain read's C2 pointers flagged this many sectors: errors
      * occurred, so it was not kept, whatever the databases said. */
-    uint32_t plain_c2_sectors;
+    int32_t plain_c2_sectors;
     /** How fast the read kept went, in times a CD's speed (0 for disc
      * images): the drive's answer to madrip_rip_options.speed, which it
      * may round to a speed of its own or ignore. */
@@ -252,11 +252,11 @@ typedef struct madrip_rip_track {
     int32_t sectors_paranoia;
     /** Times the drive answered from its cache, just before the track
      * was to be read again: more other audio was read first. */
-    uint32_t cache_hits;
+    int32_t cache_hits;
     /** Samples the CTDB's parity data repaired, as the rip ended
      * (madrip_rip_options.repair); its checksums are the repaired
      * audio's. */
-    uint64_t repaired_samples;
+    int64_t repaired_samples;
     /** What it came to: the fields above, weighed as the summary and the
      * log weigh them.  Use it rather than working it out. */
     madrip_track_result result;

@@ -201,7 +201,7 @@ void madrip_accuraterip_verify(const madrip_accuraterip *db, int number,
     if (!db || !sums || number < 1)
         return;
     result->silent = sums->accuraterip_v1 == 0 && sums->accuraterip_v2 == 0;
-    uint32_t v1 = 0, v2 = 0;
+    int32_t v1 = 0, v2 = 0;
     for (size_t i = 0; i < db->count; i++) {
         const ar_pressing *p = &db->pressings[i];
         if (number > p->tracks)
@@ -360,9 +360,9 @@ static int collect_sink(void *opaque, const int16_t *samples, size_t frames)
 }
 
 static madrip_status add_candidate(madrip_offset_candidate **list,
-                                   size_t *count, size_t *cap,
-                                   int32_t offset, uint32_t confidence,
-                                   const bool *counted, madrip_error *err)
+                                   size_t *count, size_t *cap, int32_t offset,
+                                   int32_t confidence, const bool *counted,
+                                   madrip_error *err)
 {
     for (size_t i = 0; i < *count; i++) {
         if ((*list)[i].offset == offset) {

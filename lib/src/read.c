@@ -158,7 +158,7 @@ bool madrip_drive_has_c2(madrip_drive *drive)
  * read, little-endian) and the sectors flagged counted; false if the
  * drive would not. */
 static bool read_c2(madrip_drive *drive, unsigned char *raw, int16_t *samples,
-                    int32_t lsn, int32_t n, uint32_t *flagged)
+                    int32_t lsn, int32_t n, int32_t *flagged)
 {
     if (mmc_read_cd(drive->cdio, raw, lsn, 0 /* any type */, false, false,
                     0, true /* user data */, false, 1 /* C2 pointers */,
@@ -203,10 +203,10 @@ bool madrip_drive_timed_read(madrip_drive *drive, int32_t lsn, int *ms)
  * *@flagged; false if the drive would not. */
 typedef bool (*sector_reader)(madrip_drive *drive, void *opaque,
                               int16_t *samples, int32_t lsn, int32_t n,
-                              uint32_t *flagged);
+                              int32_t *flagged);
 
 static bool plain_reader(madrip_drive *drive, void *opaque, int16_t *samples,
-                         int32_t lsn, int32_t n, uint32_t *flagged)
+                         int32_t lsn, int32_t n, int32_t *flagged)
 {
     (void)opaque;
     (void)flagged;
@@ -215,7 +215,7 @@ static bool plain_reader(madrip_drive *drive, void *opaque, int16_t *samples,
 }
 
 static bool c2_reader(madrip_drive *drive, void *opaque, int16_t *samples,
-                      int32_t lsn, int32_t n, uint32_t *flagged)
+                      int32_t lsn, int32_t n, int32_t *flagged)
 {
     return read_c2(drive, opaque, samples, lsn, n, flagged);
 }
@@ -228,9 +228,9 @@ static bool c2_reader(madrip_drive *drive, void *opaque, int16_t *samples,
  * a read error, not the size. */
 static bool read_again(madrip_drive *drive, sector_reader rd, void *opaque,
                        int sector_bytes, int16_t *samples, int32_t lsn,
-                       int32_t n, uint32_t *flagged)
+                       int32_t n, int32_t *flagged)
 {
-    uint32_t got = 0;
+    int32_t got = 0;
     if (rd(drive, opaque, samples, lsn, n, &got)) {
         *flagged += got;
         return true;
@@ -332,7 +332,7 @@ static madrip_status read_direct(madrip_drive *drive, int32_t start,
                                ? MADRIP_OK
                                : madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
                                                   "out of memory");
-        uint32_t flagged = 0;
+        int32_t flagged = 0;
         int32_t done = 0;
         int32_t size = chunk;
         while (st == MADRIP_OK && done < length) {
@@ -379,7 +379,7 @@ static madrip_status read_direct(madrip_drive *drive, int32_t start,
 
     madrip_status st = MADRIP_OK;
     int32_t size = chunk;
-    uint32_t none = 0;
+    int32_t none = 0;
     for (int32_t done = 0; done < length && st == MADRIP_OK;) {
         int32_t n = length - done < size ? length - done : size;
         if (cdio_read_audio_sectors(drive->cdio, buf, start + done,

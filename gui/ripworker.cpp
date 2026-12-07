@@ -116,17 +116,17 @@ void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
     if (t->is_data) {
         r.status = t->extracted
                        ? RipWorker::tr("Files copied out: %n", nullptr,
-                                       static_cast<int>(t->files->files))
+                                       t->files->files)
                    : QString::fromUtf8(t->paths[0]).endsWith(QLatin1String(".iso"))
                        ? RipWorker::tr("Kept as an ISO, %n sectors", nullptr,
-                                       static_cast<int>(t->data->sectors))
+                                       t->data->sectors)
                        : RipWorker::tr("Kept raw, %n sectors", nullptr,
-                                       static_cast<int>(t->data->sectors));
+                                       t->data->sectors);
         if (t->data->left_out)
             r.status += RipWorker::tr(" (run-out left out)");
     } else if (t->stats->skips)
         r.status = RipWorker::tr("%n sectors skipped", nullptr,
-                                 static_cast<int>(t->stats->skips));
+                                 t->stats->skips);
     else if (t->secure_unresolved)
         r.status = RipWorker::tr("Not exact: %1 of %2 reads agree")
                        .arg(t->agreeing)
@@ -164,12 +164,12 @@ void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
         if (t->sectors_paranoia)
             r.status += RipWorker::tr(", %n sectors read with paranoia",
                                       nullptr,
-                                      static_cast<int>(t->sectors_paranoia));
+                                      t->sectors_paranoia);
         else if (t->sectors_differed)
             r.status += RipWorker::tr(", %n sectors read again until they "
                                       "agreed",
                                       nullptr,
-                                      static_cast<int>(t->sectors_differed));
+                                      t->sectors_differed);
         else
             r.status += RipWorker::tr(", read the same %n times", nullptr,
                                       t->agreeing);
@@ -189,7 +189,7 @@ void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
     if (t->repaired_samples)
         r.status += RipWorker::tr(", %n samples repaired from the CTDB",
                                   nullptr,
-                                  static_cast<int>(t->repaired_samples));
+                                  t->repaired_samples);
     if (t->stats->cache_errors)
         r.status += RipWorker::tr(", paranoia checked the drive's cache");
     if (t->deemphasized)
@@ -284,7 +284,7 @@ void RipWorker::readDisc(const QString &device)
     for (int i = 0; i < toc->track_count; i++)
         disc.tracks.push_back({toc->tracks[i].number, toc->tracks[i].length,
                                toc->tracks[i].audio, false,
-                               static_cast<int>(toc->tracks[i].start)});
+                               toc->tracks[i].start});
     lookedUp_ = madrip_rip_release_count(rip_);
     describeReleases(disc);
     if (const char *url = madrip_rip_musicbrainz_url(rip_))
@@ -616,7 +616,7 @@ void RipWorker::verifyRip(const QString &cue)
                      ? tr("Verifying %1, the TOC from its log").arg(cue)
                      : tr("Verifying %1, the TOC from its cue sheet (no log): "
                           "an audio-only disc is assumed").arg(cue));
-    for (size_t i = 0; i < r->count; i++) {
+    for (int i = 0; i < r->count; i++) {
         const madrip_verify_track *t = &r->tracks[i];
         QString line = tr("Track %1: ").arg(t->number, 2, 10, QLatin1Char('0'));
         if (t->deemphasized)
@@ -636,7 +636,7 @@ void RipWorker::verifyRip(const QString &cue)
                    (t->in_log && !t->log_matches);
         emit message(bad ? MADRIP_LOG_WARNING : MADRIP_LOG_INFO, line);
     }
-    for (size_t i = 0; i < r->data_count; i++) {
+    for (int i = 0; i < r->data_count; i++) {
         const madrip_verify_data_track *d = &r->data[i];
         QString line = tr("Track %1: data, ").arg(d->number, 2, 10,
                                                   QLatin1Char('0'));
@@ -665,13 +665,13 @@ void RipWorker::verifyRip(const QString &cue)
         }
         emit message(bad ? MADRIP_LOG_WARNING : MADRIP_LOG_INFO, line);
     }
-    int checkable = static_cast<int>(r->count) - r->deemphasized;
+    int checkable = r->count - r->deemphasized;
     bool ok = (!fo.verify_count || r->verified == checkable) &&
               !r->log_mismatches && !r->data_problems;
     QString summary =
         fo.verify_count
             ? tr("%1 of %2 tracks verified").arg(r->verified).arg(checkable)
-            : tr("%1 tracks read").arg(static_cast<qulonglong>(r->count));
+            : tr("%1 tracks read").arg(r->count);
     if (r->log_mismatches)
         summary += tr(", %1 not as the log has them").arg(r->log_mismatches);
     if (r->data_problems)
@@ -719,7 +719,7 @@ void RipWorker::repairRip(const QString &cue, const QString &dir)
         summary = tr("Nothing to repair: the rip is %1's").arg(entry);
         break;
     case MADRIP_REPAIR_DONE:
-        for (size_t i = 0; i < r->track_count; i++)
+        for (int i = 0; i < r->track_count; i++)
             if (r->tracks[i].samples_fixed)
                 emit message(MADRIP_LOG_INFO,
                              tr("Track %1: %2 samples repaired")

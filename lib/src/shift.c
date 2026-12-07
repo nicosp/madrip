@@ -159,8 +159,8 @@ static bool word_at(const shift_capture *c, int64_t p, uint32_t *w)
 }
 
 /* Better: more confidence, or as much nearer 0. */
-static void consider(shift_result *best, int32_t k, uint32_t confidence,
-                     uint32_t total)
+static void consider(shift_result *best, int32_t k, int32_t confidence,
+                     int32_t total)
 {
     if (!confidence)
         return;
@@ -174,8 +174,8 @@ static void consider(shift_result *best, int32_t k, uint32_t confidence,
     }
 }
 
-static uint32_t ar_confidence(const madrip_accuraterip *db, int nth,
-                              uint32_t v1, uint32_t *total)
+static int32_t ar_confidence(const madrip_accuraterip *db, int nth, uint32_t v1,
+                             int32_t *total)
 {
     madrip_checksums sums;
     memset(&sums, 0, sizeof(sums));
@@ -195,7 +195,7 @@ void shift_search_ar(const shift_capture *c, uint32_t v1,
         return;
     uint32_t a = (uint32_t)c->ar_from, b = (uint32_t)c->ar_to;
     int64_t pa = (int64_t)c->ar_from, pb = (int64_t)c->ar_to;
-    uint32_t total = 0;
+    int32_t total = 0;
     /* Up: k + 1 from k. */
     uint32_t S = v1, T = c->ar_sum;
     for (int32_t k = 0; k < SHIFT_RANGE; k++) {
@@ -219,8 +219,8 @@ void shift_search_ar(const shift_capture *c, uint32_t v1,
     }
 }
 
-static uint32_t ctdb_confidence(const madrip_ctdb *db, int nth, uint32_t crc,
-                                uint32_t *total)
+static int32_t ctdb_confidence(const madrip_ctdb *db, int nth, uint32_t crc,
+                               int32_t *total)
 {
     madrip_ctdb_result r;
     madrip_ctdb_verify(db, nth, crc, &r);
@@ -239,7 +239,7 @@ void shift_search_ctdb(const shift_capture *c, const madrip_ctdb *db,
     shifter_init(&sh);
     const uint32_t whole = c->crc; /* CRC(x[c..d]) */
     const uint64_t len = ct - cf + 1;
-    uint32_t total = 0;
+    int32_t total = 0;
 
     /* Later: x[c+k .. d] (the prefix x[c .. c+k-1] off), then
      * x[d+1 .. d+k] on. */

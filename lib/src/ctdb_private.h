@@ -20,7 +20,7 @@
 #define CTDB_STRIDE_SAMPLES 5880
 
 typedef struct ctdb_entry {
-    uint32_t confidence;
+    int32_t confidence;
     size_t tracks;
     uint32_t crcs[MADRIP_MAX_TRACKS];
     /* For repair, where the entry has them (0 or empty if not). */

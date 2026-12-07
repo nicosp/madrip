@@ -912,7 +912,7 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
             r->confidence = e->confidence;
             r->npar = (int)e->npar;
             r->offset = offsets[i];
-            r->words_fixed = count;
+            r->words_fixed = (int64_t)count;
             entry_crc = e->crc32;
             break;
         }

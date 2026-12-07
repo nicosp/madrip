@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+#include <inttypes.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -58,11 +59,11 @@ static void data_track(text *b, const madrip_rip_track *t)
     add(b, "Track %02d: data, Mode %d, %d sectors kept", t->number,
         t->data->mode, t->data->sectors);
     if (t->data->left_out)
-        add(b, " (%d of run-out left out)", (int)t->data->left_out);
+        add(b, " (%d of run-out left out)", t->data->left_out);
     if (t->iso->shift)
-        add(b, ", %u addresses counted from the track", t->iso->addresses);
+        add(b, ", %d addresses counted from the track", t->iso->addresses);
     if (t->extracted)
-        add(b, ", %u files copied out", t->files->files);
+        add(b, ", %d files copied out", t->files->files);
     add(b, "\n          %s  CRC32 %08X\n", t->paths[0] ? t->paths[0] : "",
         t->data->crc32);
     if (t->data->edc_checked)
@@ -87,13 +88,14 @@ char *madrip_app_report_track(const madrip_rip_track *t, bool replaygain)
     } else {
         add(&b, "Track %02d: %d sectors", t->number, stats->sectors);
         if (stats->read_errors || stats->fixups || stats->drift)
-            add(&b, ", %u read errors, %u fixups, %u drift",
-                stats->read_errors, stats->fixups, stats->drift);
+            add(&b, ", %d read errors, %d fixups, %d drift", stats->read_errors,
+                stats->fixups, stats->drift);
         add(&b, "%s\n", stats->skips ? "" : ", ok");
     }
     if (stats->cache_errors)
-        add(&b, "          Paranoia: the drive answered from its cache "
-                "(%u times)\n",
+        add(&b,
+            "          Paranoia: the drive answered from its cache "
+            "(%d times)\n",
             stats->cache_errors);
     add(&b, "          AccurateRip v1 %08X  v2 %08X  CRC32 %08X\n",
         t->sums->accuraterip_v1, t->sums->accuraterip_v2, t->sums->crc32);
@@ -109,7 +111,7 @@ char *madrip_app_report_track(const madrip_rip_track *t, bool replaygain)
             add(&b, "%s %08X (%s", i ? "," : "", x->crc32,
                 x->paranoia ? "paranoia" : "plain");
             if (x->c2_sectors)
-                add(&b, ", C2 flagging %u sectors", x->c2_sectors);
+                add(&b, ", C2 flagging %d sectors", x->c2_sectors);
             add(&b, "%s)",
                 i == t->read_count - 1 &&
                         !(t->by_sectors && t->sectors_differed)
@@ -123,8 +125,8 @@ char *madrip_app_report_track(const madrip_rip_track *t, bool replaygain)
             add(&b,
                 "\n          %d sectors read differently: %d read again "
                 "(%d rounds), until %d agreed%s; kept %08X\n",
-                (int)t->sectors_differed, (int)t->sectors_reread,
-                t->sector_rounds, t->agreeing,
+                t->sectors_differed, t->sectors_reread, t->sector_rounds,
+                t->agreeing,
                 t->sectors_paranoia ? ", the rest by paranoia" : "",
                 t->sums->crc32);
         else
@@ -137,7 +139,7 @@ char *madrip_app_report_track(const madrip_rip_track *t, bool replaygain)
                                      : "");
         if (t->cache_hits)
             add(&b,
-                "          The drive answered from its cache %u times "
+                "          The drive answered from its cache %d times "
                 "before a read again: more other audio read\n",
                 t->cache_hits);
         if (t->secure_cache_risk)
@@ -146,9 +148,9 @@ char *madrip_app_report_track(const madrip_rip_track *t, bool replaygain)
     }
     if (t->repaired_samples)
         add(&b,
-            "          Repaired: %llu samples, from the CTDB's parity "
+            "          Repaired: %" PRId64 " samples, from the CTDB's parity "
             "data\n",
-            (unsigned long long)t->repaired_samples);
+            t->repaired_samples);
     if (t->deemphasized)
         add(&b, "          De-emphasised\n");
     if (replaygain && t->gain->valid)
@@ -162,14 +164,15 @@ char *madrip_app_report_track(const madrip_rip_track *t, bool replaygain)
     if (t->ar_checked) {
         const madrip_ar_result *ar = t->ar;
         if (ar->accurate)
-            add(&b, "          AccurateRip: accurate, confidence %u (v2) + "
-                    "%u (v1) of %u\n",
+            add(&b,
+                "          AccurateRip: accurate, confidence %d (v2) + "
+                "%d (v1) of %d\n",
                 ar->confidence_v2, ar->confidence_v1, ar->total);
         else if (ar->silent)
             add(&b, "          AccurateRip: digital silence, which it does "
                     "not check\n");
         else if (ar->in_database)
-            add(&b, "          AccurateRip: no match among %u rips\n",
+            add(&b, "          AccurateRip: no match among %d rips\n",
                 ar->total);
         else
             add(&b, "          AccurateRip: not in the database\n");
@@ -177,10 +180,10 @@ char *madrip_app_report_track(const madrip_rip_track *t, bool replaygain)
     if (t->ctdb_checked) {
         const madrip_ctdb_result *c = t->ctdb;
         if (c->accurate)
-            add(&b, "          CTDB: accurate, confidence %u of %u\n",
+            add(&b, "          CTDB: accurate, confidence %d of %d\n",
                 c->confidence, c->total);
         else if (c->in_database)
-            add(&b, "          CTDB: no match among %u rips\n", c->total);
+            add(&b, "          CTDB: no match among %d rips\n", c->total);
         else
             add(&b, "          CTDB: not in the database\n");
     }
@@ -188,9 +191,10 @@ char *madrip_app_report_track(const madrip_rip_track *t, bool replaygain)
                          ? "AccurateRip"
                          : "the CTDB";
     if (t->verified && t->shifted)
-        add(&b, "          Verified by %s, by another pressing's rips (%u of "
-                "%u), %+d samples apart\n",
-            by, t->shift_confidence, t->shift_total, (int)t->shift);
+        add(&b,
+            "          Verified by %s, by another pressing's rips (%d of "
+            "%d), %+d samples apart\n",
+            by, t->shift_confidence, t->shift_total, t->shift);
     else if (t->verified)
         add(&b, "          Verified by %s\n", by);
     else

@@ -22,6 +22,7 @@
 
 #include <ctype.h>
 #include <errno.h>
+#include <inttypes.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <time.h>
@@ -699,9 +700,8 @@ static void print_candidates(const madrip_offset_candidate *c, size_t n,
                              FILE *f)
 {
     for (size_t i = 0; i < n; i++)
-        fprintf(f, "  %+5d samples: %d track%s, confidence %u\n",
-                c[i].offset, c[i].tracks, c[i].tracks == 1 ? "" : "s",
-                c[i].confidence);
+        fprintf(f, "  %+5d samples: %d track%s, confidence %d\n", c[i].offset,
+                c[i].tracks, c[i].tracks == 1 ? "" : "s", c[i].confidence);
 }
 
 static int cmd_offset(const struct options *o)
@@ -808,10 +808,10 @@ static void print_ctdb_result(bool checked, const madrip_ctdb_result *c)
     if (!checked)
         return;
     if (c->accurate)
-        fprintf(stderr, "          CTDB: accurate, confidence %u of %u\n",
+        fprintf(stderr, "          CTDB: accurate, confidence %d of %d\n",
                 c->confidence, c->total);
     else if (c->in_database)
-        fprintf(stderr, "          CTDB: no match among %u rips\n", c->total);
+        fprintf(stderr, "          CTDB: no match among %d rips\n", c->total);
     else
         fprintf(stderr, "          CTDB: not in the database\n");
 }
@@ -907,7 +907,7 @@ static int cmd_verify(struct options *o)
                                  : ", without a log");
     print_db("AccurateRip:", r->accuraterip, r->accuraterip_problem);
     print_db("CTDB:", r->ctdb, r->ctdb_problem);
-    for (size_t i = 0; i < r->count; i++) {
+    for (int i = 0; i < r->count; i++) {
         const madrip_verify_track *t = &r->tracks[i];
         fprintf(stderr, "Track %02d: %s\n          CRC32 %08X", t->number,
                 t->path, t->sums.crc32);
@@ -925,34 +925,37 @@ static int cmd_verify(struct options *o)
         }
         if (t->ar_checked) {
             if (t->ar.accurate)
-                fprintf(stderr, "          AccurateRip: accurate, confidence "
-                                "%u (v2) + %u (v1) of %u\n",
-                        t->ar.confidence_v2, t->ar.confidence_v1,
-                        t->ar.total);
+                fprintf(stderr,
+                        "          AccurateRip: accurate, confidence "
+                        "%d (v2) + %d (v1) of %d\n",
+                        t->ar.confidence_v2, t->ar.confidence_v1, t->ar.total);
             else if (t->ar.silent)
                 fprintf(stderr, "          AccurateRip: digital silence, "
                                 "which it does not check\n");
             else if (t->ar.in_database)
-                fprintf(stderr, "          AccurateRip: no match among %u "
-                                "rips\n", t->ar.total);
+                fprintf(stderr,
+                        "          AccurateRip: no match among %d "
+                        "rips\n",
+                        t->ar.total);
             else
                 fprintf(stderr, "          AccurateRip: not in the "
                                 "database\n");
         }
         print_ctdb_result(t->ctdb_checked, &t->ctdb);
         if (t->verified && t->shifted)
-            fprintf(stderr, "          Verified by %s, by another "
-                            "pressing's rips (%u of %u), %+d samples "
-                            "apart\n",
+            fprintf(stderr,
+                    "          Verified by %s, by another "
+                    "pressing's rips (%d of %d), %+d samples "
+                    "apart\n",
                     method_title(t->verified_by), t->shift_confidence,
-                    t->shift_total, (int)t->shift);
+                    t->shift_total, t->shift);
         else if (t->verified)
             fprintf(stderr, "          Verified by %s\n",
                     method_title(t->verified_by));
         else
             fprintf(stderr, "          Not verified\n");
     }
-    for (size_t i = 0; i < r->data_count; i++) {
+    for (int i = 0; i < r->data_count; i++) {
         const madrip_verify_data_track *d = &r->data[i];
         fprintf(stderr, "Track %02d: data%s, %s: %s\n", d->number,
                 d->mode == 1   ? ", Mode 1"
@@ -973,12 +976,14 @@ static int cmd_verify(struct options *o)
         if (d->raw && !d->whole)
             fprintf(stderr, "          NOT whole sectors: cut short\n");
         if (d->raw && d->edc_errors)
-            fprintf(stderr, "          EDC: %u of %u sectors NOT as their "
-                            "EDC says\n",
+            fprintf(stderr,
+                    "          EDC: %d of %d sectors NOT as their "
+                    "EDC says\n",
                     d->edc_errors, d->edc_checked);
         else if (d->raw)
-            fprintf(stderr, "          EDC: %u sectors, each as its EDC "
-                            "says\n",
+            fprintf(stderr,
+                    "          EDC: %d sectors, each as its EDC "
+                    "says\n",
                     d->edc_checked);
         fprintf(stderr, "          CRC32 %08X", d->crc32);
         if (d->in_log)
@@ -989,7 +994,7 @@ static int cmd_verify(struct options *o)
         else
             fprintf(stderr, "\n");
     }
-    int checkable = (int)r->count - r->deemphasized;
+    int checkable = r->count - r->deemphasized;
     if (fo.verify_count) {
         fprintf(stderr, "Verified: %d of %d tracks", r->verified, checkable);
         if (r->deemphasized)
@@ -1055,31 +1060,31 @@ static int cmd_repair(struct options *o)
     char offset[64] = "", conf[96];
     if (r->offset)
         snprintf(offset, sizeof(offset), ", its audio %+d samples apart",
-                 (int)r->offset);
+                 r->offset);
     if (r->other_toc)
         snprintf(conf, sizeof(conf),
-                 "confidence %u, an entry of another TOC with this audio",
+                 "confidence %d, an entry of another TOC with this audio",
                  r->confidence);
     else
-        snprintf(conf, sizeof(conf), "confidence %u of %u", r->confidence,
+        snprintf(conf, sizeof(conf), "confidence %d of %d", r->confidence,
                  r->total);
     int code = EXIT_SUCCESS;
     switch (r->outcome) {
     case MADRIP_REPAIR_NOT_NEEDED:
-        fprintf(stderr, "Nothing to repair: the rip is CTDB entry %lu's "
-                        "(%s)%s\n",
-                (unsigned long)r->entry_id, conf, offset);
+        fprintf(stderr,
+                "Nothing to repair: the rip is CTDB entry %" PRIu32 "'s "
+                "(%s)%s\n",
+                r->entry_id, conf, offset);
         break;
     case MADRIP_REPAIR_DONE:
-        fprintf(stderr, "Repaired from CTDB entry %lu (%s, %d syndromes a "
-                        "column)%s: %llu words changed\n",
-                (unsigned long)r->entry_id, conf, r->npar, offset,
-                (unsigned long long)r->words_fixed);
-        for (size_t i = 0; i < r->track_count; i++)
+        fprintf(stderr,
+                "Repaired from CTDB entry %" PRIu32 " (%s, %d syndromes a "
+                "column)%s: %" PRId64 " words changed\n",
+                r->entry_id, conf, r->npar, offset, r->words_fixed);
+        for (int i = 0; i < r->track_count; i++)
             if (r->tracks[i].samples_fixed)
-                fprintf(stderr, "Track %02d: %llu samples repaired\n",
-                        r->tracks[i].number,
-                        (unsigned long long)r->tracks[i].samples_fixed);
+                fprintf(stderr, "Track %02d: %" PRId64 " samples repaired\n",
+                        r->tracks[i].number, r->tracks[i].samples_fixed);
         fprintf(stderr, "Written:\n");
         for (size_t i = 0; i < r->written_count; i++)
             fprintf(stderr, "  %s\n", r->written[i]);

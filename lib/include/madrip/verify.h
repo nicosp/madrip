@@ -142,7 +142,7 @@ typedef struct madrip_verify_track {
     bool shifted;
     int32_t shift;       /**< in samples */
     /** The database's rips of the track that matched so shifted. */
-    uint32_t shift_confidence, shift_total; /**< all its rips of it */
+    int32_t shift_confidence, shift_total; /**< all its rips of it */
 } madrip_verify_track;
 
 /** A data track's file, checked: a raw one's every sector against its
@@ -155,11 +155,11 @@ typedef struct madrip_verify_data_track {
     /** Kept as a directory of its files: nothing to check. */
     bool extracted;
     bool found;          /**< its file could be opened */
-    uint32_t sectors;    /**< raw: whole sectors; else 2048-byte ones */
+    int32_t sectors; /**< raw: whole sectors; else 2048-byte ones */
     bool whole;          /**< raw: a whole number of sectors */
     /** Raw: sectors that have an EDC, checked against it. */
-    uint32_t edc_checked;
-    uint32_t edc_errors; /**< of those, not as their EDC says */
+    int32_t edc_checked;
+    int32_t edc_errors; /**< of those, not as their EDC says */
     uint32_t crc32;      /**< the file's, all of it */
     bool in_log; /**< the log has its CRC32 */
     bool log_matches; /**< and the file's is the same */
@@ -174,16 +174,17 @@ typedef struct madrip_verify_report {
     madrip_db_state accuraterip; /**< how AccurateRip answered */
     madrip_db_state ctdb; /**< how the CTDB did */
     /** Why AccurateRip could not be asked (MADRIP_DB_UNREACHABLE). */
-    char accuraterip_problem[256], ctdb_problem[256]; /**< the CTDB's */
+    char accuraterip_problem[256];
+    char ctdb_problem[256]; /**< why the CTDB could not be */
     /** The audio tracks found in the files, in order (not track 0). */
-    size_t count;
+    int count;
     madrip_verify_track tracks[MADRIP_MAX_TRACKS]; /**< @c count of them */
     int verified;        /**< tracks a method vouched for */
     int deemphasized;    /**< not checked */
     int log_mismatches;  /**< tracks whose CRC32 is not the log's */
     /** The data tracks: the log's kept ones, and the cue sheet's raw ones
      * (a mixed-mode disc's). */
-    size_t data_count;
+    int data_count;
     madrip_verify_data_track data[MADRIP_MAX_TRACKS]; /**< @c data_count */
     /** Data tracks not found, not whole sectors, with sectors not as
      * their EDC says, or not the log's. */

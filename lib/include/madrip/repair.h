@@ -90,7 +90,7 @@ typedef enum madrip_repair_outcome {
 typedef struct madrip_repair_track {
     int number;          /**< its number on the disc */
     /** Samples changed in it. */
-    uint64_t samples_fixed;
+    int64_t samples_fixed;
 } madrip_repair_track;
 
 /** What madrip_repair_files() found, and did. */
@@ -103,8 +103,8 @@ typedef struct madrip_repair_report {
     size_t entries;            /**< the CTDB's for the disc's own TOC */
     /** The entry the rip is, or was repaired to be. */
     uint32_t entry_id;
-    uint32_t confidence;       /**< its rips */
-    uint32_t total;            /**< all the disc's TOC's entries' rips */
+    int32_t confidence; /**< its rips */
+    int32_t total; /**< all the disc's TOC's entries' rips */
     /** The entry is of another TOC with the same audio: another
      * pressing's, or the disc submitted otherwise (without its data
      * track, say), which the CTDB's fuzzy lookup finds. */
@@ -113,9 +113,9 @@ typedef struct madrip_repair_report {
     /** Its audio against the rip's, in samples (another pressing's, or
      * the drive read at another offset). */
     int32_t offset;
-    uint64_t words_fixed;      /**< 16-bit words: a sample is two */
+    int64_t words_fixed; /**< 16-bit words: a sample is two */
     madrip_repair_track tracks[MADRIP_MAX_TRACKS]; /**< @c track_count */
-    size_t track_count;        /**< audio tracks */
+    int track_count; /**< audio tracks */
     /** What was written into out_dir: the cue sheet and its files. */
     char **written;
     size_t written_count;      /**< of @c written */

@@ -218,7 +218,7 @@ typedef struct shift_capture {
 typedef struct shift_result {
     bool found;
     int32_t shift;        /* samples: the rip's x[i + shift] matched */
-    uint32_t confidence, total;
+    int32_t confidence, total;
 } shift_result;
 
 madrip_status shift_capture_init(shift_capture *c, uint64_t frames,

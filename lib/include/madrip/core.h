@@ -435,24 +435,24 @@ typedef struct madrip_read_stats {
      * added, fills only what it covers. */
     size_t size;
     int32_t sectors;     /**< Sectors passed to the sink. */
-    uint32_t read_errors; /**< Reads the drive failed (and paranoia retried). */
-    uint32_t skips;      /**< Sectors given up on after the retries. */
-    uint32_t fixups;     /**< Jitter, dropped and duplicated bytes fixed. */
-    uint32_t drift;      /**< Times the drive's position drifted. */
+    int32_t read_errors; /**< Reads the drive failed (and paranoia retried). */
+    int32_t skips; /**< Sectors given up on after the retries. */
+    int32_t fixups; /**< Jitter, dropped and duplicated bytes fixed. */
+    int32_t drift; /**< Times the drive's position drifted. */
     /** Times paranoia found the drive answering a read again from its
      * cache (its PARANOIA_CB_CACHEERR: a seek back that took no time), so
      * that it checked what it read against a copy, not the disc.  It
      * notices some of them: on an Optiarc AD-7740H, in one measurement,
      * one of five of its block joins, whose 22 or so sectors were each
      * read from the disc once. */
-    uint32_t cache_errors;
+    int32_t cache_errors;
     /** Read with C2 error pointers (madrip_read_options.c2, the drive
      * giving them), and the sectors they flagged: the drive found errors
      * in them that its correction could not fix (it may have hidden
      * them).  A flag says an error occurred; no flag does not say the
      * sector is right. */
     bool c2;
-    uint32_t c2_sectors; /**< Sectors the C2 pointers flagged. */
+    int32_t c2_sectors; /**< Sectors the C2 pointers flagged. */
 } madrip_read_stats;
 
 /**
@@ -570,7 +570,7 @@ typedef struct madrip_data_result {
     int32_t left_out;
     /** Reads retried: those that failed, and sectors not as their EDC
      * says. */
-    uint32_t read_errors;
+    int32_t read_errors;
     uint32_t crc32;        /**< Of every byte written. */
     /** The raw sectors could not be read (an image keeping only the user
      * data, or a drive refusing): the ISO is of the drive's own reads. */
@@ -595,10 +595,10 @@ typedef struct madrip_iso_relocation {
      * file system already counts from the track (or the track is the
      * disc's first), and nothing was changed. */
     int32_t shift;
-    uint32_t addresses;    /**< Addresses changed. */
+    int32_t addresses; /**< Addresses changed. */
     /** Left as they were: pointing before the track, at an earlier
      * session's files, which the ISO does not hold. */
-    uint32_t outside;
+    int32_t outside;
     /** What else the image has, whose addresses were left ("HFS", "UDF"),
      * or "". */
     char unchanged[32];
@@ -621,11 +621,11 @@ MADRIP_API madrip_status madrip_iso_relocate(const char *path, int32_t start,
 /** What madrip_iso_extract() made. */
 typedef struct madrip_iso_extraction {
     /** Files made, in the directory and below it. */
-    uint32_t files, directories; /**< Directories made in it */
-    uint64_t bytes;              /**< In the files made. */
+    int32_t files, directories; /**< Directories made in it */
+    int64_t bytes; /**< In the files made. */
     /** Not made: symbolic links, and names that came out the same as
      * another's once made safe. */
-    uint32_t skipped;
+    int32_t skipped;
     /** Whose names: "Rock Ridge", "Joliet" or "ISO 9660". */
     const char *names;
 } madrip_iso_extraction;

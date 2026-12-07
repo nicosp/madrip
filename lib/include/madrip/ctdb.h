@@ -100,9 +100,9 @@ typedef struct madrip_ctdb_result {
     /** The rip matches one: it is accurate. */
     bool accurate;
     /** How many rips agree with this one. */
-    uint32_t confidence;
+    int32_t confidence;
     /** How many rips of this track the database holds, all entries. */
-    uint32_t total;
+    int32_t total;
 } madrip_ctdb_result;
 
 /**

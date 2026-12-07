@@ -329,10 +329,10 @@ madrip_status madrip_read_data_track(
             if (st == MADRIP_OK && res.left_out &&
                 lsn + (int32_t)n == end && res.left_out > run_out)
                 st = madrip_set_error(err, MADRIP_ERR_READ,
-                                      "track %d: its last %ld sectors are "
+                                      "track %d: its last %d sectors are "
                                       "not user data (Mode 2 Form 2?); it "
                                       "can be kept raw",
-                                      number, (long)res.left_out);
+                                      number, res.left_out);
         } else {
             size = (size_t)n * (raw ? RAW : USER);
             memcpy(out, buf, size);

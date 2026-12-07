@@ -35,7 +35,7 @@ struct walk {
     struct patch *p;
     size_t n, cap;
     struct visited dirs, ces;
-    uint32_t outside;
+    int32_t outside;
     bool susp;           /* Rock Ridge's SUSP: CE entries to follow */
     unsigned susp_skip;  /* SP's bytes to skip in each system use area */
     char why[160];       /* what made no sense */
@@ -431,7 +431,7 @@ madrip_status madrip_iso_relocate(const char *path, int32_t start,
     }
     if (st == MADRIP_OK) {
         res.shift = (int32_t)w.shift;
-        res.addresses = (uint32_t)kept;
+        res.addresses = (int32_t)kept;
         res.outside = w.outside;
     }
 
@@ -523,7 +523,7 @@ static madrip_status copy_file(struct extract *x, const iso9660_stat_t *s,
         st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write", path);
     if (st == MADRIP_OK) {
         x->res->files++;
-        x->res->bytes += s->total_size;
+        x->res->bytes += (int64_t)s->total_size; /* libiso9660's */
     }
     return st;
 }

@@ -48,9 +48,9 @@ void madrip_verify_report_free(madrip_verify_report *r)
 {
     if (!r)
         return;
-    for (size_t i = 0; i < r->count; i++)
+    for (int i = 0; i < r->count; i++)
         free(r->tracks[i].path);
-    for (size_t i = 0; i < r->data_count; i++)
+    for (int i = 0; i < r->data_count; i++)
         free(r->data[i].path);
     free(r->log_path);
     free(r);
@@ -108,7 +108,7 @@ static void check_data_file(madrip_verify_data_track *d)
     fclose(f);
     d->crc32 = crc;
     d->whole = !d->raw || bytes % SECTOR == 0;
-    d->sectors = (uint32_t)(bytes / (d->raw ? SECTOR : 2048));
+    d->sectors = (int32_t)(bytes / (d->raw ? SECTOR : 2048));
     d->log_matches = d->in_log && d->crc32 == d->log_crc32;
 }
 
@@ -431,7 +431,7 @@ madrip_verify_report *madrip_verify_files(madrip_ctx *ctx,
         }
         count++;
     }
-    r->count = (size_t)count;
+    r->count = count;
     if (!count) {
         st = madrip_set_error(err, MADRIP_ERR_PARSE,
                               "%s: no audio tracks to check", o->cue);

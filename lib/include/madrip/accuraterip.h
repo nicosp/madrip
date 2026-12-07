@@ -82,11 +82,11 @@ typedef struct madrip_ar_result {
     int version;
     /* How many rips agree with this one: by v2 and by v1 checksums, which
      * are separate submissions, and in all. */
-    uint32_t confidence_v2; /**< rips agreeing by the v2 checksum */
-    uint32_t confidence_v1; /**< rips agreeing by the v1 checksum */
-    uint32_t confidence;    /**< in all */
+    int32_t confidence_v2; /**< rips agreeing by the v2 checksum */
+    int32_t confidence_v1; /**< rips agreeing by the v1 checksum */
+    int32_t confidence;    /**< in all */
     /** How many rips of this track the database holds, all pressings. */
-    uint32_t total;
+    int32_t total;
 } madrip_ar_result;
 
 /**
@@ -131,7 +131,7 @@ typedef struct madrip_offset_candidate {
     /** Tracks of the disc whose offset-finding checksum matched there. */
     int tracks;
     /** Rips in the database behind those matches. */
-    uint32_t confidence;
+    int32_t confidence;
 } madrip_offset_candidate;
 
 /**
