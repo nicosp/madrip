@@ -44,8 +44,8 @@ drives, the TOC and reading. See `lib/include/madrip/madrip.h`. In short:
   anyway polls itself;
 - the audio goes to a sink callback exactly as read, so encoders and the
   analyses are sinks too: a `madrip_writer` encodes one track to several
-  outputs at once, and a `madrip_tee` feeds it, the checksums and the
-  ReplayGain measurement the same samples;
+  outputs at once, and a rip feeds it, the checksums and the ReplayGain
+  measurement the same samples;
 - MP3 files carry an ID3v2.4 tag with the frames Picard writes, and LAME's
   Info frame, so they play gapless;
 - a format is one file in `lib/src/` implementing the interface in

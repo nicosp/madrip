@@ -16,6 +16,7 @@
 
 #include "internal.h"
 #include "named.h"
+#include "pcm_private.h"
 #include "ripfiles.h"
 #include "secure.h"
 

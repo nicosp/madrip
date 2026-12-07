@@ -239,6 +239,48 @@ static int count_sink(void *opaque, const int16_t *s, size_t frames)
     return 0;
 }
 
+/* The writer, and the frames counted, fed the same audio. */
+struct written {
+    madrip_writer *writer;
+    uint64_t counted;
+};
+
+static int write_and_count(void *opaque, const int16_t *s, size_t frames)
+{
+    struct written *w = opaque;
+    int r = madrip_writer_sink(w->writer, s, frames);
+    return r ? r : count_sink(&w->counted, s, frames);
+}
+
+/* A new filter in place of @old (NULL for none): it only fails out of
+ * memory, and then the test stops. */
+static madrip_deemphasis *new_deemphasis(madrip_deemphasis *old,
+                                         madrip_pcm_sink next, void *next_data)
+{
+    madrip_error err;
+    madrip_deemphasis_free(old);
+    madrip_deemphasis *d = madrip_deemphasis_new(next, next_data, &err);
+    if (!d) {
+        fprintf(stderr, "madrip_deemphasis_new: %s\n", err.message);
+        exit(1);
+    }
+    return d;
+}
+
+/* New checksums in place of @old (NULL for none), the same way. */
+static madrip_checksum *new_checksum(madrip_checksum *old, uint64_t frames,
+                                     bool first, bool last)
+{
+    madrip_error err;
+    madrip_checksum_free(old);
+    madrip_checksum *c = madrip_checksum_new(frames, first, last, &err);
+    if (!c) {
+        fprintf(stderr, "madrip_checksum_new: %s\n", err.message);
+        exit(1);
+    }
+    return c;
+}
+
 /* What a picture is: PNG and JPEG, with their dimensions. */
 /* De-emphasis: what it does to a tone, as the 50/15 us curve says. */
 struct collected {
@@ -265,10 +307,10 @@ static double deemphasis_db(double hz, double amplitude)
         in[2 * i] = in[2 * i + 1] =
             (int16_t)floor(amplitude * sin(2 * M_PI * hz * i / 44100.0) + 0.5);
     struct collected c = {out, 0, N};
-    madrip_deemphasis d;
-    madrip_deemphasis_init(&d, collect, &c);
-    CHECK(madrip_deemphasis_sink(&d, in, 1000) == 0); /* in pieces */
-    CHECK(madrip_deemphasis_sink(&d, in + 2000, N - 1000) == 0);
+    madrip_deemphasis *d = new_deemphasis(NULL, collect, &c);
+    CHECK(madrip_deemphasis_sink(d, in, 1000) == 0); /* in pieces */
+    CHECK(madrip_deemphasis_sink(d, in + 2000, N - 1000) == 0);
+    madrip_deemphasis_free(d);
     CHECK(c.frames == N);
     double sin2 = 0, sout2 = 0;
     for (int i = N / 2; i < N; i++) {
@@ -293,17 +335,16 @@ static void test_deemphasis(void)
     for (int i = 0; i < 4000; i++)
         dc[i] = 1000;
     struct collected c = {out, 0, 2000};
-    madrip_deemphasis d;
-    madrip_deemphasis_init(&d, collect, &c);
-    CHECK(madrip_deemphasis_sink(&d, dc, 2000) == 0);
+    madrip_deemphasis *d = new_deemphasis(NULL, collect, &c);
+    CHECK(madrip_deemphasis_sink(d, dc, 2000) == 0);
     CHECK(out[3998] == 1000 && out[3999] == 1000);
     /* Full scale stays within 16 bits, without wrapping round. */
     static int16_t loud[2000 * 2];
     for (int i = 0; i < 2000; i++)
         loud[2 * i] = loud[2 * i + 1] = (i / 3) % 2 ? 32767 : -32768;
     c.frames = 0;
-    madrip_deemphasis_init(&d, collect, &c);
-    CHECK(madrip_deemphasis_sink(&d, loud, 2000) == 0);
+    d = new_deemphasis(d, collect, &c);
+    CHECK(madrip_deemphasis_sink(d, loud, 2000) == 0);
     bool wrapped = false;
     for (int i = 10; i < 2000; i++)
         wrapped = wrapped || (loud[2 * i] > 0 && out[2 * i] < -16000) ||
@@ -312,8 +353,13 @@ static void test_deemphasis(void)
     CHECK(!wrapped);
     /* The next sink's error stops it. */
     struct collected small = {out, 0, 10};
-    madrip_deemphasis_init(&d, collect, &small);
-    CHECK(madrip_deemphasis_sink(&d, dc, 2000) != 0);
+    d = new_deemphasis(d, collect, &small);
+    CHECK(madrip_deemphasis_sink(d, dc, 2000) != 0);
+    madrip_deemphasis_free(d);
+    /* It needs a sink to pass its samples to. */
+    madrip_error err;
+    CHECK(madrip_deemphasis_new(NULL, NULL, &err) == NULL &&
+          err.status == MADRIP_ERR_INVALID_ARGUMENT);
 }
 
 static void test_picture_probe(void)
@@ -539,18 +585,14 @@ static void test_encoders(madrip_drive *drive, const madrip_toc *toc)
     uint64_t frames = (uint64_t)t->length * MADRIP_FRAMES_PER_SECTOR;
     madrip_writer *w = NULL;
     CHECK_NEW(w, madrip_writer_open(3, out, paths, tags, frames, &err), err);
-    uint64_t counted = 0;
-    madrip_tee tee;
-    madrip_tee_init(&tee);
-    CHECK(madrip_tee_add(&tee, madrip_writer_sink, w));
-    CHECK(madrip_tee_add(&tee, count_sink, &counted));
+    struct written both = {w, 0};
     madrip_read_options o;
     madrip_read_options_init(&o);
-    o.sink = madrip_tee_sink;
-    o.sink_data = &tee;
+    o.sink = write_and_count;
+    o.sink_data = &both;
     CHECK_OK(madrip_read_track(drive, toc, 2, &o, &err), err);
     CHECK_OK(madrip_writer_finish(w, &err), err);
-    CHECK(counted == frames);
+    CHECK(both.counted == frames);
 
     check_flac_audio(flac, t->start, t->length);
     CHECK(tag_is(flac, "TITLE", "Caf\xc3\xa9"));
@@ -672,16 +714,17 @@ static void test_checksums(madrip_drive *drive, const madrip_toc *toc)
     madrip_error err;
     for (int n = 1; n <= 3; n++) {
         const madrip_track *t = madrip_toc_track(toc, n);
-        madrip_checksum c;
-        madrip_checksum_init(&c, (uint64_t)t->length * MADRIP_FRAMES_PER_SECTOR,
-                             n == 1, n == 3);
+        madrip_checksum *c =
+            new_checksum(NULL, (uint64_t)t->length * MADRIP_FRAMES_PER_SECTOR,
+                         n == 1, n == 3);
         madrip_read_options o;
         madrip_read_options_init(&o);
         o.sink = madrip_checksum_sink;
-        o.sink_data = &c;
+        o.sink_data = c;
         CHECK_OK(madrip_read_track(drive, toc, n, &o, &err), err);
         madrip_checksums got, want;
-        madrip_checksum_result(&c, &got);
+        madrip_checksum_result(c, &got);
+        madrip_checksum_free(c);
         reference_checksums(t, n == 1, n == 3, &want);
         CHECK(got.accuraterip_v1 == want.accuraterip_v1);
         CHECK(got.accuraterip_v2 == want.accuraterip_v2);
@@ -697,57 +740,58 @@ static void test_checksums(madrip_drive *drive, const madrip_toc *toc)
         frames[2 * i] = 3;
         frames[2 * i + 1] = 0;
     }
-    madrip_checksum c;
+    madrip_checksum *c = NULL;
     madrip_checksums s;
-    madrip_checksum_init(&c, N, false, false);
-    madrip_checksum_sink(&c, frames, 1000); /* in uneven pieces */
-    madrip_checksum_sink(&c, frames + 2000, N - 1000);
-    madrip_checksum_result(&c, &s);
+    c = new_checksum(c, N, false, false);
+    madrip_checksum_sink(c, frames, 1000); /* in uneven pieces */
+    madrip_checksum_sink(c, frames + 2000, N - 1000);
+    madrip_checksum_result(c, &s);
     CHECK(s.accuraterip_v1 == (uint32_t)(3ull * N * (N + 1) / 2));
     CHECK(s.accuraterip_v2 == s.accuraterip_v1);
-    madrip_checksum_init(&c, N, true, false);
-    madrip_checksum_sink(&c, frames, N);
-    madrip_checksum_result(&c, &s);
+    c = new_checksum(c, N, true, false);
+    madrip_checksum_sink(c, frames, N);
+    madrip_checksum_result(c, &s);
     CHECK(s.accuraterip_v1 ==
           (uint32_t)(3ull * (N * (N + 1ull) / 2 - 2939ull * 2940 / 2)));
 
     /* The CRC32 of a known string, "12345678": 9AE0DAAF. */
-    madrip_checksum_init(&c, 0, false, false);
+    c = new_checksum(c, 0, false, false);
     static const unsigned char digits[] = "12345678";
     int16_t pair[4];
     for (int i = 0; i < 4; i++)
         pair[i] = (int16_t)(uint16_t)(digits[2 * i] | digits[2 * i + 1] << 8);
-    madrip_checksum_sink(&c, pair, 2);
-    madrip_checksum_result(&c, &s);
+    madrip_checksum_sink(c, pair, 2);
+    madrip_checksum_result(c, &s);
     CHECK(s.crc32 == 0x9AE0DAAFu);
     CHECK(!s.silent);
 
     /* Digital silence: every sample 0. */
     memset(frames, 0, sizeof(frames));
-    madrip_checksum_init(&c, N, false, false);
-    madrip_checksum_sink(&c, frames, N);
-    madrip_checksum_result(&c, &s);
+    c = new_checksum(c, N, false, false);
+    madrip_checksum_sink(c, frames, N);
+    madrip_checksum_result(c, &s);
     CHECK(s.silent);
     CHECK(s.accuraterip_v1 == 0 && s.accuraterip_v2 == 0);
     /* Sound only where AccurateRip does not look, at the start of the
      * first track: its checksums are 0, but it is not silence. */
     frames[2 * 100 + 1] = -1;
-    madrip_checksum_init(&c, N, true, false);
-    madrip_checksum_sink(&c, frames, N);
-    madrip_checksum_result(&c, &s);
+    c = new_checksum(c, N, true, false);
+    madrip_checksum_sink(c, frames, N);
+    madrip_checksum_result(c, &s);
     CHECK(s.accuraterip_v1 == 0 && s.accuraterip_v2 == 0);
     CHECK(!s.silent);
     /* One sample in the last frame. */
     frames[2 * 100 + 1] = 0;
     frames[2 * (N - 1)] = 1;
-    madrip_checksum_init(&c, N, false, false);
-    madrip_checksum_sink(&c, frames, N);
-    madrip_checksum_result(&c, &s);
+    c = new_checksum(c, N, false, false);
+    madrip_checksum_sink(c, frames, N);
+    madrip_checksum_result(c, &s);
     CHECK(!s.silent);
     /* No audio at all is not called silence. */
-    madrip_checksum_init(&c, 0, false, false);
-    madrip_checksum_result(&c, &s);
+    c = new_checksum(c, 0, false, false);
+    madrip_checksum_result(c, &s);
     CHECK(!s.silent);
+    madrip_checksum_free(c);
 }
 
 /* --------------------------------------------------------------------- */

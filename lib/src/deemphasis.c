@@ -15,8 +15,10 @@
  */
 
 #include <math.h>
+#include <stdlib.h>
 
 #include "internal.h"
+#include "pcm_private.h"
 #include <madrip/core.h>
 #include <madrip/analysis.h>
 
@@ -32,6 +34,28 @@ void madrip_deemphasis_init(madrip_deemphasis *d, madrip_pcm_sink next,
     d->next_data = next_data;
 }
 
+madrip_deemphasis *madrip_deemphasis_new(madrip_pcm_sink next, void *next_data,
+                                         madrip_error *err)
+{
+    if (!next) {
+        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no next sink");
+        return NULL;
+    }
+    madrip_deemphasis *d = malloc(sizeof(*d));
+    if (!d) {
+        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return NULL;
+    }
+    madrip_deemphasis_init(d, next, next_data);
+    madrip_clear_error(err);
+    return d;
+}
+
+void madrip_deemphasis_free(madrip_deemphasis *d)
+{
+    free(d);
+}
+
 static int16_t to_sample(double v)
 {
     v = floor(v + 0.5);
@@ -43,8 +67,7 @@ int madrip_deemphasis_sink(void *opaque, const int16_t *samples,
 {
     madrip_deemphasis *d = opaque;
     while (frames) {
-        size_t n = frames < MADRIP_DEEMPHASIS_CHUNK ? frames
-                                                    : MADRIP_DEEMPHASIS_CHUNK;
+        size_t n = frames < DEEMPHASIS_CHUNK ? frames : DEEMPHASIS_CHUNK;
         for (size_t i = 0; i < n; i++) {
             for (int c = 0; c < MADRIP_CHANNELS; c++) {
                 double x = samples[i * MADRIP_CHANNELS + (size_t)c];

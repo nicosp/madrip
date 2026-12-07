@@ -13,6 +13,7 @@
 
 #include "compat.h"
 #include "internal.h"
+#include "pcm_private.h"
 #include "ripfiles.h"
 
 #include <madrip/verify.h>

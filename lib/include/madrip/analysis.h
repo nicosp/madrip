@@ -6,8 +6,9 @@
 /**
  * @file analysis.h
  * What is worked out from the audio as it is read: ReplayGain and the
- * checksums that AccurateRip and rip logs use.  Each is a madrip_pcm_sink,
- * fed alongside the writer through a madrip_tee.
+ * checksums that AccurateRip and rip logs use, and the de-emphasis
+ * filter.  Each is a madrip_pcm_sink, which a caller may feed alongside a
+ * madrip_writer from a sink of its own.
  */
 
 #ifndef MADRIP_ANALYSIS_H
@@ -91,22 +92,7 @@ MADRIP_API bool madrip_gain_to_tags(const madrip_gain *gain, bool album,
  * match the database only for audio read with the drive's offset
  * corrected.
  */
-typedef struct madrip_checksum {
-    /* Internal state: use the functions. */
-    uint64_t frame;      /**< frames seen, counting from 1 */
-    /** first frame AccurateRip counts, from 1 */
-    uint64_t check_from, check_to; /**< and the last */
-    uint32_t v1;      /**< AccurateRip v1: the products' low halves summed */
-    uint32_t v2_high; /**< their high halves summed: v2 is v1 plus this */
-    uint32_t crc;     /**< CRC32 so far, before its final XOR */
-    uint32_t any;        /**< every sample ORed: 0 while all are */
-    uint64_t frames_total; /**< the track's length in frames */
-    /** first frame CTDB's CRC covers, from 1 */
-    uint64_t ctdb_from, ctdb_to; /**< and the last */
-    uint32_t ctdb_crc;   /**< its CRC32 so far, before its final XOR */
-    /** frames are left out of ctdb_crc; else ctdb_crc32 is crc32 */
-    bool ctdb_trimmed;
-} madrip_checksum;
+typedef struct madrip_checksum madrip_checksum;
 
 /** A track's checksums: madrip_checksum_result(). */
 typedef struct madrip_checksums {
@@ -125,16 +111,20 @@ typedef struct madrip_checksums {
 } madrip_checksums;
 
 /**
- * Start a track of @p frames stereo frames.  @p first and @p last say
- * whether it is the disc's first or last audio track (both for a
- * one-track disc).
+ * Checksums for a track of @p frames stereo frames.  @p first and
+ * @p last say whether it is the disc's first or last audio track (both
+ * for a one-track disc).
+ * @return the checksums, which madrip_checksum_free() frees, or NULL:
+ *   why in @p err (MADRIP_ERR_NO_MEMORY).
  */
-MADRIP_API void madrip_checksum_init(madrip_checksum *c, uint64_t frames,
-                                     bool first, bool last);
+MADRIP_API madrip_checksum *madrip_checksum_new(uint64_t frames, bool first,
+                                                bool last, madrip_error *err);
+/** Free @p c; NULL does nothing. */
+MADRIP_API void madrip_checksum_free(madrip_checksum *c);
 /**
  * Leave the first @p skip_start and last @p skip_end frames of the track
- * out of the CTDB CRC (madrip_ctdb_track_window() gives them).  After
- * madrip_checksum_init(), before the first sample.
+ * out of the CTDB CRC (madrip_ctdb_track_window() gives them).  Before
+ * the first sample.
  */
 MADRIP_API void madrip_checksum_set_ctdb(madrip_checksum *c,
                                          uint64_t skip_start,
@@ -152,30 +142,24 @@ MADRIP_API void madrip_checksum_result(const madrip_checksum *c,
 /* De-emphasis                                                         */
 /* ------------------------------------------------------------------ */
 
-/** Frames the de-emphasis filter passes on at once. */
-#define MADRIP_DEEMPHASIS_CHUNK 4096
-
 /**
  * CD de-emphasis: the inverse of the 50/15 us pre-emphasis some discs
  * were mastered with (the TOC's and the Q sub-channel's flag), as a
  * biquad within 0.01 dB of it from 20 Hz to 20 kHz.  A madrip_pcm_sink
  * that passes the filtered samples, rounded and kept within 16 bits, to
- * @c next.  Start one for each track: a filter's state is its track's.
+ * its next sink.  One for each track: a filter's state is its track's.
  */
-typedef struct madrip_deemphasis {
-    /* Internal state: use the functions. */
-    double x[2][2]; /**< each channel's last two inputs */
-    double y[2][2]; /**< and its last two outputs */
-    madrip_pcm_sink next;    /**< where the filtered samples go */
-    void *next_data; /**< what next is called with */
-    /** the filtered samples, passed to next */
-    int16_t out[MADRIP_DEEMPHASIS_CHUNK * MADRIP_CHANNELS];
-} madrip_deemphasis;
+typedef struct madrip_deemphasis madrip_deemphasis;
 
-/** Start a filter, which passes its samples to @p next with
- * @p next_data. */
-MADRIP_API void madrip_deemphasis_init(madrip_deemphasis *d,
-                                       madrip_pcm_sink next, void *next_data);
+/**
+ * A filter, which passes its samples to @p next with @p next_data.
+ * @return the filter, which madrip_deemphasis_free() frees, or NULL: why
+ *   in @p err (MADRIP_ERR_NO_MEMORY).
+ */
+MADRIP_API madrip_deemphasis *
+madrip_deemphasis_new(madrip_pcm_sink next, void *next_data, madrip_error *err);
+/** Free @p d; NULL does nothing. */
+MADRIP_API void madrip_deemphasis_free(madrip_deemphasis *d);
 /** A madrip_pcm_sink: pass it the filter as its callback data.
  * It returns what @c next returns, when not 0. */
 MADRIP_API int madrip_deemphasis_sink(void *d, const int16_t *samples,

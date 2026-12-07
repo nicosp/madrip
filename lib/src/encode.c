@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "encoder.h"
+#include "pcm_private.h"
 #include <madrip/core.h>
 #include <madrip/tags.h>
 #include <madrip/encode.h>
@@ -384,7 +385,7 @@ void madrip_tee_init(madrip_tee *tee)
 
 bool madrip_tee_add(madrip_tee *tee, madrip_pcm_sink sink, void *sink_data)
 {
-    if (!tee || !sink || tee->count >= MADRIP_TEE_MAX)
+    if (!tee || !sink || tee->count >= TEE_MAX)
         return false;
     tee->sinks[tee->count].sink = sink;
     tee->sinks[tee->count].sink_data = sink_data;

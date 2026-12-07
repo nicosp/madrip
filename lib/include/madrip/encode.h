@@ -155,33 +155,6 @@ MADRIP_API madrip_status madrip_writer_finish(madrip_writer *writer,
 /** Stop, delete the files written, and free the writer. */
 MADRIP_API void madrip_writer_abort(madrip_writer *writer);
 
-/* ------------------------------------------------------------------ */
-/* Sending the audio to several sinks                                  */
-/* ------------------------------------------------------------------ */
-
-/** The most sinks a tee holds. */
-#define MADRIP_TEE_MAX 8
-
-/** Several sinks fed the same audio, in order.  The first to fail stops
- * the read. */
-typedef struct madrip_tee {
-    size_t count; /**< Sinks added. */
-    /** The sinks, in order, each with what it is called with. */
-    struct {
-        madrip_pcm_sink sink;
-        void *sink_data;
-    } sinks[MADRIP_TEE_MAX];
-} madrip_tee;
-
-/** An empty tee, to add sinks to (as one zeroed, `= {0}`, is). */
-MADRIP_API void madrip_tee_init(madrip_tee *tee);
-/** Add a sink, called with @p sink_data; false when the tee is full. */
-MADRIP_API bool madrip_tee_add(madrip_tee *tee, madrip_pcm_sink sink,
-                               void *sink_data);
-/** A madrip_pcm_sink: pass it the tee as its callback data. */
-MADRIP_API int madrip_tee_sink(void *tee, const int16_t *samples,
-                               size_t frames);
-
 #ifdef __cplusplus
 }
 #endif

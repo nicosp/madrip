@@ -11,9 +11,11 @@
  * track the final 5 * 588, which drives with an offset cannot read.
  */
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "internal.h"
+#include "pcm_private.h"
 #include <madrip/core.h>
 #include <madrip/analysis.h>
 
@@ -87,6 +89,24 @@ void madrip_checksum_init(madrip_checksum *c, uint64_t frames, bool first,
     c->ctdb_to = frames;
     c->ctdb_crc = 0xFFFFFFFFu;
     c->frames_total = frames;
+}
+
+madrip_checksum *madrip_checksum_new(uint64_t frames, bool first, bool last,
+                                     madrip_error *err)
+{
+    madrip_checksum *c = malloc(sizeof(*c));
+    if (!c) {
+        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return NULL;
+    }
+    madrip_checksum_init(c, frames, first, last);
+    madrip_clear_error(err);
+    return c;
+}
+
+void madrip_checksum_free(madrip_checksum *c)
+{
+    free(c);
 }
 
 void madrip_checksum_set_ctdb(madrip_checksum *c, uint64_t skip_start,

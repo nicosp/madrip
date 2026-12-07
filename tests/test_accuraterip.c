@@ -110,6 +110,18 @@ static int checksum_sink(void *opaque, const int16_t *s, size_t frames)
     return madrip_checksum_sink(opaque, s, frames);
 }
 
+/* madrip_checksum_new(), which only fails out of memory: then stop. */
+static madrip_checksum *new_checksum(uint64_t frames, bool first, bool last)
+{
+    madrip_error err;
+    madrip_checksum *c = madrip_checksum_new(frames, first, last, &err);
+    if (!c) {
+        fprintf(stderr, "madrip_checksum_new: %s\n", err.message);
+        exit(1);
+    }
+    return c;
+}
+
 static void test_verify(madrip_drive *drive, const madrip_toc *toc)
 {
     madrip_error err;
@@ -122,16 +134,17 @@ static void test_verify(madrip_drive *drive, const madrip_toc *toc)
     CHECK(madrip_accuraterip_pressings(db) == 3);
 
     for (int t = 1; t <= 3; t++) {
-        madrip_checksum c;
         const madrip_track *tr = madrip_toc_track(toc, t);
-        madrip_checksum_init(&c, (uint64_t)tr->length * 588, t == 1, t == 3);
+        madrip_checksum *c =
+            new_checksum((uint64_t)tr->length * 588, t == 1, t == 3);
         madrip_read_options o;
         madrip_read_options_init(&o);
         o.sink = checksum_sink;
-        o.sink_data = &c;
+        o.sink_data = c;
         CHECK_OK(madrip_read_track(drive, toc, t, &o, &err), err);
         madrip_checksums sums;
-        madrip_checksum_result(&c, &sums);
+        madrip_checksum_result(c, &sums);
+        madrip_checksum_free(c);
 
         madrip_ar_result r;
         madrip_accuraterip_verify(db, t, &sums, &r);
@@ -201,15 +214,16 @@ static void test_detect(madrip_drive *drive, const madrip_toc *toc)
             CHECK(c[1].offset == shifts[k] - 600 && c[1].confidence == 10);
 
         /* Corrected by what was found, the rip matches. */
-        madrip_checksum ck;
         const madrip_track *t2 = madrip_toc_track(toc, 2);
-        madrip_checksum_init(&ck, (uint64_t)t2->length * 588, false, false);
+        madrip_checksum *ck =
+            new_checksum((uint64_t)t2->length * 588, false, false);
         o.offset = (int32_t)shifts[k];
         o.sink = checksum_sink;
-        o.sink_data = &ck;
+        o.sink_data = ck;
         CHECK_OK(madrip_read_track(drive, toc, 2, &o, &err), err);
         madrip_checksums sums;
-        madrip_checksum_result(&ck, &sums);
+        madrip_checksum_result(ck, &sums);
+        madrip_checksum_free(ck);
         madrip_ar_result r;
         madrip_accuraterip_verify(db, 2, &sums, &r);
         CHECK(r.accurate && r.confidence == 20);
@@ -325,16 +339,17 @@ static void test_ctdb(void)
     int16_t samples[2 * 30];
     for (int i = 0; i < 60; i++)
         samples[i] = (int16_t)(i * 997 - 20000);
-    madrip_checksum c, middle;
     madrip_checksums cs, ms;
-    madrip_checksum_init(&c, 30, false, false);
-    madrip_checksum_set_ctdb(&c, 3, 5);
-    madrip_checksum_sink(&c, samples, 10);
-    madrip_checksum_sink(&c, samples + 20, 20);
-    madrip_checksum_result(&c, &cs);
-    madrip_checksum_init(&middle, 22, false, false);
-    madrip_checksum_sink(&middle, samples + 6, 22);
-    madrip_checksum_result(&middle, &ms);
+    madrip_checksum *c = new_checksum(30, false, false);
+    madrip_checksum_set_ctdb(c, 3, 5);
+    madrip_checksum_sink(c, samples, 10);
+    madrip_checksum_sink(c, samples + 20, 20);
+    madrip_checksum_result(c, &cs);
+    madrip_checksum_free(c);
+    madrip_checksum *middle = new_checksum(22, false, false);
+    madrip_checksum_sink(middle, samples + 6, 22);
+    madrip_checksum_result(middle, &ms);
+    madrip_checksum_free(middle);
     CHECK(cs.ctdb_crc32 == ms.crc32 && ms.ctdb_crc32 == ms.crc32);
     CHECK(cs.ctdb_crc32 != cs.crc32);
 
