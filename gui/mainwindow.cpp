@@ -577,7 +577,12 @@ void MainWindow::showDestination()
                 });
         statusBar()->addPermanentWidget(destination_);
     }
-    QString dir = RipWorker::ripDirectory(settings_);
+    /* Here, on the window's thread: the worker takes its rip options'. */
+    const char *expanded = nullptr;
+    madrip_error err;
+    madrip_settings_get_path(settings_, "output", "directory", &expanded,
+                             &err);
+    QString dir = RipWorker::ripDirectory(settings_, expanded);
     QString shown = QDir::toNativeSeparators(dir);
     /* ~ for the home folder where that is how it is written; Windows
      * gives the whole path. */
@@ -993,13 +998,12 @@ void MainWindow::refreshDrives()
         (drives_->findData(lastDrive_) >= 0 ||
          QFileInfo(lastDrive_).isFile()))
         current = lastDrive_;
-    char *configured = nullptr;
+    const char *configured = nullptr;
     if (current.isEmpty() &&
         madrip_settings_get_path(settings_, "drive", "device", &configured,
                                  &err) == MADRIP_OK &&
         configured)
         current = QString::fromUtf8(configured);
-    madrip_app_free(configured);
     if (!current.isEmpty() && drives_->findData(current) < 0)
         drives_->addItem(QFileInfo(current).isFile()
                              ? QFileInfo(current).fileName()

@@ -152,12 +152,17 @@ MADRIP_APP_API long madrip_settings_get_int(const madrip_settings *settings,
                                             const char *section,
                                             const char *key, long fallback);
 
-/** A path's value, "~/" made the home directory (madrip_app_free() frees it);
- * *path is NULL where there is none, an empty value ("device =")
- * included. */
-MADRIP_APP_API madrip_status madrip_settings_get_path(
-    const madrip_settings *settings, const char *section, const char *key,
-    char **path, madrip_error *err);
+/** A path's value, "~/" made the home directory, in *@p path: the
+ * settings', valid until the next madrip_settings_get_path() of the same
+ * @p section and @p key, or madrip_settings_free().  NULL where there is
+ * none, an empty value ("device =") included.  Errors:
+ * MADRIP_ERR_UNSUPPORTED for "~/" without a home directory,
+ * MADRIP_ERR_NO_MEMORY. */
+MADRIP_APP_API madrip_status madrip_settings_get_path(madrip_settings *settings,
+                                                      const char *section,
+                                                      const char *key,
+                                                      const char **path,
+                                                      madrip_error *err);
 
 /** Give @p output its format's options: the file's [format.NAME], then
  * the overrides. */

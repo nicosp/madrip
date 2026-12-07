@@ -129,11 +129,19 @@ int main(void)
               ro.verify[1] == MADRIP_VERIFY_ACCURATERIP);
         CHECK(ro.speed == 8 && ro.paranoia_speed == MADRIP_SPEED_MAX);
     }
-    char *path = NULL;
+    const char *path = NULL;
     CHECK_OK(madrip_settings_get_path(s, "drive", "device", &path, &err),
              err);
     CHECK(path && path[0] != '~' && strstr(path, "/disc.cue"));
-    madrip_app_free(path);
+    /* Another key's leaves it be; the same key's again is the same. */
+    const char *other = NULL, *again = NULL;
+    CHECK_OK(madrip_settings_get_path(s, "output", "directory", &other, &err),
+             err);
+    CHECK(path && strstr(path, "/disc.cue"));
+    CHECK_OK(madrip_settings_get_path(s, "drive", "device", &again, &err), err);
+    CHECK(again && strstr(again, "/disc.cue"));
+    CHECK(madrip_settings_get_path(s, "drive", "device", NULL, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
     CHECK_OK(madrip_settings_get_path(s, "accuraterip", "server", &path,
                                       &err),
              err);
@@ -144,7 +152,6 @@ int main(void)
     CHECK_OK(madrip_settings_get_path(s, "drive", "device", &path, &err),
              err);
     CHECK(path == NULL);
-    madrip_app_free(path);
 
     /* Overrides over the file, checked as it is. */
     CHECK_OK(madrip_settings_override(s, ctx, "drive", "retries", "7", &err),

@@ -934,8 +934,15 @@ void TestGui::windowState()
         QCOMPARE(madrip_settings_override(home, hctx, "output", "directory",
                                           "~/Rips", &herr),
                  MADRIP_OK);
-        QCOMPARE(RipWorker::ripDirectory(home),
+        const char *expanded = nullptr;
+        QCOMPARE(madrip_settings_get_path(home, "output", "directory",
+                                          &expanded, &herr),
+                 MADRIP_OK);
+        QCOMPARE(RipWorker::ripDirectory(home, expanded),
                  QDir::homePath() + QStringLiteral("/Rips"));
+        /* Not expanded: as written, relative to here. */
+        QCOMPARE(RipWorker::ripDirectory(home, nullptr),
+                 QDir::current().absoluteFilePath(QStringLiteral("~/Rips")));
         madrip_settings_free(home);
         madrip_ctx_free(hctx);
         /* No directory set: the Music folder. */

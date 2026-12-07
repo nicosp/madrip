@@ -30,6 +30,11 @@ struct madrip_settings {
     madrip_tags *tags;        /* the file's [tags] under them, or NULL */
     /* What madrip_settings_rip_options() points to. */
     char *device, *directory;
+    /* madrip_settings_get_path()'s, the last for each section and key. */
+    struct expanded {
+        char *section, *key, *value;
+    } *paths;
+    size_t path_count;
     char *format_options, *provider_options, *drive_options;
 };
 
@@ -62,6 +67,12 @@ void madrip_settings_free(madrip_settings *s)
     free(s->provider_options);
     free(s->drive_options);
     free(s->path);
+    for (size_t i = 0; i < s->path_count; i++) {
+        free(s->paths[i].section);
+        free(s->paths[i].key);
+        free(s->paths[i].value);
+    }
+    free(s->paths);
     free(s);
 }
 
@@ -299,13 +310,11 @@ long madrip_settings_get_int(const madrip_settings *s, const char *section,
     return v && app_parse_int(v, LONG_MIN, LONG_MAX, &n) ? n : fallback;
 }
 
-madrip_status madrip_settings_get_path(const madrip_settings *s,
-                                       const char *section, const char *key,
-                                       char **path, madrip_error *err)
+/* A path's value, "~/" expanded, in *@path (malloc'd; NULL for none). */
+static madrip_status expanded_path(const madrip_settings *s,
+                                   const char *section, const char *key,
+                                   char **path, madrip_error *err)
 {
-    if (!path)
-        return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                         "nowhere to put the path");
     *path = NULL;
     const char *v = madrip_settings_get(s, section, key, NULL);
     if (!v || !*v) {
@@ -313,6 +322,58 @@ madrip_status madrip_settings_get_path(const madrip_settings *s,
         return MADRIP_OK;
     }
     return madrip_config_expand_path(v, path, err);
+}
+
+/* @s's slot for @section and @key's expanded path, made if need be. */
+static struct expanded *path_slot(madrip_settings *s, const char *section,
+                                  const char *key)
+{
+    for (size_t i = 0; i < s->path_count; i++)
+        if (strcmp(s->paths[i].section, section) == 0 &&
+            strcmp(s->paths[i].key, key) == 0)
+            return &s->paths[i];
+    struct expanded *more =
+        realloc(s->paths, (s->path_count + 1) * sizeof(*more));
+    if (!more)
+        return NULL;
+    s->paths = more;
+    struct expanded *e = &more[s->path_count];
+    e->section = app_strdup(section);
+    e->key = app_strdup(key);
+    e->value = NULL;
+    if (!e->section || !e->key) {
+        free(e->section);
+        free(e->key);
+        return NULL;
+    }
+    s->path_count++;
+    return e;
+}
+
+madrip_status madrip_settings_get_path(madrip_settings *s, const char *section,
+                                       const char *key, const char **path,
+                                       madrip_error *err)
+{
+    if (!path)
+        return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                         "nowhere to put the path");
+    *path = NULL;
+    if (!s || !section || !key)
+        return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                         "no settings, section or key");
+    char *value;
+    madrip_status st = expanded_path(s, section, key, &value, err);
+    if (st != MADRIP_OK || !value)
+        return st;
+    struct expanded *e = path_slot(s, section, key);
+    if (!e) {
+        free(value);
+        return app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    }
+    free(e->value);
+    e->value = value;
+    *path = value;
+    return MADRIP_OK;
 }
 
 /* Each option of @section, the file's then the overrides', to @set. */
@@ -549,10 +610,10 @@ static madrip_status rip_options(madrip_settings *s, madrip_rip_options *o,
     free(s->drive_options);
     s->device = s->directory = NULL;
     s->format_options = s->provider_options = s->drive_options = NULL;
-    if ((st = madrip_settings_get_path(s, "drive", "device", &s->device,
-                                       err)) != MADRIP_OK ||
-        (st = madrip_settings_get_path(s, "output", "directory",
-                                       &s->directory, err)) != MADRIP_OK)
+    if ((st = expanded_path(s, "drive", "device", &s->device, err)) !=
+            MADRIP_OK ||
+        (st = expanded_path(s, "output", "directory", &s->directory, err)) !=
+            MADRIP_OK)
         return st;
     o->device = s->device;
     o->directory = s->directory;

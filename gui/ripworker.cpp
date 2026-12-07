@@ -233,7 +233,9 @@ void RipWorker::readDisc(const QString &device)
     stop_ = false;
     madrip_error err;
     madrip_status st = madrip_settings_rip_options(settings_, &options_, &err);
-    directory_ = ripDirectory(settings_).toUtf8();
+    directory_ = ripDirectory(settings_, st == MADRIP_OK ? options_.directory
+                                                         : nullptr)
+                     .toUtf8();
     options_.directory = directory_.constData();
     /* The window's choice of drive over the settings'; kept as long as
      * the session, which holds the options. */
@@ -332,7 +334,8 @@ void RipWorker::search(const QString &artist, const QString &title)
                                                  : QString::fromUtf8(err.message));
 }
 
-QString RipWorker::ripDirectory(const madrip_settings *settings)
+QString RipWorker::ripDirectory(const madrip_settings *settings,
+                                const char *expanded)
 {
     madrip_setting_source source;
     const char *set = madrip_settings_get(settings, "output", "directory",
@@ -344,14 +347,7 @@ QString RipWorker::ripDirectory(const madrip_settings *settings)
     }
     /* As the command line takes it: "~/" the home directory; relative,
      * to the directory the window was started in. */
-    char *path = nullptr;
-    madrip_error err;
-    QString dir = madrip_settings_get_path(settings, "output", "directory",
-                                           &path, &err) == MADRIP_OK && path
-                      ? QString::fromUtf8(path)
-                      : QString::fromUtf8(set);
-    madrip_app_free(path);
-    return QDir(dir).absolutePath();
+    return QDir(QString::fromUtf8(expanded ? expanded : set)).absolutePath();
 }
 
 void RipWorker::reconfigure()
@@ -363,7 +359,9 @@ void RipWorker::reconfigure()
     madrip_status st = madrip_settings_rip_options(settings_, &o, &err);
     if (!device_.isEmpty())
         o.device = device_.constData();
-    QByteArray directory = ripDirectory(settings_).toUtf8();
+    QByteArray directory =
+        ripDirectory(settings_, st == MADRIP_OK ? o.directory : nullptr)
+            .toUtf8();
     o.directory = directory.constData();
     if (st == MADRIP_OK)
         st = madrip_rip_set_options(rip_, &o, &err);

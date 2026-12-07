@@ -133,7 +133,6 @@ struct options {
     const char *config_path;            /* --config FILE */
     bool no_config;                     /* --no-config */
     madrip_settings *rip_settings;
-    char *owned[2]; /* its device and output, expanded (madrip_app_free()) */
 };
 
 static volatile sig_atomic_t interrupted;
@@ -1809,19 +1808,17 @@ static char *config_to_read(const struct options *o,
     return copy;
 }
 
-/* A path setting, "~/" expanded, kept in o->owned[@slot]. */
-static const char *setting_path(struct options *o, size_t slot,
-                                const char *section, const char *key)
+/* A path setting, "~/" expanded: the settings'. */
+static const char *setting_path(struct options *o, const char *section,
+                                const char *key)
 {
     madrip_error err;
-    char *path = NULL;
+    const char *path = NULL;
     if (madrip_settings_get_path(o->rip_settings, section, key, &path, &err) !=
         MADRIP_OK) {
         fprintf(stderr, "madrip: %s\n", err.message);
         return madrip_settings_get(o->rip_settings, section, key, NULL);
     }
-    madrip_app_free(o->owned[slot]);
-    o->owned[slot] = path;
     return path;
 }
 
@@ -1958,7 +1955,7 @@ static int load_settings(struct options *o)
     const madrip_settings *st = o->rip_settings;
     madrip_setting_source source;
     char word[16];
-    o->device = setting_path(o, 0, "drive", "device");
+    o->device = setting_path(o, "drive", "device");
     o->offset = madrip_settings_get(st, "drive", "offset", NULL);
     o->verify_methods = madrip_settings_get(st, "verify", "methods", NULL);
     o->ctdb_server = madrip_settings_get(st, "ctdb", "server", NULL);
@@ -1967,7 +1964,7 @@ static int load_settings(struct options *o)
     if (level)
         parse_level(lowered(level, word, sizeof(word)), &o->paranoia);
     o->retries = (int)madrip_settings_get_int(st, "drive", "retries", 20);
-    o->output = setting_path(o, 1, "output", "directory");
+    o->output = setting_path(o, "output", "directory");
     o->formats = madrip_settings_get(st, "output", "format", NULL);
     o->naming = madrip_settings_get(st, "output", "naming", NULL);
     o->album_naming = madrip_settings_get(st, "output", "album-naming", NULL);
@@ -2484,8 +2481,6 @@ int main(int argc, char **argv)
     int ret = run(argc, argv, &o);
     madrip_tags_free(o.tags);
     madrip_settings_free(o.rip_settings);
-    for (size_t i = 0; i < sizeof(o.owned) / sizeof(o.owned[0]); i++)
-        madrip_app_free(o.owned[i]);
     madrip_ctx_free(o.ctx);
     return ret;
 }

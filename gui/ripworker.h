@@ -84,16 +84,22 @@ class RipWorker : public QObject
     Q_OBJECT
 
 public:
-    /* Where rips go: the settings' output.directory, or, where they leave
-     * it at its default (the current directory, which means nothing to a
-     * window opened from a menu), the user's Music folder. */
-    static QString ripDirectory(const madrip_settings *settings);
+  /* Where rips go: the settings' output.directory, or, where they leave
+   * it at its default (the current directory, which means nothing to a
+   * window opened from a menu), the user's Music folder.  @expanded:
+   * output.directory with "~/" expanded (madrip_settings_get_path()'s,
+   * or madrip_rip_options.directory), NULL to take it as written. */
+  static QString ripDirectory(const madrip_settings *settings,
+                              const char *expanded);
 
-    RipWorker(madrip_ctx *ctx, madrip_settings *settings);
-    ~RipWorker() override;
+  RipWorker(madrip_ctx *ctx, madrip_settings *settings);
+  ~RipWorker() override;
 
-    /* Stop what runs, at its next check. */
-    void cancel() { stop_ = true; }
+  /* Stop what runs, at its next check. */
+  void cancel()
+  {
+      stop_ = true;
+  }
 
 public slots:
     /* A new session on @device (empty: the default drive), its TOC and
