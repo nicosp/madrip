@@ -1,9 +1,10 @@
-# libcdio's export-macros branch (its Meson build, libcdio-C#138, and
-# exported symbols marked in the headers), pinned: a commit, so that a
-# build is the same whenever it is made.  Update with the Flatpak's.
+# libcdio's export-macros branch (main, which has the Meson build since
+# libcdio-C#138, with the exported symbols marked in the headers),
+# pinned: a commit, so that a build is the same whenever it is made.
+# Update with the Flatpak's.
 [wrap-git]
 url = https://github.com/libcdio/libcdio-C.git
-revision = cefbc04b58df1d6838e498082b674b948dc40f01
+revision = cbbf6eb57419f44e034d2bb109bafecb7f32ba15
 depth = 1
 
 [provide]
