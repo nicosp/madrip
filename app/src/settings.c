@@ -551,8 +551,6 @@ static madrip_status rip_options(madrip_settings *s, madrip_rip_options *o,
                              "number", v);
         o->offset = (int32_t)n;
     }
-    o->drive_offset = drive_offset;
-    o->drive_max_read = drive_max_read;
     v = madrip_settings_get(s, "drive", "paranoia", NULL);
     o->paranoia = !v                       ? -1
                   : same_word(v, "off")    ? MADRIP_PARANOIA_OFF
@@ -592,9 +590,6 @@ static madrip_status rip_options(madrip_settings *s, madrip_rip_options *o,
     }
 
     o->formats = madrip_settings_get(s, "output", "format", NULL);
-    o->configure_output = configure_output;
-    o->configure_provider = configure_provider;
-    o->configure_opaque = s;
     if (!(s->format_settings = describe_formats(s, o->formats)))
         return app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     o->format_settings = s->format_settings;
@@ -646,6 +641,19 @@ static madrip_status rip_options(madrip_settings *s, madrip_rip_options *o,
     v = madrip_settings_get(s, "cover", "server", NULL);
     o->cover_art_server = v && *v ? v : NULL;
     return MADRIP_OK;
+}
+
+void madrip_settings_rip_callbacks(madrip_settings *s, madrip_rip_callbacks *cb)
+{
+    if (!s || !cb ||
+        cb->size < offsetof(madrip_rip_callbacks, drive_max_read) +
+                       sizeof(cb->drive_max_read))
+        return;
+    cb->configure_opaque = s;
+    cb->configure_output = configure_output;
+    cb->configure_provider = configure_provider;
+    cb->drive_offset = drive_offset;
+    cb->drive_max_read = drive_max_read;
 }
 
 madrip_status madrip_settings_rip_options_sized(madrip_settings *s,

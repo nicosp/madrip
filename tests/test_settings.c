@@ -269,10 +269,14 @@ int main(void)
                        "\n[drive.Optiarc_DVD_RW_AD-7740H]\noffset = 48\n"));
 
         /* A rip takes it, for that drive, and auto is none. */
-        madrip_rip_options o;
+        madrip_rip_options ro;
         int32_t offset = 0;
-        CHECK_OK(madrip_settings_rip_options(d, &o, &err), err);
-        CHECK(o.offset_auto && o.drive_offset);
+        CHECK_OK(madrip_settings_rip_options(d, &ro, &err), err);
+        CHECK(ro.offset_auto);
+        madrip_rip_callbacks o;
+        madrip_rip_callbacks_init(&o);
+        madrip_settings_rip_callbacks(d, &o);
+        CHECK(o.drive_offset && o.configure_opaque == d);
         CHECK(o.drive_offset &&
               o.drive_offset(o.configure_opaque, &info, &offset) &&
               offset == 48);

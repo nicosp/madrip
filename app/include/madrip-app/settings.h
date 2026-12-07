@@ -78,10 +78,10 @@ MADRIP_APP_API const char *madrip_settings_path(
  * The section of @p drive's own settings, in @p section: "drive." and its
  * vendor and model, what a section's name may not hold made one '_':
  * "drive.Optiarc_DVD_RW_AD-7740H".  [drive.MODEL] offset is the drive's
- * read offset, over AccurateRip's list (madrip_rip_options.drive_offset,
- * which madrip_settings_rip_options() sets).  [drive.MODEL] max-read is
+ * read offset, over AccurateRip's list (madrip_rip_callbacks.drive_offset,
+ * which madrip_settings_rip_callbacks() sets).  [drive.MODEL] max-read is
  * the most sectors it is asked for in one read
- * (madrip_rip_options.drive_max_read, likewise).  False if the drive
+ * (madrip_rip_callbacks.drive_max_read, likewise).  False if the drive
  * gives neither vendor nor model, or @p size is too small.
  */
 MADRIP_APP_API bool
@@ -90,7 +90,7 @@ madrip_settings_drive_section(const madrip_drive_info *drive, char *section,
 
 /**
  * Set @p drive up as its own section says, for reads outside a rip
- * (which madrip_settings_rip_options() sets up): its max-read.  Nothing
+ * (which madrip_settings_rip_callbacks() sets up): its max-read.  Nothing
  * for a disc image, or a drive without a section.
  */
 MADRIP_APP_API void madrip_settings_drive_setup(const madrip_settings *settings,
@@ -200,6 +200,18 @@ MADRIP_APP_API madrip_status madrip_settings_rip_options_sized(
 #define madrip_settings_rip_options(settings, options, err)                    \
     madrip_settings_rip_options_sized((settings), (options),                   \
                                       sizeof *(options), (err))
+
+/**
+ * Set @p callbacks' settings callbacks from the settings: each format's
+ * and provider's options (madrip_settings_apply_output(),
+ * madrip_settings_apply_provider()), and the drive's own offset and
+ * max-read ([drive.MODEL]), with @p settings as their configure_opaque.
+ * The caller's own callbacks (progress, messages...) are left as they
+ * are.  @p settings must outlast the rip.
+ */
+MADRIP_APP_API void
+madrip_settings_rip_callbacks(madrip_settings *settings,
+                              madrip_rip_callbacks *callbacks);
 
 #ifdef __cplusplus
 }

@@ -282,6 +282,33 @@ typedef struct madrip_rip_callbacks {
     void (*message)(void *opaque, madrip_log_level level, const char *text);
     /** A track is done: read, written, tagged and checked. */
     void (*track_done)(void *opaque, const madrip_rip_track *track);
+
+    /* Settings: how the formats, providers and drive are set up.  They
+     * are given configure_opaque, not opaque, so that what keeps the
+     * settings (libmadrip-app's madrip_settings_rip_callbacks()) can set
+     * them apart from the callbacks above. */
+    void *configure_opaque;
+    /** Called with each format's output to set its options; NULL for
+     * the defaults.  Its error stops madrip_rip_new(). */
+    madrip_status (*configure_output)(void *opaque, madrip_output *output,
+                                      madrip_error *err);
+    /** Called with each provider before it is asked, to set its options;
+     * NULL for the defaults. */
+    madrip_status (*configure_provider)(void *opaque, madrip_provider *provider,
+                                        madrip_error *err);
+    /** With madrip_rip_options.offset_auto, the drive's own read offset,
+     * before AccurateRip's list is asked: true and *@p offset if the
+     * caller knows one for @p drive (libmadrip-app: its [drive.MODEL]
+     * section).  NULL: none known. */
+    bool (*drive_offset)(void *opaque, const madrip_drive_info *drive,
+                         int32_t *offset);
+    /** The most sectors a read of @p drive asks for at a time
+     * (madrip_drive_set_max_read()): true and *@p sectors if the caller
+     * knows one, for a drive that fails or hangs on madrip's default
+     * (libmadrip-app: its [drive.MODEL] section's max-read).  Called when
+     * the disc is opened; NULL: none known. */
+    bool (*drive_max_read)(void *opaque, const madrip_drive_info *drive,
+                           int *sectors);
 } madrip_rip_callbacks;
 
 /**
@@ -307,23 +334,11 @@ typedef struct madrip_rip_options {
 
     /* The drive. */
     const char *device;  /**< NULL or "": the default drive */
-    /** The drive's own offset, from drive_offset, else AccurateRip's
-     * list of drives, else found from the disc, else 0; 0 for images. */
+    /** The drive's own offset (madrip_rip_callbacks.drive_offset), else
+     * AccurateRip's list of drives, else found from the disc, else 0; 0
+     * for images. */
     bool offset_auto;
     int32_t offset;      /**< samples, without offset_auto */
-    /** With offset_auto, the drive's own read offset, before AccurateRip's
-     * list is asked: true and *@p offset if the caller knows one for
-     * @p drive (libmadrip-app: its [drive.MODEL] section).  Called with
-     * configure_opaque; NULL: none known. */
-    bool (*drive_offset)(void *opaque, const madrip_drive_info *drive,
-                         int32_t *offset);
-    /** The most sectors a read of @p drive asks for at a time
-     * (madrip_drive_set_max_read()): true and *@p sectors if the caller
-     * knows one, for a drive that fails or hangs on madrip's default
-     * (libmadrip-app: its [drive.MODEL] section's max-read).  Called with
-     * configure_opaque when the disc is opened; NULL: none known. */
-    bool (*drive_max_read)(void *opaque, const madrip_drive_info *drive,
-                           int *sectors);
     int paranoia;        /**< MADRIP_PARANOIA_*, or -1: full for drives,
                               off for images */
     int max_retries;     /**< 0: 20 */
@@ -344,12 +359,6 @@ typedef struct madrip_rip_options {
     /** Comma-separated: "flac,mp3"; NULL: flac if this build has it, else
      * wav. */
     const char *formats;
-    /** Called with each format's output to set its options; NULL for
-     * the defaults.  Its error stops madrip_rip_new(). */
-    madrip_status (*configure_output)(void *opaque, madrip_output *output,
-                                      madrip_error *err);
-    /** Passed to configure_output and configure_provider. */
-    void *configure_opaque;
     /** How the formats were set, for the log ("flac:compression-level=5,
      * ..."), or NULL. */
     const char *format_settings;
@@ -404,11 +413,6 @@ typedef struct madrip_rip_options {
     /** Leave out providers this build lacks instead of failing: for a
      * list nobody chose. */
     bool skip_unbuilt_providers;
-    /** Called with each provider before it is asked, to set its options;
-     * NULL for the defaults. */
-    madrip_status (*configure_provider)(void *opaque,
-                                        madrip_provider *provider,
-                                        madrip_error *err);
 
     /** Verification: the methods, in order, tried on each track until one
      * vouches for it; one is enough.  The databases are asked only if
@@ -594,7 +598,8 @@ typedef enum madrip_offset_from {
     MADRIP_OFFSET_FROM_NONE,
     MADRIP_OFFSET_FROM_IMAGE, /**< a disc image, which needs none */
     MADRIP_OFFSET_FROM_GIVEN, /**< the options' (offset_auto false) */
-    MADRIP_OFFSET_FROM_DRIVE, /**< the drive's own (drive_offset) */
+    /** The drive's own (madrip_rip_callbacks.drive_offset). */
+    MADRIP_OFFSET_FROM_DRIVE,
     MADRIP_OFFSET_FROM_LIST, /**< AccurateRip's list of drives */
     /** Found from this disc, which a caller may keep for the drive (it
      * was not in AccurateRip's list): most of its tracks agree. */

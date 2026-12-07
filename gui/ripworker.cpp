@@ -242,6 +242,7 @@ void RipWorker::readDisc(const QString &device)
         options_.device = device_.constData();
     madrip_rip_callbacks cb;
     madrip_rip_callbacks_init(&cb);
+    madrip_settings_rip_callbacks(settings_, &cb);
     cb.opaque = this;
     cb.progress = onProgress;
     cb.cancelled = onCancelled;

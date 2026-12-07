@@ -382,6 +382,24 @@ static bool rip_options_in(const madrip_rip_options *in,
     return true;
 }
 
+/* The caller's callbacks as this library has them; false for callbacks
+ * of a size no version has. */
+static bool rip_callbacks_in(const madrip_rip_callbacks *in,
+                             madrip_rip_callbacks *out)
+{
+    if (!madrip_sized_in(out, sizeof(*out), in, RIP_CALLBACKS_FIRST))
+        return false;
+    /* Added since. */
+    if (MADRIP_HAS_FIELD(in, drive_max_read)) {
+        out->configure_opaque = in->configure_opaque;
+        out->configure_output = in->configure_output;
+        out->configure_provider = in->configure_provider;
+        out->drive_offset = in->drive_offset;
+        out->drive_max_read = in->drive_max_read;
+    }
+    return true;
+}
+
 /* A test writes nothing: one file for the disc, and files kept from a
  * rip before, mean nothing to it. */
 static void test_options(madrip_rip_options *o)
@@ -468,10 +486,10 @@ static madrip_status setup_outputs(madrip_rip *r, madrip_error *err)
         if (!(r->outputs[r->output_count] = madrip_output_new(name, &e)))
             return madrip_error_forward(err, &e);
         r->output_count++;
-        if (o->configure_output &&
-            (st = o->configure_output(o->configure_opaque,
-                                      r->outputs[r->output_count - 1],
-                                      err)) != MADRIP_OK)
+        if (r->cb.configure_output &&
+            (st = r->cb.configure_output(r->cb.configure_opaque,
+                                         r->outputs[r->output_count - 1],
+                                         err)) != MADRIP_OK)
             return st;
         p = end ? end + 1 : NULL; /* "wav," ends in an empty one */
     }
@@ -516,9 +534,7 @@ madrip_rip *madrip_rip_new(madrip_ctx *ctx, const madrip_rip_options *caller,
         rip_options_in(caller, &own) ? &own : NULL;
     madrip_rip_callbacks cb;
     madrip_rip_callbacks_init(&cb);
-    if (!ctx || !options ||
-        (callbacks &&
-         !madrip_sized_in(&cb, sizeof(cb), callbacks, RIP_CALLBACKS_FIRST))) {
+    if (!ctx || !options || (callbacks && !rip_callbacks_in(callbacks, &cb))) {
         madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                          "no context or options, or options or callbacks of "
                          "a size madrip does not know");
@@ -611,6 +627,7 @@ madrip_status madrip_rip_set_options(madrip_rip *r,
     if (!t)
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     t->ctx = r->ctx;
+    t->cb = r->cb; /* configure_output */
     t->o = *options;
     t->o.device = r->o.device; /* the drive open */
     test_options(&t->o);
@@ -720,9 +737,9 @@ madrip_status madrip_rip_open(madrip_rip *r, madrip_error *err)
         return madrip_error_forward(err, &e);
     madrip_drive_info info;
     int most = 0;
-    if (r->o.drive_max_read &&
+    if (r->cb.drive_max_read &&
         madrip_drive_get_info(r->drive, &info, &e) == MADRIP_OK &&
-        r->o.drive_max_read(r->o.configure_opaque, &info, &most)) {
+        r->cb.drive_max_read(r->cb.configure_opaque, &info, &most)) {
         if (madrip_drive_set_max_read(r->drive, most, &e) == MADRIP_OK)
             say(r, MADRIP_LOG_INFO,
                 "reading at most %d sectors at a time (this drive's own "
@@ -795,8 +812,8 @@ static madrip_provider *provider_for(madrip_rip *r, const char *name,
     madrip_provider *provider = madrip_provider_new(r->ctx, name, err);
     if (!provider)
         return NULL;
-    if (r->o.configure_provider &&
-        r->o.configure_provider(r->o.configure_opaque, provider, err) !=
+    if (r->cb.configure_provider &&
+        r->cb.configure_provider(r->cb.configure_opaque, provider, err) !=
             MADRIP_OK) {
         madrip_provider_free(provider);
         return NULL;
@@ -1195,8 +1212,8 @@ static madrip_status resolve_offset(madrip_rip *r, madrip_error *err)
     bool known = madrip_drive_get_info(r->drive, &info, &e) == MADRIP_OK;
     /* The drive's own, as the caller keeps it. */
     int32_t own = 0;
-    if (known && r->o.drive_offset &&
-        r->o.drive_offset(r->o.configure_opaque, &info, &own) &&
+    if (known && r->cb.drive_offset &&
+        r->cb.drive_offset(r->cb.configure_opaque, &info, &own) &&
         own >= -MADRIP_MAX_OFFSET && own <= MADRIP_MAX_OFFSET) {
         r->offset = own;
         r->offset_from = MADRIP_OFFSET_FROM_DRIVE;

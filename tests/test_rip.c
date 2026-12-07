@@ -147,13 +147,11 @@ static void on_done(void *opaque, const madrip_rip_track *t)
     CHECK(t->exact && t->result == MADRIP_TRACK_UNVERIFIED);
 }
 
-static void options(madrip_rip_options *o, struct seen *s, const char *dir)
+static void options(madrip_rip_options *o, const char *dir)
 {
     madrip_rip_options_init(o);
     o->device = cue;
     o->formats = "pcm,wav";
-    o->configure_output = configure;
-    o->configure_opaque = s;
     o->directory = dir;
     o->naming = "%tracknumber%";
     o->providers = "cdtext";
@@ -200,7 +198,6 @@ static void test_options(madrip_ctx *ctx)
 {
     madrip_error err;
     madrip_rip_options o;
-    struct seen s = {0};
     madrip_rip *rip = NULL;
 
     madrip_rip_options_init(&o);
@@ -220,7 +217,7 @@ static void test_options(madrip_ctx *ctx)
         {"wav", NULL, NULL, true},
     };
     for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
-        options(&o, &s, "rip-work/bad");
+        options(&o, "rip-work/bad");
         o.formats = bad[i].formats;
         if (bad[i].naming)
             o.naming = bad[i].naming;
@@ -234,9 +231,11 @@ static void test_options(madrip_ctx *ctx)
         CHECK(rip == NULL);
     }
     /* The configure callback's error stops it. */
-    options(&o, &s, "rip-work/bad");
-    o.configure_output = refuse;
-    CHECK(!(rip = madrip_rip_new(ctx, &o, NULL, &err)) &&
+    options(&o, "rip-work/bad");
+    madrip_rip_callbacks cb;
+    madrip_rip_callbacks_init(&cb);
+    cb.configure_output = refuse;
+    CHECK(!(rip = madrip_rip_new(ctx, &o, &cb, &err)) &&
           err.status == MADRIP_ERR_INVALID_ARGUMENT);
     CHECK(strcmp(err.message, "no, thanks") == 0);
     /* Nothing is made before the rip runs. */
@@ -249,13 +248,12 @@ static void test_copied(madrip_ctx *ctx)
 {
     madrip_error err;
     madrip_rip_options o;
-    struct seen s = {0};
     char device[1024], dir[64], formats[16], naming[32];
     snprintf(device, sizeof(device), "%s", cue);
     snprintf(dir, sizeof(dir), "rip-work/copied");
     snprintf(formats, sizeof(formats), "pcm,wav");
     snprintf(naming, sizeof(naming), "%%tracknumber%%");
-    options(&o, &s, dir);
+    options(&o, dir);
     o.device = device;
     o.formats = formats;
     o.naming = naming;
@@ -281,9 +279,11 @@ static void test_some(madrip_ctx *ctx)
     madrip_error err;
     madrip_rip_options o;
     struct seen s = {0};
-    options(&o, &s, "rip-work/some");
+    options(&o, "rip-work/some");
     madrip_rip_callbacks cb;
     madrip_rip_callbacks_init(&cb);
+    cb.configure_opaque = &s;
+    cb.configure_output = configure;
     cb.opaque = &s;
     cb.progress = on_progress;
     cb.message = on_message;
@@ -347,7 +347,7 @@ static void test_whole(madrip_ctx *ctx)
     madrip_error err;
     madrip_rip_options o;
     struct seen s = {0};
-    options(&o, &s, "rip-work/whole");
+    options(&o, "rip-work/whole");
     o.formats = "pcm";
     o.replaygain = false;
     o.providers = "none";
@@ -399,7 +399,7 @@ static void test_kept(madrip_ctx *ctx)
     madrip_error err;
     madrip_rip_options o;
     struct seen s = {0};
-    options(&o, &s, "rip-work/whole");
+    options(&o, "rip-work/whole");
     o.formats = "pcm";
     o.providers = "none";
     o.overwrite = false;
@@ -514,16 +514,17 @@ static void test_max_read(madrip_ctx *ctx)
     for (size_t pass = 0; pass < sizeof(passes) / sizeof(passes[0]); pass++) {
         madrip_error err;
         madrip_rip_options o;
-        struct seen s = {0};
-        options(&o, &s, passes[pass].dir);
+        options(&o, passes[pass].dir);
         o.formats = "pcm";
         o.providers = "none";
         o.paranoia = MADRIP_PARANOIA_FULL;
         /* Paranoia's reads: re-read's log lists each track's reads. */
         o.secure_read = MADRIP_SECURE_PARANOIA;
-        o.drive_max_read = passes[pass].most;
+        madrip_rip_callbacks cb;
+        madrip_rip_callbacks_init(&cb);
+        cb.drive_max_read = passes[pass].most;
         madrip_rip *rip = NULL;
-        CHECK_NEW(rip, madrip_rip_new(ctx, &o, NULL, &err), err);
+        CHECK_NEW(rip, madrip_rip_new(ctx, &o, &cb, &err), err);
         if (!rip)
             return;
         CHECK_OK(madrip_rip_open(rip, &err), err);
@@ -554,7 +555,7 @@ static void test_cancel(madrip_ctx *ctx)
         madrip_error err;
         madrip_rip_options o;
         struct seen s = {0};
-        options(&o, &s, "rip-work/cancel");
+        options(&o, "rip-work/cancel");
         o.providers = "none";
         s.stop_after = 3;
         madrip_rip_callbacks cb;
@@ -604,8 +605,7 @@ static void test_sizes(madrip_ctx *ctx)
 {
     madrip_error err;
     madrip_rip_options o;
-    struct seen s = {0};
-    options(&o, &s, "rip-work/sizes");
+    options(&o, "rip-work/sizes");
     o.formats = "pcm";
     madrip_rip_callbacks cb;
     madrip_rip_callbacks_init(&cb);
@@ -693,8 +693,7 @@ static madrip_status rip_into(madrip_ctx *ctx, const char *dir)
 {
     madrip_error err;
     madrip_rip_options o;
-    struct seen s = {0};
-    options(&o, &s, dir);
+    options(&o, dir);
     o.formats = "pcm";
     madrip_rip *rip = NULL;
     CHECK_NEW(rip, madrip_rip_new(ctx, &o, NULL, &err), err);
@@ -731,8 +730,7 @@ static void test_edits(madrip_ctx *ctx)
 {
     madrip_error err;
     madrip_rip_options o;
-    struct seen s = {0};
-    options(&o, &s, "rip-work/edited");
+    options(&o, "rip-work/edited");
     o.formats = "pcm";
     o.naming = "%tracknumber%[ - %title%]";
     madrip_rip *rip = NULL;
@@ -783,8 +781,7 @@ static void test_set_options(madrip_ctx *ctx)
 {
     madrip_error err;
     madrip_rip_options o, o2, bad;
-    struct seen s = {0};
-    options(&o, &s, "rip-work/before");
+    options(&o, "rip-work/before");
     o.formats = "pcm";
     madrip_rip *rip = NULL;
     CHECK_NEW(rip, madrip_rip_new(ctx, &o, NULL, &err), err);
@@ -806,7 +803,7 @@ static void test_set_options(madrip_ctx *ctx)
     CHECK(madrip_rip_set_options(rip, &bad, &err) ==
           MADRIP_ERR_INVALID_ARGUMENT);
 
-    options(&o2, &s, "rip-work/after");
+    options(&o2, "rip-work/after");
     o2.formats = "wav";
     o2.naming = "%tracknumber%[ - %title%]";
     o2.device = "elsewhere.cue"; /* ignored: the drive is open */
@@ -841,7 +838,7 @@ static void test_verify_methods(madrip_ctx *ctx)
           MADRIP_ERR_INVALID_ARGUMENT);
     CHECK(strcmp(madrip_verify_method_name(MADRIP_VERIFY_CTDB), "ctdb") == 0);
 
-    options(&o, &s, "rip-work/verify-none");
+    options(&o, "rip-work/verify-none");
     o.formats = "pcm";
     o.providers = "none";
     s.progress_track = -1;

@@ -593,9 +593,10 @@ static int cmd_lookup(struct options *o)
     }
     /* Nothing is written: no format to set up. */
     ro.formats = "pcm";
-    ro.configure_output = NULL;
     madrip_rip_callbacks cb;
     madrip_rip_callbacks_init(&cb);
+    madrip_settings_rip_callbacks(o->rip_settings, &cb);
+    cb.configure_output = NULL;
     cb.opaque = o;
     cb.cancelled = rip_cancelled;
     cb.message = rip_message;
@@ -1443,7 +1444,6 @@ static int rip_disc(struct options *o, const char *device)
         /* Nothing is written: no format to set up. */
         ro.test = true;
         ro.formats = "pcm";
-        ro.configure_output = NULL;
     } else if (!check_format_options(o, ro.formats)) {
         return EXIT_USAGE;
     }
@@ -1451,6 +1451,9 @@ static int rip_disc(struct options *o, const char *device)
     struct report report = {o, !o->quiet && isatty(fileno(stderr)), 0, -1};
     madrip_rip_callbacks cb;
     madrip_rip_callbacks_init(&cb);
+    madrip_settings_rip_callbacks(o->rip_settings, &cb);
+    if (o->test)
+        cb.configure_output = NULL;
     cb.opaque = &report;
     cb.progress = rip_progress;
     cb.cancelled = rip_cancelled;
