@@ -77,7 +77,7 @@ static const char *cue;
 static unsigned char *disc; /* the image's audio */
 
 struct seen {
-    int configured, progress, done_tracks[8], done_count;
+    int progress, done_tracks[8], done_count;
     int progress_track;
     int32_t last_done, last_total;
     int backwards; /* progress that went back within a track */
@@ -87,25 +87,7 @@ struct seen {
     char infos[1024];
 };
 
-static madrip_status configure(void *opaque, madrip_output *output,
-                               madrip_error *err)
-{
-    struct seen *s = opaque;
-    (void)err;
-    CHECK(madrip_output_encoder(output) != NULL);
-    s->configured++;
-    return MADRIP_OK;
-}
-
-static madrip_status refuse(void *opaque, madrip_output *output,
-                            madrip_error *err)
-{
-    (void)opaque;
-    (void)output;
-    snprintf(err->message, sizeof(err->message), "no, thanks");
-    err->status = MADRIP_ERR_INVALID_ARGUMENT;
-    return MADRIP_ERR_INVALID_ARGUMENT;
-}
+static char *slurp_text(const char *path);
 
 static void on_progress(void *opaque, int track, int32_t done, int32_t total)
 {
@@ -231,14 +213,30 @@ static void test_options(madrip_ctx *ctx)
               err.status == MADRIP_ERR_INVALID_ARGUMENT);
         CHECK(rip == NULL);
     }
-    /* The configure callback's error stops it. */
+    /* A format's option it does not take stops it, as do lines that are
+     * not NAME.KEY=VALUE, whichever option they are in. */
     options(&o, "rip-work/bad");
-    madrip_rip_callbacks cb;
-    madrip_rip_callbacks_init(&cb);
-    cb.configure_output = refuse;
-    CHECK(!(rip = madrip_rip_new(ctx, &o, &cb, &err)) &&
+    o.format_options = "wav.loudness=11";
+    CHECK(!(rip = madrip_rip_new(ctx, &o, NULL, &err)) &&
           err.status == MADRIP_ERR_INVALID_ARGUMENT);
-    CHECK(strcmp(err.message, "no, thanks") == 0);
+    CHECK(strstr(err.message, "format_options wav.loudness: ") != NULL);
+    static const char *const garbled[] = {"wav", "wav.tags", ".tags=1",
+                                          "wav.=1", "wav=x.tags=1"};
+    for (size_t i = 0; i < sizeof(garbled) / sizeof(garbled[0]); i++) {
+        options(&o, "rip-work/bad");
+        o.format_options = garbled[i];
+        CHECK(!(rip = madrip_rip_new(ctx, &o, NULL, &err)) &&
+              err.status == MADRIP_ERR_INVALID_ARGUMENT &&
+              strstr(err.message, "is not NAME.KEY=VALUE") != NULL);
+        options(&o, "rip-work/bad");
+        o.provider_options = garbled[i];
+        CHECK(!(rip = madrip_rip_new(ctx, &o, NULL, &err)) &&
+              err.status == MADRIP_ERR_INVALID_ARGUMENT);
+        options(&o, "rip-work/bad");
+        o.drive_options = garbled[i];
+        CHECK(!(rip = madrip_rip_new(ctx, &o, NULL, &err)) &&
+              err.status == MADRIP_ERR_INVALID_ARGUMENT);
+    }
     /* Nothing is made before the rip runs. */
     CHECK(!exists("rip-work/bad"));
 }
@@ -281,10 +279,11 @@ static void test_some(madrip_ctx *ctx)
     madrip_rip_options o;
     struct seen s = {0};
     options(&o, "rip-work/some");
+    /* Set in order, the last winning; another format's let be, and the
+     * case of a name is its own. */
+    o.format_options = "WAV.tags=false\r\n\nwav.tags=true\nflac.nonsense=1";
     madrip_rip_callbacks cb;
     madrip_rip_callbacks_init(&cb);
-    cb.configure_opaque = &s;
-    cb.configure_output = configure;
     cb.opaque = &s;
     cb.progress = on_progress;
     cb.message = on_message;
@@ -293,7 +292,6 @@ static void test_some(madrip_ctx *ctx)
     CHECK_NEW(rip, madrip_rip_new(ctx, &o, &cb, &err), err);
     if (!rip)
         return;
-    CHECK(s.configured == 2);
     CHECK(madrip_rip_toc(rip) == NULL);
     /* Out of order: no disc open yet. */
     CHECK(madrip_rip_run(rip, NULL, &err) == MADRIP_ERR_STATE);
@@ -340,6 +338,10 @@ static void test_some(madrip_ctx *ctx)
     CHECK(sum.offset == 0 && sum.offset_from == MADRIP_OFFSET_FROM_IMAGE);
     CHECK(sum.album_gain && !sum.cue_sheet);
     CHECK(sum.log_path && exists(sum.log_path));
+    /* The formats' options it was given, in the log. */
+    char *log = sum.log_path ? slurp_text(sum.log_path) : NULL;
+    CHECK(log && strstr(log, "pcm, wav (wav:tags=false, wav:tags=true)\n"));
+    free(log);
     /* Again: the last run's results go, not added to. */
     CHECK_OK(madrip_rip_run(rip, selected, &err), err);
     madrip_rip_summary_get(rip, &sum, NULL);
@@ -475,82 +477,6 @@ static void test_kept(madrip_ctx *ctx)
         madrip_rip_free(rip);
     }
     madrip_tags_free(tags);
-}
-
-static bool most_8(void *opaque, const madrip_drive_info *drive, int *sectors)
-{
-    (void)opaque;
-    (void)drive;
-    *sectors = 8;
-    return true;
-}
-
-static bool most_52(void *opaque, const madrip_drive_info *drive, int *sectors)
-{
-    (void)opaque;
-    (void)drive;
-    *sectors = 52;
-    return true;
-}
-
-static bool most_too_many(void *opaque, const madrip_drive_info *drive,
-                          int *sectors)
-{
-    (void)opaque;
-    (void)drive;
-    *sectors = MADRIP_MAX_READ_SECTORS + 1;
-    return true;
-}
-
-static char *slurp_text(const char *path);
-
-/* The drive's own most sectors a read: taken, and said in the log; one
- * madrip does not take is not, and the rip goes on. */
-static void test_max_read(madrip_ctx *ctx)
-{
-    static const struct {
-        bool (*most)(void *, const madrip_drive_info *, int *);
-        const char *dir;
-        const char *said; /* the log's line, or NULL for none */
-    } passes[] = {
-        {most_8, "rip-work/most-8", "8 sectors at a time"},
-        {most_52, "rip-work/most-52", "52 sectors at a time"},
-        {most_too_many, "rip-work/most-bad", NULL},
-    };
-    for (size_t pass = 0; pass < sizeof(passes) / sizeof(passes[0]); pass++) {
-        madrip_error err;
-        madrip_rip_options o;
-        options(&o, passes[pass].dir);
-        o.formats = "pcm";
-        o.providers = "none";
-        o.paranoia = MADRIP_PARANOIA_FULL;
-        /* Paranoia's reads: re-read's log lists each track's reads. */
-        o.secure_read = MADRIP_SECURE_PARANOIA;
-        madrip_rip_callbacks cb;
-        madrip_rip_callbacks_init(&cb);
-        cb.drive_max_read = passes[pass].most;
-        madrip_rip *rip = NULL;
-        CHECK_NEW(rip, madrip_rip_new(ctx, &o, &cb, &err), err);
-        if (!rip)
-            return;
-        CHECK_OK(madrip_rip_open(rip, &err), err);
-        CHECK_OK(madrip_rip_run(rip, NULL, &err), err);
-        madrip_rip_summary sum;
-        madrip_rip_summary_get(rip, &sum, NULL);
-        CHECK(sum.tracks == 3 && sum.exact == 3);
-        char *log = sum.log_path ? slurp_text(sum.log_path) : NULL;
-        CHECK(log != NULL);
-        if (log) {
-            char want[96];
-            snprintf(want, sizeof(want),
-                     "%-16s%s (this drive's own setting)", "Reads:",
-                     passes[pass].said ? passes[pass].said : "");
-            CHECK(passes[pass].said ? strstr(log, want) != NULL
-                                    : strstr(log, "Reads:") == NULL);
-        }
-        free(log);
-        madrip_rip_free(rip);
-    }
 }
 
 /* Stopped after three sectors: by the cancel callback, or by
@@ -921,7 +847,6 @@ int main(int argc, char **argv)
     test_copied(ctx);
     test_whole(ctx);
     test_kept(ctx);
-    test_max_read(ctx);
     test_cancel(ctx);
     test_edits(ctx);
     test_unwritable(ctx);

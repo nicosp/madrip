@@ -325,6 +325,34 @@ static void copy_field(char *dst, size_t size, const char *src)
     dst[n] = '\0';
 }
 
+bool madrip_drive_info_name(const madrip_drive_info *info, char *name,
+                            size_t size)
+{
+    if (!info || !name || size == 0)
+        return false;
+    size_t n = 0, named = 0;
+    for (int part = 0; part < 2; part++) {
+        const char *p = part ? info->model : info->vendor;
+        bool gap = named > 0; /* a '_' due before the next one kept */
+        for (; *p; p++) {
+            unsigned char c = (unsigned char)*p;
+            if (c < 0x80 && (isalnum(c) || c == '-')) {
+                if (gap && n + 1 < size)
+                    name[n++] = '_';
+                gap = false;
+                if (n + 1 >= size)
+                    return false;
+                name[n++] = (char)c;
+                named++;
+            } else {
+                gap = named > 0;
+            }
+        }
+    }
+    name[n] = '\0';
+    return named > 0;
+}
+
 madrip_status madrip_drive_get_info(madrip_drive *drive,
                                     madrip_drive_info *info,
                                     madrip_error *err)

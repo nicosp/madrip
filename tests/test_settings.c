@@ -268,30 +268,22 @@ int main(void)
         CHECK(is(text, "# mine\n[drive.Some_Drive]\nspeed = 4\noffset = 6\n"
                        "\n[drive.Optiarc_DVD_RW_AD-7740H]\noffset = 48\n"));
 
-        /* A rip takes it, for that drive, and auto is none. */
+        /* A rip takes each drive's, as drive_options' lines; auto is
+         * none, and what is not a drive's own setting (speed) is let be. */
         madrip_rip_options ro;
-        int32_t offset = 0;
         CHECK_OK(madrip_settings_rip_options(d, &ro, &err), err);
         CHECK(ro.offset_auto);
-        madrip_rip_callbacks o;
-        madrip_rip_callbacks_init(&o);
-        madrip_settings_rip_callbacks(d, &o);
-        CHECK(o.drive_offset && o.configure_opaque == d);
-        CHECK(o.drive_offset &&
-              o.drive_offset(o.configure_opaque, &info, &offset) &&
-              offset == 48);
-        CHECK(o.drive_offset &&
-              !o.drive_offset(o.configure_opaque, &odd, &offset));
+        CHECK(ro.drive_options &&
+              is(ro.drive_options, "Some_Drive.offset=6\n"
+                                   "Optiarc_DVD_RW_AD-7740H.offset=48\n"));
         CHECK_OK(madrip_settings_save(d, ctx, "drive.Optiarc_DVD_RW_AD-7740H",
                                       "offset", "auto", &err),
                  err);
-        CHECK(o.drive_offset &&
-              !o.drive_offset(o.configure_opaque, &info, &offset));
+        CHECK_OK(madrip_settings_rip_options(d, &ro, &err), err);
+        CHECK(ro.drive_options &&
+              is(ro.drive_options, "Some_Drive.offset=6\n"));
 
         /* Its max-read: from 1 to madrip's own, which a rip asks for. */
-        int most = 0;
-        CHECK(o.drive_max_read &&
-              !o.drive_max_read(o.configure_opaque, &info, &most));
         CHECK(madrip_settings_save(d, ctx, "drive.Optiarc_DVD_RW_AD-7740H",
                                    "max-read", "53",
                                    &err) == MADRIP_ERR_INVALID_ARGUMENT);
@@ -305,11 +297,13 @@ int main(void)
         CHECK_OK(madrip_settings_save(d, ctx, "drive.Optiarc_DVD_RW_AD-7740H",
                                       "max-read", "52", &err),
                  err);
-        CHECK(o.drive_max_read &&
-              o.drive_max_read(o.configure_opaque, &info, &most) &&
-              most == 52);
-        CHECK(o.drive_max_read &&
-              !o.drive_max_read(o.configure_opaque, &odd, &most));
+        CHECK_OK(madrip_settings_rip_options(d, &ro, &err), err);
+        CHECK(ro.drive_options &&
+              strstr(ro.drive_options,
+                     "Optiarc_DVD_RW_AD-7740H.max-read=52\n") != NULL);
+        char name[64];
+        CHECK(madrip_drive_info_name(&info, name, sizeof(name)) &&
+              is(name, "Optiarc_DVD_RW_AD-7740H"));
         /* Outside a rip: a disc image has none. */
         madrip_settings_drive_setup(d, NULL);
         madrip_settings_drive_setup(NULL, NULL);

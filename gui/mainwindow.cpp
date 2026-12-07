@@ -1669,6 +1669,9 @@ void MainWindow::onRipped(const QString &summary, bool exact)
     onMessage(exact ? MADRIP_LOG_INFO : MADRIP_LOG_WARNING, summary);
     if (testing_) {
         testing_ = false;
+        /* The settings as they are now, with an offset the test found and
+         * onOffsetFound() saved. */
+        emit requestReconfigure();
         statusBar()->showMessage(summary);
         return;
     }

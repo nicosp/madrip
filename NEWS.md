@@ -99,7 +99,10 @@ Windows and macOS.
   libraries it needs that are not released yet.
 - **The libraries:** `libmadrip`, and `libmadrip-app` for the settings
   madrip's programs share; each header can be included alone.  A rip
-  session (`madrip_rip`) copies its options, may run more than once (a
+  session (`madrip_rip`) copies its options, plain values all (each
+  format's, provider's and drive's own settings as `NAME.KEY=VALUE`
+  lines, as the configuration file's sections give them), may run more
+  than once (a
   test, then the rip), is stopped by one cancel callback or
   `madrip_rip_cancel()` from any thread, says what each track came to
   (`madrip_track_result`) and whether the rip is good

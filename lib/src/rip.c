@@ -15,6 +15,7 @@
 #include <time.h>
 
 #include "internal.h"
+#include "named.h"
 #include "ripfiles.h"
 #include "secure.h"
 
@@ -100,7 +101,7 @@ static void wire_track(struct ripped *d)
 }
 
 /* The string options a session copies. */
-#define OPTION_STRINGS 11
+#define OPTION_STRINGS 13
 
 struct madrip_rip {
     madrip_ctx *ctx;
@@ -319,10 +320,11 @@ void madrip_rip_callbacks_init_sized(madrip_rip_callbacks *cb, size_t size)
 static bool copy_strings(madrip_rip_options *o, char **store)
 {
     const char **fields[OPTION_STRINGS] = {
-        &o->device,           &o->formats,
-        &o->format_settings,  &o->directory,
-        &o->naming,           &o->album_naming,
-        &o->providers,        &o->accuraterip_server,
+        &o->device,           &o->drive_options,
+        &o->formats,          &o->format_options,
+        &o->directory,        &o->naming,
+        &o->album_naming,     &o->providers,
+        &o->provider_options, &o->accuraterip_server,
         &o->ctdb_server,      &o->cover_file,
         &o->cover_art_server,
     };
@@ -373,17 +375,7 @@ static bool rip_options_in(const madrip_rip_options *in,
 static bool rip_callbacks_in(const madrip_rip_callbacks *in,
                              madrip_rip_callbacks *out)
 {
-    if (!madrip_sized_in(out, sizeof(*out), in, RIP_CALLBACKS_FIRST))
-        return false;
-    /* Added since. */
-    if (MADRIP_HAS_FIELD(in, drive_max_read)) {
-        out->configure_opaque = in->configure_opaque;
-        out->configure_output = in->configure_output;
-        out->configure_provider = in->configure_provider;
-        out->drive_offset = in->drive_offset;
-        out->drive_max_read = in->drive_max_read;
-    }
-    return true;
+    return madrip_sized_in(out, sizeof(*out), in, RIP_CALLBACKS_FIRST);
 }
 
 /* A test writes nothing: one file for the disc, and files kept from a
@@ -413,6 +405,14 @@ static madrip_status check_secure(const madrip_rip_options *o,
                                             "least)"
                                           : "",
                                 o->passes);
+    madrip_status st;
+    if ((st = named_check(o->drive_options, "drive_options", err)) !=
+            MADRIP_OK ||
+        (st = named_check(o->format_options, "format_options", err)) !=
+            MADRIP_OK ||
+        (st = named_check(o->provider_options, "provider_options", err)) !=
+            MADRIP_OK)
+        return st;
     return MADRIP_OK;
 }
 
@@ -446,6 +446,12 @@ static char *join_dir(const char *a, const char *b)
 }
 
 /* The formats, their options, the names and the directories. */
+static madrip_status set_output_option(void *output, const char *key,
+                                       const char *value, madrip_error *err)
+{
+    return madrip_output_set_option(output, key, value, err);
+}
+
 static madrip_status setup_outputs(madrip_rip *r, madrip_error *err)
 {
     const madrip_rip_options *o = &r->o;
@@ -472,10 +478,9 @@ static madrip_status setup_outputs(madrip_rip *r, madrip_error *err)
         if (!(r->outputs[r->output_count] = madrip_output_new(name, &e)))
             return madrip_error_forward(err, &e);
         r->output_count++;
-        if (r->cb.configure_output &&
-            (st = r->cb.configure_output(r->cb.configure_opaque,
-                                         r->outputs[r->output_count - 1],
-                                         err)) != MADRIP_OK)
+        if ((st = named_apply(o->format_options, name, set_output_option,
+                              r->outputs[r->output_count - 1], "format_options",
+                              err)) != MADRIP_OK)
             return st;
         p = end ? end + 1 : NULL; /* "wav," ends in an empty one */
     }
@@ -609,7 +614,6 @@ madrip_status madrip_rip_set_options(madrip_rip *r,
     if (!t)
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     t->ctx = r->ctx;
-    t->cb = r->cb; /* configure_output */
     t->o = *options;
     t->o.device = r->o.device; /* the drive open */
     test_options(&t->o);
@@ -721,6 +725,20 @@ void madrip_rip_free(madrip_rip *r)
 /* --------------------------------------------------------------------- */
 /* The disc                                                               */
 
+/* The drive's own settings, from the options' drive_options: none for a
+ * drive without a name (a disc image). */
+static madrip_status own_settings(const madrip_rip *r, named_drive *own,
+                                  madrip_error *err)
+{
+    madrip_drive_info info;
+    char name[64];
+    memset(own, 0, sizeof(*own));
+    if (madrip_drive_get_info(r->drive, &info, NULL) != MADRIP_OK ||
+        !madrip_drive_info_name(&info, name, sizeof(name)))
+        return MADRIP_OK;
+    return named_drive_settings(r->o.drive_options, name, own, err);
+}
+
 madrip_status madrip_rip_open(madrip_rip *r, madrip_error *err)
 {
     if (!r)
@@ -733,12 +751,15 @@ madrip_status madrip_rip_open(madrip_rip *r, madrip_error *err)
     madrip_error e;
     if (!(r->drive = madrip_drive_open(r->ctx, r->o.device, &e)))
         return madrip_error_forward(err, &e);
-    madrip_drive_info info;
-    int most = 0;
-    if (r->cb.drive_max_read &&
-        madrip_drive_get_info(r->drive, &info, &e) == MADRIP_OK &&
-        r->cb.drive_max_read(r->cb.configure_opaque, &info, &most)) {
-        if (madrip_drive_set_max_read(r->drive, most, &e) == MADRIP_OK)
+    named_drive own;
+    madrip_status st = own_settings(r, &own, err);
+    if (st != MADRIP_OK) {
+        madrip_drive_close(r->drive);
+        r->drive = NULL;
+        return st;
+    }
+    if (own.max_read) {
+        if (madrip_drive_set_max_read(r->drive, own.max_read, &e) == MADRIP_OK)
             say(r, MADRIP_LOG_INFO,
                 "reading at most %d sectors at a time (this drive's own "
                 "setting)", madrip_drive_get_max_read(r->drive));
@@ -746,7 +767,7 @@ madrip_status madrip_rip_open(madrip_rip *r, madrip_error *err)
             say(r, MADRIP_LOG_WARNING, "this drive's own max-read: %s",
                 e.message);
     }
-    madrip_status st = madrip_read_toc(r->drive, &r->toc, err);
+    st = madrip_read_toc(r->drive, &r->toc, err);
     if (st != MADRIP_OK) {
         madrip_drive_close(r->drive);
         r->drive = NULL;
@@ -804,15 +825,20 @@ const madrip_release *madrip_rip_release_at(const madrip_rip *r,
 
 /* A provider named in the options' list, set up as for a lookup; NULL,
  * why in @err (which must not be NULL), if not. */
+static madrip_status set_provider_option(void *provider, const char *key,
+                                         const char *value, madrip_error *err)
+{
+    return madrip_provider_set_option(provider, key, value, err);
+}
+
 static madrip_provider *provider_for(madrip_rip *r, const char *name,
                                      madrip_error *err)
 {
     madrip_provider *provider = madrip_provider_new(r->ctx, name, err);
     if (!provider)
         return NULL;
-    if (r->cb.configure_provider &&
-        r->cb.configure_provider(r->cb.configure_opaque, provider, err) !=
-            MADRIP_OK) {
+    if (named_apply(r->o.provider_options, name, set_provider_option, provider,
+                    "provider_options", err) != MADRIP_OK) {
         madrip_provider_free(provider);
         return NULL;
     }
@@ -1212,11 +1238,12 @@ static madrip_status resolve_offset(madrip_rip *r, madrip_error *err)
     uint32_t submissions = 0;
     bool known = madrip_drive_get_info(r->drive, &info, &e) == MADRIP_OK;
     /* The drive's own, as the caller keeps it. */
-    int32_t own = 0;
-    if (known && r->cb.drive_offset &&
-        r->cb.drive_offset(r->cb.configure_opaque, &info, &own) &&
-        own >= -MADRIP_MAX_OFFSET && own <= MADRIP_MAX_OFFSET) {
-        r->offset = own;
+    named_drive own;
+    madrip_status own_st = own_settings(r, &own, err);
+    if (own_st != MADRIP_OK)
+        return own_st;
+    if (own.has_offset) {
+        r->offset = own.offset;
         r->offset_from = MADRIP_OFFSET_FROM_DRIVE;
         snprintf(r->offset_source, sizeof(r->offset_source),
                  "this drive's own setting");
@@ -3089,6 +3116,22 @@ static void silence_note(int silent, char *note, size_t size)
 }
 
 /* The log: what was done, in order, and what came of it. */
+/* A format's options, for the log: " (flac:compression-level=8, ...". */
+struct logged_options {
+    text *t;
+    const char *name;
+    int count;
+};
+
+static madrip_status log_option(void *opaque, const char *key,
+                                const char *value, madrip_error *err)
+{
+    struct logged_options *l = opaque;
+    textf(l->t, "%s%s:%s=%s", l->count++ ? ", " : " (", l->name, key, value);
+    (void)err;
+    return MADRIP_OK;
+}
+
 static void build_log(const madrip_rip *r, text *t)
 {
     const madrip_rip_options *o = &r->o;
@@ -3190,9 +3233,14 @@ static void build_log(const madrip_rip *r, text *t)
     for (size_t i = 0; i < r->output_count; i++)
         textf(t, "%s%s", i ? ", " : "",
               madrip_output_encoder(r->outputs[i])->name);
-    if (o->format_settings && *o->format_settings)
-        textf(t, " (%s)", o->format_settings);
-    textf(t, "\n");
+    /* How they were set. */
+    struct logged_options logged = {t, NULL, 0};
+    for (size_t i = 0; i < r->output_count; i++) {
+        logged.name = madrip_output_encoder(r->outputs[i])->name;
+        named_apply(o->format_options, logged.name, log_option, &logged,
+                    "format_options", NULL);
+    }
+    textf(t, "%s\n", logged.count ? ")" : "");
     textf(t, "%-16s%s\n", "ReplayGain:",
           !o->replaygain ? "off"
           : o->true_peak ? "2.0 (EBU R 128, -18 LUFS), true peak"

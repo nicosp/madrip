@@ -29,7 +29,8 @@ struct madrip_settings {
     madrip_tags *added;       /* madrip_settings_add_tag()'s, or NULL */
     madrip_tags *tags;        /* the file's [tags] under them, or NULL */
     /* What madrip_settings_rip_options() points to. */
-    char *device, *directory, *format_settings;
+    char *device, *directory;
+    char *format_options, *provider_options, *drive_options;
 };
 
 madrip_settings *madrip_settings_new(madrip_error *err)
@@ -57,7 +58,9 @@ void madrip_settings_free(madrip_settings *s)
     madrip_tags_free(s->tags);
     free(s->device);
     free(s->directory);
-    free(s->format_settings);
+    free(s->format_options);
+    free(s->provider_options);
+    free(s->drive_options);
     free(s->path);
     free(s);
 }
@@ -145,34 +148,12 @@ madrip_status madrip_settings_load(madrip_settings *s, const char *path,
 bool madrip_settings_drive_section(const madrip_drive_info *drive,
                                    char *section, size_t size)
 {
-    if (!drive || !section || size == 0)
-        return false;
     static const char prefix[] = "drive.";
-    size_t n = sizeof(prefix) - 1, named = 0;
-    if (size <= n)
+    size_t n = sizeof(prefix) - 1;
+    if (!section || size <= n)
         return false;
     memcpy(section, prefix, n);
-    bool gap = false; /* a '_' due before the next character kept */
-    for (int part = 0; part < 2; part++) {
-        const char *p = part ? drive->model : drive->vendor;
-        gap = named > 0;
-        for (; *p; p++) {
-            unsigned char c = (unsigned char)*p;
-            if (c < 0x80 && (isalnum(c) || c == '-')) {
-                if (gap && n + 1 < size)
-                    section[n++] = '_';
-                gap = false;
-                if (n + 1 >= size)
-                    return false;
-                section[n++] = (char)c;
-                named++;
-            } else {
-                gap = named > 0;
-            }
-        }
-    }
-    section[n] = '\0';
-    return named > 0;
+    return madrip_drive_info_name(drive, section + n, size - n);
 }
 
 madrip_status madrip_settings_save(madrip_settings *s, madrip_ctx *ctx,
@@ -405,19 +386,6 @@ const madrip_tags *madrip_settings_tags(const madrip_settings *s)
 /* --------------------------------------------------------------------- */
 /* A rip's options                                                        */
 
-static madrip_status configure_output(void *opaque, madrip_output *output,
-                                      madrip_error *err)
-{
-    return madrip_settings_apply_output(opaque, output, err);
-}
-
-static madrip_status configure_provider(void *opaque,
-                                        madrip_provider *provider,
-                                        madrip_error *err)
-{
-    return madrip_settings_apply_provider(opaque, provider, err);
-}
-
 static bool same_word(const char *a, const char *b)
 {
     for (; *a && *b; a++, b++) {
@@ -428,25 +396,18 @@ static bool same_word(const char *a, const char *b)
     return *a == *b;
 }
 
-/* rip options' drive_offset: the drive's section's offset, if a number. */
-static bool drive_offset(void *opaque, const madrip_drive_info *drive,
-                         int32_t *offset)
+/* Whether @s starts with @prefix, letters in any case. */
+static bool starts_with_word(const char *s, const char *prefix)
 {
-    const madrip_settings *s = opaque;
-    char section[160];
-    long n;
-    if (!madrip_settings_drive_section(drive, section, sizeof(section)))
-        return false;
-    const char *v = madrip_settings_get(s, section, "offset", NULL);
-    if (!v || same_word(v, "auto") ||
-        !app_parse_int(v, -MADRIP_MAX_OFFSET, MADRIP_MAX_OFFSET, &n))
-        return false;
-    *offset = (int32_t)n;
+    for (; *prefix; s++, prefix++) {
+        char x = *s >= 'A' && *s <= 'Z' ? (char)(*s - 'A' + 'a') : *s;
+        if (x != *prefix)
+            return false;
+    }
     return true;
 }
 
-/* rip options' drive_max_read: the drive's section's max-read, if a
- * number. */
+/* The drive's section's max-read, if a number madrip takes. */
 static bool own_max_read(const madrip_settings *s,
                          const madrip_drive_info *drive, int *sectors)
 {
@@ -462,12 +423,6 @@ static bool own_max_read(const madrip_settings *s,
     return true;
 }
 
-static bool drive_max_read(void *opaque, const madrip_drive_info *drive,
-                           int *sectors)
-{
-    return own_max_read(opaque, drive, sectors);
-}
-
 void madrip_settings_drive_setup(const madrip_settings *settings,
                                  madrip_drive *drive)
 {
@@ -480,45 +435,102 @@ void madrip_settings_drive_setup(const madrip_settings *settings,
         madrip_drive_set_max_read(drive, sectors, NULL);
 }
 
-/* "flac:compression-level=5, mp3:quality=2": each written format's
- * options, the file's then the overrides', for the log (malloc'd). */
-static char *describe_formats(const madrip_settings *s, const char *formats)
+/* Text that grows, for section_lines(). */
+struct lines {
+    char *s;
+    size_t len, cap;
+    bool failed;
+};
+
+static void add_line(struct lines *l, const char *name, const char *key,
+                     const char *value)
 {
-    size_t cap = 256, len = 0;
-    char *out = malloc(cap);
-    if (!out)
-        return NULL;
-    out[0] = '\0';
-    for (const char *p = formats; *p;) {
-        size_t n = strcspn(p, ",");
-        char section[64];
-        snprintf(section, sizeof(section), "format.%.*s", (int)n, p);
-        const madrip_config *layers[] = {s->file, s->overrides};
-        for (size_t l = 0; l < 2; l++) {
-            const char *key, *value;
-            for (size_t i = 0;
-                 madrip_config_entry(layers[l], section, i, &key, &value,
-                                     NULL);
-                 i++) {
-                size_t need = len + n + strlen(key) + strlen(value) + 5;
-                if (need > cap) {
-                    while (cap < need)
-                        cap *= 2;
-                    char *t = realloc(out, cap);
-                    if (!t) {
-                        free(out);
-                        return NULL;
-                    }
-                    out = t;
-                }
-                len += (size_t)snprintf(out + len, cap - len, "%s%.*s:%s=%s",
-                                        len ? ", " : "", (int)n, p, key,
-                                        value);
-            }
+    size_t need = l->len + strlen(name) + strlen(key) + strlen(value) + 4;
+    if (l->failed)
+        return;
+    if (need > l->cap) {
+        size_t cap = l->cap ? l->cap : 256;
+        while (cap < need)
+            cap *= 2;
+        char *t = realloc(l->s, cap);
+        if (!t) {
+            l->failed = true;
+            return;
         }
+        l->s = t;
+        l->cap = cap;
+    }
+    l->len += (size_t)snprintf(l->s + l->len, l->cap - l->len, "%s.%s=%s\n",
+                               name, key, value);
+}
+
+/* A drive's offset or max-read, if a value madrip takes: what is not
+ * ("auto", a word) is let be, as madrip ignores it. */
+static bool drive_value_taken(const char *key, const char *value)
+{
+    long n;
+    if (same_word(key, "offset"))
+        return !same_word(value, "auto") &&
+               app_parse_int(value, -MADRIP_MAX_OFFSET, MADRIP_MAX_OFFSET, &n);
+    if (same_word(key, "max-read"))
+        return app_parse_int(value, MADRIP_MIN_READ_SECTORS,
+                             MADRIP_MAX_READ_SECTORS, &n);
+    return false;
+}
+
+/* The entries of the sections "PREFIX.NAME", the file's then the
+ * overrides', as "NAME.KEY=VALUE" lines (madrip_rip_options'
+ * format_options, provider_options, drive_options): malloc'd, NULL when
+ * memory ran out (*@none for none at all). */
+static char *section_lines(const madrip_settings *s, const char *prefix,
+                           bool *none)
+{
+    struct lines l = {NULL, 0, 0, false};
+    size_t n = strlen(prefix);
+    bool drive = strcmp(prefix, "drive.") == 0;
+    const madrip_config *layers[] = {s->file, s->overrides};
+    for (size_t k = 0; k < 2; k++) {
+        const char *section;
+        for (size_t i = 0;
+             (section = madrip_config_section(layers[k], i)) != NULL; i++) {
+            if (strlen(section) <= n || !starts_with_word(section, prefix))
+                continue;
+            const char *key, *value;
+            for (size_t j = 0;
+                 madrip_config_entry(layers[k], section, j, &key, &value, NULL);
+                 j++)
+                if (!drive || drive_value_taken(key, value))
+                    add_line(&l, section + n, key, value);
+        }
+    }
+    *none = !l.failed && !l.s;
+    if (l.failed) {
+        free(l.s);
+        return NULL;
+    }
+    return l.s;
+}
+
+/* Each format of @formats given its options from the file, to find a
+ * wrong one now, with its file and line, not when a rip starts. */
+static madrip_status check_formats(const madrip_settings *s,
+                                   const char *formats, madrip_error *err)
+{
+    for (const char *p = formats; p && *p;) {
+        size_t n = strcspn(p, ",");
+        char name[32];
+        snprintf(name, sizeof(name), "%.*s", (int)n, p);
+        madrip_error e;
+        madrip_output *out = madrip_output_new(name, &e);
+        /* A format this build lacks: the rip says so. */
+        madrip_status st =
+            out ? madrip_settings_apply_output(s, out, err) : MADRIP_OK;
+        madrip_output_free(out);
+        if (st != MADRIP_OK)
+            return st;
         p += n + (p[n] == ',');
     }
-    return out;
+    return MADRIP_OK;
 }
 
 /* The settings' options, as this library has them: the caller's may be
@@ -531,8 +543,11 @@ static madrip_status rip_options(madrip_settings *s, madrip_rip_options *o,
 
     free(s->device);
     free(s->directory);
-    free(s->format_settings);
-    s->device = s->directory = s->format_settings = NULL;
+    free(s->format_options);
+    free(s->provider_options);
+    free(s->drive_options);
+    s->device = s->directory = NULL;
+    s->format_options = s->provider_options = s->drive_options = NULL;
     if ((st = madrip_settings_get_path(s, "drive", "device", &s->device,
                                        err)) != MADRIP_OK ||
         (st = madrip_settings_get_path(s, "output", "directory",
@@ -590,9 +605,18 @@ static madrip_status rip_options(madrip_settings *s, madrip_rip_options *o,
     }
 
     o->formats = madrip_settings_get(s, "output", "format", NULL);
-    if (!(s->format_settings = describe_formats(s, o->formats)))
+    if ((st = check_formats(s, o->formats, err)) != MADRIP_OK)
+        return st;
+    bool none[3];
+    s->format_options = section_lines(s, "format.", &none[0]);
+    s->provider_options = section_lines(s, "metadata.", &none[1]);
+    s->drive_options = section_lines(s, "drive.", &none[2]);
+    if ((!s->format_options && !none[0]) ||
+        (!s->provider_options && !none[1]) || (!s->drive_options && !none[2]))
         return app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
-    o->format_settings = s->format_settings;
+    o->format_options = s->format_options;
+    o->provider_options = s->provider_options;
+    o->drive_options = s->drive_options;
     o->naming = madrip_settings_get(s, "output", "naming", NULL);
     o->album_naming = madrip_settings_get(s, "output", "album-naming", NULL);
     o->single_file = madrip_settings_get_bool(s, "output", "single-file");
@@ -641,19 +665,6 @@ static madrip_status rip_options(madrip_settings *s, madrip_rip_options *o,
     v = madrip_settings_get(s, "cover", "server", NULL);
     o->cover_art_server = v && *v ? v : NULL;
     return MADRIP_OK;
-}
-
-void madrip_settings_rip_callbacks(madrip_settings *s, madrip_rip_callbacks *cb)
-{
-    if (!s || !cb ||
-        cb->size < offsetof(madrip_rip_callbacks, drive_max_read) +
-                       sizeof(cb->drive_max_read))
-        return;
-    cb->configure_opaque = s;
-    cb->configure_output = configure_output;
-    cb->configure_provider = configure_provider;
-    cb->drive_offset = drive_offset;
-    cb->drive_max_read = drive_max_read;
 }
 
 madrip_status madrip_settings_rip_options_sized(madrip_settings *s,

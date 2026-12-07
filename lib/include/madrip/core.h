@@ -272,10 +272,20 @@ typedef struct madrip_drive_info {
     char revision[5]; /**< Its firmware revision, likewise. */
 } madrip_drive_info;
 
-/** Fill @p info with what the drive says about itself. */
+/** Fill @p info with what the drive says about itself; a disc image
+ * has no vendor or model. */
 MADRIP_API madrip_status madrip_drive_get_info(madrip_drive *drive,
                                                madrip_drive_info *info,
                                                madrip_error *err);
+
+/**
+ * The drive's name for its own settings (madrip_rip_options.drive_options)
+ * in @p name: its vendor and model, what is not a letter, digit or '-'
+ * made one '_' between words: "Optiarc_DVD_RW_AD-7740H".  False if the
+ * drive gives neither (a disc image), or @p size is too small.
+ */
+MADRIP_API bool madrip_drive_info_name(const madrip_drive_info *info,
+                                       char *name, size_t size);
 
 /* ------------------------------------------------------------------ */
 /* Table of contents                                                   */

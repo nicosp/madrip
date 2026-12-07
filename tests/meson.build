@@ -88,6 +88,16 @@ test_secure = executable('test_secure', 'test_secure.c',
   override_options: strict_options)
 test('secure', test_secure)
 
+# Settings given as text, "NAME.KEY=VALUE" a line: a format's, a
+# provider's, a drive's.
+test_named = executable('test_named', 'test_named.c',
+  files('../lib/src/named.c', '../lib/src/status.c', '../lib/src/compat.c'),
+  include_directories: [madrip_inc, include_directories('../lib/src')],
+  c_args: ['-DMADRIP_BUILDING', '-DMADRIP_STATIC'],
+  dependencies: watch_headers, # internal.h's: libcdio's
+  override_options: strict_options)
+test('named', test_named)
+
 # MD5, for WavPack's audio MD5: RFC 1321's test suite.
 test_md5 = executable('test_md5', 'test_md5.c', files('../lib/src/md5.c'),
   include_directories: include_directories('../lib/src'),
