@@ -106,6 +106,9 @@ static struct ripped *ripped_of(madrip_rip_track *pub)
                                      offsetof(struct ripped, pub));
 }
 
+/* The string options a session copies. */
+#define OPTION_STRINGS 11
+
 struct madrip_rip {
     madrip_ctx *ctx;
     /* Set by madrip_rip_cancel(), from any thread. */
@@ -176,6 +179,8 @@ struct madrip_rip {
     /* The caller's tags over everything, for the album and each track. */
     madrip_tags *album_edits;
     madrip_tags *option_tags; /* o.tags, checked: what o.tags points to */
+    /* o's strings, copied: what they point to (copy_strings()). */
+    char *option_strings[OPTION_STRINGS];
     madrip_tags *track_edits[MADRIP_MAX_TRACKS + 1];
 };
 
@@ -313,6 +318,49 @@ void madrip_rip_callbacks_init_sized(madrip_rip_callbacks *cb, size_t size)
 #define RIP_OPTIONS_FIRST MADRIP_FIELD_END(madrip_rip_options, cover_art_server)
 #define RIP_CALLBACKS_FIRST MADRIP_FIELD_END(madrip_rip_callbacks, track_done)
 #define RIP_SUMMARY_FIRST MADRIP_FIELD_END(madrip_rip_summary, log_path)
+
+/* The options' strings, which a session keeps its own copies of. */
+static const size_t string_fields[OPTION_STRINGS] = {
+    offsetof(madrip_rip_options, device),
+    offsetof(madrip_rip_options, formats),
+    offsetof(madrip_rip_options, format_settings),
+    offsetof(madrip_rip_options, directory),
+    offsetof(madrip_rip_options, naming),
+    offsetof(madrip_rip_options, album_naming),
+    offsetof(madrip_rip_options, providers),
+    offsetof(madrip_rip_options, accuraterip_server),
+    offsetof(madrip_rip_options, ctdb_server),
+    offsetof(madrip_rip_options, cover_file),
+    offsetof(madrip_rip_options, cover_art_server),
+};
+
+/* Copy @o's strings into @store, and point @o at the copies; false, and
+ * nothing kept, when memory runs out. */
+static bool copy_strings(madrip_rip_options *o, char **store)
+{
+    for (size_t i = 0; i < OPTION_STRINGS; i++) {
+        const char **field =
+            (const char **)(void *)((char *)o + string_fields[i]);
+        store[i] = NULL;
+        if (*field && !(store[i] = madrip_strdup(*field))) {
+            while (i--) {
+                free(store[i]);
+                store[i] = NULL;
+            }
+            return false;
+        }
+        *field = store[i];
+    }
+    return true;
+}
+
+static void free_strings(char **store)
+{
+    for (size_t i = 0; i < OPTION_STRINGS; i++) {
+        free(store[i]);
+        store[i] = NULL;
+    }
+}
 
 /* The caller's options as this library has them; false for options of a
  * size no version has. */
@@ -484,6 +532,11 @@ madrip_rip *madrip_rip_new(madrip_ctx *ctx, const madrip_rip_options *caller,
     r->ctx = ctx;
     r->o = *options;
     test_options(&r->o);
+    if (!copy_strings(&r->o, r->option_strings)) {
+        free(r);
+        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return NULL;
+    }
     r->cap_track = -1;
     r->speed_set = -1;
     r->cb = cb;
@@ -559,9 +612,13 @@ madrip_status madrip_rip_set_options(madrip_rip *r,
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     t->ctx = r->ctx;
     t->o = *options;
+    t->o.device = r->o.device; /* the drive open */
+    test_options(&t->o);
     madrip_tags *tags = NULL;
     madrip_status st = MADRIP_OK;
-    if (options->tags)
+    if (!copy_strings(&t->o, t->option_strings))
+        st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    if (st == MADRIP_OK && options->tags)
         st = checked_copy(options->tags, &tags, err);
     if (st == MADRIP_OK)
         st = setup_outputs(t, err);
@@ -572,6 +629,7 @@ madrip_status madrip_rip_set_options(madrip_rip *r,
         }
         madrip_template_free(t->naming);
         madrip_tags_free(tags);
+        free_strings(t->option_strings);
         free(t);
         return st;
     }
@@ -591,12 +649,10 @@ madrip_status madrip_rip_set_options(madrip_rip *r,
     r->output_count = t->output_count;
     r->to_stdout = t->to_stdout;
     r->naming = t->naming;
+    free_strings(r->option_strings);
+    r->o = t->o;
+    memcpy(r->option_strings, t->option_strings, sizeof(r->option_strings));
     free(t);
-
-    const char *device = r->o.device; /* the drive open */
-    r->o = *options;
-    test_options(&r->o);
-    r->o.device = device;
     r->option_tags = tags;
     r->o.tags = tags;
     madrip_clear_error(err);
@@ -630,6 +686,7 @@ void madrip_rip_free(madrip_rip *r)
     free(r->cap);
     madrip_replaygain_free(r->rg);
     madrip_drive_close(r->drive);
+    free_strings(r->option_strings);
     free(r->log_path);
     free(r->cover);
     if (r->image)

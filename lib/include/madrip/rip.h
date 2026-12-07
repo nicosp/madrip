@@ -466,8 +466,9 @@ MADRIP_API void madrip_rip_options_init_sized(madrip_rip_options *options,
     madrip_rip_options_init_sized((options), sizeof *(options))
 
 /**
- * A session.  @p options and what it points to must stay as they are
- * while it lasts; @p callbacks is copied (NULL for none).  Errors:
+ * A session.  @p options is copied, with what it points to (its strings
+ * and tags), and @p callbacks too (NULL for none): neither need last
+ * once this returns.  Errors:
  * MADRIP_ERR_INVALID_ARGUMENT for a format, template or other option
  * that is wrong, MADRIP_ERR_UNSUPPORTED for a format this build lacks.
  * @return the session, which madrip_rip_free() frees, or NULL: why in
@@ -495,9 +496,8 @@ MADRIP_API void madrip_rip_cancel(madrip_rip *rip);
  * disc did not.  What it has read and found (the TOC, the releases, the
  * one chosen, the tags set) stays; the formats are set up anew.  The
  * device is not changed (the drive is open): @p options' is ignored.
- * @p options and what it points to must stay as they are while the
- * session lasts, as madrip_rip_new()'s; the old ones need not, once this
- * returns MADRIP_OK.  On an error the session is as it was.  The
+ * @p options is copied, as madrip_rip_new()'s are.  On an error the
+ * session is as it was.  The
  * providers are asked only by madrip_rip_lookup(): to ask new ones, call
  * it again.  MADRIP_ERR_INVALID_ARGUMENT once it has ripped, and as
  * madrip_rip_new() for the options.

@@ -243,6 +243,39 @@ static void test_options(madrip_ctx *ctx)
     CHECK(!exists("rip-work/bad"));
 }
 
+/* The session keeps copies of the options' strings: the caller's may
+ * change, or go, once madrip_rip_new() returns. */
+static void test_copied(madrip_ctx *ctx)
+{
+    madrip_error err;
+    madrip_rip_options o;
+    struct seen s = {0};
+    char device[1024], dir[64], formats[16], naming[32];
+    snprintf(device, sizeof(device), "%s", cue);
+    snprintf(dir, sizeof(dir), "rip-work/copied");
+    snprintf(formats, sizeof(formats), "pcm,wav");
+    snprintf(naming, sizeof(naming), "%%tracknumber%%");
+    options(&o, &s, dir);
+    o.device = device;
+    o.formats = formats;
+    o.naming = naming;
+    madrip_rip *rip = NULL;
+    CHECK_NEW(rip, madrip_rip_new(ctx, &o, NULL, &err), err);
+    memset(device, 'x', sizeof(device) - 1);
+    memset(dir, 'x', sizeof(dir) - 1);
+    memset(formats, 'x', sizeof(formats) - 1);
+    memset(naming, 'x', sizeof(naming) - 1);
+    if (!rip)
+        return;
+    CHECK_OK(madrip_rip_open(rip, &err), err);
+    bool selected[MADRIP_MAX_TRACKS + 1] = {false};
+    selected[1] = true;
+    CHECK_OK(madrip_rip_run(rip, selected, &err), err);
+    CHECK(exists("rip-work/copied/pcm/01.pcm"));
+    CHECK(exists("rip-work/copied/wav/01.wav"));
+    madrip_rip_free(rip);
+}
+
 static void test_some(madrip_ctx *ctx)
 {
     madrip_error err;
@@ -853,6 +886,7 @@ int main(int argc, char **argv)
     }
     test_options(ctx);
     test_some(ctx);
+    test_copied(ctx);
     test_whole(ctx);
     test_kept(ctx);
     test_max_read(ctx);
