@@ -290,10 +290,10 @@ typedef struct madrip_rip_callbacks {
     /** A track is done: read, written, tagged and checked. */
     void (*track_done)(void *opaque, const madrip_rip_track *track);
 
-    /* Settings: how the formats, providers and drive are set up.  They
-     * are given configure_opaque, not opaque, so that what keeps the
-     * settings (libmadrip-app's madrip_settings_rip_callbacks()) can set
-     * them apart from the callbacks above. */
+    /** What the settings callbacks below (how the formats, providers and
+     * drive are set up) are given, in place of opaque: so that what keeps
+     * the settings (libmadrip-app's madrip_settings_rip_callbacks()) can
+     * set them apart from the callbacks above. */
     void *configure_opaque;
     /** Called with each format's output to set its options; NULL for
      * the defaults.  Its error stops madrip_rip_new(). */
