@@ -25,7 +25,7 @@ if doxygen.found()
     command: [doxygen, '@INPUT@'],
     # Rebuilt when a header it documents changes, not only its own files.
     depend_files: files('library.md', 'Doxyfile.in') + madrip_headers +
-                  madrip_app_headers,
+                  madrip_app_headers + [version_h],
     build_by_default: get_option('docs').enabled(),
     install: get_option('docs').enabled(),
     install_dir: get_option('datadir') / 'doc' / 'madrip',

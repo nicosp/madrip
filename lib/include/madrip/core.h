@@ -97,6 +97,13 @@ MADRIP_API const char *madrip_status_string(madrip_status status);
 MADRIP_API const char *madrip_version(void);
 
 /**
+ * Whether the libmadrip running is @p major.@p minor.@p micro or later, of
+ * the same major version: one a program built with those headers can use
+ * (MADRIP_CHECK_VERSION() says it of the headers).
+ */
+MADRIP_API bool madrip_check_version(int major, int minor, int micro);
+
+/**
  * Free memory a libmadrip call gave the caller to own (a string, a
  * picture's bytes: its documentation says so); NULL does nothing.  Not
  * free(): the library and its caller may each have their own C runtime,

@@ -168,6 +168,24 @@ jobs:
 
   # The libraries' reference: every public name documented, Doxygen's
   # warnings errors (docs/Doxyfile.in).
+  # The libraries' ABI against the last release's: what a program built
+  # with it needs is still there (.github/abi-check.sh).  Passes until
+  # there is a release.
+  abi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the release tags, and the release to build
+      - name: Install the dependencies and libabigail
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y meson ninja-build libflac-dev libmp3lame-dev \
+            libebur128-dev libcjson-dev libcurl4-openssl-dev libopusenc-dev \
+            libwavpack-dev libudev-dev abigail-tools
+      - name: Compare with the last release
+        run: .github/abi-check.sh
+
   docs:
     runs-on: ubuntu-latest
     steps:

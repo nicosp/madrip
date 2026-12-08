@@ -634,6 +634,40 @@ static void check_open_errors(const char *cue)
 
 /* The libraries libmadrip says it uses, not itself: the optional ones
  * where this build has them. */
+/* The headers' version and the running library's: the same here. */
+static void test_version(void)
+{
+    CHECK(strcmp(madrip_version(), MADRIP_VERSION_STRING) == 0);
+    CHECK(MADRIP_CHECK_VERSION(MADRIP_VERSION_MAJOR, MADRIP_VERSION_MINOR,
+                               MADRIP_VERSION_MICRO));
+    CHECK(MADRIP_CHECK_VERSION(0, 1, 0));
+    CHECK(!MADRIP_CHECK_VERSION(MADRIP_VERSION_MAJOR + 1, 0, 0));
+    CHECK(!MADRIP_CHECK_VERSION(MADRIP_VERSION_MAJOR, MADRIP_VERSION_MINOR + 1,
+                                0));
+    CHECK(!MADRIP_CHECK_VERSION(MADRIP_VERSION_MAJOR, MADRIP_VERSION_MINOR,
+                                MADRIP_VERSION_MICRO + 1));
+    CHECK(MADRIP_VERSION_CUR ==
+          MADRIP_VERSION_ENCODE(MADRIP_VERSION_MAJOR, MADRIP_VERSION_MINOR));
+    CHECK(MADRIP_VERSION_MIN_REQUIRED == MADRIP_VERSION_CUR &&
+          MADRIP_VERSION_MAX_ALLOWED == MADRIP_VERSION_CUR);
+    CHECK(MADRIP_VERSION_0_1 < MADRIP_VERSION_ENCODE(0, 2) &&
+          MADRIP_VERSION_ENCODE(0, 255) < MADRIP_VERSION_ENCODE(1, 0));
+
+    CHECK(madrip_check_version(MADRIP_VERSION_MAJOR, MADRIP_VERSION_MINOR,
+                               MADRIP_VERSION_MICRO));
+    CHECK(madrip_check_version(MADRIP_VERSION_MAJOR, 0, 0));
+    CHECK(!madrip_check_version(MADRIP_VERSION_MAJOR, MADRIP_VERSION_MINOR + 1,
+                                0));
+    CHECK(!madrip_check_version(MADRIP_VERSION_MAJOR, MADRIP_VERSION_MINOR,
+                                MADRIP_VERSION_MICRO + 1));
+    if (MADRIP_VERSION_MINOR > 0) /* an older minor: any micro */
+        CHECK(madrip_check_version(MADRIP_VERSION_MAJOR,
+                                   MADRIP_VERSION_MINOR - 1, 99));
+    /* Another major version's API is not this one's, older or newer. */
+    CHECK(!madrip_check_version(MADRIP_VERSION_MAJOR + 1, 0, 0));
+    CHECK(!madrip_check_version(MADRIP_VERSION_MAJOR - 1, 0, 0));
+}
+
 static void test_components(void)
 {
     const madrip_component *c;
@@ -761,6 +795,7 @@ int main(int argc, char **argv)
     }
     load_bin(argv[2]);
     test_components();
+    test_version();
 
     CHECK(strcmp(madrip_version(), MADRIP_VERSION_STRING) == 0);
 

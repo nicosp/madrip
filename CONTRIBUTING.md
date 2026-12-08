@@ -186,6 +186,28 @@ The tests follow a few rules, and new tests must too:
   drives, the TOC, reading) and the modules whose names it uses. Every
   public header must compile alone: `tests/meson.build` builds each, the
   first thing included, as C and as C++.
+- **Versions** of the API, after 0.1, the first release:
+  - what a version adds is marked `MADRIP_AVAILABLE_IN_x_y` (libmadrip-app's
+    `MADRIP_APP_AVAILABLE_IN_x_y`) in place of `MADRIP_API`, and
+    documented `@since x.y`. What 0.1 has is marked `MADRIP_API` and has
+    no `@since`;
+  - what it deprecates keeps working, marked
+    `MADRIP_DEPRECATED_IN_x_y_FOR(its_replacement)` (or
+    `MADRIP_DEPRECATED_IN_x_y`, with none) and documented `@deprecated`:
+    a program that supports an older libmadrip
+    (`MADRIP_VERSION_MIN_REQUIRED`) is not warned;
+  - a new minor version, before anything is marked with it, has its
+    macros: `MADRIP_VERSION_x_y` in `lib/include/madrip/version.h.in`, its
+    block in each `export.h` (as 0.1's), its macros in `PREDEFINED` in
+    `docs/Doxyfile.in`, and its checks in `tests/meson.build`;
+  - the ABI is kept: a program built with a release runs with any later
+    one of the same major version. CI's `abi` job
+    (`.github/abi-check.sh`) builds the last release, by its `v` tag, and
+    fails a change that would break such a program. Until there is a
+    release, it passes. A break, where one cannot be helped, is a new
+    major version, which gives the libraries a new soname: theirs is the
+    major version (Meson's default, from `version:` in `lib/meson.build`
+    and `app/meson.build`), so 0.2 keeps 0.1's ABI as 1.1 would 1.0's.
 
 ### Common changes
 

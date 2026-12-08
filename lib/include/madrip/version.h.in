@@ -3,18 +3,72 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+/**
+ * @file version.h
+ * libmadrip's version, as these headers have it, and the macros that say
+ * what each version added and deprecated.  libmadrip-app's is the same.
+ */
+
 #ifndef MADRIP_VERSION_H
 #define MADRIP_VERSION_H
 
+/** These headers' version, "0.1.0" say; madrip_version() is the running
+ * libmadrip's. */
 #define MADRIP_VERSION_STRING "@VERSION@"
-#define MADRIP_VERSION_MAJOR @MAJOR@
-#define MADRIP_VERSION_MINOR @MINOR@
-#define MADRIP_VERSION_MICRO @MICRO@
+#define MADRIP_VERSION_MAJOR @MAJOR@ /**< as a number */
+#define MADRIP_VERSION_MINOR @MINOR@ /**< as a number */
+#define MADRIP_VERSION_MICRO @MICRO@ /**< as a number */
 
-/* madrip's copyright, for --version and About: the years and whose,
- * its authors, as AUTHORS lists them.  "Copyright (C) " and
- * "Copyright \u00a9 " are the programs' to add. */
+/**
+ * Whether these headers are of libmadrip @p major.@p minor.@p micro or
+ * later: for \#if, to use what a version added.  madrip_check_version()
+ * says it of the libmadrip a program runs with.
+ */
+#define MADRIP_CHECK_VERSION(major, minor, micro)                              \
+    (MADRIP_VERSION_MAJOR > (major) ||                                         \
+     (MADRIP_VERSION_MAJOR == (major) &&                                       \
+      (MADRIP_VERSION_MINOR > (minor) ||                                       \
+       (MADRIP_VERSION_MINOR == (minor) && MADRIP_VERSION_MICRO >= (micro)))))
+
+/** A minor version, as MADRIP_VERSION_MIN_REQUIRED and
+ * MADRIP_VERSION_MAX_ALLOWED take it: MADRIP_VERSION_0_1, say. */
+#define MADRIP_VERSION_ENCODE(major, minor) (((major) << 16) | ((minor) << 8))
+
+/** The minor versions there have been, each its own macro.  A release of
+ * a new minor version adds its own (CONTRIBUTING.md). */
+#define MADRIP_VERSION_0_1 MADRIP_VERSION_ENCODE(0, 1)
+
+/** These headers' minor version. */
+#define MADRIP_VERSION_CUR                                                     \
+    MADRIP_VERSION_ENCODE(MADRIP_VERSION_MAJOR, MADRIP_VERSION_MINOR)
+
+/**
+ * The oldest libmadrip a program supports, which a program may define
+ * before including any of libmadrip's headers: what was deprecated in it
+ * or before warns.  These headers' version if not defined: whatever is
+ * deprecated warns.
+ */
+#ifndef MADRIP_VERSION_MIN_REQUIRED
+#define MADRIP_VERSION_MIN_REQUIRED MADRIP_VERSION_CUR
+#endif
+
+/**
+ * The newest libmadrip whose API a program may use, which it may define
+ * as MADRIP_VERSION_MIN_REQUIRED is: what a later version added warns.
+ * These headers' version if not defined: nothing warns.
+ */
+#ifndef MADRIP_VERSION_MAX_ALLOWED
+#define MADRIP_VERSION_MAX_ALLOWED MADRIP_VERSION_CUR
+#endif
+
+#if MADRIP_VERSION_MAX_ALLOWED < MADRIP_VERSION_MIN_REQUIRED
+#error "MADRIP_VERSION_MAX_ALLOWED is before MADRIP_VERSION_MIN_REQUIRED"
+#endif
+
+/** madrip's copyright years, for --version and About.  "Copyright (C) "
+ * and "Copyright \u00a9 " are the programs' to add. */
 #define MADRIP_COPYRIGHT_YEARS "2026"
+/** Whose: its authors, as AUTHORS lists them. */
 #define MADRIP_COPYRIGHT_HOLDER "the madrip authors"
 
 #endif

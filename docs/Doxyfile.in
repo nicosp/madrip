@@ -9,10 +9,10 @@ PROJECT_NAME           = madrip
 PROJECT_NUMBER         = @VERSION@
 PROJECT_BRIEF          = "Reading audio CDs exactly: the libraries"
 OUTPUT_DIRECTORY       = @OUTPUT@
-# Not version.h, generated into the build directory: the version and
-# copyright for madrip's own programs.
+# version.h is generated into the build directory.
 INPUT                  = @SOURCE@/docs/library.md \
                          @SOURCE@/lib/include/madrip \
+                         @BUILD@/lib/include/madrip/version.h \
                          @SOURCE@/app/include/madrip-app
 FILE_PATTERNS          = *.h *.md
 USE_MDFILE_AS_MAINPAGE = @SOURCE@/docs/library.md
@@ -30,11 +30,19 @@ EXTRACT_STATIC         = NO
 SORT_MEMBER_DOCS       = NO
 MARKDOWN_SUPPORT       = YES
 
-# The export macros say nothing to a reader.
+# The export macros say nothing to a reader: those of each version too,
+# which CONTRIBUTING.md says to add here.  The deprecated still say so,
+# as @deprecated does in their documentation.
 ENABLE_PREPROCESSING   = YES
 MACRO_EXPANSION        = YES
 EXPAND_ONLY_PREDEF     = YES
-PREDEFINED             = MADRIP_API= MADRIP_APP_API=
+PREDEFINED             = MADRIP_API= MADRIP_APP_API= \
+                         MADRIP_AVAILABLE_IN_0_1= \
+                         MADRIP_DEPRECATED_IN_0_1= \
+                         "MADRIP_DEPRECATED_IN_0_1_FOR(f)=" \
+                         MADRIP_APP_AVAILABLE_IN_0_1= \
+                         MADRIP_APP_DEPRECATED_IN_0_1= \
+                         "MADRIP_APP_DEPRECATED_IN_0_1_FOR(f)="
 
 GENERATE_HTML          = YES
 HTML_OUTPUT            = html

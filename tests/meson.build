@@ -15,6 +15,41 @@ image = custom_target('test-image',
   input: files('make_image.py'), # made again when it changes
 )
 
+# The version macros, as a program built with the headers meets them:
+# what is deprecated warns unless the program supports a libmadrip from
+# before, and what is newer than MADRIP_VERSION_MAX_ALLOWED warns.  The
+# warning is made an error, to see it; checked as the tests are set up.
+cc = meson.get_compiler('c')
+warns = cc.get_argument_syntax() == 'msvc' ? ['/we4996'] : ['-Werror=deprecated-declarations']
+version_inc = [madrip_inc, madrip_app_inc]
+deprecated_code = '''#include <madrip/export.h>
+MADRIP_DEPRECATED_IN_0_1_FOR(g) void f(void);
+void h(void) { f(); }
+'''
+unavailable_code = '''#include <madrip/export.h>
+MADRIP_AVAILABLE_IN_0_1 void f(void);
+void h(void) { f(); }
+'''
+app_code = '''#include <madrip-app/export.h>
+MADRIP_APP_DEPRECATED_IN_0_1 void f(void);
+void h(void) { f(); }
+'''
+before = '-DMADRIP_VERSION_MIN_REQUIRED=MADRIP_VERSION_ENCODE(0,0)'
+foreach check : [
+  [deprecated_code, [], false, 'deprecated: warns'],
+  [deprecated_code, [before], true, 'deprecated, an older libmadrip supported: no warning'],
+  [deprecated_code, ['-DMADRIP_DISABLE_DEPRECATION_WARNINGS'], true, 'deprecated, warnings disabled: none'],
+  [unavailable_code, [], true, 'available: no warning'],
+  [unavailable_code, [before, '-DMADRIP_VERSION_MAX_ALLOWED=MADRIP_VERSION_ENCODE(0,0)'], false, 'newer than allowed: warns'],
+  [app_code, [], false, 'libmadrip-app deprecated: warns'],
+  [app_code, [before], true, 'libmadrip-app deprecated, an older one supported: no warning'],
+]
+  if cc.compiles(check[0], args: warns + check[1], include_directories: version_inc,
+                 name: 'version macros: ' + check[3]) != check[2]
+    error('the version macros are wrong: ' + check[3])
+  endif
+endforeach
+
 test_lib = executable('test_lib', 'test_lib.c', dependencies: madrip_dep,
   override_options: strict_options)
 test('lib', test_lib, args: [image[0], image[1], image[18], image[10]])

@@ -74,6 +74,15 @@ const char *madrip_version(void)
     return MADRIP_VERSION_STRING;
 }
 
+bool madrip_check_version(int major, int minor, int micro)
+{
+    if (major != MADRIP_VERSION_MAJOR)
+        return false;
+    if (minor != MADRIP_VERSION_MINOR)
+        return minor < MADRIP_VERSION_MINOR;
+    return micro <= MADRIP_VERSION_MICRO;
+}
+
 madrip_status madrip_set_error(madrip_error *err, madrip_status status,
                                const char *fmt, ...)
 {
