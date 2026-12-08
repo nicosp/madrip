@@ -213,7 +213,7 @@ SettingsDialog::SettingsDialog(madrip_ctx *ctx, const QString &readPath,
     QStringList lines;
     const char *key, *value;
     for (size_t i = 0;
-         madrip_config_entry(config_, "tags", i, &key, &value, nullptr); i++)
+         madrip_config_entry_at(config_, "tags", i, &key, &value, nullptr); i++)
         lines << QStringLiteral("%1=%2").arg(str(key), str(value));
     tags_->setPlainText(lines.join(QLatin1Char('\n')));
     tabs_->addTab(tagsTab, tr("Tags"));
@@ -385,7 +385,7 @@ static SettingsDialog::FoundOffset findDriveOffset(madrip_ctx *ctx,
                    madrip_accuraterip_fetch(ctx, &toc, &fo, &err)) {
         madrip_offset_candidate c[8];
         size_t n = 0;
-        if (!madrip_accuraterip_pressings(db))
+        if (!madrip_accuraterip_count(db))
             disc = QCoreApplication::translate(
                 "SettingsDialog", "AccurateRip does not know this disc");
         else if (madrip_offset_detect(drive, &toc, db, nullptr, c, 8, &n,
@@ -482,8 +482,8 @@ QWidget *SettingsDialog::schemaTab(const QStringList &sections,
     auto *form = new QFormLayout;
     outer->addLayout(form);
     outer->addStretch();
-    for (size_t i = 0; madrip_config_schema(i); i++) {
-        const madrip_config_key *k = madrip_config_schema(i);
+    for (size_t i = 0; madrip_config_schema_get(i); i++) {
+        const madrip_config_key *k = madrip_config_schema_get(i);
         QString id = str(k->section) + QLatin1Char('/') + str(k->key);
         if (!sections.contains(str(k->section)) || skip.contains(id) ||
             (!only.isEmpty() && !only.contains(id)))
@@ -1044,7 +1044,7 @@ void SettingsDialog::save()
     QSet<QByteArray> old;
     const char *key, *v;
     for (size_t i = 0;
-         madrip_config_entry(config_, "tags", i, &key, &v, nullptr); i++)
+         madrip_config_entry_at(config_, "tags", i, &key, &v, nullptr); i++)
         old.insert(QByteArray(key));
     for (const QByteArray &k : old)
         if (st == MADRIP_OK)

@@ -502,7 +502,7 @@ void madrip_ctdb_free(madrip_ctdb *db)
     free(db);
 }
 
-size_t madrip_ctdb_entries(const madrip_ctdb *db)
+size_t madrip_ctdb_count(const madrip_ctdb *db)
 {
     return db ? db->count : 0;
 }

@@ -140,16 +140,18 @@ static void test_reading(void)
     CHECK(strcmp(madrip_config_get(c, "tags", "genre"),
                  "say \"hi\" \\ there") == 0);
     /* A section twice adds up. */
-    CHECK(madrip_config_count(c, "output") == 3);
+    CHECK(madrip_config_entry_count(c, "output") == 3);
     const char *key, *value;
     int line;
-    CHECK(madrip_config_entry(c, "output", 2, &key, &value, &line));
+    CHECK(madrip_config_entry_at(c, "output", 2, &key, &value, &line));
     CHECK(strcmp(key, "directory") == 0 && line == 15);
-    CHECK(!madrip_config_entry(c, "output", 3, &key, &value, NULL));
-    CHECK(strcmp(madrip_config_section(c, 0), "output") == 0);
-    CHECK(strcmp(madrip_config_section(c, 1), "Drive") == 0);
-    CHECK(strcmp(madrip_config_section(c, 2), "tags") == 0);
-    CHECK(madrip_config_section(c, 3) == NULL);
+    CHECK(!madrip_config_entry_at(c, "output", 3, &key, &value, NULL));
+    CHECK(strcmp(madrip_config_section_at(c, 0), "output") == 0);
+    CHECK(strcmp(madrip_config_section_at(c, 1), "Drive") == 0);
+    CHECK(strcmp(madrip_config_section_at(c, 2), "tags") == 0);
+    CHECK(madrip_config_section_at(c, 3) == NULL);
+    CHECK(madrip_config_section_count(c) == 3 &&
+          madrip_config_section_count(NULL) == 0);
 
     long n = 0;
     bool b = false;
@@ -168,14 +170,14 @@ static void test_reading(void)
 
     /* Nothing at all, and a byte order mark. */
     c = parse("");
-    CHECK(c && madrip_config_section(c, 0) == NULL);
+    CHECK(c && madrip_config_section_at(c, 0) == NULL);
     madrip_config_free(c);
     c = parse("\xEF\xBB\xBF[a]\nk = v");
     CHECK(c && strcmp(madrip_config_get(c, "a", "k"), "v") == 0);
     madrip_config_free(c);
     /* NULLs. */
     CHECK(madrip_config_get(NULL, "a", "k") == NULL);
-    CHECK(madrip_config_count(NULL, "a") == 0);
+    CHECK(madrip_config_entry_count(NULL, "a") == 0);
 
     bad("[a\n", "t.conf:1:");
     bad("[a]\nnot a setting\n", "t.conf:2: expected");
@@ -269,7 +271,7 @@ static void test_changing(void)
                      " a \"b\" ") == 0);
         CHECK(strcmp(madrip_config_get(back, "drive", "offset"), "\"x\\y") ==
               0);
-        CHECK(madrip_config_count(back, "tags") == 3);
+        CHECK(madrip_config_entry_count(back, "tags") == 3);
         madrip_config_free(back);
     }
 
@@ -302,7 +304,7 @@ static void test_changing(void)
     CHECK(!(c = madrip_config_load(FILE_NAME, false, &err)) &&
           err.status == MADRIP_ERR_NOT_FOUND);
     CHECK_NEW(c, madrip_config_load(FILE_NAME, true, &err), err);
-    CHECK(c && madrip_config_section(c, 0) == NULL);
+    CHECK(c && madrip_config_section_at(c, 0) == NULL);
     madrip_config_free(c);
     /* Saving makes the directories, and leaves no temporary file. */
     CHECK_NEW(c, madrip_config_new(&err), err);
@@ -324,7 +326,7 @@ static void test_schema(madrip_ctx *ctx)
 {
     madrip_error err;
     size_t count = 0;
-    for (const madrip_config_key *k; (k = madrip_config_schema(count));
+    for (const madrip_config_key *k; (k = madrip_config_schema_get(count));
          count++) {
         CHECK(k->section && k->key && k->description);
         /* A command-line option for each, but the window's own. */

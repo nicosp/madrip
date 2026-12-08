@@ -30,7 +30,7 @@
  *   several (the tags).
  *
  * The keys that exist, their types and defaults are in the schema below
- * (madrip_config_schema()): one per setting of the command line, so that
+ * (madrip_config_schema_get()): one per setting of the command line, so that
  * programs read and write the same ones.  Besides those, sections of
  * their own hold each format's options ([format.NAME], as madrip
  * formats lists them), each metadata provider's ([metadata.NAME]) and
@@ -138,20 +138,23 @@ MADRIP_APP_API int madrip_config_line(const madrip_config *config,
                                   const char *section, const char *key);
 
 /** How many entries @p section has, in every place it appears. */
-MADRIP_APP_API size_t madrip_config_count(const madrip_config *config,
-                                      const char *section);
+MADRIP_APP_API size_t madrip_config_entry_count(const madrip_config *config,
+                                                const char *section);
 
 /** The @p index th entry of @p section, in the file's order; false past
  * the last.  @p line may be NULL. */
-MADRIP_APP_API bool madrip_config_entry(const madrip_config *config,
-                                    const char *section, size_t index,
-                                    const char **key, const char **value,
-                                    int *line);
+MADRIP_APP_API bool madrip_config_entry_at(const madrip_config *config,
+                                           const char *section, size_t index,
+                                           const char **key, const char **value,
+                                           int *line);
+
+/** How many sections there are, each counted once. */
+MADRIP_APP_API size_t madrip_config_section_count(const madrip_config *config);
 
 /** The names of the sections, each once, in the order they first
  * appear; NULL past the last.  As written in the file. */
-MADRIP_APP_API const char *madrip_config_section(const madrip_config *config,
-                                             size_t index);
+MADRIP_APP_API const char *madrip_config_section_at(const madrip_config *config,
+                                                    size_t index);
 
 /**
  * Give @p key the one value @p value, in place of the ones it had (the
@@ -223,7 +226,7 @@ typedef struct madrip_config_key {
 } madrip_config_key;
 
 /** The @p index th key of the schema; NULL past the last. */
-MADRIP_APP_API const madrip_config_key *madrip_config_schema(size_t index);
+MADRIP_APP_API const madrip_config_key *madrip_config_schema_get(size_t index);
 
 /** The key of the schema for @p section and @p key, or NULL. */
 MADRIP_APP_API const madrip_config_key *madrip_config_schema_find(

@@ -1741,9 +1741,8 @@ void MainWindow::onOffsetFound(const madrip_drive_info &drive, int offset)
         !madrip_settings_drive_section(&drive, section, sizeof(section)))
         return;
     snprintf(value, sizeof(value), "%d", offset);
-    madrip_settings *saved = madrip_settings_save(settings_.get(), ctx_,
-                                                  section, "offset", value,
-                                                  &err);
+    madrip_settings *saved = madrip_settings_save(settings_.get(), section,
+                                                  "offset", value, &err);
     if (!saved) {
         onMessage(MADRIP_LOG_WARNING,
                   tr("The read offset found, %1, was not saved: %2")

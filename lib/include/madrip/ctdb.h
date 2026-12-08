@@ -91,7 +91,7 @@ MADRIP_API madrip_ctdb *madrip_ctdb_parse(const char *xml, size_t size,
 MADRIP_API void madrip_ctdb_free(madrip_ctdb *db);
 
 /** How many entries (pressings, or rips that differ) the database has. */
-MADRIP_API size_t madrip_ctdb_entries(const madrip_ctdb *db);
+MADRIP_API size_t madrip_ctdb_count(const madrip_ctdb *db);
 
 /** What madrip_ctdb_verify() found of a track's rip. */
 typedef struct madrip_ctdb_result {

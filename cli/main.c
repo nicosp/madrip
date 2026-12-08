@@ -368,8 +368,8 @@ static bool save_drive_offset(struct options *o, const madrip_drive_info *drive,
         return false;
     snprintf(value, sizeof(value), "%d", (int)offset);
     fflush(stdout); /* what was found, before what became of it */
-    madrip_settings *saved = madrip_settings_save(
-        o->rip_settings, o->ctx, section, "offset", value, &err);
+    madrip_settings *saved =
+        madrip_settings_save(o->rip_settings, section, "offset", value, &err);
     if (!saved) {
         fprintf(stderr, "madrip: the read offset was not saved: %s\n",
                 err.message);
@@ -754,7 +754,7 @@ static int cmd_offset(struct options *o)
     } else if (!(db = madrip_accuraterip_fetch(o->ctx, &toc, &fo, &err))) {
         fprintf(stderr, "madrip: %s\n", err.message);
         ret = EXIT_FAILURE;
-    } else if (!madrip_accuraterip_pressings(db)) {
+    } else if (!madrip_accuraterip_count(db)) {
         printf("AccurateRip does not know this disc: try another\n");
     } else {
         madrip_offset_candidate c[8];
@@ -772,7 +772,7 @@ static int cmd_offset(struct options *o)
                    MADRIP_MAX_OFFSET);
         } else {
             printf("From this disc (%lu pressings in AccurateRip):\n",
-                   (unsigned long)madrip_accuraterip_pressings(db));
+                   (unsigned long)madrip_accuraterip_count(db));
             print_candidates(c, n, stdout);
             sure = c[0].tracks >= 2 && !(n > 1 && c[1].tracks == c[0].tracks);
             disc_offset = c[0].offset;
@@ -1987,7 +1987,9 @@ static int read_settings(struct options *o)
     o->paranoia = MADRIP_PARANOIA_AUTO; /* by the drive */
     if (level)
         parse_level(lowered(level, word, sizeof(word)), &o->paranoia);
-    o->retries = (int)madrip_settings_get_int(st, "drive", "retries", 20);
+    long retries = 20;
+    madrip_settings_get_int(st, "drive", "retries", &retries);
+    o->retries = (int)retries;
     o->output = setting_path(o, "output", "directory");
     o->formats = madrip_settings_get(st, "output", "format", NULL);
     o->naming = madrip_settings_get(st, "output", "naming", NULL);
@@ -2002,7 +2004,9 @@ static int read_settings(struct options *o)
     o->true_peak = strcmp(lowered(peak, word, sizeof(word)), "sample") != 0;
     o->quiet = madrip_settings_get_bool(st, "cli", "quiet");
     /* The file's, each -v adding one. */
-    long v = madrip_settings_get_int(st, "cli", "verbose", 0) + o->verbose;
+    long v = 0;
+    madrip_settings_get_int(st, "cli", "verbose", &v);
+    v += o->verbose;
     o->verbose = v < 0 ? 0 : v > 2 ? 2 : (int)v;
     return EXIT_SUCCESS;
 }
@@ -2055,8 +2059,8 @@ static void print_config(const madrip_config *c, const char *path,
                          const char *where)
 {
     printf("# %s (%s)\n", path, where);
-    for (size_t i = 0; madrip_config_schema(i); i++) {
-        const madrip_config_key *k = madrip_config_schema(i);
+    for (size_t i = 0; madrip_config_schema_get(i); i++) {
+        const madrip_config_key *k = madrip_config_schema_get(i);
         const char *v = madrip_config_get(c, k->section, k->key);
         printf("\n%s.%s", k->section, k->key);
         if (v)
@@ -2075,11 +2079,10 @@ static void print_config(const madrip_config *c, const char *path,
      * know. */
     bool header = false;
     const char *section;
-    for (size_t s = 0; (section = madrip_config_section(c, s)); s++) {
+    for (size_t s = 0; (section = madrip_config_section_at(c, s)); s++) {
         const char *key, *value;
-        for (size_t i = 0; madrip_config_entry(c, section, i, &key, &value,
-                                               NULL);
-             i++) {
+        for (size_t i = 0;
+             madrip_config_entry_at(c, section, i, &key, &value, NULL); i++) {
             if (madrip_config_schema_find(section, key))
                 continue;
             if (!header) {

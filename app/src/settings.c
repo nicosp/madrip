@@ -28,6 +28,7 @@ struct expanded {
 };
 
 struct madrip_settings {
+    madrip_ctx *ctx; /* checks the values saved */
     madrip_config *file;      /* NULL: none read */
     char *path;               /* the file's */
     madrip_config_place place;
@@ -84,7 +85,7 @@ static madrip_settings *out_of_memory(madrip_settings *s, madrip_error *err)
 /* The file's [tags], the added ones over them; false without memory. */
 static bool merge_tags(madrip_settings *s)
 {
-    size_t count = madrip_config_count(s->file, "tags");
+    size_t count = madrip_config_entry_count(s->file, "tags");
     if (!count && !s->added)
         return true;
     madrip_tags *t = madrip_tags_new();
@@ -93,7 +94,7 @@ static bool merge_tags(madrip_settings *s)
     const char *key, *value;
     bool ok = true;
     for (size_t i = 0;
-         ok && madrip_config_entry(s->file, "tags", i, &key, &value, NULL);
+         ok && madrip_config_entry_at(s->file, "tags", i, &key, &value, NULL);
          i++)
         ok = madrip_tags_add(t, key, value, NULL) == MADRIP_OK;
     if (ok && s->added)
@@ -111,12 +112,12 @@ static bool merge_tags(madrip_settings *s)
 static bool expand_paths(madrip_settings *s)
 {
     size_t n = 0;
-    for (size_t i = 0; madrip_config_schema(i); i++)
-        n += madrip_config_schema(i)->type == MADRIP_CONFIG_PATH;
+    for (size_t i = 0; madrip_config_schema_get(i); i++)
+        n += madrip_config_schema_get(i)->type == MADRIP_CONFIG_PATH;
     if (n && !(s->paths = calloc(n, sizeof(*s->paths))))
         return false;
     const madrip_config_key *k;
-    for (size_t i = 0; (k = madrip_config_schema(i)) != NULL; i++) {
+    for (size_t i = 0; (k = madrip_config_schema_get(i)) != NULL; i++) {
         if (k->type != MADRIP_CONFIG_PATH)
             continue;
         struct expanded *e = &s->paths[s->path_count++];
@@ -137,10 +138,11 @@ static madrip_status check_overrides(madrip_ctx *ctx, const madrip_config *c,
                                      madrip_error *err)
 {
     const char *section;
-    for (size_t i = 0; (section = madrip_config_section(c, i)) != NULL; i++) {
+    for (size_t i = 0; (section = madrip_config_section_at(c, i)) != NULL;
+         i++) {
         const char *key, *value;
         for (size_t j = 0;
-             madrip_config_entry(c, section, j, &key, &value, NULL); j++) {
+             madrip_config_entry_at(c, section, j, &key, &value, NULL); j++) {
             madrip_error e;
             if (madrip_config_check_value(ctx, section, key, value, &e) !=
                 MADRIP_OK)
@@ -203,6 +205,7 @@ madrip_settings *madrip_settings_new(madrip_ctx *ctx,
         app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
         return NULL;
     }
+    s->ctx = ctx;
     s->overrides = o.overrides ? madrip_config_copy(o.overrides, err)
                                : madrip_config_new(err);
     if (!s->overrides)
@@ -233,7 +236,7 @@ bool madrip_settings_drive_section(const madrip_drive_info *drive,
     return madrip_drive_info_name(drive, section + n, size - n);
 }
 
-madrip_settings *madrip_settings_save(const madrip_settings *s, madrip_ctx *ctx,
+madrip_settings *madrip_settings_save(const madrip_settings *s,
                                       const char *section, const char *key,
                                       const char *value, madrip_error *err)
 {
@@ -246,8 +249,8 @@ madrip_settings *madrip_settings_save(const madrip_settings *s, madrip_ctx *ctx,
                   "no configuration file is in use");
         return NULL;
     }
-    if (value &&
-        madrip_config_check_value(ctx, section, key, value, err) != MADRIP_OK)
+    if (value && madrip_config_check_value(s->ctx, section, key, value, err) !=
+                     MADRIP_OK)
         return NULL;
     /* The file read, as it is now; written there, or where it was the
      * system's (not the user's to change) or none, to the user's. */
@@ -256,6 +259,7 @@ madrip_settings *madrip_settings_save(const madrip_settings *s, madrip_ctx *ctx,
         app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
         return NULL;
     }
+    n->ctx = s->ctx;
     n->has_file = true;
     n->place = s->place == MADRIP_CONFIG_SYSTEM ? MADRIP_CONFIG_USER : s->place;
     if (s->path && s->place != MADRIP_CONFIG_SYSTEM) {
@@ -349,12 +353,15 @@ bool madrip_settings_get_bool(const madrip_settings *s, const char *section,
     return app_parse_bool(low, &b) && b;
 }
 
-long madrip_settings_get_int(const madrip_settings *s, const char *section,
-                             const char *key, long fallback)
+bool madrip_settings_get_int(const madrip_settings *s, const char *section,
+                             const char *key, long *value)
 {
     const char *v = madrip_settings_get(s, section, key, NULL);
     long n;
-    return v && app_parse_int(v, LONG_MIN, LONG_MAX, &n) ? n : fallback;
+    if (!value || !v || !app_parse_int(v, LONG_MIN, LONG_MAX, &n))
+        return false;
+    *value = n;
+    return true;
 }
 
 madrip_status madrip_settings_get_path(const madrip_settings *s,
@@ -393,7 +400,7 @@ static madrip_status apply(const madrip_settings *s, const char *section,
         const char *key, *value;
         int line;
         for (size_t i = 0;
-             madrip_config_entry(layers[l], section, i, &key, &value, &line);
+             madrip_config_entry_at(layers[l], section, i, &key, &value, &line);
              i++) {
             madrip_error e;
             if (set(target, key, value, &e) == MADRIP_OK)
@@ -560,12 +567,12 @@ static char *section_lines(const madrip_settings *s, const char *prefix,
     for (size_t k = 0; k < 2; k++) {
         const char *section;
         for (size_t i = 0;
-             (section = madrip_config_section(layers[k], i)) != NULL; i++) {
+             (section = madrip_config_section_at(layers[k], i)) != NULL; i++) {
             if (strlen(section) <= n || !starts_with_word(section, prefix))
                 continue;
             const char *key, *value;
-            for (size_t j = 0;
-                 madrip_config_entry(layers[k], section, j, &key, &value, NULL);
+            for (size_t j = 0; madrip_config_entry_at(layers[k], section, j,
+                                                      &key, &value, NULL);
                  j++)
                 if (!drive || drive_value_taken(key, value))
                     add_line(&l, section + n, key, value);
@@ -646,7 +653,9 @@ static madrip_status rip_options(const madrip_settings *s,
                   : same_word(v, "off")     ? MADRIP_PARANOIA_OFF
                   : same_word(v, "overlap") ? MADRIP_PARANOIA_OVERLAP
                                             : MADRIP_PARANOIA_FULL;
-    o->max_retries = (int)madrip_settings_get_int(s, "drive", "retries", 20);
+    long retries = 20;
+    madrip_settings_get_int(s, "drive", "retries", &retries);
+    o->max_retries = (int)retries;
     o->plain_first = madrip_settings_get_bool(s, "drive", "plain-first");
     o->repair = madrip_settings_get_bool(s, "verify", "repair");
     v = madrip_settings_get(s, "drive", "secure-read", NULL);

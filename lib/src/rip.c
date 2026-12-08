@@ -1274,7 +1274,7 @@ static madrip_status fetch_accuraterip(madrip_rip *r, madrip_error *err)
     if (!r->ar) {
         say(r, MADRIP_LOG_WARNING, "%s; the rip cannot be checked",
             e.message);
-    } else if (!madrip_accuraterip_pressings(r->ar)) {
+    } else if (!madrip_accuraterip_count(r->ar)) {
         say(r, MADRIP_LOG_INFO, "AccurateRip does not know this disc yet");
     }
     return MADRIP_OK;
@@ -1291,7 +1291,7 @@ static madrip_status fetch_ctdb(madrip_rip *r, madrip_error *err)
     if (!r->ctdb) {
         say(r, MADRIP_LOG_WARNING, "%s; the rip cannot be checked by it",
             e.message);
-    } else if (!madrip_ctdb_entries(r->ctdb)) {
+    } else if (!madrip_ctdb_count(r->ctdb)) {
         say(r, MADRIP_LOG_INFO, "The CTDB does not know this disc yet");
     }
     return MADRIP_OK;
@@ -1373,7 +1373,7 @@ static madrip_status resolve_offset(madrip_rip *r, madrip_error *err)
     }
     r->offset = 0;
 
-    if (r->ar && madrip_accuraterip_pressings(r->ar)) {
+    if (r->ar && madrip_accuraterip_count(r->ar)) {
         madrip_offset_candidate c[4];
         size_t n = 0;
         madrip_read_options ro;
@@ -1703,7 +1703,7 @@ static madrip_status verify_track(madrip_rip *r, int n, const madrip_track *t,
         bool ok = false;
         /* Neither database has what is before track 1. */
         if (m == MADRIP_VERIFY_ACCURATERIP && n && r->ar &&
-            madrip_accuraterip_pressings(r->ar)) {
+            madrip_accuraterip_count(r->ar)) {
             madrip_accuraterip_verify(r->ar, ar_number(&r->toc, n), &d->sums,
                                       &d->ar);
             pub->ar_checked = true;
@@ -1718,7 +1718,7 @@ static madrip_status verify_track(madrip_rip *r, int n, const madrip_track *t,
                 ok = other_pressing(r, n, t, m, d);
             pub->contradicted |= !ok && d->ar.in_database && !d->ar.silent;
         } else if (m == MADRIP_VERIFY_CTDB && n && r->ctdb &&
-                   madrip_ctdb_entries(r->ctdb)) {
+                   madrip_ctdb_count(r->ctdb)) {
             madrip_ctdb_verify(r->ctdb, ar_number(&r->toc, n),
                                d->sums.ctdb_crc32, &d->ctdb);
             pub->ctdb_checked = true;
@@ -2120,9 +2120,9 @@ static madrip_status read_once(madrip_rip *r, int n, const madrip_track *t,
 static bool databases_know(const madrip_rip *r)
 {
     return (verifies_by(r, MADRIP_VERIFY_ACCURATERIP) && r->ar &&
-            madrip_accuraterip_pressings(r->ar)) ||
+            madrip_accuraterip_count(r->ar)) ||
            (verifies_by(r, MADRIP_VERIFY_CTDB) && r->ctdb &&
-            madrip_ctdb_entries(r->ctdb));
+            madrip_ctdb_count(r->ctdb));
 }
 
 /* Whether a database asked vouches for @sums: AccurateRip's or the
@@ -2141,13 +2141,13 @@ static bool databases_vouch(madrip_rip *r, int n, const madrip_track *t,
     for (int i = 0; i < r->o.verify_count; i++) {
         madrip_verify_method m = r->o.verify[i];
         if (m == MADRIP_VERIFY_ACCURATERIP && r->ar &&
-            madrip_accuraterip_pressings(r->ar)) {
+            madrip_accuraterip_count(r->ar)) {
             madrip_accuraterip_verify(r->ar, nth, sums, &tmp->ar);
             vouched =
                 tmp->ar.accurate || (tmp->ar.in_database && !tmp->ar.silent &&
                                      other_pressing(r, n, t, m, tmp));
         } else if (m == MADRIP_VERIFY_CTDB && r->ctdb &&
-                   madrip_ctdb_entries(r->ctdb)) {
+                   madrip_ctdb_count(r->ctdb)) {
             madrip_ctdb_verify(r->ctdb, nth, sums->ctdb_crc32, &tmp->ctdb);
             vouched = tmp->ctdb.accurate || (tmp->ctdb.in_database &&
                                              other_pressing(r, n, t, m, tmp));
@@ -3366,16 +3366,15 @@ static void build_log(const madrip_rip *r, text *t)
                                      : "none");
     textf(t, "%-16s%s\n", "AccurateRip:",
           !verifies_by(r, MADRIP_VERIFY_ACCURATERIP) ? "not asked"
-          : !r->ar ? "could not be asked"
-          : madrip_accuraterip_pressings(r->ar)
+          : !r->ar                                   ? "could not be asked"
+          : madrip_accuraterip_count(r->ar)
               ? "the disc is in the database"
               : "the disc is not in the database");
     textf(t, "%-16s%s\n", "CTDB:",
           !verifies_by(r, MADRIP_VERIFY_CTDB) ? "not asked"
-          : !r->ctdb ? "could not be asked"
-          : madrip_ctdb_entries(r->ctdb)
-              ? "the disc is in the database"
-              : "the disc is not in the database");
+          : !r->ctdb                          ? "could not be asked"
+          : madrip_ctdb_count(r->ctdb) ? "the disc is in the database"
+                                       : "the disc is not in the database");
 
     textf(t, "\nTrack   Start  Length  Duration  Pregap    Type   ISRC\n");
     for (int i = 0; i < r->toc.track_count; i++) {
@@ -4406,7 +4405,7 @@ static madrip_status repair_rip(madrip_rip *r, bool whole, madrip_error *err)
 {
     if (!r->o.repair || r->o.test || r->to_stdout || !whole || !r->cue_sheet ||
         !verifies_by(r, MADRIP_VERIFY_CTDB) || !r->ctdb ||
-        !madrip_ctdb_entries(r->ctdb))
+        !madrip_ctdb_count(r->ctdb))
         return MADRIP_OK;
     bool wanted = false;
     for (int i = 0; i < r->ripped_count; i++) {
@@ -4856,6 +4855,11 @@ madrip_status madrip_rip_summary_get_sized(const madrip_rip *r,
     madrip_sized_out(summary, size, s, sizeof(*s));
     madrip_clear_error(err);
     return MADRIP_OK;
+}
+
+size_t madrip_rip_track_count(const madrip_rip *r)
+{
+    return r ? (size_t)r->ripped_count + (size_t)r->data_count : 0;
 }
 
 const madrip_rip_track *madrip_rip_track_at(const madrip_rip *r,

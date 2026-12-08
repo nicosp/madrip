@@ -319,6 +319,8 @@ static void test_some(madrip_ctx *ctx)
 
     const madrip_rip_track *t = madrip_rip_track_at(rip, 0);
     CHECK(t && t->number == 2 && madrip_rip_track_at(rip, 1) == NULL);
+    CHECK(madrip_rip_track_count(rip) == 1 &&
+          madrip_rip_track_count(NULL) == 0);
     if (t) {
         CHECK(strcmp(t->paths[0], "rip-work/some/pcm/02.pcm") == 0);
         CHECK(strcmp(t->paths[1], "rip-work/some/wav/02.wav") == 0);

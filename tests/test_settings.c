@@ -119,10 +119,12 @@ int main(void)
     CHECK(is(madrip_settings_get(s, "verify", "methods", &src),
              MADRIP_VERIFY_DEFAULT));
     CHECK(!madrip_settings_get_bool(s, "cli", "quiet"));
-    CHECK(madrip_settings_get_int(s, "drive", "offset", -1) == -1); /* auto */
+    long n = -1;
+    CHECK(!madrip_settings_get_int(s, "drive", "offset", &n) &&
+          n == -1); /* auto */
     CHECK(madrip_settings_tags(s) == NULL);
     /* No file read: nothing to save to. */
-    CHECK(madrip_settings_save(s, ctx, "drive", "retries", "3", &err) == NULL &&
+    CHECK(madrip_settings_save(s, "drive", "retries", "3", &err) == NULL &&
           err.status == MADRIP_ERR_UNSUPPORTED);
     madrip_settings_free(s);
 
@@ -157,7 +159,7 @@ int main(void)
     CHECK(madrip_settings_file(s) != NULL);
     CHECK(is(madrip_settings_get(s, "drive", "retries", &src), "5"));
     CHECK(src == MADRIP_SETTING_FILE);
-    CHECK(madrip_settings_get_int(s, "drive", "retries", 0) == 5);
+    CHECK(madrip_settings_get_int(s, "drive", "retries", &n) && n == 5);
     {
         madrip_rip_options ro;
         CHECK_OK(madrip_settings_rip_options(s, &ro, &err), err);
@@ -263,7 +265,8 @@ int main(void)
         madrip_setting_source source;
         CHECK(is(madrip_settings_get(e, "drive", "retries", &source), "20") &&
               source == MADRIP_SETTING_DEFAULT);
-        CHECK(madrip_settings_get_int(e, "drive", "retries", 0) == 20);
+        long r = 0;
+        CHECK(madrip_settings_get_int(e, "drive", "retries", &r) && r == 20);
         CHECK(is(madrip_settings_get(e, "verify", "methods", NULL),
                  "accuraterip,ctdb"));
         CHECK(is(madrip_settings_get(e, "gui", "notice-discs", NULL),
@@ -300,11 +303,10 @@ int main(void)
         /* Saved: into the file, the rest of it as it was; the settings
          * saved from stay as they were, and the new ones have it. */
         const char *drive = "drive.Optiarc_DVD_RW_AD-7740H";
-        CHECK(madrip_settings_save(d, ctx, drive, "offset", "9999", &err) ==
-                  NULL &&
+        CHECK(madrip_settings_save(d, drive, "offset", "9999", &err) == NULL &&
               err.status == MADRIP_ERR_INVALID_ARGUMENT);
         madrip_settings *d2 = NULL;
-        CHECK_NEW(d2, madrip_settings_save(d, ctx, drive, "offset", "48", &err),
+        CHECK_NEW(d2, madrip_settings_save(d, drive, "offset", "48", &err),
                   err);
         CHECK(madrip_settings_get(d, drive, "offset", NULL) == NULL);
         CHECK(is(madrip_settings_get(d2, drive, "offset", NULL), "48"));
@@ -326,8 +328,7 @@ int main(void)
               is(ro.drive_options, "Some_Drive.offset=6\n"
                                    "Optiarc_DVD_RW_AD-7740H.offset=48\n"));
         madrip_settings *d3 = NULL;
-        CHECK_NEW(d3,
-                  madrip_settings_save(d2, ctx, drive, "offset", "auto", &err),
+        CHECK_NEW(d3, madrip_settings_save(d2, drive, "offset", "auto", &err),
                   err);
         CHECK_OK(madrip_settings_rip_options(d3, &ro, &err), err);
         CHECK(ro.drive_options &&
@@ -337,19 +338,16 @@ int main(void)
         CHECK(is(before.drive_options, "Some_Drive.offset=6\n"));
 
         /* Its max-read: from 1 to madrip's own, which a rip asks for. */
-        CHECK(madrip_settings_save(d3, ctx, drive, "max-read", "53", &err) ==
-                  NULL &&
+        CHECK(madrip_settings_save(d3, drive, "max-read", "53", &err) == NULL &&
               err.status == MADRIP_ERR_INVALID_ARGUMENT);
-        CHECK(madrip_settings_save(d3, ctx, drive, "max-read", "7", &err) ==
-                  NULL &&
+        CHECK(madrip_settings_save(d3, drive, "max-read", "7", &err) == NULL &&
               err.status == MADRIP_ERR_INVALID_ARGUMENT);
-        CHECK(madrip_settings_save(d3, ctx, drive, "read-size", "16", &err) ==
+        CHECK(madrip_settings_save(d3, drive, "read-size", "16", &err) ==
                   NULL &&
               err.status == MADRIP_ERR_INVALID_ARGUMENT);
         CHECK(strstr(err.message, "max-read") != NULL);
         madrip_settings *d4 = NULL;
-        CHECK_NEW(d4,
-                  madrip_settings_save(d3, ctx, drive, "max-read", "52", &err),
+        CHECK_NEW(d4, madrip_settings_save(d3, drive, "max-read", "52", &err),
                   err);
         CHECK_OK(madrip_settings_rip_options(d4, &ro, &err), err);
         CHECK(ro.drive_options &&

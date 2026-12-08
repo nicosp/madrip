@@ -11,7 +11,7 @@
  * 1. overrides, for this run only: the command line's options, say, or
  *    what a window changes without saving;
  * 2. the configuration file (config.h);
- * 3. the defaults of the schema (madrip_config_schema()).
+ * 3. the defaults of the schema (madrip_config_schema_get()).
  *
  * The keys are the schema's, and each format's and provider's options
  * ([format.NAME], [metadata.NAME]); every value is checked as the file's
@@ -93,7 +93,8 @@ madrip_settings_options_init_sized(madrip_settings_options *options,
 /**
  * Settings from @p options (NULL: the defaults, which read the file
  * madrip_config_find() finds); @p ctx checks the values (formats' and
- * providers' options).
+ * providers' options), then and as madrip_settings_save() saves one: it
+ * must outlive the settings, and those saved from them.
  * @return the settings, which madrip_settings_free() frees, or NULL: why
  *   in @p err (the file's errors with its file and line).
  */
@@ -132,7 +133,8 @@ MADRIP_APP_API void madrip_settings_drive_setup(const madrip_settings *settings,
 
 /**
  * Save @p value (NULL: none) for [@p section] @p key, as madrip config
- * set does: checked (madrip_config_check_value(), with @p ctx), and
+ * set does: checked (madrip_config_check_value(), with the settings'
+ * context), and
  * written to the file read, the rest of it kept as it is on disk now;
  * where that was the system's, or none was found, to the user's (made
  * from the system's).  @p settings stay as they are.
@@ -145,9 +147,8 @@ MADRIP_APP_API void madrip_settings_drive_setup(const madrip_settings *settings,
  *   fail with.
  */
 MADRIP_APP_API madrip_settings *
-madrip_settings_save(const madrip_settings *settings, madrip_ctx *ctx,
-                     const char *section, const char *key, const char *value,
-                     madrip_error *err);
+madrip_settings_save(const madrip_settings *settings, const char *section,
+                     const char *key, const char *value, madrip_error *err);
 
 /** The configuration read, or NULL. */
 MADRIP_APP_API const madrip_config *madrip_settings_file(
@@ -167,11 +168,12 @@ MADRIP_APP_API bool madrip_settings_get_bool(const madrip_settings *settings,
                                              const char *section,
                                              const char *key);
 
-/** The value as a whole number, or @p fallback where there is none or it
- * is a word ("auto"). */
-MADRIP_APP_API long madrip_settings_get_int(const madrip_settings *settings,
+/** The value as a whole number in *@p value, as madrip_config_get_int()
+ * gives it: false, *@p value as it was, where there is none or it is a
+ * word ("auto", which the drive's offset may be). */
+MADRIP_APP_API bool madrip_settings_get_int(const madrip_settings *settings,
                                             const char *section,
-                                            const char *key, long fallback);
+                                            const char *key, long *value);
 
 /** A path's value, "~/" made the home directory, in *@p path; NULL
  * where there is none, an empty value ("device =") included.  Errors:

@@ -66,7 +66,7 @@ madrip_accuraterip_parse(const void *data, size_t size, madrip_error *err);
 MADRIP_API void madrip_accuraterip_free(madrip_accuraterip *db);
 
 /** How many pressings (sets of track checksums) the entries hold. */
-MADRIP_API size_t madrip_accuraterip_pressings(const madrip_accuraterip *db);
+MADRIP_API size_t madrip_accuraterip_count(const madrip_accuraterip *db);
 
 /** What madrip_accuraterip_verify() found of a track's rip. */
 typedef struct madrip_ar_result {

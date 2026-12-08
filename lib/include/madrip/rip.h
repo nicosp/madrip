@@ -678,6 +678,9 @@ madrip_rip_summary_get_sized(const madrip_rip *rip, madrip_rip_summary *summary,
 /** What the rip came to, after madrip_rip_run(), in @p summary. */
 #define madrip_rip_summary_get(rip, summary, err)                              \
     madrip_rip_summary_get_sized((rip), (summary), sizeof *(summary), (err))
+/** How many tracks the last run ripped, the data tracks included. */
+MADRIP_API size_t madrip_rip_track_count(const madrip_rip *rip);
+
 /** The @p index th track ripped, in order (the data tracks after the
  * audio ones); NULL past the last.  Valid, with what it points to,
  * until the session runs again or is freed. */

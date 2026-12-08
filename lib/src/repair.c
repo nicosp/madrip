@@ -813,7 +813,7 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
     if (!(db = ctdb_fetch_fuzzy(ctx, &rf.toc, o->ctdb_server, o->cancel,
                                 o->cancel_data, err)))
         goto done;
-    r->entries = madrip_ctdb_entries(db);
+    r->entries = madrip_ctdb_count(db);
     if (!r->entries) {
         r->outcome = MADRIP_REPAIR_UNKNOWN;
         snprintf(r->why, sizeof(r->why), "the CTDB does not know the disc");

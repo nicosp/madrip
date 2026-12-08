@@ -133,7 +133,7 @@ static void test_verify(madrip_drive *drive, const madrip_toc *toc)
     n += pressing(data + n, toc, 1000, true, 50); /* another pressing */
     madrip_accuraterip *db = NULL;
     CHECK_NEW(db, madrip_accuraterip_parse(data, n, &err), err);
-    CHECK(madrip_accuraterip_pressings(db) == 3);
+    CHECK(madrip_accuraterip_count(db) == 3);
 
     for (int t = 1; t <= 3; t++) {
         const madrip_track *tr = madrip_toc_track(toc, t);
@@ -180,7 +180,7 @@ static void test_verify(madrip_drive *drive, const madrip_toc *toc)
     CHECK(!(db = madrip_accuraterip_parse(zero_tracks, 13, &err)) &&
           err.status == MADRIP_ERR_PARSE);
     CHECK_NEW(db, madrip_accuraterip_parse(NULL, 0, &err), err);
-    CHECK(madrip_accuraterip_pressings(db) == 0);
+    CHECK(madrip_accuraterip_count(db) == 0);
     madrip_accuraterip_free(db);
 }
 
@@ -369,7 +369,7 @@ static void test_ctdb(void)
         "</ctdb>\n";
     madrip_ctdb *db = NULL;
     CHECK_NEW(db, madrip_ctdb_parse(xml, strlen(xml), &err), err);
-    CHECK(madrip_ctdb_entries(db) == 2);
+    CHECK(madrip_ctdb_count(db) == 2);
     madrip_ctdb_result r;
     madrip_ctdb_verify(db, 1, 0x8cea3d17, &r);
     CHECK(r.in_database && r.accurate && r.confidence == 73 &&
@@ -389,7 +389,7 @@ static void test_ctdb(void)
     CHECK(!(db = madrip_ctdb_parse("<html>", 6, &err)) &&
           err.status == MADRIP_ERR_PARSE && !db);
     CHECK_NEW(db, madrip_ctdb_parse("<ctdb/>", 7, &err), err);
-    CHECK(db && madrip_ctdb_entries(db) == 0);
+    CHECK(db && madrip_ctdb_count(db) == 0);
     madrip_ctdb_verify(db, 1, 0, &r);
     CHECK(!r.in_database);
     madrip_ctdb_free(db);

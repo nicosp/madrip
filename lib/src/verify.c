@@ -236,7 +236,7 @@ static madrip_status ask_databases(madrip_ctx *ctx,
             if (st == MADRIP_ERR_CANCELLED)
                 return madrip_set_error(err, st, "%s", e.message);
             r->accuraterip = st != MADRIP_OK ? MADRIP_DB_UNREACHABLE
-                             : madrip_accuraterip_pressings(*ar)
+                             : madrip_accuraterip_count(*ar)
                                  ? MADRIP_DB_KNOWN
                                  : MADRIP_DB_UNKNOWN;
             if (st != MADRIP_OK)
@@ -252,9 +252,9 @@ static madrip_status ask_databases(madrip_ctx *ctx,
             st = *ctdb ? MADRIP_OK : e.status;
             if (st == MADRIP_ERR_CANCELLED)
                 return madrip_set_error(err, st, "%s", e.message);
-            r->ctdb = st != MADRIP_OK              ? MADRIP_DB_UNREACHABLE
-                      : madrip_ctdb_entries(*ctdb) ? MADRIP_DB_KNOWN
-                                                   : MADRIP_DB_UNKNOWN;
+            r->ctdb = st != MADRIP_OK            ? MADRIP_DB_UNREACHABLE
+                      : madrip_ctdb_count(*ctdb) ? MADRIP_DB_KNOWN
+                                                 : MADRIP_DB_UNKNOWN;
             if (st != MADRIP_OK)
                 snprintf(r->ctdb_problem, sizeof(r->ctdb_problem), "%s",
                          e.message);
@@ -323,14 +323,13 @@ static void judge(const madrip_verify_options *o, const madrip_toc *toc,
     for (int i = 0; i < o->verify_count && !t->verified; i++) {
         madrip_verify_method m = o->verify[i];
         if (m == MADRIP_VERIFY_ACCURATERIP && ar &&
-            madrip_accuraterip_pressings(ar)) {
+            madrip_accuraterip_count(ar)) {
             madrip_accuraterip_verify(ar, nth, &t->sums, &t->ar);
             t->ar_checked = true;
             t->verified = t->ar.accurate ||
                           (t->ar.in_database && !t->ar.silent &&
                            other_pressing(s, m, ar, ctdb, t));
-        } else if (m == MADRIP_VERIFY_CTDB && ctdb &&
-                   madrip_ctdb_entries(ctdb)) {
+        } else if (m == MADRIP_VERIFY_CTDB && ctdb && madrip_ctdb_count(ctdb)) {
             madrip_ctdb_verify(ctdb, nth, t->sums.ctdb_crc32, &t->ctdb);
             t->ctdb_checked = true;
             t->verified = t->ctdb.accurate ||

@@ -61,7 +61,7 @@ void madrip_accuraterip_free(madrip_accuraterip *db)
     free(db);
 }
 
-size_t madrip_accuraterip_pressings(const madrip_accuraterip *db)
+size_t madrip_accuraterip_count(const madrip_accuraterip *db)
 {
     return db ? db->count : 0;
 }

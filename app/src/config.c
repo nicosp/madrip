@@ -534,7 +534,7 @@ int madrip_config_line(const madrip_config *c, const char *section,
     return l ? l->number : 0;
 }
 
-size_t madrip_config_count(const madrip_config *c, const char *section)
+size_t madrip_config_entry_count(const madrip_config *c, const char *section)
 {
     size_t n = 0;
     for (size_t i = 0; c && section && i < c->count; i++)
@@ -542,9 +542,9 @@ size_t madrip_config_count(const madrip_config *c, const char *section)
     return n;
 }
 
-bool madrip_config_entry(const madrip_config *c, const char *section,
-                         size_t index, const char **key, const char **value,
-                         int *line)
+bool madrip_config_entry_at(const madrip_config *c, const char *section,
+                            size_t index, const char **key, const char **value,
+                            int *line)
 {
     for (size_t i = 0; c && section && i < c->count; i++) {
         const struct line *l = &c->lines[i];
@@ -561,7 +561,15 @@ bool madrip_config_entry(const madrip_config *c, const char *section,
     return false;
 }
 
-const char *madrip_config_section(const madrip_config *c, size_t index)
+size_t madrip_config_section_count(const madrip_config *c)
+{
+    size_t n = 0;
+    while (madrip_config_section_at(c, n))
+        n++;
+    return n;
+}
+
+const char *madrip_config_section_at(const madrip_config *c, size_t index)
 {
     for (size_t i = 0; c && i < c->count; i++) {
         const struct line *l = &c->lines[i];
@@ -936,7 +944,7 @@ static const madrip_config_key schema[] = {
 
 #define SCHEMA_COUNT (sizeof(schema) / sizeof(schema[0]))
 
-const madrip_config_key *madrip_config_schema(size_t index)
+const madrip_config_key *madrip_config_schema_get(size_t index)
 {
     return index < SCHEMA_COUNT ? &schema[index] : NULL;
 }
