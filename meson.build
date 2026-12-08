@@ -124,8 +124,10 @@ if opusenc_dep.found()
 endif
 libebur128_dep = dependency('libebur128', version: '>= 1.2.4')
 cjson_dep = dependency('libcjson', version: '>= 1.7.10')
-# Network providers (MusicBrainz) need libcurl 7.57 or newer, which shares
-# connections between handles.
+# Network providers (MusicBrainz) need libcurl 7.84 or newer, whose global
+# set-up is thread-safe: each context takes it and gives it back, from
+# whatever thread makes and frees it.  (7.57 shares connections between
+# handles.)
 curl_dep = dependency('', required: false)
 mac_curl_found = false
 if host_machine.system() == 'darwin' and get_option('network').allowed()
@@ -136,7 +138,7 @@ if host_machine.system() == 'darwin' and get_option('network').allowed()
                              required: false)
   if mac_curl.found() and cc.compute_int('LIBCURL_VERSION_NUM',
                                          prefix: '#include <curl/curl.h>',
-                                         dependencies: mac_curl) >= 0x073900
+                                         dependencies: mac_curl) >= 0x075400
     curl_dep = mac_curl
     mac_curl_found = true
   endif
@@ -148,7 +150,7 @@ if host_machine.system() == 'windows'
   curl_tls = ['openssl=disabled', 'schannel=enabled']
 endif
 if not curl_dep.found()
-  curl_dep = dependency('libcurl', version: '>= 7.57.0',
+  curl_dep = dependency('libcurl', version: '>= 7.84.0',
     required: get_option('network'),
     default_options: ['tool=disabled', 'tests=disabled', 'unittests=disabled',
                       'brotli=disabled', 'zstd=disabled', 'psl=disabled',

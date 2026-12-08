@@ -99,8 +99,9 @@ static void unlock_cb(CURL *handle, curl_lock_data data, void *user)
 }
 
 /* libcurl's global set-up is its own, and counted: each context takes it
- * and gives it back.  (Before libcurl 7.84 it is not thread-safe, so
- * contexts are then best made from one thread.) */
+ * and gives it back.  It is thread-safe from libcurl 7.84, which the build
+ * requires (built with atomics or SRWLOCK, as every platform madrip builds
+ * for has), so contexts may be made and freed on any thread. */
 madrip_status madrip_http_new(madrip_http **http, madrip_error *err)
 {
     *http = NULL;
