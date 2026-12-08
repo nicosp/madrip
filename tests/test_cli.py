@@ -641,7 +641,7 @@ def check_secure_reads(madrip, cue, work, disc, track_bytes):
     # within four reads are read once more (paranoia, which is off for
     # images).  The file is right each time.
     reread = (*base, '--secure-read', 're-read')
-    for flaky, rereads, rounds, last in (('600:20:1', 20, 1, False),
+    for flaky, rereads, rounds, last in () if not HOOKS else (('600:20:1', 20, 1, False),
                                         ('600:20:2', 40, 2, False),
                                         ('600:20:2:c2', 40, 2, False),
                                         ('600:20:4', 40, 2, True)):
@@ -702,7 +702,7 @@ def check_test_mode(madrip, cue, work):
     assert 'Test: 3 of 3 tracks read exactly; nothing was written' in err, \
         err
     assert err.count('Track 0') == 3, err
-    assert '20 sectors read differently' in err, err
+    assert ('20 sectors read differently' in err) == HOOKS, err
     assert 'ReplayGain' not in err, err
 
 
@@ -1316,6 +1316,11 @@ def check_silent(madrip, cue, work, track_bytes):
     layout = [(1, 0, 0), (2, 300, 450), (3, 1500, 1500)]
     sheet = os.path.join(out, name + '.cue')
     assert cue_layout(sheet) == layout, cue_layout(sheet)
+
+
+# Whether the build heeds MADRIP_TEST_FLAKY (-Dtest-hooks=true): without
+# it, the reads it would spoil are not checked.
+HOOKS = os.environ.get('MADRIP_TEST_HOOKS') == '1'
 
 
 def main():

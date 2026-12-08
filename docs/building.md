@@ -65,7 +65,8 @@ libwavpack, libopusenc, LAME and libcurl, and so FLAC, WavPack, Opus, MP3
 and MusicBrainz, or leave them out (WavPack's wrap is madrip's own
 Meson build of its release, in `subprojects/packagefiles/wavpack`): a format or provider left out is
 still listed by `madrip formats`, as not built, and asking for it says what
-it needs. `-Dtests=false` skips the tests. The tests rip a generated disc image and
+it needs. `-Dtests=false` skips the tests; `-Dtest-hooks=true` lets them
+also check reads that go wrong, which a build to ship leaves out. The tests rip a generated disc image and
 compare every byte, and look it up on a fake MusicBrainz on localhost, so
 they need Python 3 but no drive or network; with the reference `flac` and
 `metaflac`, `wvunpack`, FFmpeg or (on macOS) `afconvert` installed, they

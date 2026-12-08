@@ -60,6 +60,9 @@ deps = [libcdio_dep, libcdio_cdda_dep, libcdio_paranoia_dep, libebur128_dep,
         cjson_dep, dependency('threads'),
         meson.get_compiler('c').find_library('m', required: false)]
 lib_args = ['-DMADRIP_BUILDING'] + static_args
+if get_option('test-hooks')
+  lib_args += '-DMADRIP_TEST_HOOKS'
+endif
 
 # Noticing discs put in: each system's own ways (on Linux udev's events,
 # if it has libudev, and the kernel's), or none.

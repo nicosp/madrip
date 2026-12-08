@@ -30,6 +30,10 @@ option('docs', type: 'feature', value: 'auto',
 option('docs-werror', type: 'boolean', value: false,
        description: 'A Doxygen warning (a public name not documented) ' +
                     'is an error')
+option('test-hooks', type: 'boolean', value: false,
+       description: 'Build what the tests use to make a disc image read ' +
+                    'as a worn disc would (MADRIP_TEST_FLAKY): not for ' +
+                    'a build to ship')
 option('fuzz', type: 'boolean', value: false,
        description: 'Build the fuzz targets for libFuzzer (Clang): ' +
                     'tests/fuzz/README.md')

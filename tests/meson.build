@@ -169,7 +169,10 @@ config_env = environment({'XDG_CONFIG_HOME': config_home,
                           'XDG_CONFIG_DIRS': config_home,
                           'PROGRAMDATA': config_home,
                           'PULSE_SERVER': 'unix:' + config_home / 'pulse',
-                          'PIPEWIRE_REMOTE': config_home / 'pipewire'})
+                          'PIPEWIRE_REMOTE': config_home / 'pipewire',
+                          # Whether MADRIP_TEST_FLAKY is heeded.
+                          'MADRIP_TEST_HOOKS':
+                            get_option('test-hooks') ? '1' : ''})
 
 if get_option('cli').allowed() and curl_dep.found()
   # Against a fake MusicBrainz that test_metadata.py runs on localhost.

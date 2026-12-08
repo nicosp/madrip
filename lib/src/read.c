@@ -278,14 +278,18 @@ static bool read_again(madrip_drive *drive, sector_reader rd, void *opaque,
     return false;
 }
 
-/* For the tests alone, and disc images alone, which read alike each
- * time: MADRIP_TEST_FLAKY=LSN:COUNT:READS[:c2] makes plain reads of
+/* For the tests alone (built with -Dtest-hooks=true), and disc images
+ * alone, which read alike each time:
+ * MADRIP_TEST_FLAKY=LSN:COUNT:READS[:c2] makes plain reads of
  * sectors [LSN, LSN + COUNT) come back wrong, otherwise each time, their
  * first READS times (and flagged by C2, with :c2), as a worn disc's
  * might.  Each drive opened counts its own reads: a drive is used from
  * one thread at a time, so they need no lock. */
 void madrip_drive_flaky_init(madrip_drive *drive)
 {
+#ifndef MADRIP_TEST_HOOKS
+    (void)drive;
+#else
     const char *v = drive->is_image ? getenv("MADRIP_TEST_FLAKY") : NULL;
     long a, b, c;
     char flag[4] = "";
@@ -302,6 +306,7 @@ void madrip_drive_flaky_init(madrip_drive *drive)
     f->reads = (int32_t)c;
     f->c2 = strcmp(flag, "c2") == 0;
     drive->flaky = f;
+#endif
 }
 
 static void test_flaky(madrip_drive *drive, int16_t *samples, int32_t lsn,
