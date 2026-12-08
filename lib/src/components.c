@@ -152,12 +152,26 @@ static const struct {
 #endif
 };
 
-bool madrip_component_get(size_t index, madrip_component *c)
+#define COMPONENT_COUNT (sizeof(components) / sizeof(components[0]))
+
+/* Each one's, its version as the library says it, made once. */
+static madrip_component table[COMPONENT_COUNT ? COMPONENT_COUNT : 1];
+static madrip_once table_once = MADRIP_ONCE_INIT;
+
+static void fill_table(void)
 {
-    if (!c || index >= sizeof(components) / sizeof(components[0]))
-        return false;
-    c->name = components[index].name;
-    c->license = components[index].license;
-    components[index].version(c->version, sizeof(c->version));
-    return true;
+    for (size_t i = 0; i < COMPONENT_COUNT; i++) {
+        table[i].size = sizeof(table[i]);
+        table[i].name = components[i].name;
+        table[i].license = components[i].license;
+        components[i].version(table[i].version, sizeof(table[i].version));
+    }
+}
+
+const madrip_component *madrip_component_get(size_t index)
+{
+    if (index >= COMPONENT_COUNT)
+        return NULL;
+    madrip_call_once(&table_once, fill_table);
+    return &table[index];
 }

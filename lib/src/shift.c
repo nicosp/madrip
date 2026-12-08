@@ -183,7 +183,7 @@ static int32_t ar_confidence(const madrip_accuraterip *db, int nth, uint32_t v1,
     memset(&sums, 0, sizeof(sums));
     sums.accuraterip_v1 = sums.accuraterip_v2 = v1;
     madrip_ar_result r;
-    madrip_accuraterip_verify(db, nth, &sums, &r);
+    madrip_ar_verify_into(db, nth, &sums, &r);
     *total = r.total;
     return r.accurate ? r.confidence : 0;
 }
@@ -225,7 +225,7 @@ static int32_t ctdb_confidence(const madrip_ctdb *db, int nth, uint32_t crc,
                                int32_t *total)
 {
     madrip_ctdb_result r;
-    madrip_ctdb_verify(db, nth, crc, &r);
+    madrip_ctdb_verify_into(db, nth, crc, &r);
     *total = r.total;
     return r.accurate ? r.confidence : 0;
 }

@@ -929,24 +929,25 @@ static int cmd_verify(struct options *o)
             continue;
         }
         if (t->ar_checked) {
-            if (t->ar.accurate)
+            if (t->ar->accurate)
                 fprintf(stderr,
                         "          AccurateRip: accurate, confidence "
                         "%d (v2) + %d (v1) of %d\n",
-                        t->ar.confidence_v2, t->ar.confidence_v1, t->ar.total);
-            else if (t->ar.silent)
+                        t->ar->confidence_v2, t->ar->confidence_v1,
+                        t->ar->total);
+            else if (t->ar->silent)
                 fprintf(stderr, "          AccurateRip: digital silence, "
                                 "which it does not check\n");
-            else if (t->ar.in_database)
+            else if (t->ar->in_database)
                 fprintf(stderr,
                         "          AccurateRip: no match among %d "
                         "rips\n",
-                        t->ar.total);
+                        t->ar->total);
             else
                 fprintf(stderr, "          AccurateRip: not in the "
                                 "database\n");
         }
-        print_ctdb_result(t->ctdb_checked, &t->ctdb);
+        print_ctdb_result(t->ctdb_checked, t->ctdb);
         if (t->verified && t->shifted)
             fprintf(stderr,
                     "          Verified by %s, by another "
@@ -2211,9 +2212,9 @@ static int run(int argc, char **argv, struct options *o)
             /* With the libraries, for a bug report; then, as GNU
              * programs say it, whose and under what. */
             printf("madrip %s\n", madrip_version());
-            madrip_component c;
-            for (size_t k = 0; madrip_component_get(k, &c); k++)
-                printf("  %-18s %-28s %s\n", c.name, c.version, c.license);
+            const madrip_component *c;
+            for (size_t k = 0; (c = madrip_component_get(k)); k++)
+                printf("  %-18s %-28s %s\n", c->name, c->version, c->license);
             printf("\nCopyright (C) %s %s\n"
                    "License GPLv3+: GNU GPL version 3 or later "
                    "<https://gnu.org/licenses/gpl.html>.\n"

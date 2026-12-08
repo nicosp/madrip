@@ -507,10 +507,11 @@ size_t madrip_ctdb_count(const madrip_ctdb *db)
     return db ? db->count : 0;
 }
 
-void madrip_ctdb_verify(const madrip_ctdb *db, int number, uint32_t crc,
-                        madrip_ctdb_result *result)
+void madrip_ctdb_verify_into(const madrip_ctdb *db, int number, uint32_t crc,
+                             madrip_ctdb_result *result)
 {
     memset(result, 0, sizeof(*result));
+    result->size = sizeof(*result);
     if (!db || number < 1)
         return;
     for (size_t i = 0; i < db->count; i++) {
@@ -523,4 +524,15 @@ void madrip_ctdb_verify(const madrip_ctdb *db, int number, uint32_t crc,
             result->confidence += e->confidence;
     }
     result->accurate = result->confidence > 0;
+}
+
+madrip_ctdb_result *madrip_ctdb_verify(const madrip_ctdb *db, int number,
+                                       uint32_t crc, madrip_error *err)
+{
+    madrip_ctdb_result r;
+    madrip_ctdb_verify_into(db, number, crc, &r);
+    madrip_ctdb_result *copy = madrip_result_dup(&r, sizeof(r), err);
+    if (copy)
+        madrip_clear_error(err);
+    return copy;
 }

@@ -281,13 +281,14 @@ static void parse_madrip_log(char *text, madrip_rip_log *log)
     }
 }
 
-madrip_status madrip_log_parse(const void *data, size_t size,
-                               madrip_rip_log *log, madrip_error *err)
+madrip_status madrip_log_parse_into(const void *data, size_t size,
+                                    madrip_rip_log *log, madrip_error *err)
 {
     if (!log || (!data && size))
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no log or no place for what it says");
     memset(log, 0, sizeof(*log));
+    log->size = sizeof(*log);
     char *text = ascii_text(data, size);
     if (!text)
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
@@ -300,6 +301,21 @@ madrip_status madrip_log_parse(const void *data, size_t size,
     free(text);
     madrip_clear_error(err);
     return MADRIP_OK;
+}
+
+madrip_rip_log *madrip_log_parse(const void *data, size_t size,
+                                 madrip_error *err)
+{
+    madrip_rip_log *log = malloc(sizeof(*log));
+    if (!log) {
+        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return NULL;
+    }
+    if (madrip_log_parse_into(data, size, log, err) != MADRIP_OK) {
+        free(log);
+        return NULL;
+    }
+    return log;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1003,7 +1019,7 @@ madrip_status ripfiles_load(const char *cue, const char *log_path,
         if ((st = ripfiles_read_whole(rf->log_path, &text, &size, err)) !=
             MADRIP_OK)
             goto fail;
-        st = madrip_log_parse(text, size, parsed, err);
+        st = madrip_log_parse_into(text, size, parsed, err);
         free(text);
         text = NULL;
         if (st == MADRIP_ERR_PARSE && !log_path) {
@@ -1017,7 +1033,7 @@ madrip_status ripfiles_load(const char *cue, const char *log_path,
             st = MADRIP_OK;
             madrip_clear_error(err);
         } else if (st != MADRIP_OK) {
-            char why[256];
+            char why[sizeof(err->message)];
             snprintf(why, sizeof(why), "%s", err ? err->message : "");
             madrip_set_error(err, st, "%s: %s", rf->log_path, why);
             goto fail;

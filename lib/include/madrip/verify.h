@@ -36,8 +36,12 @@ extern "C" {
 /* Rip logs                                                            */
 /* ------------------------------------------------------------------ */
 
-/** What madrip_log_parse() finds in madrip's rip log. */
+/** What madrip_log_parse() finds in madrip's rip log; madrip_free()
+ * frees it. */
 typedef struct madrip_rip_log {
+    /** sizeof the struct as this libmadrip has it: a field newer than
+     * the libmadrip running is there only if MADRIP_HAS_FIELD() says so. */
+    size_t size;
     /** The disc's TOC, if the log has it. */
     bool has_toc;
     madrip_toc toc;      /**< if @c has_toc */
@@ -62,12 +66,12 @@ typedef struct madrip_rip_log {
 } madrip_rip_log;
 
 /**
- * Read one of madrip's rip logs.  MADRIP_ERR_PARSE for anything else
- * (another ripper's log).
+ * Read one of madrip's rip logs.
+ * @return what it says, which madrip_free() frees; or NULL: why in @p err,
+ *   MADRIP_ERR_PARSE for anything else (another ripper's log).
  */
-MADRIP_API madrip_status madrip_log_parse(const void *data, size_t size,
-                                          madrip_rip_log *log,
-                                          madrip_error *err);
+MADRIP_API madrip_rip_log *madrip_log_parse(const void *data, size_t size,
+                                            madrip_error *err);
 
 /* ------------------------------------------------------------------ */
 /* Verifying files                                                     */
@@ -132,9 +136,13 @@ typedef struct madrip_verify_track {
      * checked. */
     bool deemphasized;
     bool ar_checked;     /**< checked by AccurateRip: @c ar says */
-    madrip_ar_result ar; /**< what AccurateRip says of it */
+    /** What AccurateRip says of it, if ar_checked; else NULL.  The
+     * report's, freed with it. */
+    const madrip_ar_result *ar;
     bool ctdb_checked;   /**< checked by the CTDB: @c ctdb says */
-    madrip_ctdb_result ctdb; /**< what the CTDB says of it */
+    /** What the CTDB says of it, if ctdb_checked; else NULL.  The
+     * report's, freed with it. */
+    const madrip_ctdb_result *ctdb;
     bool verified;       /**< a method of @c verify vouched for it */
     madrip_verify_method verified_by; /**< the first that did */
     /** Verified by another pressing's rips, its samples @c shift from
@@ -174,8 +182,8 @@ typedef struct madrip_verify_report {
     madrip_db_state accuraterip; /**< how AccurateRip answered */
     madrip_db_state ctdb; /**< how the CTDB did */
     /** Why AccurateRip could not be asked (MADRIP_DB_UNREACHABLE). */
-    char accuraterip_problem[256];
-    char ctdb_problem[256]; /**< why the CTDB could not be */
+    char accuraterip_problem[1024];
+    char ctdb_problem[1024]; /**< why the CTDB could not be */
     /** The audio tracks found in the files, in order (not track 0). */
     int count;
     madrip_verify_track tracks[MADRIP_MAX_TRACKS]; /**< @c count of them */

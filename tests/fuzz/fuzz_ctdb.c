@@ -18,9 +18,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     madrip_error err;
     if (!(db = madrip_ctdb_parse((const char *)data, size, &err)))
         return 0;
-    madrip_ctdb_result r;
     for (int n = 1; n <= 3; n++)
-        madrip_ctdb_verify(db, n, 0x12345678u, &r);
+        madrip_free(madrip_ctdb_verify(db, n, 0x12345678u, &err));
     for (size_t i = 0; i < madrip_ctdb_count(db); i++)
         (void)ctdb_entry_at(db, i)->audio_sectors;
     madrip_ctdb_free(db);

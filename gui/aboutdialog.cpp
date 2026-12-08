@@ -37,10 +37,10 @@ struct Row {
 QVector<Row> rows()
 {
     QVector<Row> r;
-    madrip_component c;
-    for (size_t i = 0; madrip_component_get(i, &c); i++)
-        r.push_back({QString::fromUtf8(c.name), QString::fromUtf8(c.version),
-                     QString::fromUtf8(c.license)});
+    const madrip_component *c;
+    for (size_t i = 0; (c = madrip_component_get(i)); i++)
+        r.push_back({QString::fromUtf8(c->name), QString::fromUtf8(c->version),
+                     QString::fromUtf8(c->license)});
     r.push_back({QStringLiteral("Qt"), QString::fromLatin1(qVersion()),
                  QStringLiteral("LGPL-3.0-only")});
     /* The window's icons, where the desktop has none (gui/icons). */

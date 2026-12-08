@@ -143,9 +143,11 @@ The tests follow a few rules, and new tests must too:
   - those a caller allocates and the library reads or fills, which may
     gain fields, have their size: `madrip_read_options`,
     `madrip_rip_options`, `madrip_verify_options`,
-    `madrip_repair_options`, `madrip_rip_callbacks`,
-    `madrip_rip_summary`, `madrip_read_stats` and
-    `madrip_watch_options`. `size_t size` is their first field, the size
+    `madrip_repair_options`, `madrip_fetch_options`,
+    `madrip_data_options`, `madrip_watch_options`,
+    `madrip_settings_options`, `madrip_rip_callbacks`,
+    `madrip_rip_summary` and `madrip_read_stats`. `size_t size` is their
+    first field, the size
     the caller was built with, which their `_init` macro (and
     `madrip_rip_summary_get()`'s) passes to a `_sized` function. The
     library touches only that many bytes: a field the caller's struct
@@ -158,11 +160,22 @@ The tests follow a few rules, and new tests must too:
     with `MADRIP_SET_DEFAULT`, and where the struct is taken it is
     copied only `if (MADRIP_HAS_FIELD(caller, field))`. Nothing is
     removed or moved;
+  - a result the library makes, which may gain fields, is the library's
+    to allocate, never the caller's: `madrip_data_result`,
+    `madrip_iso_relocation`, `madrip_iso_extraction`, `madrip_rip_log`,
+    `madrip_ar_result`, `madrip_ctdb_result` and `madrip_component`. A
+    function returns it, or hands it out in a `**result` (NULL: not
+    wanted, and NULL if it fails), for `madrip_free()`; or it is part of
+    something that is freed (`madrip_verify_report`'s, the session's),
+    or the library's own for as long as it is loaded
+    (`madrip_component_get()`'s). Its first field is `size_t size`, the
+    library's `sizeof`: a caller built with a newer header checks a
+    field added since with `MADRIP_HAS_FIELD()`, in `madrip/core.h`;
   - a struct the library owns and hands out by pointer
     (`madrip_rip_track`) may gain fields at its end too: a caller never
     has a newer one than the library's. It points to a struct that can
-    grow (`madrip_rip_track.stats`), never holds one, which would move
-    the fields after it;
+    grow (`madrip_rip_track.stats`, `madrip_verify_track.ar`), never
+    holds one, which would move the fields after it;
   - the rest are frozen: what they hold is fixed by what they describe
     (`madrip_toc`, `madrip_track`, `madrip_drive_info`, `madrip_error`,
     `madrip_checksums` and the like). Something new for them is a new

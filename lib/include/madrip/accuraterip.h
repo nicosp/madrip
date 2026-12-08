@@ -70,6 +70,9 @@ MADRIP_API size_t madrip_accuraterip_count(const madrip_accuraterip *db);
 
 /** What madrip_accuraterip_verify() found of a track's rip. */
 typedef struct madrip_ar_result {
+    /** sizeof the struct as this libmadrip has it: a field newer than
+     * the libmadrip running is there only if MADRIP_HAS_FIELD() says so. */
+    size_t size;
     /** The checksums are 0: the track is digital silence, which every
      * drive reads the same and the database does not hold. */
     bool silent;
@@ -91,11 +94,12 @@ typedef struct madrip_ar_result {
 /**
  * Check a rip of the disc's @p number th audio track (counting from 1, as
  * AccurateRip does, data tracks left out).
+ * @return what the database says of it, which madrip_free() frees (not in
+ *   it, for no @p db or @p sums); or NULL if out of memory.
  */
-MADRIP_API void madrip_accuraterip_verify(const madrip_accuraterip *db,
-                                          int number,
-                                          const madrip_checksums *sums,
-                                          madrip_ar_result *result);
+MADRIP_API madrip_ar_result *
+madrip_accuraterip_verify(const madrip_accuraterip *db, int number,
+                          const madrip_checksums *sums, madrip_error *err);
 
 /* ------------------------------------------------------------------ */
 /* Drive offsets                                                       */

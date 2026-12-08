@@ -62,7 +62,7 @@ struct ripped {
     madrip_ctdb_result ctdb;
     madrip_data_result data;
     madrip_iso_relocation iso;
-    char iso_problem[256];
+    char iso_problem[sizeof(((madrip_error *)0)->message)];
     madrip_iso_extraction files;
     madrip_track_read reads[MADRIP_RIP_MAX_READS];
     int kept_from; /* pub.kept: the lossless file whose audio was checked */
@@ -92,6 +92,11 @@ static void wire_track(struct ripped *d)
     d->pub.paths = (const char *const *)d->paths;
     d->pub.sums = &d->sums;
     d->pub.gain = &d->gain;
+    d->ar.size = sizeof(d->ar);
+    d->ctdb.size = sizeof(d->ctdb);
+    d->data.size = sizeof(d->data);
+    d->iso.size = sizeof(d->iso);
+    d->files.size = sizeof(d->files);
     d->pub.ar = &d->ar;
     d->pub.ctdb = &d->ctdb;
     d->pub.data = &d->data;
@@ -165,7 +170,7 @@ struct madrip_rip {
     char htoa_note[96];  /* for the log */
     /* The repair as the rip ended: what came of it, for the log ("" if
      * none was tried), and the tracks repaired. */
-    char repair_note[320];
+    char repair_note[sizeof("failed: ") + sizeof(((madrip_error *)0)->message)];
     int repaired;
     /* Data tracks kept. */
     struct ripped data[MADRIP_MAX_TRACKS];
@@ -1704,8 +1709,8 @@ static madrip_status verify_track(madrip_rip *r, int n, const madrip_track *t,
         /* Neither database has what is before track 1. */
         if (m == MADRIP_VERIFY_ACCURATERIP && n && r->ar &&
             madrip_accuraterip_count(r->ar)) {
-            madrip_accuraterip_verify(r->ar, ar_number(&r->toc, n), &d->sums,
-                                      &d->ar);
+            madrip_ar_verify_into(r->ar, ar_number(&r->toc, n), &d->sums,
+                                  &d->ar);
             pub->ar_checked = true;
             if (d->ar.silent && !d->ar.accurate) {
                 r->silent++;
@@ -1719,8 +1724,8 @@ static madrip_status verify_track(madrip_rip *r, int n, const madrip_track *t,
             pub->contradicted |= !ok && d->ar.in_database && !d->ar.silent;
         } else if (m == MADRIP_VERIFY_CTDB && n && r->ctdb &&
                    madrip_ctdb_count(r->ctdb)) {
-            madrip_ctdb_verify(r->ctdb, ar_number(&r->toc, n),
-                               d->sums.ctdb_crc32, &d->ctdb);
+            madrip_ctdb_verify_into(r->ctdb, ar_number(&r->toc, n),
+                                    d->sums.ctdb_crc32, &d->ctdb);
             pub->ctdb_checked = true;
             r->ctdb_checked++;
             r->ctdb_accurate += d->ctdb.accurate;
@@ -2142,13 +2147,13 @@ static bool databases_vouch(madrip_rip *r, int n, const madrip_track *t,
         madrip_verify_method m = r->o.verify[i];
         if (m == MADRIP_VERIFY_ACCURATERIP && r->ar &&
             madrip_accuraterip_count(r->ar)) {
-            madrip_accuraterip_verify(r->ar, nth, sums, &tmp->ar);
+            madrip_ar_verify_into(r->ar, nth, sums, &tmp->ar);
             vouched =
                 tmp->ar.accurate || (tmp->ar.in_database && !tmp->ar.silent &&
                                      other_pressing(r, n, t, m, tmp));
         } else if (m == MADRIP_VERIFY_CTDB && r->ctdb &&
                    madrip_ctdb_count(r->ctdb)) {
-            madrip_ctdb_verify(r->ctdb, nth, sums->ctdb_crc32, &tmp->ctdb);
+            madrip_ctdb_verify_into(r->ctdb, nth, sums->ctdb_crc32, &tmp->ctdb);
             vouched = tmp->ctdb.accurate || (tmp->ctdb.in_database &&
                                              other_pressing(r, n, t, m, tmp));
         }
@@ -3800,7 +3805,7 @@ static madrip_status extract_data(madrip_rip *r, int n, char **path,
     snprintf(iso, len + 1, "%s.iso", target);
 
     madrip_error e;
-    if (madrip_iso_extract(*path, target, &own->files, &e) == MADRIP_OK) {
+    if (madrip_iso_extract_into(*path, target, &own->files, &e) == MADRIP_OK) {
         t->extracted = true;
         madrip_remove(*path);
         free(iso);
@@ -3933,7 +3938,8 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
     dopt.progress_data = &p;
     dopt.cancel = progress_cancelled;
     dopt.cancel_data = &p;
-    st = madrip_read_data_track(r->drive, &r->toc, n, &dopt, &d->data, err);
+    st =
+        madrip_read_data_track_into(r->drive, &r->toc, n, &dopt, &d->data, err);
     if (fclose(f) != 0 && st == MADRIP_OK)
         st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write", path);
     if (st != MADRIP_OK) {
@@ -3947,7 +3953,7 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
     /* An ISO that mounts: its addresses counted from the track. */
     if (mode == MADRIP_DATA_ISO || to_dir) {
         madrip_error e;
-        if (madrip_iso_relocate(path, d->data.start, &d->iso, &e) !=
+        if (madrip_iso_relocate_into(path, d->data.start, &d->iso, &e) !=
             MADRIP_OK) {
             snprintf(d->iso_problem, sizeof(d->iso_problem), "%s", e.message);
             say(r, MADRIP_LOG_WARNING, "track %d: %s", n, e.message);
@@ -4378,6 +4384,8 @@ static void forget_verified(madrip_rip *r, struct ripped *d)
     pub->verified = pub->contradicted = pub->shifted = false;
     memset(&d->ar, 0, sizeof(d->ar));
     memset(&d->ctdb, 0, sizeof(d->ctdb));
+    d->ar.size = sizeof(d->ar);
+    d->ctdb.size = sizeof(d->ctdb);
 }
 
 /* Remove what a repair wrote into @dir, and @dir. */

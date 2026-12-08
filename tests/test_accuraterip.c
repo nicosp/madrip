@@ -124,6 +124,34 @@ static madrip_checksum *new_checksum(uint64_t frames, bool first, bool last)
     return c;
 }
 
+/* What the databases say of a track, as libmadrip hands it out (its
+ * size this header's), copied and freed. */
+static madrip_ar_result ar_check(const madrip_accuraterip *db, int number,
+                                 const madrip_checksums *sums)
+{
+    madrip_ar_result r = {0};
+    madrip_error err;
+    madrip_ar_result *got = madrip_accuraterip_verify(db, number, sums, &err);
+    CHECK(got && got->size == sizeof(*got) && err.status == MADRIP_OK);
+    if (got)
+        r = *got;
+    madrip_free(got);
+    return r;
+}
+
+static madrip_ctdb_result ctdb_check(const madrip_ctdb *db, int number,
+                                     uint32_t crc)
+{
+    madrip_ctdb_result r = {0};
+    madrip_error err;
+    madrip_ctdb_result *got = madrip_ctdb_verify(db, number, crc, &err);
+    CHECK(got && got->size == sizeof(*got) && MADRIP_HAS_FIELD(got, total));
+    if (got)
+        r = *got;
+    madrip_free(got);
+    return r;
+}
+
 static void test_verify(madrip_drive *drive, const madrip_toc *toc)
 {
     madrip_error err;
@@ -149,7 +177,7 @@ static void test_verify(madrip_drive *drive, const madrip_toc *toc)
         madrip_checksum_free(c);
 
         madrip_ar_result r;
-        madrip_accuraterip_verify(db, t, &sums, &r);
+        r = ar_check(db, t, &sums);
         CHECK(r.in_database && r.accurate);
         CHECK(r.version == 2);
         CHECK(r.confidence_v2 == 7 && r.confidence_v1 == 3);
@@ -158,17 +186,17 @@ static void test_verify(madrip_drive *drive, const madrip_toc *toc)
         /* A rip that differs. */
         sums.accuraterip_v1 ^= 1;
         sums.accuraterip_v2 ^= 1;
-        madrip_accuraterip_verify(db, t, &sums, &r);
+        r = ar_check(db, t, &sums);
         CHECK(r.in_database && !r.accurate && r.total == 60);
     }
     madrip_ar_result r;
     madrip_checksums none = {0, 0, 0, true, 0};
-    madrip_accuraterip_verify(db, 4, &none, &r);
+    r = ar_check(db, 4, &none);
     CHECK(!r.in_database && !r.accurate);
     /* Checksums of 0: digital silence, which the database does not hold. */
     CHECK(r.silent);
     madrip_checksums some = {1, 2, 3, false, 3};
-    madrip_accuraterip_verify(db, 1, &some, &r);
+    r = ar_check(db, 1, &some);
     CHECK(!r.silent);
     madrip_accuraterip_free(db);
 
@@ -227,7 +255,7 @@ static void test_detect(madrip_drive *drive, const madrip_toc *toc)
         madrip_checksum_result(ck, &sums);
         madrip_checksum_free(ck);
         madrip_ar_result r;
-        madrip_accuraterip_verify(db, 2, &sums, &r);
+        r = ar_check(db, 2, &sums);
         CHECK(r.accurate && r.confidence == 20);
         madrip_accuraterip_free(db);
     }
@@ -371,17 +399,17 @@ static void test_ctdb(void)
     CHECK_NEW(db, madrip_ctdb_parse(xml, strlen(xml), &err), err);
     CHECK(madrip_ctdb_count(db) == 2);
     madrip_ctdb_result r;
-    madrip_ctdb_verify(db, 1, 0x8cea3d17, &r);
+    r = ctdb_check(db, 1, 0x8cea3d17);
     CHECK(r.in_database && r.accurate && r.confidence == 73 &&
           r.total == 73);
-    madrip_ctdb_verify(db, 2, 0x47d5f2c2, &r);
+    r = ctdb_check(db, 2, 0x47d5f2c2);
     CHECK(r.accurate && r.confidence == 71 && r.total == 73);
-    madrip_ctdb_verify(db, 3, 0x37346e8e, &r);
+    r = ctdb_check(db, 3, 0x37346e8e);
     CHECK(r.accurate && r.confidence == 73);
-    madrip_ctdb_verify(db, 2, 0x12345678, &r);
+    r = ctdb_check(db, 2, 0x12345678);
     CHECK(r.in_database && !r.accurate && r.confidence == 0 &&
           r.total == 73);
-    madrip_ctdb_verify(db, 4, 0x8cea3d17, &r);
+    r = ctdb_check(db, 4, 0x8cea3d17);
     CHECK(!r.in_database && !r.accurate);
     madrip_ctdb_free(db);
 
@@ -390,7 +418,7 @@ static void test_ctdb(void)
           err.status == MADRIP_ERR_PARSE && !db);
     CHECK_NEW(db, madrip_ctdb_parse("<ctdb/>", 7, &err), err);
     CHECK(db && madrip_ctdb_count(db) == 0);
-    madrip_ctdb_verify(db, 1, 0, &r);
+    r = ctdb_check(db, 1, 0);
     CHECK(!r.in_database);
     madrip_ctdb_free(db);
 }
@@ -414,11 +442,12 @@ static void test_rip_logs(void)
         "written\n\n"
         "Track 04\n  CRC32:        12345678\n\n"
         "Result:       3 of 3 tracks read exactly\n";
-    madrip_rip_log *log = malloc(sizeof(*log));
+    madrip_rip_log *log = NULL;
     madrip_error err;
+    CHECK_NEW(log, madrip_log_parse(text, strlen(text), &err), err);
     if (!log)
         return;
-    CHECK_OK(madrip_log_parse(text, strlen(text), log, &err), err);
+    CHECK(log->size == sizeof(*log));
     CHECK(log->has_toc && log->toc.track_count == 4 &&
           log->toc.first_track == 1 && log->toc.leadout == 327374);
     CHECK(log->toc.tracks[1].pregap == 13530 - 150);
@@ -437,8 +466,9 @@ static void test_rip_logs(void)
     CHECK(strcmp(toc, "0:13530:242671:-266726:327374") == 0);
 
     const char *eac = "Exact Audio Copy V1.6 from 23. October 2020\r\n";
-    CHECK(madrip_log_parse(eac, strlen(eac), log, &err) == MADRIP_ERR_PARSE);
-    free(log);
+    madrip_free(log);
+    CHECK(!madrip_log_parse(eac, strlen(eac), &err) &&
+          err.status == MADRIP_ERR_PARSE);
 }
 
 int main(int argc, char **argv)

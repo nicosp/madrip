@@ -13,6 +13,7 @@
 #include <madrip/accuraterip.h>
 #include <madrip/ctdb.h>
 #include <madrip/tags.h>
+#include <madrip/verify.h>
 
 #include "compat.h"
 
@@ -160,11 +161,8 @@ madrip_status madrip_file_error(madrip_error *err, madrip_status otherwise,
  * built against an older libmadrip has a smaller one, without the fields
  * added since, which this library touches only if they are there. */
 
-/* Whether the caller's struct @o has @field whole. */
-#define MADRIP_HAS_FIELD(o, field)                                             \
-    ((size_t)((const char *)&(o)->field - (const char *)(o)) +                 \
-         sizeof((o)->field) <=                                                 \
-     (o)->size)
+/* Whether the caller's struct @o has @field whole: MADRIP_HAS_FIELD(),
+ * in madrip/core.h. */
 
 /* Set @field of @o to @value, a default, if @o has it. */
 #define MADRIP_SET_DEFAULT(o, field, value)                                    \
@@ -192,6 +190,32 @@ bool madrip_fetch_options_in(const madrip_fetch_options *options,
 
 /* Copy @full, of @full_size, into the caller's struct @out, of @size:
  * what fits of it, and @size as its size. */
+/* A copy of @result, of @size, which madrip_free() frees; NULL, why in
+ * @err, if there is no memory for it. */
+void *madrip_result_dup(const void *result, size_t size, madrip_error *err);
+
+/* The public functions that hand out a result the library allocates,
+ * filling one of the library's own: its size set, as theirs is. */
+void madrip_ar_verify_into(const madrip_accuraterip *db, int number,
+                           const madrip_checksums *sums,
+                           madrip_ar_result *result);
+void madrip_ctdb_verify_into(const madrip_ctdb *db, int number, uint32_t crc,
+                             madrip_ctdb_result *result);
+madrip_status madrip_log_parse_into(const void *data, size_t size,
+                                    madrip_rip_log *log, madrip_error *err);
+madrip_status madrip_iso_relocate_into(const char *path, int32_t start,
+                                       madrip_iso_relocation *result,
+                                       madrip_error *err);
+madrip_status madrip_iso_extract_into(const char *iso_path,
+                                      const char *directory,
+                                      madrip_iso_extraction *result,
+                                      madrip_error *err);
+madrip_status madrip_read_data_track_into(madrip_drive *drive,
+                                          const madrip_toc *toc, int number,
+                                          const madrip_data_options *options,
+                                          madrip_data_result *result,
+                                          madrip_error *err);
+
 void madrip_sized_out(void *out, size_t size, const void *full,
                       size_t full_size);
 

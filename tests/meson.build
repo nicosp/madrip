@@ -17,7 +17,7 @@ image = custom_target('test-image',
 
 test_lib = executable('test_lib', 'test_lib.c', dependencies: madrip_dep,
   override_options: strict_options)
-test('lib', test_lib, args: [image[0], image[1], image[18]])
+test('lib', test_lib, args: [image[0], image[1], image[18], image[10]])
 
 # The watch's logic, lib/src/watch.c built alone with what it takes from
 # the rest of the library stood in for: no drive touched.

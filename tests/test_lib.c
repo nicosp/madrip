@@ -323,9 +323,10 @@ static void check_contexts(void)
         fclose(f);
     }
     int a_seen = ca.messages, b_seen = cb.messages;
-    madrip_iso_extraction x;
+    madrip_iso_extraction *x = NULL;
     CHECK(madrip_iso_extract("not-an.iso", "not-an-iso.d", &x, &err) !=
-          MADRIP_OK);
+              MADRIP_OK &&
+          !x);
     CHECK(ca.messages == a_seen && cb.messages == b_seen);
     remove("not-an.iso");
 
@@ -635,20 +636,22 @@ static void check_open_errors(const char *cue)
  * where this build has them. */
 static void test_components(void)
 {
-    madrip_component c;
+    const madrip_component *c;
     bool flac = false, lame = false, curl = false, cdio = false;
     size_t n = 0;
-    for (; madrip_component_get(n, &c); n++) {
-        CHECK(c.name && c.license && c.version[0]);
-        CHECK(strncmp(c.name, "libmadrip", 9) != 0);
-        flac = flac || strcmp(c.name, "libFLAC") == 0;
-        lame = lame || strcmp(c.name, "LAME") == 0;
-        curl = curl || strcmp(c.name, "libcurl") == 0;
-        cdio = cdio || strcmp(c.name, "libcdio") == 0;
+    for (; (c = madrip_component_get(n)); n++) {
+        CHECK(c->size == sizeof(*c) && MADRIP_HAS_FIELD(c, license));
+        CHECK(c->name && c->license && c->version[0]);
+        CHECK(strncmp(c->name, "libmadrip", 9) != 0);
+        CHECK(madrip_component_get(n) == c); /* the same, each time */
+        flac = flac || strcmp(c->name, "libFLAC") == 0;
+        lame = lame || strcmp(c->name, "LAME") == 0;
+        curl = curl || strcmp(c->name, "libcurl") == 0;
+        cdio = cdio || strcmp(c->name, "libcdio") == 0;
     }
     CHECK(n >= 4 && cdio); /* the four every build has */
-    CHECK(!madrip_component_get(n, &c));
-    CHECK(!madrip_component_get(0, NULL));
+    CHECK(!madrip_component_get(n));
+    CHECK(!madrip_component_get(SIZE_MAX));
     CHECK(flac == madrip_encoder_find("flac")->available);
     CHECK(lame == madrip_encoder_find("mp3")->available);
     CHECK(curl == madrip_provider_find("musicbrainz")->available);
@@ -659,6 +662,44 @@ static void test_components(void)
  * pregaps are cleared first, so that what is found came from Q: track 2's
  * of two seconds, track 3's of 33 frames, the last frame of each damaged,
  * MCN frames among the rest; track 3 pre-emphasised in Q only. */
+/* A mixed-mode disc's data track, track 1, read through the public
+ * function: what was read handed out, of this header's size; nothing
+ * handed out when the read fails. */
+static void check_data_track(const char *path)
+{
+    madrip_error err;
+    madrip_drive *drive = NULL;
+    madrip_toc toc;
+    CHECK_NEW(drive, madrip_drive_open(ctx, path, &err), err);
+    if (!drive)
+        return;
+    CHECK_OK(madrip_read_toc(drive, &toc, &err), err);
+    const madrip_track *t = madrip_toc_track(&toc, 1);
+    CHECK(t && !t->audio);
+    madrip_data_options o;
+    madrip_data_options_init(&o);
+    o.sink = discard_data;
+    madrip_data_result *r = NULL;
+    CHECK_OK(madrip_read_data_track(drive, &toc, 1, &o, &r, &err), err);
+    CHECK(r && r->size == sizeof(*r) && MADRIP_HAS_FIELD(r, edc_errors));
+    if (r && t) {
+        CHECK(r->mode == 1 && r->start == t->start && r->sectors == r->length &&
+              r->sectors > 0);
+        CHECK(r->read_errors == 0 && r->edc_errors == 0 &&
+              r->edc_checked == r->sectors);
+    }
+    madrip_free(r);
+    /* Not wanted: read all the same. */
+    CHECK_OK(madrip_read_data_track(drive, &toc, 1, &o, NULL, &err), err);
+    /* Failed: nothing, however it started. */
+    static madrip_data_result before;
+    r = &before;
+    CHECK(madrip_read_data_track(drive, &toc, 2, &o, &r, &err) ==
+              MADRIP_ERR_INVALID_ARGUMENT &&
+          !r);
+    madrip_drive_close(drive);
+}
+
 static void check_subchannel(const char *path)
 {
     madrip_error err;
@@ -713,8 +754,9 @@ static void check_subchannel(const char *path)
 
 int main(int argc, char **argv)
 {
-    if (argc != 4) {
-        fprintf(stderr, "usage: test_lib DISC.cue DISC.bin SUBCHANNEL.toc\n");
+    if (argc != 5) {
+        fprintf(stderr,
+                "usage: test_lib DISC.cue DISC.bin SUBCHANNEL.toc MIXED.cue\n");
         return 2;
     }
     load_bin(argv[2]);
@@ -782,6 +824,7 @@ int main(int argc, char **argv)
     madrip_drive_close(drive);
     free(bin);
     check_subchannel(argv[3]);
+    check_data_track(argv[4]);
 
     madrip_ctx_free(ctx);
     if (failures)

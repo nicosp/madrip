@@ -228,6 +228,7 @@ static madrip_status read_data_track_in(madrip_drive *d, const madrip_toc *toc,
     madrip_data_sink sink = o->sink;
     void *sink_data = o->sink_data;
     madrip_data_result res = {0};
+    res.size = sizeof(res);
     const madrip_track *t = toc ? madrip_toc_track(toc, number) : NULL;
     if (mode == MADRIP_DATA_DIRECTORY)
         mode = MADRIP_DATA_ISO; /* the files come from the ISO */
@@ -395,11 +396,11 @@ void madrip_data_options_init_sized(madrip_data_options *options, size_t size)
 /* The first version's fields: all of them. */
 #define DATA_OPTIONS_FIRST MADRIP_FIELD_END(madrip_data_options, cancel_data)
 
-madrip_status madrip_read_data_track(madrip_drive *d, const madrip_toc *toc,
-                                     int number,
-                                     const madrip_data_options *options,
-                                     madrip_data_result *result,
-                                     madrip_error *err)
+madrip_status madrip_read_data_track_into(madrip_drive *d,
+                                          const madrip_toc *toc, int number,
+                                          const madrip_data_options *options,
+                                          madrip_data_result *result,
+                                          madrip_error *err)
 {
     madrip_data_options o;
     madrip_data_options_init(&o);
@@ -411,4 +412,25 @@ madrip_status madrip_read_data_track(madrip_drive *d, const madrip_toc *toc,
     madrip_status ret = read_data_track_in(d, toc, number, &o, result, err);
     madrip_restore_ctx(saved);
     return ret;
+}
+
+madrip_status madrip_read_data_track(madrip_drive *d, const madrip_toc *toc,
+                                     int number,
+                                     const madrip_data_options *options,
+                                     madrip_data_result **result,
+                                     madrip_error *err)
+{
+    madrip_data_result *res = NULL;
+    if (result) {
+        *result = NULL;
+        if (!(res = malloc(sizeof(*res))))
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    }
+    madrip_status st =
+        madrip_read_data_track_into(d, toc, number, options, res, err);
+    if (st == MADRIP_OK && result)
+        *result = res;
+    else
+        free(res);
+    return st;
 }

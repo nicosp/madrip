@@ -45,6 +45,14 @@ void madrip_verify_options_init_sized(madrip_verify_options *o, size_t size)
 #define VERIFY_OPTIONS_FIRST                                                   \
     MADRIP_FIELD_END(madrip_verify_options, progress_data)
 
+/* The report, and what the databases said of its tracks, which its
+ * tracks point to. */
+struct report {
+    madrip_verify_report pub;
+    madrip_ar_result ar[MADRIP_MAX_TRACKS];
+    madrip_ctdb_result ctdb[MADRIP_MAX_TRACKS];
+};
+
 void madrip_verify_report_free(madrip_verify_report *r)
 {
     if (!r)
@@ -310,6 +318,7 @@ static void judge(const madrip_verify_options *o, const madrip_toc *toc,
                   madrip_verify_report *r, const struct span *s)
 {
     madrip_verify_track *t = s->track;
+    struct report *own = (struct report *)r; /* its first member */
     int nth = 0;
     ripfiles_audio_track(toc, t->number, &nth);
     if (t->in_log && !t->deemphasized) {
@@ -324,17 +333,19 @@ static void judge(const madrip_verify_options *o, const madrip_toc *toc,
         madrip_verify_method m = o->verify[i];
         if (m == MADRIP_VERIFY_ACCURATERIP && ar &&
             madrip_accuraterip_count(ar)) {
-            madrip_accuraterip_verify(ar, nth, &t->sums, &t->ar);
+            madrip_ar_result *a = &own->ar[t - r->tracks];
+            madrip_ar_verify_into(ar, nth, &t->sums, a);
+            t->ar = a;
             t->ar_checked = true;
-            t->verified = t->ar.accurate ||
-                          (t->ar.in_database && !t->ar.silent &&
-                           other_pressing(s, m, ar, ctdb, t));
+            t->verified = a->accurate || (a->in_database && !a->silent &&
+                                          other_pressing(s, m, ar, ctdb, t));
         } else if (m == MADRIP_VERIFY_CTDB && ctdb && madrip_ctdb_count(ctdb)) {
-            madrip_ctdb_verify(ctdb, nth, t->sums.ctdb_crc32, &t->ctdb);
+            madrip_ctdb_result *c = &own->ctdb[t - r->tracks];
+            madrip_ctdb_verify_into(ctdb, nth, t->sums.ctdb_crc32, c);
+            t->ctdb = c;
             t->ctdb_checked = true;
-            t->verified = t->ctdb.accurate ||
-                          (t->ctdb.in_database &&
-                           other_pressing(s, m, ar, ctdb, t));
+            t->verified = c->accurate ||
+                          (c->in_database && other_pressing(s, m, ar, ctdb, t));
         }
         if (t->verified)
             t->verified_by = m;
@@ -358,7 +369,8 @@ madrip_verify_report *madrip_verify_files(madrip_ctx *ctx,
         return NULL;
     }
     madrip_verify_report *report = NULL;
-    madrip_verify_report *r = calloc(1, sizeof(*r));
+    struct report *storage = calloc(1, sizeof(*storage));
+    madrip_verify_report *r = storage ? &storage->pub : NULL;
     struct ripfiles rf = {0};
     struct cue *c = NULL;
     madrip_rip_log *log = NULL;

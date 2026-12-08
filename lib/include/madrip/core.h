@@ -86,7 +86,8 @@ typedef enum madrip_status {
 /** Where an error is reported.  Optional: pass NULL to ignore details. */
 typedef struct madrip_error {
     madrip_status status; /**< MADRIP_OK, or the error. */
-    char message[256];    /**< What went wrong, in English; "" if OK. */
+    /** What went wrong, in English; "" if OK.  Room for a path or two. */
+    char message[1024];
 } madrip_error;
 
 /** A short English description of @p status. */
@@ -103,8 +104,22 @@ MADRIP_API const char *madrip_version(void);
  */
 MADRIP_API void madrip_free(void *ptr);
 
+/**
+ * Whether @p s, a struct libmadrip made (its first field its size), has
+ * @p field whole: a caller built with a newer header than the libmadrip
+ * it runs with checks a field added since before reading it.  libmadrip
+ * checks the structs a caller makes, which have a size too, the same way.
+ */
+#define MADRIP_HAS_FIELD(s, field)                                             \
+    ((size_t)((const char *)&(s)->field - (const char *)(s)) +                 \
+         sizeof((s)->field) <=                                                 \
+     (s)->size)
+
 /** A library libmadrip uses, for an "about" or a bug report. */
 typedef struct madrip_component {
+    /** sizeof the struct as this libmadrip has it: a field newer than
+     * the libmadrip running is there only if MADRIP_HAS_FIELD() says so. */
+    size_t size;
     const char *name;    /**< "libFLAC" */
     /** As the library says when it runs, where it can say (a shared one
      * may be newer than the one built with), else as built. */
@@ -113,12 +128,12 @@ typedef struct madrip_component {
 } madrip_component;
 
 /**
- * The @p index th library this libmadrip uses, from 0: false past the
+ * The @p index th library this libmadrip uses, from 0: NULL past the
  * last.  libmadrip itself is not one (madrip_version() is its version),
  * and those this build left out (LAME without MP3, say) are not there.
+ * libmadrip's own, for as long as it is loaded.
  */
-MADRIP_API bool madrip_component_get(size_t index,
-                                     madrip_component *component);
+MADRIP_API const madrip_component *madrip_component_get(size_t index);
 
 /* ------------------------------------------------------------------ */
 /* The context                                                         */
@@ -615,8 +630,11 @@ typedef enum madrip_data_mode {
     MADRIP_DATA_DIRECTORY,
 } madrip_data_mode;
 
-/** What madrip_read_data_track() read. */
+/** What madrip_read_data_track() read; madrip_free() frees it. */
 typedef struct madrip_data_result {
+    /** sizeof the struct as this libmadrip has it: a field newer than
+     * the libmadrip running is there only if MADRIP_HAS_FIELD() says so. */
+    size_t size;
     int mode;              /**< 1, or 2 (CD-ROM XA); 0 if not known */
     int32_t start; /**< LSN of the track's data: its INDEX 01. */
     int32_t length; /**< Sectors of the track's data. */
@@ -644,8 +662,11 @@ typedef struct madrip_data_result {
 typedef madrip_status (*madrip_data_sink)(void *callback_data, const void *data,
                                           size_t size, madrip_error *err);
 
-/** What madrip_iso_relocate() did. */
+/** What madrip_iso_relocate() did; madrip_free() frees it. */
 typedef struct madrip_iso_relocation {
+    /** sizeof the struct as this libmadrip has it: a field newer than
+     * the libmadrip running is there only if MADRIP_HAS_FIELD() says so. */
+    size_t size;
     /** Sectors taken from each address: the track's start; 0 when the
      * file system already counts from the track (or the track is the
      * disc's first), and nothing was changed. */
@@ -667,14 +688,19 @@ typedef struct madrip_iso_relocation {
  * (Joliet's too), the path tables', every directory record's, Rock
  * Ridge's continuation areas' and El Torito's addresses.  All of it is
  * checked first: a file system that makes no sense is
- * MADRIP_ERR_PARSE, and the file is left as it was.
+ * MADRIP_ERR_PARSE, and the file is left as it was.  *@p result (NULL:
+ * not wanted) is what it did, which madrip_free() frees; NULL if it
+ * failed.
  */
 MADRIP_API madrip_status madrip_iso_relocate(const char *path, int32_t start,
-                                             madrip_iso_relocation *result,
+                                             madrip_iso_relocation **result,
                                              madrip_error *err);
 
-/** What madrip_iso_extract() made. */
+/** What madrip_iso_extract() made; madrip_free() frees it. */
 typedef struct madrip_iso_extraction {
+    /** sizeof the struct as this libmadrip has it: a field newer than
+     * the libmadrip running is there only if MADRIP_HAS_FIELD() says so. */
+    size_t size;
     /** Files made, in the directory and below it. */
     int32_t files, directories; /**< Directories made in it */
     int64_t bytes; /**< In the files made. */
@@ -692,11 +718,13 @@ typedef struct madrip_iso_extraction {
  * 9660 names without the ";1".  A name is made safe to be one component
  * of a path (it cannot climb out of @p directory).  Symbolic links are
  * not made.  MADRIP_ERR_UNSUPPORTED if this build has no libiso9660,
- * MADRIP_ERR_PARSE for a file system it cannot read.
+ * MADRIP_ERR_PARSE for a file system it cannot read.  *@p result (NULL:
+ * not wanted) is what it made, which madrip_free() frees; NULL if it
+ * failed.
  */
 MADRIP_API madrip_status madrip_iso_extract(const char *iso_path,
                                             const char *directory,
-                                            madrip_iso_extraction *result,
+                                            madrip_iso_extraction **result,
                                             madrip_error *err);
 
 /** How madrip_read_data_track() reads: madrip_data_options_init(), then
@@ -734,12 +762,13 @@ MADRIP_API void madrip_data_options_init_sized(madrip_data_options *options,
 /**
  * Read data track @p number of @p toc, as @p options says, to its sink:
  * from its INDEX 01 to the next track's pregap (or the lead-out).  A
- * sector that never reads is an error.  @p result may be NULL.
+ * sector that never reads is an error.  *@p result (NULL: not wanted)
+ * is what was read, which madrip_free() frees; NULL if it failed.
  */
 MADRIP_API madrip_status
 madrip_read_data_track(madrip_drive *drive, const madrip_toc *toc, int number,
                        const madrip_data_options *options,
-                       madrip_data_result *result, madrip_error *err);
+                       madrip_data_result **result, madrip_error *err);
 
 #ifdef __cplusplus
 }

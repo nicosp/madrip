@@ -299,11 +299,12 @@ static int compare(const void *a, const void *b)
     return (x > y) - (x < y);
 }
 
-madrip_status madrip_iso_relocate(const char *path, int32_t start,
-                                  madrip_iso_relocation *result,
-                                  madrip_error *err)
+madrip_status madrip_iso_relocate_into(const char *path, int32_t start,
+                                       madrip_iso_relocation *result,
+                                       madrip_error *err)
 {
     madrip_iso_relocation res = {0};
+    res.size = sizeof(res);
     if (result)
         *result = res;
     if (!path || start < 0)
@@ -626,11 +627,13 @@ static bool rock_ridge(iso9660_t *iso)
     return rock;
 }
 
-madrip_status madrip_iso_extract(const char *iso_path, const char *directory,
-                                 madrip_iso_extraction *result,
-                                 madrip_error *err)
+madrip_status madrip_iso_extract_into(const char *iso_path,
+                                      const char *directory,
+                                      madrip_iso_extraction *result,
+                                      madrip_error *err)
 {
     madrip_iso_extraction res = {0};
+    res.size = sizeof(res);
     if (result)
         *result = res;
     if (!iso_path || !directory)
@@ -670,17 +673,60 @@ madrip_status madrip_iso_extract(const char *iso_path, const char *directory,
 
 #else
 
-madrip_status madrip_iso_extract(const char *iso_path, const char *directory,
-                                 madrip_iso_extraction *result,
-                                 madrip_error *err)
+madrip_status madrip_iso_extract_into(const char *iso_path,
+                                      const char *directory,
+                                      madrip_iso_extraction *result,
+                                      madrip_error *err)
 {
     (void)iso_path;
     (void)directory;
-    if (result)
+    if (result) {
         memset(result, 0, sizeof(*result));
+        result->size = sizeof(*result);
+    }
     return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
                             "this madrip was built without libiso9660, "
                             "which copies files out of an ISO");
 }
 
 #endif
+
+madrip_status madrip_iso_relocate(const char *path, int32_t start,
+                                  madrip_iso_relocation **result,
+                                  madrip_error *err)
+{
+    madrip_iso_relocation *res = NULL;
+    if (result) {
+        *result = NULL;
+        if (!(res = malloc(sizeof(*res))))
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    }
+    madrip_iso_relocation own;
+    madrip_status st =
+        madrip_iso_relocate_into(path, start, res ? res : &own, err);
+    if (st == MADRIP_OK && result)
+        *result = res;
+    else
+        free(res);
+    return st;
+}
+
+madrip_status madrip_iso_extract(const char *iso_path, const char *directory,
+                                 madrip_iso_extraction **result,
+                                 madrip_error *err)
+{
+    madrip_iso_extraction *res = NULL;
+    if (result) {
+        *result = NULL;
+        if (!(res = malloc(sizeof(*res))))
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    }
+    madrip_iso_extraction own;
+    madrip_status st =
+        madrip_iso_extract_into(iso_path, directory, res ? res : &own, err);
+    if (st == MADRIP_OK && result)
+        *result = res;
+    else
+        free(res);
+    return st;
+}

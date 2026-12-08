@@ -95,6 +95,9 @@ MADRIP_API size_t madrip_ctdb_count(const madrip_ctdb *db);
 
 /** What madrip_ctdb_verify() found of a track's rip. */
 typedef struct madrip_ctdb_result {
+    /** sizeof the struct as this libmadrip has it: a field newer than
+     * the libmadrip running is there only if MADRIP_HAS_FIELD() says so. */
+    size_t size;
     /** Some entry has a CRC for this track. */
     bool in_database;
     /** The rip matches one: it is accurate. */
@@ -108,9 +111,12 @@ typedef struct madrip_ctdb_result {
 /**
  * Check a rip of the disc's @p number th audio track (counting from 1,
  * data tracks left out) by its madrip_checksums.ctdb_crc32.
+ * @return what the database says of it, which madrip_free() frees (not in
+ *   it, for no @p db); or NULL if out of memory.
  */
-MADRIP_API void madrip_ctdb_verify(const madrip_ctdb *db, int number,
-                                   uint32_t crc, madrip_ctdb_result *result);
+MADRIP_API madrip_ctdb_result *madrip_ctdb_verify(const madrip_ctdb *db,
+                                                  int number, uint32_t crc,
+                                                  madrip_error *err);
 
 #ifdef __cplusplus
 }

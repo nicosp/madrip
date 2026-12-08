@@ -82,25 +82,31 @@ int main(int argc, char **argv)
     const char *plain = argv[1], *absolute = argv[2], *evil = argv[3],
                *broken = argv[4];
     madrip_error err;
-    madrip_iso_relocation rel;
+    madrip_iso_relocation *rel = NULL;
 
     /* Counting from LSN 1000: moved, it is the file system at LSN 0. */
     CHECK(copy(absolute, "iso-work.iso"));
     CHECK(madrip_iso_relocate("iso-work.iso", 1000, &rel, &err) == MADRIP_OK);
-    CHECK(rel.shift == 1000 && rel.addresses == 52 && rel.outside == 0);
+    CHECK(rel && rel->size == sizeof(*rel) && MADRIP_HAS_FIELD(rel, unchanged));
+    CHECK(rel && rel->shift == 1000 && rel->addresses == 52 &&
+          rel->outside == 0);
+    madrip_free(rel);
     CHECK(same("iso-work.iso", plain));
     /* Again: it counts from the file already, and nothing changes. */
     CHECK(madrip_iso_relocate("iso-work.iso", 1000, &rel, &err) == MADRIP_OK);
-    CHECK(rel.shift == 0 && rel.addresses == 0);
+    CHECK(rel && rel->shift == 0 && rel->addresses == 0);
+    madrip_free(rel);
     CHECK(same("iso-work.iso", plain));
-    /* A track at LSN 0 has nothing to move. */
-    CHECK(madrip_iso_relocate("iso-work.iso", 0, &rel, &err) == MADRIP_OK &&
-          rel.shift == 0);
+    /* A track at LSN 0 has nothing to move; what it did is not wanted. */
+    CHECK(madrip_iso_relocate("iso-work.iso", 0, NULL, &err) == MADRIP_OK);
 
     /* A record that makes no sense: refused, and the file as it was. */
     CHECK(copy(broken, "iso-work.iso"));
+    static madrip_iso_relocation before;
+    rel = &before; /* not left as it was */
     CHECK(madrip_iso_relocate("iso-work.iso", 1000, &rel, &err) ==
           MADRIP_ERR_PARSE);
+    CHECK(!rel);
     CHECK(strstr(err.message, "directory record"));
     CHECK(same("iso-work.iso", broken));
     /* No file system at all. */
@@ -112,25 +118,30 @@ int main(int argc, char **argv)
           MADRIP_ERR_PARSE);
     CHECK(madrip_iso_relocate("no-such.iso", 1000, &rel, &err) ==
           MADRIP_ERR_NOT_FOUND);
+    CHECK(!rel);
 
     /* Its files, with Rock Ridge's names: A.TXT is a.text (from the
      * continuation area); B.TXT has none, so its ISO 9660 name without
      * ";1". */
-    madrip_iso_extraction x;
+    madrip_iso_extraction *x = NULL;
     madrip_status st = madrip_iso_extract(plain, "iso-work/plain", &x, &err);
     if (st == MADRIP_ERR_UNSUPPORTED) {
         fprintf(stderr, "no libiso9660: extraction not tested\n");
+        CHECK(!x);
     } else {
-        CHECK(st == MADRIP_OK);
-        CHECK(x.files == 2 && x.directories == 1 && x.bytes == 3 * 2048 &&
-              x.skipped == 0 && x.names && strcmp(x.names, "Rock Ridge") == 0);
+        CHECK(st == MADRIP_OK && x && x->size == sizeof(*x));
+        CHECK(x && x->files == 2 && x->directories == 1 &&
+              x->bytes == 3 * 2048 && x->skipped == 0 && x->names &&
+              strcmp(x->names, "Rock Ridge") == 0);
+        madrip_free(x);
         CHECK(holds("iso-work/plain/a.text", plain, 29, 2048));
         CHECK(holds("iso-work/plain/DIR/B.TXT", plain, 30, 4096));
 
         /* A name that would climb out stays in: one component. */
         CHECK(madrip_iso_extract(evil, "iso-work/evil/in", &x, &err) ==
               MADRIP_OK);
-        CHECK(x.files == 2);
+        CHECK(x && x->files == 2);
+        madrip_free(x);
         FILE *out = fopen("iso-work/escape", "rb");
         CHECK(!out);
         if (out)
@@ -139,6 +150,7 @@ int main(int argc, char **argv)
 
         CHECK(madrip_iso_extract(broken, "iso-work/broken", &x, &err) !=
               MADRIP_OK);
+        CHECK(!x);
     }
 
     if (failures)

@@ -115,6 +115,17 @@ bool madrip_sized_in(void *out, size_t size, const void *in, size_t first)
     return true;
 }
 
+void *madrip_result_dup(const void *result, size_t size, madrip_error *err)
+{
+    void *copy = malloc(size);
+    if (!copy) {
+        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return NULL;
+    }
+    memcpy(copy, result, size);
+    return copy;
+}
+
 void madrip_sized_out(void *out, size_t size, const void *full,
                       size_t full_size)
 {
