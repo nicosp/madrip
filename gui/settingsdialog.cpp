@@ -370,16 +370,19 @@ static SettingsDialog::FoundOffset findDriveOffset(madrip_ctx *ctx,
     bool listed = false;
     int32_t listedOffset = 0;
     uint32_t submissions = 0;
+    madrip_fetch_options fo;
+    madrip_fetch_options_init(&fo);
+    fo.server = srv;
     if (madrip_drive_get_info(drive, &info, nullptr) == MADRIP_OK)
-        madrip_offset_lookup(ctx, &info, srv, nullptr, nullptr, &listed,
-                             &listedOffset, &submissions, nullptr);
+        madrip_offset_lookup(ctx, &info, &fo, &listed, &listedOffset,
+                             &submissions, nullptr);
     madrip_toc toc;
     QString disc;
     if (madrip_read_toc(drive, &toc, &err) != MADRIP_OK) {
         disc = QCoreApplication::translate("SettingsDialog",
                                            "no disc to read");
-    } else if (madrip_accuraterip *db = madrip_accuraterip_fetch(
-                   ctx, &toc, srv, nullptr, nullptr, &err)) {
+    } else if (madrip_accuraterip *db =
+                   madrip_accuraterip_fetch(ctx, &toc, &fo, &err)) {
         madrip_offset_candidate c[8];
         size_t n = 0;
         if (!madrip_accuraterip_pressings(db))

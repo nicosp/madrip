@@ -156,9 +156,14 @@ static madrip_status fetch_one(madrip_ctx *ctx, madrip_accuraterip *db,
 
 madrip_accuraterip *
 madrip_accuraterip_fetch(madrip_ctx *ctx, const madrip_toc *toc,
-                         const char *server, madrip_cancel_cb cancel,
-                         void *cancel_data, madrip_error *err)
+                         const madrip_fetch_options *options, madrip_error *err)
 {
+    madrip_fetch_options fo;
+    if (!madrip_fetch_options_in(options, &fo, err))
+        return NULL;
+    const char *server = fo.server;
+    madrip_cancel_cb cancel = fo.cancel;
+    void *cancel_data = fo.cancel_data;
     if (!ctx || !toc) {
         madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no context or TOC");
         return NULL;
@@ -275,11 +280,16 @@ bool madrip_offset_find(const void *data, size_t size,
 /* The list is fetched once per context and server. */
 madrip_status madrip_offset_lookup(madrip_ctx *ctx,
                                    const madrip_drive_info *info,
-                                   const char *server, madrip_cancel_cb cancel,
-                                   void *cancel_data, bool *found,
-                                   int32_t *offset, uint32_t *submissions,
-                                   madrip_error *err)
+                                   const madrip_fetch_options *options,
+                                   bool *found, int32_t *offset,
+                                   uint32_t *submissions, madrip_error *err)
 {
+    madrip_fetch_options fo;
+    if (!madrip_fetch_options_in(options, &fo, err))
+        return MADRIP_ERR_INVALID_ARGUMENT;
+    const char *server = fo.server;
+    madrip_cancel_cb cancel = fo.cancel;
+    void *cancel_data = fo.cancel_data;
     if (!ctx || !info || !found)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no context or drive information");

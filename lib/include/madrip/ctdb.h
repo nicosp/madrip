@@ -68,18 +68,16 @@ typedef struct madrip_ctdb madrip_ctdb;
  * error: it has no entries.
  * @param ctx whose HTTP connections are used.
  * @param toc the disc's.
- * @param server NULL for MADRIP_CTDB_SERVER.
- * @param cancel polled to cancel, or NULL.
- * @param cancel_data what @p cancel is called with.
+ * @param options the server (NULL for MADRIP_CTDB_SERVER) and cancel
+ *   callback, or NULL for the defaults.
  * @param err where an error is reported, or NULL.
  * @return the entries, which madrip_ctdb_free() frees (none for a disc it
  *   does not know), or NULL: why in @p err.
  */
 MADRIP_API madrip_ctdb *madrip_ctdb_fetch(madrip_ctx *ctx,
                                           const madrip_toc *toc,
-                                          const char *server,
-                                          madrip_cancel_cb cancel,
-                                          void *cancel_data, madrip_error *err);
+                                          const madrip_fetch_options *options,
+                                          madrip_error *err);
 
 /**
  * Entries from a lookup's XML answer, as the server sends it.

@@ -185,6 +185,11 @@ madrip_status madrip_file_error(madrip_error *err, madrip_status otherwise,
  * @in or one smaller than @first. */
 bool madrip_sized_in(void *out, size_t size, const void *in, size_t first);
 
+/* The caller's fetch options (NULL: the defaults) in @out; false, with
+ * MADRIP_ERR_INVALID_ARGUMENT in @err, for options of a size not known. */
+bool madrip_fetch_options_in(const madrip_fetch_options *options,
+                             madrip_fetch_options *out, madrip_error *err);
+
 /* Copy @full, of @full_size, into the caller's struct @out, of @size:
  * what fits of it, and @size as its size. */
 void madrip_sized_out(void *out, size_t size, const void *full,

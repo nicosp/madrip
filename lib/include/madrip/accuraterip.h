@@ -43,17 +43,16 @@ typedef struct madrip_accuraterip madrip_accuraterip;
  * the database does not know is not an error: it has no entries.
  * @param ctx whose HTTP connections are used.
  * @param toc the disc's.
- * @param server NULL for MADRIP_ACCURATERIP_SERVER.
- * @param cancel polled to cancel, or NULL.
- * @param cancel_data what @p cancel is called with.
+ * @param options the server (NULL for MADRIP_ACCURATERIP_SERVER) and cancel
+ *   callback, or NULL for the defaults.
  * @param err where an error is reported, or NULL.
  * @return the entries, which madrip_accuraterip_free() frees (none for a
  *   disc it does not know), or NULL: why in @p err.
  */
 MADRIP_API madrip_accuraterip *
 madrip_accuraterip_fetch(madrip_ctx *ctx, const madrip_toc *toc,
-                         const char *server, madrip_cancel_cb cancel,
-                         void *cancel_data, madrip_error *err);
+                         const madrip_fetch_options *options,
+                         madrip_error *err);
 
 /**
  * Entries from a dBAR file's contents, as the server sends them.
@@ -107,18 +106,17 @@ MADRIP_API void madrip_accuraterip_verify(const madrip_accuraterip *db,
  * context fetches once.  @p *found is false for a drive it does not list.
  * @param ctx which keeps the list, and whose HTTP connections are used.
  * @param info the drive's, from madrip_drive_get_info().
- * @param server NULL for MADRIP_ACCURATERIP_SERVER.
- * @param cancel polled to cancel, or NULL.
- * @param cancel_data what @p cancel is called with.
+ * @param options the server (NULL for MADRIP_ACCURATERIP_SERVER) and cancel
+ *   callback, or NULL for the defaults.
  * @param found whether the list has the drive.
  * @param offset if not NULL, the drive's read offset, in samples.
  * @param submissions if not NULL, how many submitted that offset.
  * @param err where an error is reported, or NULL.
  */
-MADRIP_API madrip_status madrip_offset_lookup(
-    madrip_ctx *ctx, const madrip_drive_info *info, const char *server,
-    madrip_cancel_cb cancel, void *cancel_data, bool *found, int32_t *offset,
-    uint32_t *submissions, madrip_error *err);
+MADRIP_API madrip_status
+madrip_offset_lookup(madrip_ctx *ctx, const madrip_drive_info *info,
+                     const madrip_fetch_options *options, bool *found,
+                     int32_t *offset, uint32_t *submissions, madrip_error *err);
 
 /** The same, in a DriveOffsets.bin file's contents. */
 MADRIP_API bool madrip_offset_find(const void *data, size_t size,

@@ -722,6 +722,10 @@ static int cmd_offset(struct options *o)
     /* What --save saves: the disc's, if sure, else the list's. */
     bool listed = false, sure = false;
     int32_t listed_offset = 0, disc_offset = 0;
+    madrip_fetch_options fo;
+    madrip_fetch_options_init(&fo);
+    fo.server = o->accuraterip_server;
+    fo.cancel = cancel_lookup;
     if (known) {
         uint32_t submissions = 0;
         char section[160];
@@ -734,8 +738,7 @@ static int cmd_offset(struct options *o)
             printf("Its own setting: %s.offset = %s\n", section,
                    own ? own : "(none)");
         }
-        if (madrip_offset_lookup(o->ctx, &info, o->accuraterip_server,
-                                 cancel_lookup, NULL, &listed, &listed_offset,
+        if (madrip_offset_lookup(o->ctx, &info, &fo, &listed, &listed_offset,
                                  &submissions, &err) != MADRIP_OK)
             fprintf(stderr, "madrip: %s\n", err.message);
         else if (listed)
@@ -748,9 +751,7 @@ static int cmd_offset(struct options *o)
     madrip_accuraterip *db = NULL;
     if (madrip_read_toc(drive, &toc, &err) != MADRIP_OK) {
         printf("No disc to find the offset from: %s\n", err.message);
-    } else if (!(db = madrip_accuraterip_fetch(o->ctx, &toc,
-                                               o->accuraterip_server,
-                                               cancel_lookup, NULL, &err))) {
+    } else if (!(db = madrip_accuraterip_fetch(o->ctx, &toc, &fo, &err))) {
         fprintf(stderr, "madrip: %s\n", err.message);
         ret = EXIT_FAILURE;
     } else if (!madrip_accuraterip_pressings(db)) {

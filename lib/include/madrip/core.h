@@ -433,6 +433,35 @@ typedef void (*madrip_progress_cb)(void *callback_data, int64_t done,
  */
 typedef bool (*madrip_cancel_cb)(void *callback_data);
 
+/** How a request to a database or service is made, for the functions
+ * that fetch from one (madrip_accuraterip_fetch(), madrip_ctdb_fetch(),
+ * madrip_offset_lookup(), madrip_cover_art_fetch()):
+ * madrip_fetch_options_init(), then what is wanted; NULL where one is
+ * taken for the defaults.  It may grow in later versions, which is why it
+ * has its size. */
+typedef struct madrip_fetch_options {
+    /** Its size as the caller's header has it, which
+     * madrip_fetch_options_init() sets. */
+    size_t size;
+    /** The server's address, for a mirror or a test's; NULL for the
+     * service's own. */
+    const char *server;
+    madrip_cancel_cb cancel; /**< polled to cancel; NULL for never */
+    void *cancel_data; /**< what @p cancel is called with */
+} madrip_fetch_options;
+
+/**
+ * Fill the first @p size bytes of @p options with the defaults, and its
+ * size with @p size: what madrip_fetch_options_init() calls.  A size
+ * smaller than the first version's is refused where the options are taken
+ * (MADRIP_ERR_INVALID_ARGUMENT).
+ */
+MADRIP_API void madrip_fetch_options_init_sized(madrip_fetch_options *options,
+                                                size_t size);
+/** Fill @p options with the defaults. */
+#define madrip_fetch_options_init(options)                                     \
+    madrip_fetch_options_init_sized((options), sizeof *(options))
+
 /** How madrip_read_options.paranoia reads: how hard it checks, and
  * retries, with libcdio-paranoia. */
 typedef enum madrip_paranoia {

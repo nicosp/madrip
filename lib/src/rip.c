@@ -220,6 +220,17 @@ static bool cancelled(void *opaque)
            (r->cb.cancelled && r->cb.cancelled(r->cb.callback_data));
 }
 
+/* A request to @server, which the session can cancel. */
+static madrip_fetch_options fetch_options(madrip_rip *r, const char *server)
+{
+    madrip_fetch_options fo;
+    madrip_fetch_options_init(&fo);
+    fo.server = server;
+    fo.cancel = cancelled;
+    fo.cancel_data = r;
+    return fo;
+}
+
 void madrip_rip_cancel(madrip_rip *r)
 {
     if (r)
@@ -1256,8 +1267,8 @@ static int ar_number(const madrip_toc *toc, int n)
 static madrip_status fetch_accuraterip(madrip_rip *r, madrip_error *err)
 {
     madrip_error e;
-    r->ar = madrip_accuraterip_fetch(r->ctx, &r->toc, r->o.accuraterip_server,
-                                     cancelled, r, &e);
+    madrip_fetch_options fo = fetch_options(r, r->o.accuraterip_server);
+    r->ar = madrip_accuraterip_fetch(r->ctx, &r->toc, &fo, &e);
     if (!r->ar && e.status == MADRIP_ERR_CANCELLED)
         return madrip_error_forward(err, &e);
     if (!r->ar) {
@@ -1273,8 +1284,8 @@ static madrip_status fetch_accuraterip(madrip_rip *r, madrip_error *err)
 static madrip_status fetch_ctdb(madrip_rip *r, madrip_error *err)
 {
     madrip_error e;
-    r->ctdb =
-        madrip_ctdb_fetch(r->ctx, &r->toc, r->o.ctdb_server, cancelled, r, &e);
+    madrip_fetch_options fo = fetch_options(r, r->o.ctdb_server);
+    r->ctdb = madrip_ctdb_fetch(r->ctx, &r->toc, &fo, &e);
     if (!r->ctdb && e.status == MADRIP_ERR_CANCELLED)
         return madrip_error_forward(err, &e);
     if (!r->ctdb) {
@@ -1342,9 +1353,9 @@ static madrip_status resolve_offset(madrip_rip *r, madrip_error *err)
         return MADRIP_OK;
     }
     if (known) {
-        madrip_status st = madrip_offset_lookup(
-            r->ctx, &info, r->o.accuraterip_server, cancelled, r, &found,
-            &r->offset, &submissions, &e);
+        madrip_fetch_options fo = fetch_options(r, r->o.accuraterip_server);
+        madrip_status st = madrip_offset_lookup(r->ctx, &info, &fo, &found,
+                                                &r->offset, &submissions, &e);
         if (st == MADRIP_ERR_CANCELLED)
             return madrip_set_error(err, st, "%s", e.message);
         if (st != MADRIP_OK)
@@ -1429,9 +1440,9 @@ static madrip_status fetch_cover(madrip_rip *r, madrip_error *err)
         return MADRIP_OK;
     madrip_error e;
     size_t size = 0;
+    madrip_fetch_options fo = fetch_options(r, r->o.cover_art_server);
     madrip_status st = madrip_cover_art_fetch(
-        r->ctx, r->release, r->o.cover_size, r->o.cover_art_server, cancelled,
-        r, &r->cover, &size, &e);
+        r->ctx, r->release, r->o.cover_size, &fo, &r->cover, &size, &e);
     if (st == MADRIP_ERR_CANCELLED)
         return madrip_set_error(err, st, "%s", e.message);
     if (st != MADRIP_OK) {

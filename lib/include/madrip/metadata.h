@@ -212,18 +212,19 @@ MADRIP_API madrip_releases *madrip_provider_lookup(madrip_provider *provider,
 /**
  * The front cover of @p release from the Cover Art Archive, which has
  * MusicBrainz releases' (by their MUSICBRAINZ_ALBUMID).  @p size: 250,
- * 500 or 1200 pixels at most, or 0 as it was put there.  @p server: NULL
- * for https://coverartarchive.org.  *@p data (madrip_free() frees it) and
+ * 500 or 1200 pixels at most, or 0 as it was put there.  @p options:
+ * the server (NULL for https://coverartarchive.org) and cancel callback,
+ * or NULL for the defaults.  *@p data (madrip_free() frees it) and
  * *@p length are the image, a JPEG or PNG (madrip_picture_probe()); NULL
  * and MADRIP_OK when there is none: no cover there, or a release that is
  * not MusicBrainz's.  Errors: MADRIP_ERR_INVALID_ARGUMENT for a @p size
  * not one of those, MADRIP_ERR_NETWORK, MADRIP_ERR_UNSUPPORTED without
  * libcurl, MADRIP_ERR_CANCELLED.
  */
-MADRIP_API madrip_status madrip_cover_art_fetch(
-    madrip_ctx *ctx, const madrip_release *release, int size,
-    const char *server, madrip_cancel_cb cancel, void *cancel_data,
-    unsigned char **data, size_t *length, madrip_error *err);
+MADRIP_API madrip_status
+madrip_cover_art_fetch(madrip_ctx *ctx, const madrip_release *release, int size,
+                       const madrip_fetch_options *options,
+                       unsigned char **data, size_t *length, madrip_error *err);
 
 #ifdef __cplusplus
 }

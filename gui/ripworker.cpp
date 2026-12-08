@@ -55,9 +55,13 @@ void RipWorker::fetchCover()
     madrip_error err;
     QByteArray image;
     /* The Cover Art Archive's thumbnail: the rip fetches its own size. */
-    if (madrip_cover_art_fetch(ctx_, rel, 250, options_.cover_art_server,
-                               onCancelled, this, &data, &length,
-                               &err) == MADRIP_OK) {
+    madrip_fetch_options fo;
+    madrip_fetch_options_init(&fo);
+    fo.server = options_.cover_art_server;
+    fo.cancel = onCancelled;
+    fo.cancel_data = this;
+    if (madrip_cover_art_fetch(ctx_, rel, 250, &fo, &data, &length, &err) ==
+        MADRIP_OK) {
         if (data)
             image = QByteArray(reinterpret_cast<const char *>(data),
                                static_cast<qsizetype>(length));

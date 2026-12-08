@@ -293,6 +293,12 @@ static void check_exact(const madrip_releases *found)
     CHECK(strstr(madrip_release_description(r), "CD 2/2") != NULL);
 }
 
+static bool cancel_now(void *opaque)
+{
+    (void)opaque;
+    return true;
+}
+
 static void test_drive_offsets(const char *server)
 {
     madrip_error err;
@@ -305,28 +311,34 @@ static void test_drive_offsets(const char *server)
     int32_t offset = 0;
     uint32_t submissions = 0;
     snprintf(url, sizeof(url), "%s/ar", server);
+    madrip_fetch_options fo;
+    madrip_fetch_options_init(&fo);
+    fo.server = url;
     /* Twice: the second from the context's copy. */
     for (int i = 0; i < 2; i++) {
-        CHECK_OK(madrip_offset_lookup(ctx, &info, url, NULL, NULL, &found,
-                                      &offset, &submissions, &err),
+        CHECK_OK(madrip_offset_lookup(ctx, &info, &fo, &found, &offset,
+                                      &submissions, &err),
                  err);
         CHECK(found && offset == 48 && submissions == 255);
     }
     strcpy(info.model, "DVD RW AD-9999");
-    CHECK_OK(madrip_offset_lookup(ctx, &info, url, NULL, NULL, &found, &offset,
-                                  NULL, &err),
+    CHECK_OK(madrip_offset_lookup(ctx, &info, &fo, &found, &offset, NULL, &err),
              err);
     CHECK(!found);
     snprintf(url, sizeof(url), "%s/unknown-ar", server);
-    CHECK(madrip_offset_lookup(ctx, &info, url, NULL, NULL, &found, &offset,
-                               NULL, &err) == MADRIP_ERR_NETWORK);
+    CHECK(madrip_offset_lookup(ctx, &info, &fo, &found, &offset, NULL, &err) ==
+          MADRIP_ERR_NETWORK);
+    /* Cancelled, by its options; and options of a size not known. */
+    fo.cancel = cancel_now;
+    CHECK(madrip_offset_lookup(ctx, &info, &fo, &found, &offset, NULL, &err) ==
+          MADRIP_ERR_CANCELLED);
+    madrip_fetch_options small;
+    madrip_fetch_options_init(&small);
+    small.size = sizeof(small.size);
+    CHECK(madrip_offset_lookup(ctx, &info, &small, &found, &offset, NULL,
+                               &err) == MADRIP_ERR_INVALID_ARGUMENT);
 }
 
-static bool cancel_now(void *opaque)
-{
-    (void)opaque;
-    return true;
-}
 
 static void test_musicbrainz(const madrip_toc *toc, const char *server)
 {

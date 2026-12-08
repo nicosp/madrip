@@ -18,11 +18,16 @@
 
 madrip_status madrip_cover_art_fetch(madrip_ctx *ctx,
                                      const madrip_release *release, int size,
-                                     const char *server,
-                                     madrip_cancel_cb cancel, void *cancel_data,
+                                     const madrip_fetch_options *options,
                                      unsigned char **data, size_t *length,
                                      madrip_error *err)
 {
+    madrip_fetch_options fo;
+    if (!madrip_fetch_options_in(options, &fo, err))
+        return MADRIP_ERR_INVALID_ARGUMENT;
+    const char *server = fo.server;
+    madrip_cancel_cb cancel = fo.cancel;
+    void *cancel_data = fo.cancel_data;
     if (!ctx || !release || !data || !length)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no context, release or place for the cover");

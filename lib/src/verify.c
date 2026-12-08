@@ -226,8 +226,12 @@ static madrip_status ask_databases(madrip_ctx *ctx,
         madrip_error e;
         madrip_status st;
         if (o->verify[i] == MADRIP_VERIFY_ACCURATERIP) {
-            *ar = madrip_accuraterip_fetch(ctx, &r->toc, o->accuraterip_server,
-                                           o->cancel, o->cancel_data, &e);
+            madrip_fetch_options fo;
+            madrip_fetch_options_init(&fo);
+            fo.server = o->accuraterip_server;
+            fo.cancel = o->cancel;
+            fo.cancel_data = o->cancel_data;
+            *ar = madrip_accuraterip_fetch(ctx, &r->toc, &fo, &e);
             st = *ar ? MADRIP_OK : e.status;
             if (st == MADRIP_ERR_CANCELLED)
                 return madrip_set_error(err, st, "%s", e.message);
@@ -239,8 +243,12 @@ static madrip_status ask_databases(madrip_ctx *ctx,
                 snprintf(r->accuraterip_problem,
                          sizeof(r->accuraterip_problem), "%s", e.message);
         } else if (o->verify[i] == MADRIP_VERIFY_CTDB) {
-            *ctdb = madrip_ctdb_fetch(ctx, &r->toc, o->ctdb_server, o->cancel,
-                                      o->cancel_data, &e);
+            madrip_fetch_options fo;
+            madrip_fetch_options_init(&fo);
+            fo.server = o->ctdb_server;
+            fo.cancel = o->cancel;
+            fo.cancel_data = o->cancel_data;
+            *ctdb = madrip_ctdb_fetch(ctx, &r->toc, &fo, &e);
             st = *ctdb ? MADRIP_OK : e.status;
             if (st == MADRIP_ERR_CANCELLED)
                 return madrip_set_error(err, st, "%s", e.message);
