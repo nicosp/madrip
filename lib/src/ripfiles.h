@@ -89,10 +89,9 @@ madrip_status ripfiles_parse_cue(const char *path, char *text, struct cue *c,
  * where its samples begin. */
 madrip_status ripfiles_probe(struct cue_file *cf, madrip_error *err);
 
-/* All of @cf's samples to @sink, as 16-bit stereo; a non-zero return from
- * it stops. */
-madrip_status ripfiles_read_file(struct cue_file *cf,
-                                 int (*sink)(void *, const int16_t *, size_t),
+/* All of @cf's samples to @sink, as 16-bit stereo; what it returns, if not
+ * MADRIP_OK, stops. */
+madrip_status ripfiles_read_file(struct cue_file *cf, madrip_pcm_sink sink,
                                  void *opaque, madrip_error *err);
 
 /* The audio track numbered @n in @toc, its position among the audio

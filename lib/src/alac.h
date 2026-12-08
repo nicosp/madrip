@@ -71,10 +71,9 @@ bool alac_decode_frame(alac_decoder *d, const alac_config *c,
 madrip_status madrip_alac_probe(const char *path, uint64_t *frames,
                                 madrip_error *err);
 
-/* All of @path's samples to @sink, as 16-bit stereo; a non-zero return
- * from it stops. */
-madrip_status madrip_alac_read(const char *path,
-                               int (*sink)(void *, const int16_t *, size_t),
+/* All of @path's samples to @sink, as 16-bit stereo; what it returns, if not
+ * MADRIP_OK, stops. */
+madrip_status madrip_alac_read(const char *path, madrip_pcm_sink sink,
                                void *opaque, madrip_error *err);
 
 #endif

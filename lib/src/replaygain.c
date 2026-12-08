@@ -75,16 +75,19 @@ madrip_status madrip_replaygain_start_track(madrip_replaygain *rg,
     return MADRIP_OK;
 }
 
-int madrip_replaygain_sink(void *opaque, const int16_t *samples,
-                           size_t frames)
+madrip_status madrip_replaygain_sink(void *opaque, const int16_t *samples,
+                                     size_t frames, madrip_error *err)
 {
     madrip_replaygain *rg = opaque;
     if (!rg->current)
-        return -1;
-    return ebur128_add_frames_short(rg->current, samples, frames) ==
-                   EBUR128_SUCCESS
-               ? 0
-               : -1;
+        return madrip_set_error(err, MADRIP_ERR_STATE,
+                                "no track started: "
+                                "madrip_replaygain_start_track() first");
+    if (ebur128_add_frames_short(rg->current, samples, frames) !=
+        EBUR128_SUCCESS)
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
+                                "cannot measure the loudness: out of memory");
+    return MADRIP_OK;
 }
 
 static bool peaks(ebur128_state *st, double *peak, double *true_peak)

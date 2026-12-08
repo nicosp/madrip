@@ -138,6 +138,12 @@ void madrip_clear_error(madrip_error *err);
  * it failed, into @err (which may be NULL); returns its status. */
 madrip_status madrip_error_forward(madrip_error *err, const madrip_error *from);
 
+/* @frames frames to @sink: its status, and in @err its message, or
+ * the status's own if it set none. */
+madrip_status madrip_pcm_feed(madrip_pcm_sink sink, void *sink_data,
+                              const int16_t *samples, size_t frames,
+                              madrip_error *err);
+
 /* What the error number @error (errno) says of a drive, file or
  * directory that could not be opened or made: MADRIP_ERR_NOT_FOUND,
  * MADRIP_ERR_PERMISSION, or else @otherwise. */
@@ -240,7 +246,8 @@ madrip_status shift_capture_init(shift_capture *c, uint64_t frames,
                                  bool first, bool last,
                                  uint64_t ctdb_skip_start,
                                  uint64_t ctdb_skip_end);
-int shift_capture_sink(void *c, const int16_t *samples, size_t frames);
+madrip_status shift_capture_sink(void *c, const int16_t *samples, size_t frames,
+                                 madrip_error *err);
 void shift_capture_free(shift_capture *c);
 /* The best match, by confidence, of the shifts but 0. */
 void shift_search_ar(const shift_capture *c, uint32_t v1,

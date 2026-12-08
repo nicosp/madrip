@@ -239,12 +239,13 @@ void Player::play(const QString &device, int track, int start, int sectors,
             madrip_read_options_init(&o);
             o.paranoia = MADRIP_PARANOIA_OFF;
             o.offset = 0;
-            o.sink = [](void *opaque, const int16_t *samples,
-                        size_t frames) -> int {
+            o.sink = [](void *opaque, const int16_t *samples, size_t frames,
+                        madrip_error *) -> madrip_status {
                 auto *c = static_cast<Ctx *>(opaque);
+                /* The buffer is closed once playing stops. */
                 if (!c->s->buffer.push(reinterpret_cast<const char *>(samples),
                                        static_cast<qint64>(frames) * 4))
-                    return 1;
+                    return MADRIP_ERR_CANCELLED;
                 if (!c->started && c->s->buffer.primed()) {
                     c->started = true;
                     Player *p = c->player;
@@ -252,7 +253,7 @@ void Player::play(const QString &device, int track, int start, int sectors,
                         p->startOutput(id);
                     }, Qt::QueuedConnection);
                 }
-                return 0;
+                return MADRIP_OK;
             };
             o.sink_data = &ctx_read;
             o.cancel = [](void *opaque) {
@@ -270,8 +271,7 @@ void Player::play(const QString &device, int track, int start, int sectors,
         } else {
             s->buffer.endOfData();
         }
-        if (st != MADRIP_OK && st != MADRIP_ERR_CANCELLED &&
-            st != MADRIP_ERR_SINK && !s->cancelled) {
+        if (st != MADRIP_OK && st != MADRIP_ERR_CANCELLED && !s->cancelled) {
             QString message = QString::fromUtf8(err.message);
             QMetaObject::invokeMethod(this, [this, id, track, message] {
                 if (!current(id))

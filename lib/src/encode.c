@@ -296,27 +296,18 @@ madrip_writer *madrip_writer_open(size_t count, madrip_output *const *outputs,
     return w;
 }
 
-int madrip_writer_sink(void *opaque, const int16_t *samples, size_t frames)
+madrip_status madrip_writer_sink(void *opaque, const int16_t *samples,
+                                 size_t frames, madrip_error *err)
 {
     madrip_writer *w = opaque;
     for (size_t i = 0; i < w->count; i++) {
         struct stream *s = &w->streams[i];
-        if (s->output->encoder->write(s->state, samples, frames, &w->error) !=
-            MADRIP_OK)
-            return -1;
+        madrip_status st =
+            s->output->encoder->write(s->state, samples, frames, &w->error);
+        if (st != MADRIP_OK)
+            return madrip_error_forward(err, &w->error);
     }
-    return 0;
-}
-
-madrip_status madrip_writer_error(const madrip_writer *writer,
-                                  madrip_error *err)
-{
-    if (!writer)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no writer");
-    if (err)
-        *err = writer->error;
-    return writer->error.status;
+    return MADRIP_OK;
 }
 
 madrip_status madrip_writer_finish(madrip_writer *writer, madrip_error *err)
@@ -393,13 +384,15 @@ bool madrip_tee_add(madrip_tee *tee, madrip_pcm_sink sink, void *sink_data)
     return true;
 }
 
-int madrip_tee_sink(void *opaque, const int16_t *samples, size_t frames)
+madrip_status madrip_tee_sink(void *opaque, const int16_t *samples,
+                              size_t frames, madrip_error *err)
 {
     madrip_tee *tee = opaque;
     for (size_t i = 0; i < tee->count; i++) {
-        int r = tee->sinks[i].sink(tee->sinks[i].sink_data, samples, frames);
-        if (r != 0)
-            return r;
+        madrip_status st = madrip_pcm_feed(
+            tee->sinks[i].sink, tee->sinks[i].sink_data, samples, frames, err);
+        if (st != MADRIP_OK)
+            return st;
     }
-    return 0;
+    return MADRIP_OK;
 }

@@ -110,8 +110,10 @@ void shift_capture_free(shift_capture *c)
     c->head = c->tail = c->q = NULL;
 }
 
-int shift_capture_sink(void *opaque, const int16_t *samples, size_t frames)
+madrip_status shift_capture_sink(void *opaque, const int16_t *samples,
+                                 size_t frames, madrip_error *err)
 {
+    (void)err;
     shift_capture *c = opaque;
     uint64_t q_from = c->ctdb_to > SHIFT_RANGE ? c->ctdb_to - SHIFT_RANGE : 0;
     for (size_t i = 0; i < frames; i++) {
@@ -132,7 +134,7 @@ int shift_capture_sink(void *opaque, const int16_t *samples, size_t frames)
                 c->q[pos - q_from] = c->crc;
         }
     }
-    return 0;
+    return MADRIP_OK;
 }
 
 /* The word at position @p (from 1) of the track, or past its ends from

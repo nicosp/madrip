@@ -62,8 +62,8 @@ static int16_t to_sample(double v)
     return (int16_t)(v > 32767.0 ? 32767.0 : v < -32768.0 ? -32768.0 : v);
 }
 
-int madrip_deemphasis_sink(void *opaque, const int16_t *samples,
-                           size_t frames)
+madrip_status madrip_deemphasis_sink(void *opaque, const int16_t *samples,
+                                     size_t frames, madrip_error *err)
 {
     madrip_deemphasis *d = opaque;
     while (frames) {
@@ -81,11 +81,12 @@ int madrip_deemphasis_sink(void *opaque, const int16_t *samples,
                 d->out[i * MADRIP_CHANNELS + (size_t)c] = to_sample(y);
             }
         }
-        int r = d->next(d->next_data, d->out, n);
-        if (r != 0)
-            return r;
+        madrip_status st =
+            madrip_pcm_feed(d->next, d->next_data, d->out, n, err);
+        if (st != MADRIP_OK)
+            return st;
         samples += n * MADRIP_CHANNELS;
         frames -= n;
     }
-    return 0;
+    return MADRIP_OK;
 }

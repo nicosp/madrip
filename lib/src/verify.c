@@ -173,11 +173,12 @@ struct pass {
     const madrip_verify_options *o;
 };
 
-static int feed(void *opaque, const int16_t *samples, size_t frames)
+static madrip_status feed(void *opaque, const int16_t *samples, size_t frames,
+                          madrip_error *err)
 {
     struct pass *p = opaque;
     if (p->o->cancel && p->o->cancel(p->o->cancel_data))
-        return 1;
+        return madrip_set_error(err, MADRIP_ERR_CANCELLED, "stopped");
     uint64_t pos = p->pos, end = pos + frames;
     while (pos < end && p->at < p->count) {
         struct span *s = &p->spans[p->at];
@@ -190,15 +191,15 @@ static int feed(void *opaque, const int16_t *samples, size_t frames)
         uint64_t a = pos > s->from ? pos : s->from;
         uint64_t b = end < s->to ? end : s->to;
         madrip_checksum_sink(&s->sum, samples + 2 * (a - p->pos),
-                             (size_t)(b - a));
-        shift_capture_sink(&s->cap, samples + 2 * (a - p->pos),
-                           (size_t)(b - a));
+                             (size_t)(b - a), NULL);
+        shift_capture_sink(&s->cap, samples + 2 * (a - p->pos), (size_t)(b - a),
+                           NULL);
         pos = b;
     }
     p->pos = end;
     madrip_frames_progress(p->o->progress, p->o->progress_data, p->pos,
                            p->total);
-    return 0;
+    return MADRIP_OK;
 }
 
 static madrip_status feed_silence(struct pass *p, uint64_t frames,
@@ -207,8 +208,9 @@ static madrip_status feed_silence(struct pass *p, uint64_t frames,
     static const int16_t zeros[2 * 1024] = {0};
     while (frames) {
         size_t n = frames < 1024 ? (size_t)frames : 1024;
-        if (feed(p, zeros, n) != 0)
-            return madrip_set_error(err, MADRIP_ERR_CANCELLED, "stopped");
+        madrip_status st = feed(p, zeros, n, err);
+        if (st != MADRIP_OK)
+            return st;
         frames -= n;
     }
     return MADRIP_OK;

@@ -61,7 +61,7 @@ typedef enum madrip_status {
     MADRIP_ERR_NO_DISC, /**< No disc, or no readable table of contents. */
     MADRIP_ERR_NOT_AUDIO, /**< The track holds data, not audio. */
     MADRIP_ERR_READ, /**< Reading audio failed. */
-    MADRIP_ERR_SINK, /**< The PCM sink reported an error. */
+    MADRIP_ERR_SINK, /**< A PCM sink stopped, saying no more. */
     MADRIP_ERR_CANCELLED, /**< A cancel callback, or madrip_rip_cancel(),
                                stopped it. */
     MADRIP_ERR_NETWORK, /**< A server could not be reached, or failed. */
@@ -402,13 +402,16 @@ MADRIP_API const madrip_track *madrip_toc_track(const madrip_toc *toc,
  * signed samples, interleaved left then right, in host byte order (on disc
  * they are little-endian).  Every call but the last brings a whole sector,
  * MADRIP_FRAMES_PER_SECTOR frames.  The buffer is only valid during the
- * call.  Return 0 to go on, anything else to stop with MADRIP_ERR_SINK.
+ * call.  Return MADRIP_OK to go on; anything else stops the read, which
+ * returns it, with what the sink set in @p err (a message of its own,
+ * MADRIP_ERR_SINK's if it set none).
  *
  * Encoders are sinks too, so writing raw PCM, WAV or FLAC differs only in
  * the sink passed.
  */
-typedef int (*madrip_pcm_sink)(void *callback_data, const int16_t *samples,
-                               size_t frames);
+typedef madrip_status (*madrip_pcm_sink)(void *callback_data,
+                                         const int16_t *samples, size_t frames,
+                                         madrip_error *err);
 
 /**
  * How far an operation is: @p done of @p total, in the unit it documents

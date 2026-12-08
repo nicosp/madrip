@@ -349,13 +349,15 @@ typedef struct collect {
     size_t frames;
 } collect;
 
-static int collect_sink(void *opaque, const int16_t *samples, size_t frames)
+static madrip_status collect_sink(void *opaque, const int16_t *samples,
+                                  size_t frames, madrip_error *err)
 {
+    (void)err;
     collect *c = opaque;
     for (size_t i = 0; i < frames; i++)
         c->words[c->frames++] = (uint32_t)(uint16_t)samples[2 * i] |
                                 (uint32_t)(uint16_t)samples[2 * i + 1] << 16;
-    return 0;
+    return MADRIP_OK;
 }
 
 static madrip_status add_candidate(madrip_offset_candidate **list,

@@ -105,9 +105,11 @@ static size_t pressing(unsigned char *out, const madrip_toc *toc, long shift,
     return 13 + 27;
 }
 
-static int checksum_sink(void *opaque, const int16_t *s, size_t frames)
+static madrip_status checksum_sink(void *opaque, const int16_t *s,
+                                   size_t frames, madrip_error *err)
 {
-    return madrip_checksum_sink(opaque, s, frames);
+    (void)err;
+    return madrip_checksum_sink(opaque, s, frames, err);
 }
 
 /* madrip_checksum_new(), which only fails out of memory: then stop. */
@@ -342,12 +344,12 @@ static void test_ctdb(void)
     madrip_checksums cs, ms;
     madrip_checksum *c = new_checksum(30, false, false);
     madrip_checksum_set_ctdb(c, 3, 5);
-    madrip_checksum_sink(c, samples, 10);
-    madrip_checksum_sink(c, samples + 20, 20);
+    madrip_checksum_sink(c, samples, 10, NULL);
+    madrip_checksum_sink(c, samples + 20, 20, NULL);
     madrip_checksum_result(c, &cs);
     madrip_checksum_free(c);
     madrip_checksum *middle = new_checksum(22, false, false);
-    madrip_checksum_sink(middle, samples + 6, 22);
+    madrip_checksum_sink(middle, samples + 6, 22, NULL);
     madrip_checksum_result(middle, &ms);
     madrip_checksum_free(middle);
     CHECK(cs.ctdb_crc32 == ms.crc32 && ms.ctdb_crc32 == ms.crc32);

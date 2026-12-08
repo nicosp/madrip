@@ -19,10 +19,9 @@
 madrip_status madrip_wavpack_probe(const char *path, uint64_t *frames,
                                    madrip_error *err);
 
-/* All of @path's samples to @sink, as 16-bit stereo; a non-zero return
- * from it stops.  A block whose checksum is wrong is an error. */
-madrip_status madrip_wavpack_read(const char *path,
-                                  int (*sink)(void *, const int16_t *, size_t),
+/* All of @path's samples to @sink, as 16-bit stereo; what it returns, if not
+ * MADRIP_OK, stops.  A block whose checksum is wrong is an error. */
+madrip_status madrip_wavpack_read(const char *path, madrip_pcm_sink sink,
                                   void *opaque, madrip_error *err);
 
 /* madrip_encoder_wavpack's settings (settings_size bytes, initialised)

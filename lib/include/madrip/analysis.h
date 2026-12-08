@@ -60,8 +60,10 @@ MADRIP_API madrip_status madrip_replaygain_start_track(madrip_replaygain *rg,
                                                        madrip_error *err);
 /** A madrip_pcm_sink: pass it the measurement as its callback data.
  * It fails if no track was started. */
-MADRIP_API int madrip_replaygain_sink(void *rg, const int16_t *samples,
-                                      size_t frames);
+MADRIP_API madrip_status madrip_replaygain_sink(void *rg,
+                                                const int16_t *samples,
+                                                size_t frames,
+                                                madrip_error *err);
 /** The track's gain.  It then counts towards the album's. */
 MADRIP_API madrip_status madrip_replaygain_end_track(madrip_replaygain *rg,
                                                      madrip_gain *track,
@@ -131,8 +133,8 @@ MADRIP_API void madrip_checksum_set_ctdb(madrip_checksum *c,
                                          uint64_t skip_end);
 /** A madrip_pcm_sink: pass it the madrip_checksum as its callback data.
  * It never fails. */
-MADRIP_API int madrip_checksum_sink(void *c, const int16_t *samples,
-                                    size_t frames);
+MADRIP_API madrip_status madrip_checksum_sink(void *c, const int16_t *samples,
+                                              size_t frames, madrip_error *err);
 /** The track's checksums, once all its audio has been passed to
  * madrip_checksum_sink(). */
 MADRIP_API void madrip_checksum_result(const madrip_checksum *c,
@@ -162,8 +164,9 @@ madrip_deemphasis_new(madrip_pcm_sink next, void *next_data, madrip_error *err);
 MADRIP_API void madrip_deemphasis_free(madrip_deemphasis *d);
 /** A madrip_pcm_sink: pass it the filter as its callback data.
  * It returns what @c next returns, when not 0. */
-MADRIP_API int madrip_deemphasis_sink(void *d, const int16_t *samples,
-                                      size_t frames);
+MADRIP_API madrip_status madrip_deemphasis_sink(void *d, const int16_t *samples,
+                                                size_t frames,
+                                                madrip_error *err);
 
 #ifdef __cplusplus
 }

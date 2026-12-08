@@ -141,12 +141,9 @@ madrip_writer_open(size_t count, madrip_output *const *outputs,
                    uint64_t frames, madrip_error *err);
 
 /** A madrip_pcm_sink: pass it the writer as its callback data. */
-MADRIP_API int madrip_writer_sink(void *writer, const int16_t *samples,
-                                  size_t frames);
-
-/** Why the sink failed, after it returned non-zero. */
-MADRIP_API madrip_status madrip_writer_error(const madrip_writer *writer,
-                                             madrip_error *err);
+MADRIP_API madrip_status madrip_writer_sink(void *writer,
+                                            const int16_t *samples,
+                                            size_t frames, madrip_error *err);
 
 /** Finish and close every file, and free the writer. */
 MADRIP_API madrip_status madrip_writer_finish(madrip_writer *writer,

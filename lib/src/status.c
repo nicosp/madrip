@@ -130,3 +130,17 @@ char *madrip_strdup(const char *s)
         memcpy(copy, s, n);
     return copy;
 }
+
+madrip_status madrip_pcm_feed(madrip_pcm_sink sink, void *sink_data,
+                              const int16_t *samples, size_t frames,
+                              madrip_error *err)
+{
+    madrip_error e;
+    madrip_clear_error(&e);
+    madrip_status st = sink(sink_data, samples, frames, &e);
+    if (st == MADRIP_OK)
+        return MADRIP_OK;
+    if (e.status == MADRIP_OK || !e.message[0])
+        return madrip_set_error(err, st, "%s", madrip_status_string(st));
+    return madrip_set_error(err, st, "%s", e.message);
+}

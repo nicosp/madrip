@@ -82,11 +82,12 @@ struct walk {
     void *opaque;
 };
 
-static int walk_feed(void *opaque, const int16_t *samples, size_t frames)
+static madrip_status walk_feed(void *opaque, const int16_t *samples,
+                               size_t frames, madrip_error *err)
 {
     struct walk *w = opaque;
     if (w->o->cancel && w->o->cancel(w->o->cancel_data))
-        return 1;
+        return madrip_set_error(err, MADRIP_ERR_CANCELLED, "stopped");
     uint64_t a = w->pos > w->from ? w->pos : w->from;
     uint64_t b = w->pos + frames < w->to ? w->pos + frames : w->to;
     if (a < b)
@@ -95,7 +96,7 @@ static int walk_feed(void *opaque, const int16_t *samples, size_t frames)
     w->done += frames;
     madrip_frames_progress(w->o->progress, w->o->progress_data, w->done,
                            w->total);
-    return 0;
+    return MADRIP_OK;
 }
 
 static madrip_status walk_files(struct ripfiles *rf, struct walk *w,
@@ -111,8 +112,7 @@ static madrip_status walk_files(struct ripfiles *rf, struct walk *w,
         while (w->pos < base && st == MADRIP_OK) {
             uint64_t left = base - w->pos;
             size_t n = left < 1024 ? (size_t)left : 1024;
-            if (walk_feed(w, zeros, n) != 0)
-                st = madrip_set_error(err, MADRIP_ERR_CANCELLED, "stopped");
+            st = walk_feed(w, zeros, n, err);
         }
         if (st != MADRIP_OK)
             break;
@@ -377,11 +377,12 @@ struct reencode {
     bool failed;
 };
 
-static int reencode_feed(void *opaque, const int16_t *samples, size_t frames)
+static madrip_status reencode_feed(void *opaque, const int16_t *samples,
+                                   size_t frames, madrip_error *err)
 {
     struct reencode *r = opaque;
     if (r->o->cancel && r->o->cancel(r->o->cancel_data))
-        return 1;
+        return madrip_set_error(err, MADRIP_ERR_CANCELLED, "stopped");
     while (frames && !r->failed) {
         size_t n = frames < 4096 ? frames : 4096;
         for (size_t i = 0; i < 2 * n; i++)
@@ -392,7 +393,8 @@ static int reencode_feed(void *opaque, const int16_t *samples, size_t frames)
         samples += 2 * n;
         frames -= n;
     }
-    return r->failed;
+    return r->failed ? madrip_set_error(err, MADRIP_ERR_WRITE, "cannot encode")
+                     : MADRIP_OK;
 }
 
 /* FLAC: decoded, fixed and encoded again, its metadata but the seek table
@@ -490,12 +492,12 @@ struct reencode_any {
     bool failed;
 };
 
-static int reencode_any_feed(void *opaque, const int16_t *samples,
-                             size_t frames)
+static madrip_status reencode_any_feed(void *opaque, const int16_t *samples,
+                                       size_t frames, madrip_error *err)
 {
     struct reencode_any *r = opaque;
     if (r->o->cancel && r->o->cancel(r->o->cancel_data))
-        return 1;
+        return madrip_set_error(err, MADRIP_ERR_CANCELLED, "stopped");
     while (frames && !r->failed) {
         size_t n = frames < 4096 ? frames : 4096;
         for (size_t i = 0; i < 2 * n; i++)
@@ -504,7 +506,7 @@ static int reencode_any_feed(void *opaque, const int16_t *samples,
         samples += 2 * n;
         frames -= n;
     }
-    return r->failed;
+    return r->failed ? madrip_error_forward(err, &r->err) : MADRIP_OK;
 }
 
 /* The tags of the file at @from put into @to, written without any. */

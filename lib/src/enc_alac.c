@@ -630,8 +630,7 @@ madrip_status madrip_alac_probe(const char *path, uint64_t *frames,
     return st;
 }
 
-madrip_status madrip_alac_read(const char *path,
-                               int (*sink)(void *, const int16_t *, size_t),
+madrip_status madrip_alac_read(const char *path, madrip_pcm_sink sink,
                                void *opaque, madrip_error *err)
 {
     FILE *f = madrip_fopen(path, "rb");
@@ -700,10 +699,9 @@ madrip_status madrip_alac_read(const char *path,
                 break;
             }
             got += frames;
-            if (frames && sink(opaque, pcm, frames) != 0) {
-                st = madrip_set_error(err, MADRIP_ERR_CANCELLED, "stopped");
+            if (frames && (st = madrip_pcm_feed(sink, opaque, pcm, frames,
+                                                err)) != MADRIP_OK)
                 break;
-            }
         }
     }
     if (st == MADRIP_OK && (sample != t.n_samples || got != t.frames))

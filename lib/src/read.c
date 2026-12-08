@@ -98,10 +98,10 @@ static madrip_status deliver(shaper *sh, const int16_t *s)
     const madrip_read_options *o = sh->o;
     if (sh->done >= sh->total)
         return MADRIP_OK;
-    if (o->sink(o->sink_data, s, MADRIP_FRAMES_PER_SECTOR) != 0)
-        return madrip_set_error(sh->err, MADRIP_ERR_SINK,
-                                "the output failed after %d sectors",
-                                sh->done);
+    madrip_status st = madrip_pcm_feed(o->sink, o->sink_data, s,
+                                       MADRIP_FRAMES_PER_SECTOR, sh->err);
+    if (st != MADRIP_OK)
+        return st;
     sh->done++;
     if (o->stats)
         o->stats->sectors++;

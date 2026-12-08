@@ -577,11 +577,12 @@ struct flac_client {
     bool not_cd;
     uint64_t total;
     /* Reading: the samples, as 16-bit stereo, to the sink. */
-    int (*sink)(void *opaque, const int16_t *samples, size_t frames);
+    madrip_pcm_sink sink;
     void *opaque;
     int16_t *buf;
     size_t buf_frames;
     bool stopped;
+    madrip_error error; /* the sink's, if it stopped */
 };
 
 static void flac_metadata(const FLAC__StreamDecoder *d,
@@ -619,7 +620,8 @@ flac_write(const FLAC__StreamDecoder *d, const FLAC__Frame *frame,
         c->buf[2 * i] = (int16_t)buffer[0][i];
         c->buf[2 * i + 1] = (int16_t)buffer[1][i];
     }
-    if (c->sink(c->opaque, c->buf, n) != 0) {
+    if (madrip_pcm_feed(c->sink, c->opaque, c->buf, n, &c->error) !=
+        MADRIP_OK) {
         c->stopped = true;
         return FLAC__STREAM_DECODER_WRITE_STATUS_ABORT;
     }
@@ -660,7 +662,7 @@ static madrip_status flac_run(struct cue_file *cf, struct flac_client *c,
     bool ok = c->sink ? FLAC__stream_decoder_process_until_end_of_stream(d)
                       : FLAC__stream_decoder_process_until_end_of_metadata(d);
     if (c->stopped)
-        st = madrip_set_error(err, MADRIP_ERR_CANCELLED, "stopped");
+        st = madrip_error_forward(err, &c->error);
     else if (!ok || c->not_cd)
         st = madrip_set_error(err, c->not_cd ? MADRIP_ERR_UNSUPPORTED
                                              : MADRIP_ERR_PARSE,
@@ -805,7 +807,7 @@ static madrip_status file_probe(struct cue_file *cf, madrip_error *err)
     if (got == 4 && memcmp(magic, "fLaC", 4) == 0) {
         fclose(f);
 #ifdef MADRIP_HAVE_FLAC
-        struct flac_client c = {cf, false, 0, NULL, NULL, NULL, 0, false};
+        struct flac_client c = {cf, false, 0, NULL, NULL, NULL, 0, false, {0}};
         if ((st = flac_run(cf, &c, err)) != MADRIP_OK)
             return st;
         if (!c.total)
@@ -864,9 +866,8 @@ madrip_status ripfiles_parse_cue(const char *path, char *text, struct cue *c,
     return cue_parse(path, text, c, err);
 }
 
-madrip_status ripfiles_read_file(struct cue_file *cf,
-                               int (*sink)(void *, const int16_t *, size_t),
-                               void *opaque, madrip_error *err)
+madrip_status ripfiles_read_file(struct cue_file *cf, madrip_pcm_sink sink,
+                                 void *opaque, madrip_error *err)
 {
     if (cf->kind == FILE_ALAC)
         return madrip_alac_read(cf->path, sink, opaque, err);
@@ -876,7 +877,8 @@ madrip_status ripfiles_read_file(struct cue_file *cf,
 #endif
 #ifdef MADRIP_HAVE_FLAC
     if (cf->kind == FILE_FLAC) {
-        struct flac_client c = {cf, false, 0, sink, opaque, NULL, 0, false};
+        struct flac_client c = {cf,   false, 0,     sink, opaque,
+                                NULL, 0,     false, {0}};
         madrip_status st = flac_run(cf, &c, err);
         free(c.buf);
         return st;
@@ -911,8 +913,7 @@ madrip_status ripfiles_read_file(struct cue_file *cf,
                                    (unsigned)raw[2 * i + 1] << 8;
             samples[i] = (int16_t)(v >= 0x8000 ? (int)v - 0x10000 : (int)v);
         }
-        if (sink(opaque, samples, got) != 0)
-            st = madrip_set_error(err, MADRIP_ERR_CANCELLED, "stopped");
+        st = madrip_pcm_feed(sink, opaque, samples, got, err);
         left -= got;
     }
     fclose(f);

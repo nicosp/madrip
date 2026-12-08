@@ -86,8 +86,10 @@ struct compare {
     long short_calls;
 };
 
-static int compare_sink(void *opaque, const int16_t *samples, size_t frames)
+static madrip_status compare_sink(void *opaque, const int16_t *samples,
+                                  size_t frames, madrip_error *err)
 {
+    (void)err;
     struct compare *c = opaque;
     c->calls++;
     if (frames != MADRIP_FRAMES_PER_SECTOR)
@@ -104,7 +106,7 @@ static int compare_sink(void *opaque, const int16_t *samples, size_t frames)
             c->mismatches++;
     }
     c->offset += (long)(frames * MADRIP_CHANNELS * 2);
-    return 0;
+    return MADRIP_OK;
 }
 
 static void check_toc(madrip_drive *drive, madrip_toc *toc)
@@ -180,12 +182,26 @@ static bool cancel_after_10(void *opaque)
     return c->calls >= 10;
 }
 
-static int failing_sink(void *opaque, const int16_t *s, size_t frames)
+static madrip_status failing_sink(void *opaque, const int16_t *s, size_t frames,
+                                  madrip_error *err)
+{
+    (void)err;
+    (void)opaque;
+    (void)s;
+    (void)frames;
+    return MADRIP_ERR_SINK;
+}
+
+/* A sink that says why it stops. */
+static madrip_status full_sink(void *opaque, const int16_t *s, size_t frames,
+                               madrip_error *err)
 {
     (void)opaque;
     (void)s;
     (void)frames;
-    return -1;
+    snprintf(err->message, sizeof(err->message), "the disk is full");
+    err->status = MADRIP_ERR_WRITE;
+    return MADRIP_ERR_WRITE;
 }
 
 /* Compares with the .bin shifted by a read offset: silence before the
@@ -197,8 +213,10 @@ struct shifted {
     long frames;
 };
 
-static int shifted_sink(void *opaque, const int16_t *samples, size_t frames)
+static madrip_status shifted_sink(void *opaque, const int16_t *samples,
+                                  size_t frames, madrip_error *err)
 {
+    (void)err;
     struct shifted *c = opaque;
     for (size_t i = 0; i < frames; i++, c->frame++) {
         for (int ch = 0; ch < 2; ch++) {
@@ -212,7 +230,7 @@ static int shifted_sink(void *opaque, const int16_t *samples, size_t frames)
         }
     }
     c->frames += (long)frames;
-    return 0;
+    return MADRIP_OK;
 }
 
 static void check_offsets(madrip_drive *drive, const madrip_toc *toc)
@@ -415,11 +433,13 @@ static void check_watch(void)
     madrip_watch_free(NULL);
 }
 
-static int count_sink(void *opaque, const int16_t *s, size_t frames)
+static madrip_status count_sink(void *opaque, const int16_t *s, size_t frames,
+                                madrip_error *err)
 {
+    (void)err;
     (void)s;
     *(size_t *)opaque += frames;
-    return 0;
+    return MADRIP_OK;
 }
 
 /* Options of another version than this test's: what a caller built
@@ -511,7 +531,12 @@ static void check_errors(madrip_drive *drive, const madrip_toc *toc)
 
     /* A failing sink. */
     o.sink = failing_sink;
-    CHECK(madrip_read_track(drive, toc, 1, &o, &err) == MADRIP_ERR_SINK);
+    CHECK(madrip_read_track(drive, toc, 1, &o, &err) == MADRIP_ERR_SINK &&
+          err.message[0] != '\0');
+    /* Its own error, as it gave it. */
+    o.sink = full_sink;
+    CHECK(madrip_read_track(drive, toc, 1, &o, &err) == MADRIP_ERR_WRITE &&
+          strstr(err.message, "the disk is full") != NULL);
     o.sink = compare_sink;
 
     /* Out of range. */

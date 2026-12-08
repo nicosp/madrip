@@ -18,9 +18,12 @@
 #include "compat.h"
 #include "encoder.h"
 
-static int sink(void *opaque, const int16_t *samples, size_t frames)
+static madrip_status sink(void *opaque, const int16_t *samples, size_t frames,
+                          madrip_error *err)
 {
-    return fwrite(samples, 4, frames, opaque) != frames;
+    (void)err;
+    return fwrite(samples, 4, frames, opaque) != frames ? MADRIP_ERR_WRITE
+                                                        : MADRIP_OK;
 }
 
 static int fail(const madrip_error *err, madrip_status st)

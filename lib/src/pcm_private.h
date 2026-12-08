@@ -70,6 +70,7 @@ void madrip_tee_init(madrip_tee *tee);
 /* Add a sink, called with @sink_data; false when the tee is full. */
 bool madrip_tee_add(madrip_tee *tee, madrip_pcm_sink sink, void *sink_data);
 /* A madrip_pcm_sink: pass it the tee. */
-int madrip_tee_sink(void *tee, const int16_t *samples, size_t frames);
+madrip_status madrip_tee_sink(void *tee, const int16_t *samples, size_t frames,
+                              madrip_error *err);
 
 #endif

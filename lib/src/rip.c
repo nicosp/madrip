@@ -1583,8 +1583,10 @@ struct frames_keep {
     bool last;
 };
 
-static int keep_frames(void *opaque, const int16_t *s, size_t frames)
+static madrip_status keep_frames(void *opaque, const int16_t *s, size_t frames,
+                                 madrip_error *err)
 {
+    (void)err;
     struct frames_keep *k = opaque;
     for (size_t i = 0; i < frames; i++, k->seen++) {
         uint32_t w = (uint32_t)(uint16_t)s[2 * i] |
@@ -1596,7 +1598,7 @@ static int keep_frames(void *opaque, const int16_t *s, size_t frames)
             k->out[k->seen] = w;
         }
     }
-    return 0;
+    return MADRIP_OK;
 }
 
 /* The samples just before and after track @n, from the disc, for the
@@ -1885,9 +1887,15 @@ static void track_read_free(struct track_read *tr)
     memset(tr, 0, sizeof(*tr));
 }
 
-static int file_sink(void *opaque, const int16_t *samples, size_t frames)
+/* Into a track's temporary file: pass it the track_read. */
+static madrip_status file_sink(void *opaque, const int16_t *samples,
+                               size_t frames, madrip_error *err)
 {
-    return fwrite(samples, 4, frames, opaque) == frames ? 0 : 1;
+    struct track_read *tr = opaque;
+    if (fwrite(samples, 4, frames, tr->f) != frames)
+        return madrip_file_error(err, MADRIP_ERR_WRITE, tr->path,
+                                 "cannot write");
+    return MADRIP_OK;
 }
 
 /* What a track's temporary reads are named after: its first file; for
@@ -1923,7 +1931,8 @@ struct sector_tap {
     bool failed; /* out of memory */
 };
 
-static int sector_tap_sink(void *opaque, const int16_t *samples, size_t frames)
+static madrip_status sector_tap_sink(void *opaque, const int16_t *samples,
+                                     size_t frames, madrip_error *err)
 {
     struct sector_tap *tap = opaque;
     while (frames) {
@@ -1950,11 +1959,11 @@ static int sector_tap_sink(void *opaque, const int16_t *samples, size_t frames)
         if (!secure_sectors_add(tap->s, tap->next, crc, flagged, audio,
                                 tap->base)) {
             tap->failed = true;
-            return 1;
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
         }
         tap->next++;
     }
-    return 0;
+    return MADRIP_OK;
 }
 
 /* Set @tap up for a read of track @t's sectors [@first, @first +
@@ -2046,7 +2055,7 @@ static madrip_status read_once(madrip_rip *r, int n, const madrip_track *t,
     madrip_status st = track_sinks(r, n, frames, &checksum, &tee, err);
     if (st != MADRIP_OK)
         return st;
-    madrip_tee_add(&tee, file_sink, tr->f);
+    madrip_tee_add(&tee, file_sink, tr);
     if (tap)
         madrip_tee_add(&tee, sector_tap_sink, tap);
 
@@ -2089,11 +2098,6 @@ static madrip_status read_once(madrip_rip *r, int n, const madrip_track *t,
     st = n ? madrip_read_track(r->drive, &r->toc, n, &ro, &e)
            : madrip_read_audio(r->drive, 0, t->length, &ro, &e);
     tr->seconds = (double)(madrip_monotonic_ms() - began) / 1000.0;
-    if (st == MADRIP_ERR_SINK && tap && tap->failed)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
-    if (st == MADRIP_ERR_SINK) /* the temporary file's */
-        return madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write",
-                                tr->path);
     if (st != MADRIP_OK)
         return madrip_set_error(err, st, "track %d: %s", n, e.message);
     madrip_checksum_result(&checksum, &tr->sums);
@@ -2419,12 +2423,14 @@ static madrip_status track_ready(madrip_rip *r, struct ripped *done,
     return MADRIP_OK;
 }
 
-static int discard(void *opaque, const int16_t *samples, size_t frames)
+static madrip_status discard(void *opaque, const int16_t *samples,
+                             size_t frames, madrip_error *err)
 {
     (void)opaque;
     (void)samples;
     (void)frames;
-    return 0;
+    (void)err;
+    return MADRIP_OK;
 }
 
 /* Other audio, @length sectors from @start, read and let go, for the
@@ -2518,25 +2524,28 @@ static madrip_status read_part(madrip_rip *r, int n, int32_t first,
     madrip_error e;
     madrip_status st =
         madrip_read_track_part(r->drive, &r->toc, n, first, count, &ro, &e);
-    if (st != MADRIP_OK && st != MADRIP_ERR_SINK)
+    if (st != MADRIP_OK)
         return madrip_set_error(err, st, "track %d: %s", n, e.message);
-    return st;
+    return MADRIP_OK;
 }
 
 /* Paranoia's read of sectors, written over the base's, from @at. */
 struct patch {
     FILE *f;
+    const char *path;
     int64_t at; /* bytes */
 };
 
-static int patch_sink(void *opaque, const int16_t *samples, size_t frames)
+static madrip_status patch_sink(void *opaque, const int16_t *samples,
+                                size_t frames, madrip_error *err)
 {
     struct patch *p = opaque;
     if (madrip_fseek64(p->f, p->at, SEEK_SET) != 0 ||
         fwrite(samples, 4, frames, p->f) != frames)
-        return 1;
+        return madrip_file_error(err, MADRIP_ERR_WRITE, p->path,
+                                 "cannot write");
     p->at += (int64_t)frames * 4;
-    return 0;
+    return MADRIP_OK;
 }
 
 /* The base's file, read again for its checksums (and what other
@@ -2563,7 +2572,7 @@ static madrip_status rescan(madrip_rip *r, int n, const madrip_track *t,
             st = madrip_set_error(err, MADRIP_ERR_READ, "%s: cut short",
                                   tr->path);
         else
-            madrip_tee_sink(&tee, buf, want);
+            st = madrip_tee_sink(&tee, buf, want, err);
         left -= want;
     }
     free(buf);
@@ -2640,9 +2649,6 @@ static madrip_status reread_round(madrip_rip *r, struct ripped *d,
             st = read_part(r, n, ranges[k].first, ranges[k].count,
                            MADRIP_PARANOIA_OFF, sector_tap_sink, &tap, &stats,
                            err);
-            if (st == MADRIP_ERR_SINK)
-                st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                      "out of memory");
             sector_tap_end(r, &tap);
             r->clock += ranges[k].count;
             pub->sectors_reread += ranges[k].count;
@@ -2671,15 +2677,12 @@ static madrip_status reread_round(madrip_rip *r, struct ripped *d,
                 ? "once more, plainly (paranoia is off)"
                 : "with paranoia");
     for (size_t k = 0; k < count && st == MADRIP_OK; k++) {
-        struct patch p = {d->base.f,
+        struct patch p = {d->base.f, d->base.path,
                           (int64_t)ranges[k].first * MADRIP_SECTOR_BYTES};
         madrip_read_stats stats;
         madrip_read_stats_init(&stats);
         st = read_part(r, n, ranges[k].first, ranges[k].count, r->o.paranoia,
                        patch_sink, &p, &stats, err);
-        if (st == MADRIP_ERR_SINK)
-            st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write",
-                                  d->base.path);
         r->clock += ranges[k].count;
         pub->sectors_paranoia += ranges[k].count;
         d->base.stats.read_errors += stats.read_errors;
@@ -2905,7 +2908,7 @@ static madrip_status write_track(madrip_rip *r, struct ripped *done,
     const int32_t sectors = (int32_t)(frames / MADRIP_FRAMES_PER_SECTOR);
     madrip_deemphasis deemph;
     madrip_deemphasis_init(&deemph, madrip_tee_sink, &written);
-    int (*to)(void *, const int16_t *, size_t) =
+    madrip_pcm_sink to =
         pub->deemphasized ? madrip_deemphasis_sink : madrip_tee_sink;
     void *to_opaque = pub->deemphasized ? (void *)&deemph : (void *)&written;
     enum { CHUNK = 4096 };
@@ -2920,12 +2923,9 @@ static madrip_status write_track(madrip_rip *r, struct ripped *done,
         if (fread(buf, 4, want, use->f) != want)
             st = madrip_set_error(err, MADRIP_ERR_READ, "%s: cut short",
                                   use->path);
-        else if (to(to_opaque, buf, want) != 0) {
+        else if (madrip_pcm_feed(to, to_opaque, buf, want, &e) != MADRIP_OK)
             /* The files' writer's error, or ReplayGain's. */
-            if (madrip_writer_error(writer, &e) == MADRIP_OK)
-                madrip_set_error(&e, MADRIP_ERR_SINK, "cannot measure");
             st = madrip_set_error(err, e.status, "track %d: %s", n, e.message);
-        }
         left -= want;
         if (st == MADRIP_OK)
             on_progress(&progress,
@@ -3118,8 +3118,6 @@ static madrip_status rip_image(madrip_rip *r, madrip_error *err)
         ro.progress_data = &progress;
         ro.offset = r->offset;
         st = madrip_read_audio(r->drive, 0, first->start, &ro, &e);
-        if (st == MADRIP_ERR_SINK)
-            st = madrip_writer_error(r->image, &e);
         if (st != MADRIP_OK)
             return madrip_set_error(err, st, "before track 1: %s",
                                     e.message);

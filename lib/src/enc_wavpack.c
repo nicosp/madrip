@@ -517,8 +517,7 @@ madrip_status madrip_wavpack_probe(const char *path, uint64_t *frames,
     return st;
 }
 
-madrip_status madrip_wavpack_read(const char *path,
-                                  int (*sink)(void *, const int16_t *, size_t),
+madrip_status madrip_wavpack_read(const char *path, madrip_pcm_sink sink,
                                   void *opaque, madrip_error *err)
 {
     wv_in in;
@@ -541,8 +540,7 @@ madrip_status madrip_wavpack_read(const char *path,
             pcm[i] = (int16_t)buf[i];
         madrip_md5_samples(&hash, pcm, (size_t)n * 2);
         got += n;
-        if (sink(opaque, pcm, n) != 0)
-            st = madrip_set_error(err, MADRIP_ERR_CANCELLED, "stopped");
+        st = madrip_pcm_feed(sink, opaque, pcm, n, err);
     }
     if (st == MADRIP_OK && (got != frames || WavpackGetNumErrors(in.wpc)))
         st = madrip_set_error(err, MADRIP_ERR_PARSE,
