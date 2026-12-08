@@ -108,6 +108,10 @@ struct madrip_rip {
     madrip_ctx *ctx;
     /* Set by madrip_rip_cancel(), from any thread. */
     volatile long cancel;
+    /* The call under way that calls back (its name), and whether one of
+     * its callbacks freed the session, which it does as it returns. */
+    const char *busy;
+    bool free_pending;
     madrip_rip_options o;
     madrip_rip_callbacks cb;
 
@@ -581,6 +585,8 @@ madrip_rip *madrip_rip_new(madrip_ctx *ctx, const madrip_rip_options *caller,
     return r;
 }
 
+static madrip_status check_idle(const madrip_rip *r, madrip_error *err);
+
 madrip_status madrip_rip_set_options(madrip_rip *r,
                                      const madrip_rip_options *caller,
                                      madrip_error *err)
@@ -592,6 +598,8 @@ madrip_status madrip_rip_set_options(madrip_rip *r,
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no rip, or no options of a size madrip "
                                 "knows");
+    if (check_idle(r, err) != MADRIP_OK)
+        return MADRIP_ERR_STATE;
 #ifndef MADRIP_HAVE_ISO9660
     if (options->data_tracks == MADRIP_DATA_DIRECTORY)
         return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
@@ -701,10 +709,8 @@ static void reset_run(madrip_rip *r)
     r->cap_track = -1;
 }
 
-void madrip_rip_free(madrip_rip *r)
+static void rip_free_now(madrip_rip *r)
 {
-    if (!r)
-        return;
     reset_run(r);
     for (size_t i = 0; i < r->output_count; i++) {
         madrip_output_free(r->outputs[i]);
@@ -721,6 +727,55 @@ void madrip_rip_free(madrip_rip *r)
     for (int i = 0; i <= MADRIP_MAX_TRACKS; i++)
         madrip_tags_free(r->track_edits[i]);
     free(r);
+}
+
+void madrip_rip_free(madrip_rip *r)
+{
+    if (!r)
+        return;
+    if (r->busy) {
+        /* From a callback: the call under way stops, and frees it. */
+        r->free_pending = true;
+        madrip_flag_set(&r->cancel);
+        return;
+    }
+    rip_free_now(r);
+}
+
+/* MADRIP_ERR_STATE if a call that calls back is under way: from its
+ * callbacks a session may be cancelled, freed or read, not changed. */
+static madrip_status check_idle(const madrip_rip *r, madrip_error *err)
+{
+    if (r && r->busy)
+        return madrip_set_error(err, MADRIP_ERR_STATE,
+                                "%s is under way: its callbacks may cancel, "
+                                "free or read the session, not change it",
+                                r->busy);
+    return MADRIP_OK;
+}
+
+/* Into a call that calls back, named @call. */
+static madrip_status enter(madrip_rip *r, const char *call, madrip_error *err)
+{
+    madrip_status st = check_idle(r, err);
+    if (st == MADRIP_OK && r)
+        r->busy = call;
+    return st;
+}
+
+/* Out of it, with @st: the session freed if a callback asked. */
+static madrip_status leave(madrip_rip *r, madrip_status st, madrip_error *err)
+{
+    if (!r)
+        return st;
+    r->busy = NULL;
+    if (r->free_pending) {
+        rip_free_now(r);
+        if (st == MADRIP_OK || st == MADRIP_ERR_CANCELLED)
+            return madrip_set_error(err, MADRIP_ERR_CANCELLED,
+                                    "the session was freed");
+    }
+    return st;
 }
 
 /* --------------------------------------------------------------------- */
@@ -740,7 +795,7 @@ static madrip_status own_settings(const madrip_rip *r, named_drive *own,
     return named_drive_settings(r->o.drive_options, name, own, err);
 }
 
-madrip_status madrip_rip_open(madrip_rip *r, madrip_error *err)
+static madrip_status rip_open_in(madrip_rip *r, madrip_error *err)
 {
     if (!r)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no rip");
@@ -785,6 +840,14 @@ madrip_status madrip_rip_open(madrip_rip *r, madrip_error *err)
     }
     madrip_clear_error(err);
     return MADRIP_OK;
+}
+
+madrip_status madrip_rip_open(madrip_rip *r, madrip_error *err)
+{
+    madrip_status st = enter(r, "madrip_rip_open()", err);
+    if (st != MADRIP_OK)
+        return st;
+    return leave(r, rip_open_in(r, err), err);
 }
 
 madrip_drive *madrip_rip_drive(const madrip_rip *r)
@@ -847,9 +910,9 @@ static madrip_provider *provider_for(madrip_rip *r, const char *name,
     return provider;
 }
 
-madrip_status madrip_rip_search(madrip_rip *r, const char *artist,
-                                const char *title, size_t *found,
-                                madrip_error *err)
+static madrip_status rip_search_in(madrip_rip *r, const char *artist,
+                                   const char *title, size_t *found,
+                                   madrip_error *err)
 {
     if (found)
         *found = 0;
@@ -904,7 +967,17 @@ madrip_status madrip_rip_search(madrip_rip *r, const char *artist,
     return MADRIP_OK;
 }
 
-madrip_status madrip_rip_lookup(madrip_rip *r, madrip_error *err)
+madrip_status madrip_rip_search(madrip_rip *r, const char *artist,
+                                const char *title, size_t *found,
+                                madrip_error *err)
+{
+    madrip_status st = enter(r, "madrip_rip_search()", err);
+    if (st != MADRIP_OK)
+        return st;
+    return leave(r, rip_search_in(r, artist, title, found, err), err);
+}
+
+static madrip_status rip_lookup_in(madrip_rip *r, madrip_error *err)
 {
     if (!r)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no rip");
@@ -989,11 +1062,21 @@ madrip_status madrip_rip_lookup(madrip_rip *r, madrip_error *err)
     return MADRIP_OK;
 }
 
+madrip_status madrip_rip_lookup(madrip_rip *r, madrip_error *err)
+{
+    madrip_status st = enter(r, "madrip_rip_lookup()", err);
+    if (st != MADRIP_OK)
+        return st;
+    return leave(r, rip_lookup_in(r, err), err);
+}
+
 madrip_status madrip_rip_choose(madrip_rip *r, size_t index,
                                 madrip_error *err)
 {
     if (!r)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no rip");
+    if (check_idle(r, err) != MADRIP_OK)
+        return MADRIP_ERR_STATE;
     if (index == SIZE_MAX) {
         r->release = NULL;
     } else {
@@ -1069,6 +1152,8 @@ madrip_status madrip_rip_set_album_tags(madrip_rip *r,
 {
     if (!r)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no rip");
+    if (check_idle(r, err) != MADRIP_OK)
+        return MADRIP_ERR_STATE;
     return set_edits(&r->album_edits, tags, err);
 }
 
@@ -1079,6 +1164,8 @@ madrip_status madrip_rip_set_track_tags(madrip_rip *r, int number,
     if (!r || number < 0 || number > MADRIP_MAX_TRACKS)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no rip, or no track %d", number);
+    if (check_idle(r, err) != MADRIP_OK)
+        return MADRIP_ERR_STATE;
     return set_edits(&r->track_edits[number], tags, err);
 }
 
@@ -4492,8 +4579,8 @@ static madrip_status repair_rip(madrip_rip *r, bool whole, madrip_error *err)
     return write_reports(r, whole, err);
 }
 
-madrip_status madrip_rip_run(madrip_rip *r, const int *tracks, size_t count,
-                             madrip_error *err)
+static madrip_status rip_run_in(madrip_rip *r, const int *tracks, size_t count,
+                                madrip_error *err)
 {
     if (!r)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no rip");
@@ -4703,6 +4790,15 @@ madrip_status madrip_rip_run(madrip_rip *r, const int *tracks, size_t count,
         return st;
     madrip_clear_error(err);
     return MADRIP_OK;
+}
+
+madrip_status madrip_rip_run(madrip_rip *r, const int *tracks, size_t count,
+                             madrip_error *err)
+{
+    madrip_status st = enter(r, "madrip_rip_run()", err);
+    if (st != MADRIP_OK)
+        return st;
+    return leave(r, rip_run_in(r, tracks, count, err), err);
 }
 
 madrip_status madrip_rip_summary_get_sized(const madrip_rip *r,

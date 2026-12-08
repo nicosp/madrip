@@ -268,7 +268,14 @@ typedef struct madrip_rip_track {
 
 /** What a session tells its caller as it goes, for madrip_rip_new():
  * madrip_rip_callbacks_init(), then the callbacks wanted.  It may grow in
- * later versions, which is why it has its size. */
+ * later versions, which is why it has its size.
+ *
+ * They are called from madrip_rip_open(), _search(), _lookup() and
+ * _run(), on the thread that made the call.  From them the session may
+ * be read (madrip_rip_toc(), madrip_rip_track_at() and the like),
+ * cancelled, or freed, which stops the call under way and frees it as
+ * that returns, with MADRIP_ERR_CANCELLED; the calls that would change
+ * it return MADRIP_ERR_STATE. */
 typedef struct madrip_rip_callbacks {
     /** Its size as the caller's header has it, which
      * madrip_rip_callbacks_init() sets: a later libmadrip, with callbacks
@@ -478,7 +485,8 @@ MADRIP_API madrip_rip *madrip_rip_new(madrip_ctx *ctx,
                                       const madrip_rip_options *options,
                                       const madrip_rip_callbacks *callbacks,
                                       madrip_error *err);
-/** Free @p rip, closing its drive; NULL does nothing. */
+/** Free @p rip, closing its drive; NULL does nothing.  From one of its
+ * callbacks, the call under way stops and frees it as it returns. */
 MADRIP_API void madrip_rip_free(madrip_rip *rip);
 
 /**

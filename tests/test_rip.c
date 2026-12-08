@@ -529,6 +529,77 @@ static void test_cancel(madrip_ctx *ctx)
     }
 }
 
+/* What a callback of the session's own may do to it: read it, not
+ * change it; free it, which the call under way does as it returns. */
+struct reentry {
+    madrip_rip *rip;
+    bool free_it;
+    int tried;   /* the changes tried, on the first track done */
+    int refused; /* of them, refused with MADRIP_ERR_STATE */
+    bool read;   /* its tracks read from the callback */
+};
+
+static void reenter(void *callback_data, const madrip_rip_track *track)
+{
+    struct reentry *e = callback_data;
+    if (e->tried)
+        return;
+    madrip_error err;
+    madrip_rip_options o;
+    options(&o, "rip-work/reentry");
+    const int one[] = {1};
+    madrip_status st[] = {
+        madrip_rip_open(e->rip, &err),
+        madrip_rip_lookup(e->rip, &err),
+        madrip_rip_search(e->rip, "a", "b", NULL, &err),
+        madrip_rip_run(e->rip, one, 1, &err),
+        madrip_rip_choose(e->rip, SIZE_MAX, &err),
+        madrip_rip_set_options(e->rip, &o, &err),
+        madrip_rip_set_album_tags(e->rip, NULL, &err),
+        madrip_rip_set_track_tags(e->rip, 1, NULL, &err),
+    };
+    e->tried = (int)(sizeof(st) / sizeof(st[0]));
+    for (int i = 0; i < e->tried; i++)
+        e->refused += st[i] == MADRIP_ERR_STATE;
+    e->read = madrip_rip_track_at(e->rip, 0) == track &&
+              madrip_rip_toc(e->rip) != NULL;
+    if (e->free_it)
+        madrip_rip_free(e->rip);
+}
+
+static void test_reentry(madrip_ctx *ctx)
+{
+    for (int free_it = 0; free_it < 2; free_it++) {
+        madrip_error err;
+        madrip_rip_options o;
+        options(&o, "rip-work/reentry");
+        o.providers = "none";
+        struct reentry e = {NULL, free_it != 0, 0, 0, false};
+        madrip_rip_callbacks cb;
+        madrip_rip_callbacks_init(&cb);
+        cb.callback_data = &e;
+        cb.track_done = reenter;
+        CHECK_NEW(e.rip, madrip_rip_new(ctx, &o, &cb, &err), err);
+        if (!e.rip)
+            return;
+        CHECK_OK(madrip_rip_open(e.rip, &err), err);
+        madrip_status st = madrip_rip_run(e.rip, NULL, 0, &err);
+        CHECK(e.tried == 8 && e.refused == 8 && e.read);
+        if (free_it) {
+            /* Freed as the run returned, which it stopped: ASan sees to
+             * the rest. */
+            CHECK(st == MADRIP_ERR_CANCELLED &&
+                  strstr(err.message, "freed") != NULL);
+        } else {
+            CHECK(st == MADRIP_OK);
+            CHECK(madrip_rip_track_at(e.rip, 2) != NULL);
+            /* Once it returns, the session is the caller's again. */
+            CHECK_OK(madrip_rip_choose(e.rip, SIZE_MAX, &err), err);
+            madrip_rip_free(e.rip);
+        }
+    }
+}
+
 static char *slurp_text(const char *path)
 {
     size_t size = 0;
@@ -859,6 +930,7 @@ int main(int argc, char **argv)
     test_whole(ctx);
     test_kept(ctx);
     test_cancel(ctx);
+    test_reentry(ctx);
     test_edits(ctx);
     test_unwritable(ctx);
     test_sizes(ctx);
