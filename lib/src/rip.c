@@ -3924,9 +3924,17 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
         return st;
     }
     struct progress p = {r, n, 0, 1, false};
-    st = madrip_read_data_track(r->drive, &r->toc, n, mode, r->o.max_retries,
-                                write_data, f, on_progress, progress_cancelled,
-                                &p, &d->data, err);
+    madrip_data_options dopt;
+    madrip_data_options_init(&dopt);
+    dopt.mode = mode;
+    dopt.max_retries = r->o.max_retries;
+    dopt.sink = write_data;
+    dopt.sink_data = f;
+    dopt.progress = on_progress;
+    dopt.progress_data = &p;
+    dopt.cancel = progress_cancelled;
+    dopt.cancel_data = &p;
+    st = madrip_read_data_track(r->drive, &r->toc, n, &dopt, &d->data, err);
     if (fclose(f) != 0 && st == MADRIP_OK)
         st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write", path);
     if (st != MADRIP_OK) {

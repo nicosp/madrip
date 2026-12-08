@@ -192,6 +192,16 @@ static madrip_status failing_sink(void *opaque, const int16_t *s, size_t frames,
     return MADRIP_ERR_SINK;
 }
 
+static madrip_status discard_data(void *opaque, const void *data, size_t size,
+                                  madrip_error *err)
+{
+    (void)opaque;
+    (void)data;
+    (void)size;
+    (void)err;
+    return MADRIP_OK;
+}
+
 /* A sink that says why it stops. */
 static madrip_status full_sink(void *opaque, const int16_t *s, size_t frames,
                                madrip_error *err)
@@ -538,6 +548,23 @@ static void check_errors(madrip_drive *drive, const madrip_toc *toc)
     CHECK(madrip_read_track(drive, toc, 1, &o, &err) == MADRIP_ERR_WRITE &&
           strstr(err.message, "the disk is full") != NULL);
     o.sink = compare_sink;
+
+    /* A data track's read: options required, of a size known, with a
+     * sink; and not of an audio track. */
+    madrip_data_options dopt;
+    madrip_data_options_init(&dopt);
+    CHECK(dopt.mode == MADRIP_DATA_RAW && dopt.max_retries == 0);
+    CHECK(madrip_read_data_track(drive, toc, 1, NULL, NULL, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_read_data_track(drive, toc, 1, &dopt, NULL, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT); /* no sink */
+    dopt.sink = discard_data;
+    CHECK(madrip_read_data_track(drive, toc, 1, &dopt, NULL, &err) ==
+              MADRIP_ERR_INVALID_ARGUMENT &&
+          strstr(err.message, "audio") != NULL);
+    dopt.size = sizeof(dopt.size);
+    CHECK(madrip_read_data_track(drive, toc, 1, &dopt, NULL, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
 
     /* Out of range. */
     CHECK(madrip_read_track(drive, toc, 4, &o, &err) ==

@@ -699,18 +699,47 @@ MADRIP_API madrip_status madrip_iso_extract(const char *iso_path,
                                             madrip_iso_extraction *result,
                                             madrip_error *err);
 
+/** How madrip_read_data_track() reads: madrip_data_options_init(), then
+ * at least the sink.  It may grow in later versions, which is why it has
+ * its size. */
+typedef struct madrip_data_options {
+    /** Its size as the caller's header has it, which
+     * madrip_data_options_init() sets. */
+    size_t size;
+    /** MADRIP_DATA_RAW (the default) or MADRIP_DATA_ISO; DIRECTORY reads
+     * as ISO. */
+    madrip_data_mode mode;
+    /** Times a sector is read again before it is an error; 0 for 20. */
+    int max_retries;
+    madrip_data_sink sink; /**< Where the data goes.  Required. */
+    void *sink_data; /**< What sink is called with. */
+    /** Sectors read of the track's, as it goes; NULL for none. */
+    madrip_progress_cb progress;
+    void *progress_data; /**< What progress is called with. */
+    madrip_cancel_cb cancel; /**< Polled to cancel; NULL for never. */
+    void *cancel_data; /**< What cancel is called with. */
+} madrip_data_options;
+
 /**
- * Read data track @p number of @p toc, as @p mode says, to @p sink: from
- * its INDEX 01 to the next track's pregap (or the lead-out).  A sector is
- * retried @p max_retries times (0: 20); one that never reads is an error.
- * @p progress and @p cancel are called with @p callback_data; they and @p
- * result may be NULL.
+ * Fill the first @p size bytes of @p options with the defaults, and its
+ * size with @p size: what madrip_data_options_init() calls.  A size
+ * smaller than the first version's is refused by madrip_read_data_track().
  */
-MADRIP_API madrip_status madrip_read_data_track(
-    madrip_drive *drive, const madrip_toc *toc, int number,
-    madrip_data_mode mode, int max_retries, madrip_data_sink sink,
-    void *sink_data, madrip_progress_cb progress, madrip_cancel_cb cancel,
-    void *callback_data, madrip_data_result *result, madrip_error *err);
+MADRIP_API void madrip_data_options_init_sized(madrip_data_options *options,
+                                               size_t size);
+/** Fill @p options with the defaults.  Then set at least the sink. */
+#define madrip_data_options_init(options)                                      \
+    madrip_data_options_init_sized((options), sizeof *(options))
+
+/**
+ * Read data track @p number of @p toc, as @p options says, to its sink:
+ * from its INDEX 01 to the next track's pregap (or the lead-out).  A
+ * sector that never reads is an error.  @p result may be NULL.
+ */
+MADRIP_API madrip_status
+madrip_read_data_track(madrip_drive *drive, const madrip_toc *toc, int number,
+                       const madrip_data_options *options,
+                       madrip_data_result *result, madrip_error *err);
 
 #ifdef __cplusplus
 }

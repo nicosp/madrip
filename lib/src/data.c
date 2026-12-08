@@ -217,12 +217,16 @@ bool madrip_data_track_has_hfs(madrip_drive *d, int32_t start)
     return ret;
 }
 
-static madrip_status read_data_track_in(
-    madrip_drive *d, const madrip_toc *toc, int number, madrip_data_mode mode,
-    int max_retries, madrip_data_sink sink, void *sink_data,
-    madrip_progress_cb progress, madrip_cancel_cb cancel, void *callback_data,
-    madrip_data_result *result, madrip_error *err)
+static madrip_status read_data_track_in(madrip_drive *d, const madrip_toc *toc,
+                                        int number,
+                                        const madrip_data_options *o,
+                                        madrip_data_result *result,
+                                        madrip_error *err)
 {
+    madrip_data_mode mode = o->mode;
+    int max_retries = o->max_retries;
+    madrip_data_sink sink = o->sink;
+    void *sink_data = o->sink_data;
     madrip_data_result res = {0};
     const madrip_track *t = toc ? madrip_toc_track(toc, number) : NULL;
     if (mode == MADRIP_DATA_DIRECTORY)
@@ -363,9 +367,9 @@ static madrip_status read_data_track_in(
             st = sink(sink_data, out, size, err);
         }
         lsn += (int32_t)n;
-        if (st == MADRIP_OK && progress)
-            progress(callback_data, lsn - t->start, res.length);
-        if (st == MADRIP_OK && cancel && cancel(callback_data))
+        if (st == MADRIP_OK && o->progress)
+            o->progress(o->progress_data, lsn - t->start, res.length);
+        if (st == MADRIP_OK && o->cancel && o->cancel(o->cancel_data))
             st = madrip_set_error(err, MADRIP_ERR_CANCELLED, "cancelled");
     }
 
@@ -379,16 +383,32 @@ done:
     return st;
 }
 
-madrip_status madrip_read_data_track(
-    madrip_drive *d, const madrip_toc *toc, int number, madrip_data_mode mode,
-    int max_retries, madrip_data_sink sink, void *sink_data,
-    madrip_progress_cb progress, madrip_cancel_cb cancel, void *callback_data,
-    madrip_data_result *result, madrip_error *err)
+void madrip_data_options_init_sized(madrip_data_options *options, size_t size)
 {
+    if (!options || size < sizeof(options->size))
+        return;
+    memset(options, 0, size);
+    options->size = size;
+    MADRIP_SET_DEFAULT(options, mode, MADRIP_DATA_RAW);
+}
+
+/* The first version's fields: all of them. */
+#define DATA_OPTIONS_FIRST MADRIP_FIELD_END(madrip_data_options, cancel_data)
+
+madrip_status madrip_read_data_track(madrip_drive *d, const madrip_toc *toc,
+                                     int number,
+                                     const madrip_data_options *options,
+                                     madrip_data_result *result,
+                                     madrip_error *err)
+{
+    madrip_data_options o;
+    madrip_data_options_init(&o);
+    if (!madrip_sized_in(&o, sizeof(o), options, DATA_OPTIONS_FIRST))
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no data options, or of a size madrip does "
+                                "not know");
     madrip_ctx *saved = madrip_use_ctx(d ? d->ctx : NULL);
-    madrip_status ret =
-        read_data_track_in(d, toc, number, mode, max_retries, sink, sink_data,
-                           progress, cancel, callback_data, result, err);
+    madrip_status ret = read_data_track_in(d, toc, number, &o, result, err);
     madrip_restore_ctx(saved);
     return ret;
 }
