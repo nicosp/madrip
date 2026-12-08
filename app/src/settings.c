@@ -449,7 +449,7 @@ madrip_status madrip_settings_apply_provider(const madrip_settings *s,
                          "no settings or provider");
     char section[64];
     snprintf(section, sizeof(section), "metadata.%s",
-             madrip_provider_info_of(provider)->name);
+             madrip_provider_get_info(provider)->name);
     return apply(s, section, set_provider, provider, err);
 }
 

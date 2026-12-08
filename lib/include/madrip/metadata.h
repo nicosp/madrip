@@ -163,7 +163,7 @@ madrip_provider_new(madrip_ctx *ctx, const char *name, madrip_error *err);
 MADRIP_API void madrip_provider_free(madrip_provider *provider);
 /** What @p provider is; NULL for NULL. */
 MADRIP_API const madrip_provider_info *
-madrip_provider_info_of(const madrip_provider *provider);
+madrip_provider_get_info(const madrip_provider *provider);
 
 /** Set an option, such as MusicBrainz's "server". */
 MADRIP_API madrip_status madrip_provider_set_option(madrip_provider *provider,

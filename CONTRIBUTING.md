@@ -128,6 +128,14 @@ The tests follow a few rules, and new tests must too:
     means it failed: one that finds nothing returns an empty object.
     Every other function that can fail returns a `madrip_status`, `err`
     its last parameter too;
+  - a collection is counted with `_count` and read with `_at(index)`,
+    NULL or false past the last: `madrip_tags_count`, `madrip_tags_at`;
+  - `get_` is for a lookup by key (`madrip_tags_get(tags, key)`), one of
+    a built-in list by index, NULL past the last
+    (`madrip_encoder_get(index)`), a getter with a `set_` to match
+    (`madrip_drive_get_max_read`), or one whose plain name is a type's
+    (`madrip_drive_get_info`, as `madrip_drive_info` is a type). Any other
+    property has none: `madrip_drive_device`, `madrip_rip_toc`;
   - libmadrip-app's are `madrip_config_`, `madrip_settings_` or, for the
     rest, `madrip_app_`;
   - `madrip_version()` alone stands outside a subsystem.

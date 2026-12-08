@@ -97,7 +97,7 @@ void madrip_provider_free(madrip_provider *provider)
 }
 
 const madrip_provider_info *
-madrip_provider_info_of(const madrip_provider *provider)
+madrip_provider_get_info(const madrip_provider *provider)
 {
     return provider ? &provider->cls->info : NULL;
 }
