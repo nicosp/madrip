@@ -1526,7 +1526,7 @@ static madrip_status save_cover(madrip_rip *r, const char *dir, bool partial,
         ok = false;
     madrip_status st =
         ok ? MADRIP_OK
-           : madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write", path);
+           : madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
     free(path);
     return st;
 }
@@ -2719,8 +2719,8 @@ static madrip_status reread_round(madrip_rip *r, struct ripped *d,
         if (madrip_fseek64(d->base.f, (int64_t)i * MADRIP_SECTOR_BYTES,
                            SEEK_SET) != 0 ||
             fwrite(a, 1, MADRIP_SECTOR_BYTES, d->base.f) != MADRIP_SECTOR_BYTES)
-            st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write",
-                                  d->base.path);
+            st = madrip_file_error(err, MADRIP_ERR_WRITE, d->base.path,
+                                   "cannot write");
     }
     if (st == MADRIP_OK && changed)
         st = rescan(r, n, t, &d->base, err);
@@ -3941,10 +3941,10 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
     st =
         madrip_read_data_track_into(r->drive, &r->toc, n, &dopt, &d->data, err);
     if (fclose(f) != 0 && st == MADRIP_OK)
-        st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write", path);
+        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
     if (st != MADRIP_OK) {
         if (st == MADRIP_ERR_WRITE)
-            madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write", path);
+            madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
         madrip_remove(path);
         free(path);
         d->paths[0] = NULL;
@@ -4117,8 +4117,7 @@ static madrip_status write_reports(madrip_rip *r, bool whole,
         if (f && fclose(f) != 0)
             ok = false;
         if (st == MADRIP_OK && !ok)
-            st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write",
-                                  path);
+            st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
         if (st == MADRIP_OK && k == 0 && !(r->log_path = madrip_strdup(path)))
             st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
         if (st == MADRIP_OK)

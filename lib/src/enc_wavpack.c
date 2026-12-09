@@ -635,7 +635,7 @@ static madrip_status wv_update_tags(const void *settings, const char *path,
                               "%s: cannot write the tags: %s", path,
                               WavpackGetErrorMessage(in.wpc));
     if (st == MADRIP_OK && fflush(in.file.f) != 0)
-        st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write", path);
+        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
     in_close(&in);
     return st;
 }
@@ -687,8 +687,8 @@ madrip_status madrip_wavpack_copy_tags(const char *from_path, FILE *to,
                                   from_path);
         else if (madrip_fseek64(to, 0, SEEK_END) != 0 ||
                  fwrite(tag, 1, n, to) != n || fflush(to) != 0)
-            st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write",
-                                  to_path);
+            st = madrip_file_error(err, MADRIP_ERR_WRITE, to_path,
+                                   "cannot write");
         free(tag);
     }
     fclose(f);

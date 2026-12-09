@@ -536,12 +536,11 @@ static madrip_status opus_update_tags(const void *settings, const char *path,
             set_crc(page, size);
             if (madrip_fseek64(f, (int64_t)pages[i].at, SEEK_SET) != 0 ||
                 fwrite(page, 1, size, f) != size)
-                st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write",
-                                      path);
+                st = madrip_file_error(err, MADRIP_ERR_WRITE, path,
+                                       "cannot write");
         }
         if (f && fclose(f) != 0 && st == MADRIP_OK)
-            st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write",
-                                  path);
+            st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
         free(d);
         free(old);
         free(packet.p);
@@ -600,9 +599,9 @@ static madrip_status opus_update_tags(const void *settings, const char *path,
     if (!f)
         st = madrip_file_error(err, MADRIP_ERR_WRITE, tmp, "cannot create");
     else if (fwrite(file.p, 1, file.len, f) != file.len)
-        st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write", tmp);
+        st = madrip_file_error(err, MADRIP_ERR_WRITE, tmp, "cannot write");
     if (f && fclose(f) != 0 && st == MADRIP_OK)
-        st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write", tmp);
+        st = madrip_file_error(err, MADRIP_ERR_WRITE, tmp, "cannot write");
     if (st == MADRIP_OK && madrip_rename(tmp, path) != 0)
         st =
             madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot replace it");

@@ -531,11 +531,11 @@ static madrip_status update_tags(enum container kind, const char *path,
             fwrite(keep.data, 1, keep.len, f) != keep.len ||
             madrip_ftruncate64(f, end) != 0 ||
             madrip_fseek64(f, 4, SEEK_SET) != 0 || fwrite(riff, 1, 4, f) != 4)
-            st = wav_error(err, MADRIP_ERR_WRITE, path, "cannot write");
+            st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
     }
     free(keep.data);
     if (fclose(f) != 0 && st == MADRIP_OK)
-        st = wav_error(err, MADRIP_ERR_WRITE, path, "cannot write");
+        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
     return st;
 }
 

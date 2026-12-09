@@ -136,7 +136,7 @@ static madrip_status write_frame(alac_stream *s, const int16_t *samples,
         s->cap_sizes = cap;
     }
     if (fwrite(s->frame, 1, len, s->file) != len)
-        return madrip_set_error(err, MADRIP_ERR_WRITE, "alac: cannot write");
+        return madrip_file_error(err, MADRIP_ERR_WRITE, "alac", "cannot write");
     s->sizes[s->n_sizes++] = (uint32_t)len;
     s->frames += frames;
     s->bytes += len;
@@ -378,7 +378,7 @@ static madrip_status alac_finish(void *stream, madrip_error *err)
              fwrite(size, 1, 4, s->file) != 4 ||
              madrip_fseek64(s->file, 0, SEEK_END) != 0 ||
              fwrite(o.data, 1, o.len, s->file) != o.len || fflush(s->file) != 0)
-        st = madrip_set_error(err, MADRIP_ERR_WRITE, "alac: cannot write");
+        st = madrip_file_error(err, MADRIP_ERR_WRITE, "alac", "cannot write");
     free(o.data);
     if (st != MADRIP_OK)
         return st;
@@ -406,7 +406,7 @@ static madrip_status alac_update_tags(const void *settings, const char *path,
         return madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot open");
     madrip_status st = madrip_mp4_write_tags(f, path, tags, picture, err);
     if (fclose(f) != 0 && st == MADRIP_OK)
-        st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write", path);
+        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
     return st;
 }
 

@@ -329,8 +329,8 @@ madrip_status madrip_writer_finish(madrip_writer *writer, madrip_error *err)
             int closed = fclose(s->file);
             s->file = NULL;
             if (closed != 0)
-                r = madrip_set_error(&e, MADRIP_ERR_WRITE, "%s: cannot write",
-                                     s->path);
+                r = madrip_file_error(&e, MADRIP_ERR_WRITE, s->path,
+                                      "cannot write");
         }
         if (r != MADRIP_OK && st == MADRIP_OK) {
             st = r;

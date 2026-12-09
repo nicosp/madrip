@@ -300,9 +300,9 @@ static madrip_status copy_file(const char *from, const char *to,
         written = false;
     if (!read)
         return madrip_set_error(err, MADRIP_ERR_READ, "%s: cannot read", from);
-    return written ? MADRIP_OK
-                   : madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write",
-                                      to);
+    return written
+               ? MADRIP_OK
+               : madrip_file_error(err, MADRIP_ERR_WRITE, to, "cannot write");
 }
 
 /* The fixes in [@from, @to) of the disc's words: their range in @fixes. */
@@ -345,8 +345,7 @@ static madrip_status patch_file(const struct cue_file *cf, const char *path,
     if (fclose(f) != 0)
         ok = false;
     return ok ? MADRIP_OK
-              : madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write",
-                                 path);
+              : madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
 }
 
 /* Where a file being encoded again is in its fixes. */
@@ -566,7 +565,7 @@ static madrip_status reencode_with(const madrip_repair_options *o,
     if (st == MADRIP_OK)
         st = copy(cf->path, out, path, err);
     if (out && fclose(out) != 0 && st == MADRIP_OK)
-        st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot write", path);
+        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
     free(stream);
     free(r);
     return st;
