@@ -122,6 +122,7 @@ private slots:
 
     void onDiscRead(const DiscInfo &disc);
     void onProgress(int track, qint64 done, qint64 total);
+    void onStatus(const madrip_rip_status &status);
     void onMessage(int level, const QString &text);
     void onTrackDone(const TrackResult &track);
     void onRipped(const QString &summary, bool exact);
@@ -210,6 +211,10 @@ private:
     QLineEdit *albumArtist_, *albumTitle_, *date_, *genre_;
     QTableWidget *table_;
     QProgressBar *progress_;
+    /* Under it while a rip runs: the track, what it does and how fast;
+     * the rip's time; what the track's reads met. */
+    QWidget *ripInfo_ = nullptr;
+    QLabel *ripNow_ = nullptr, *ripTime_ = nullptr, *ripReads_ = nullptr;
     QPlainTextEdit *log_;
     QAction *openAct_, *readAct_, *ripAct_, *stopAct_,
         *ejectAct_, *verifyAct_, *repairAct_, *settingsAct_, *aboutAct_,
@@ -228,10 +233,8 @@ private:
     bool busy_ = false;
     bool testing_ = false;         /* the rip running is a test */
     bool canRip_ = false;          /* a session is open, not yet run */
-    qint64 ripSectors_ = 0;        /* of the tracks being ripped */
-    qint64 doneSectors_ = 0;       /* of the tracks done */
     QVector<int> ripTracks_;       /* the tracks being ripped, in order */
-    QElapsedTimer ripClock_;       /* since the rip started */
+    int statusTrack_ = -1;         /* the track onStatus() told of last */
     QString lastRipDir_;           /* where Verify and Repair looked last */
     bool bulk_ = false;            /* Bulk Rip on */
     bool bulkEject_ = true;        /* its tray opened after each disc */

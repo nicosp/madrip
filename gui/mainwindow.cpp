@@ -29,6 +29,7 @@
 #include <QPushButton>
 #include <QFontDatabase>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QDialogButtonBox>
 #include <QDialog>
 #include <QKeySequence>
@@ -372,6 +373,26 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     progress_->setValue(0);
     progress_->setTextVisible(false);
     v->addWidget(progress_);
+    ripInfo_ = new QWidget;
+    ripInfo_->setObjectName(QStringLiteral("ripInfo"));
+    {
+        auto *g = new QGridLayout(ripInfo_);
+        g->setContentsMargins(0, 0, 0, 0);
+        ripNow_ = new QLabel;
+        ripNow_->setObjectName(QStringLiteral("ripNow"));
+        ripTime_ = new QLabel;
+        ripTime_->setObjectName(QStringLiteral("ripTime"));
+        ripTime_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        ripReads_ = new QLabel;
+        ripReads_->setObjectName(QStringLiteral("ripReads"));
+        ripReads_->setWordWrap(true);
+        g->addWidget(ripNow_, 0, 0);
+        g->addWidget(ripTime_, 0, 1);
+        g->addWidget(ripReads_, 1, 0, 1, 2);
+        g->setColumnStretch(0, 1);
+    }
+    ripInfo_->hide();
+    v->addWidget(ripInfo_);
 
     log_->setReadOnly(true);
     log_->setMaximumBlockCount(5000);
@@ -451,6 +472,7 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     qRegisterMetaType<TrackResult>();
     qRegisterMetaType<TagEdits>();
     qRegisterMetaType<madrip_drive_info>();
+    qRegisterMetaType<madrip_rip_status>();
     qRegisterMetaType<QVector<int>>();
     /* Playing a track: started, where it is, stopped or failed. */
     player_ = new Player(ctx_, this);
@@ -517,6 +539,7 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
         showPlaceholder(text);
     });
     connect(worker_, &RipWorker::progress, this, &MainWindow::onProgress);
+    connect(worker_, &RipWorker::status, this, &MainWindow::onStatus);
     connect(worker_, &RipWorker::message, this, &MainWindow::onMessage);
     connect(worker_, &RipWorker::trackDone, this, &MainWindow::onTrackDone);
     connect(worker_, &RipWorker::ripped, this, &MainWindow::onRipped);
@@ -916,6 +939,9 @@ void MainWindow::setBusy(bool busy)
             discChanged(news.arrived, news.device);
         });
     }
+    /* A rip's details: for as long as it runs. */
+    if (!busy)
+        ripInfo_->hide();
     /* The read's busy bar, back to a measure. */
     if (!busy && progress_->maximum() == 0) {
         progress_->setRange(0, 1000);
@@ -1490,7 +1516,6 @@ bool MainWindow::startRip(bool test)
                                         "every track is ripped."));
     }
     QVector<int> tracks;
-    ripSectors_ = doneSectors_ = 0;
     for (int row = 0; row < table_->rowCount(); row++) {
         QTableWidgetItem *tick = table_->item(row, Rip);
         /* Track 0 goes with track 1. */
@@ -1499,8 +1524,8 @@ bool MainWindow::startRip(bool test)
         if (tick && tick->checkState() == Qt::Checked) {
             if (!disc_.tracks[row].hidden)
                 tracks << disc_.tracks[row].number;
-            ripSectors_ += disc_.tracks[row].sectors;
             table_->item(row, Status)->setText(tr("Waiting"));
+            table_->item(row, Status)->setData(Qt::UserRole, false);
         } else if (table_->item(row, Status)) {
             table_->item(row, Status)->setText(QString());
         }
@@ -1514,7 +1539,11 @@ bool MainWindow::startRip(bool test)
     progress_->setValue(0);
     setBusy(true);
     ripTracks_ = tracks;
-    ripClock_.start();
+    statusTrack_ = -1;
+    ripNow_->setText(test ? tr("Testing…") : tr("Ripping…"));
+    ripTime_->clear();
+    ripReads_->clear();
+    ripInfo_->show();
     statusBar()->showMessage(test ? tr("Testing…") : tr("Ripping…"));
     onMessage(MADRIP_LOG_INFO,
               test ? tr("Testing %n tracks: reading and checking them, "
@@ -1607,40 +1636,147 @@ void MainWindow::showAbout()
 
 void MainWindow::onProgress(int track, qint64 done, qint64 total)
 {
-    if (track < 0) {
-        /* Verify or Repair: the files read, in thousandths. */
+    /* Verify or Repair: the files read, in thousandths.  A rip's is
+       onStatus()'s. */
+    if (track < 0)
         progress_->setValue(total > 0 ? static_cast<int>(done * 1000 / total)
                                       : 0);
+}
+
+namespace {
+
+/* "1:07", or "1:02:07". */
+QString clockText(qint64 ms)
+{
+    qint64 s = ms / 1000;
+    return s >= 3600 ? QString::asprintf("%d:%02d:%02d", int(s / 3600),
+                                         int(s / 60 % 60), int(s % 60))
+                     : QString::asprintf("%d:%02d", int(s / 60), int(s % 60));
+}
+
+} // namespace
+
+void MainWindow::onStatus(const madrip_rip_status &st)
+{
+    if (!busy_ || ripTracks_.isEmpty())
         return;
+    int percent = st.track_total > 0
+                      ? static_cast<int>(st.track_done * 100 / st.track_total)
+                      : 0;
+    QString doing;
+    switch (st.phase) {
+    case MADRIP_RIP_REREADING:
+        doing = st.round <= 1
+                    ? (st.paranoia ? tr("reading again, with paranoia")
+                                   : tr("reading again"))
+                    : (st.paranoia
+                           ? tr("reading again, with paranoia (round %1)")
+                           : tr("reading again (round %1)"))
+                          .arg(st.round);
+        break;
+    case MADRIP_RIP_WRITING:
+        doing = tr("writing its files");
+        break;
+    case MADRIP_RIP_REPAIRING:
+        doing = tr("repairing from the CTDB");
+        break;
+    default:
+        doing = st.paranoia ? tr("reading, with paranoia") : tr("reading");
+        break;
     }
-    int row = rowOf(track);
-    if (row < 0 || total <= 0)
-        return;
-    /* Its reads, then writing its files: each its share of total. */
-    table_->item(row, Status)->setText(tr("Ripping %1%").arg(static_cast<int>(done * 100 / total)));
-    if (ripSectors_ <= 0)
-        return;
-    qint64 sectors = doneSectors_ + done * disc_.tracks[row].sectors / total;
-    progress_->setValue(static_cast<int>(sectors * 1000 / ripSectors_));
-    /* The status bar: which track, how far the whole rip is, and, once
-       there is enough to go on, about how long it has left. */
-    int at = int(ripTracks_.indexOf(track)) + 1;
-    QString text = (testing_ ? tr("Testing track %1 (%2 of %3): %4% of the "
-                                  "test")
-                             : tr("Ripping track %1 (%2 of %3): %4% of the "
-                                  "rip"))
-                       .arg(track)
-                       .arg(qMax(at, 1))
-                       .arg(ripTracks_.size())
-                       .arg(sectors * 100 / ripSectors_);
-    qint64 elapsed = ripClock_.elapsed();
-    if (sectors * 20 >= ripSectors_ && elapsed > 5000) {
-        qint64 left = elapsed * (ripSectors_ - sectors) / qMax<qint64>(sectors, 1);
+
+    /* The track before, read and not done: to be read again, or written
+       once the tracks before it are. */
+    if (st.track != statusTrack_ && statusTrack_ >= 0) {
+        int before = rowOf(statusTrack_);
+        QTableWidgetItem *b = before >= 0 ? table_->item(before, Status)
+                                          : nullptr;
+        if (b && !b->data(Qt::UserRole).toBool())
+            b->setText(tr("Waiting"));
+    }
+    statusTrack_ = st.phase == MADRIP_RIP_REPAIRING ? -1 : st.track;
+    /* The track's row: what it is doing, how far. */
+    int row = st.phase == MADRIP_RIP_REPAIRING ? -1 : rowOf(st.track);
+    QTableWidgetItem *item = row >= 0 ? table_->item(row, Status) : nullptr;
+    if (item && !item->data(Qt::UserRole).toBool())
+        item->setText(st.phase == MADRIP_RIP_WRITING
+                          ? tr("Writing %1%").arg(percent)
+                      : st.phase == MADRIP_RIP_REREADING
+                          ? tr("Reading again %1%").arg(percent)
+                          : tr("Ripping %1%").arg(percent));
+
+    /* The rip's bar: its reads, re-reads counted as they are known. */
+    if (st.sectors_total > 0)
+        progress_->setValue(
+            static_cast<int>(st.sectors_done * 1000 / st.sectors_total));
+
+    /* Which track, doing what, how fast. */
+    int at = int(ripTracks_.indexOf(st.track)) + 1;
+    QString now;
+    if (st.phase == MADRIP_RIP_REPAIRING)
+        now = tr("Repairing the rip from the CTDB's parity data");
+    else if (at > 0)
+        now = tr("Track %1 (%2 of %3): %4, %5%")
+                  .arg(st.track)
+                  .arg(at)
+                  .arg(ripTracks_.size())
+                  .arg(doing)
+                  .arg(percent);
+    else
+        now = tr("Before track 1: %1, %2%").arg(doing).arg(percent);
+    if (st.speed > 0)
+        now += tr(", %1×").arg(st.speed, 0, 'f', 1);
+    ripNow_->setText(now);
+
+    /* The whole rip: how far, how long, how long left. */
+    int whole = st.sectors_total > 0
+                    ? static_cast<int>(st.sectors_done * 100 / st.sectors_total)
+                    : 0;
+    QString time = tr("%1% of the rip, %2").arg(whole).arg(clockText(st.elapsed_ms));
+    if (st.sectors_done * 20 >= st.sectors_total && st.elapsed_ms > 5000 &&
+        st.sectors_done < st.sectors_total) {
+        qint64 left = st.elapsed_ms * (st.sectors_total - st.sectors_done) /
+                      qMax<qint64>(st.sectors_done, 1);
         int minutes = int((left + 30000) / 60000);
-        text += minutes >= 1 ? tr(", about %n min left", nullptr, minutes)
+        time += minutes >= 1 ? tr(", about %n min left", nullptr, minutes)
                              : tr(", under a minute left");
     }
-    statusBar()->showMessage(text);
+    ripTime_->setText(time);
+
+    /* What the track's reads met: nothing, or what, the worst in red. */
+    QStringList met;
+    if (st.c2_sectors)
+        met << tr("%n sectors flagged by C2", nullptr, st.c2_sectors);
+    if (st.sectors_differed)
+        met << tr("%n read differently", nullptr, st.sectors_differed);
+    if (st.sectors_reread)
+        met << tr("%n read again", nullptr, st.sectors_reread);
+    if (st.read_errors)
+        met << tr("%n read errors", nullptr, st.read_errors);
+    if (st.fixups)
+        met << tr("%n fixed by paranoia", nullptr, st.fixups);
+    if (st.skips)
+        met << tr("%n skipped", nullptr, st.skips);
+    if (st.phase == MADRIP_RIP_REPAIRING)
+        ripReads_->clear();
+    else
+        ripReads_->setText(met.isEmpty()
+                               ? tr("Its reads so far: no errors")
+                               : tr("Its reads so far: %1")
+                                     .arg(met.join(QStringLiteral(", "))));
+    QPalette pal = palette();
+    if (st.skips)
+        pal.setColor(QPalette::WindowText, Qt::red);
+    ripReads_->setPalette(pal);
+
+    statusBar()->showMessage(
+        st.phase == MADRIP_RIP_REPAIRING
+            ? tr("Repairing…")
+            : (testing_ ? tr("Testing track %1 (%2 of %3)")
+                        : tr("Ripping track %1 (%2 of %3)"))
+                  .arg(st.track)
+                  .arg(qMax(at, 1))
+                  .arg(ripTracks_.size()));
 }
 
 void MainWindow::onMessage(int level, const QString &text)
@@ -1656,8 +1792,8 @@ void MainWindow::onTrackDone(const TrackResult &track)
     int row = rowOf(track.number);
     if (row < 0)
         return;
-    doneSectors_ += disc_.tracks[row].sectors;
     QTableWidgetItem *status = table_->item(row, Status);
+    status->setData(Qt::UserRole, true); /* done */
     status->setText(track.status);
     status->setToolTip(track.paths.join(QLatin1Char('\n')));
     status->setForeground(track.good ? palette().text() : QBrush(Qt::red));
@@ -1668,8 +1804,7 @@ void MainWindow::onRipped(const QString &summary, bool exact)
     /* Track 0 not kept as a file: silence, or in the disc's one file. */
     int hidden = rowOf(0);
     QTableWidgetItem *s = hidden >= 0 ? table_->item(hidden, Status) : nullptr;
-    if (s && (s->text() == tr("Waiting") ||
-              s->text().startsWith(tr("Ripping"))))
+    if (s && !s->data(Qt::UserRole).toBool())
         s->setText(madrip_settings_get_bool(settings_.get(), "output", "single-file")
                        ? tr("In the file, as track 1's pregap")
                        : tr("Silence: the cue sheet's PREGAP"));

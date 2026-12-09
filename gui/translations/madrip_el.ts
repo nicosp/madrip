@@ -193,11 +193,6 @@ Settings, Output, Directory changes it</source>
             <numerusform>Rip %n κομματιών…</numerusform>
         </translation>
     </message>
-    <message>
-        <location filename="../mainwindow.cpp" line="1619"/>
-        <source>Ripping track %1 (%2 of %3): %4% of the rip</source>
-        <translation type="unfinished">Rip κομματιού %1 (%2 από %3): %4% του rip</translation>
-    </message>
     <message numerus="yes">
         <location filename="../mainwindow.cpp" line="1629"/>
         <source>, about %n min left</source>
@@ -639,9 +634,147 @@ Settings, Output, Directory changes it</source>
         <translation type="unfinished">Αντιγραφή %1%</translation>
     </message>
     <message>
-        <location filename="../mainwindow.cpp" line="1617"/>
-        <source>Testing track %1 (%2 of %3): %4% of the test</source>
-        <translation type="unfinished">Δοκιμή κομματιού %1 (%2 από %3): %4% της δοκιμής</translation>
+        <location filename="../mainwindow.cpp" line="1670"/>
+        <source>reading again, with paranoia</source>
+        <translation type="unfinished">ξαναδιάβασμα, με paranoia</translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.cpp" line="1671"/>
+        <source>reading again</source>
+        <translation type="unfinished">ξαναδιάβασμα</translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.cpp" line="1673"/>
+        <source>reading again, with paranoia (round %1)</source>
+        <translation type="unfinished">ξαναδιάβασμα, με paranoia (γύρος %1)</translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.cpp" line="1674"/>
+        <source>reading again (round %1)</source>
+        <translation type="unfinished">ξαναδιάβασμα (γύρος %1)</translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.cpp" line="1678"/>
+        <source>writing its files</source>
+        <translation type="unfinished">εγγραφή των αρχείων του</translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.cpp" line="1681"/>
+        <source>repairing from the CTDB</source>
+        <translation type="unfinished">επιδιόρθωση από τη CTDB</translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.cpp" line="1684"/>
+        <source>reading, with paranoia</source>
+        <translation type="unfinished">ανάγνωση, με paranoia</translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.cpp" line="1684"/>
+        <source>reading</source>
+        <translation type="unfinished">ανάγνωση</translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.cpp" line="1703"/>
+        <source>Writing %1%</source>
+        <translation type="unfinished">Εγγραφή %1%</translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.cpp" line="1705"/>
+        <source>Reading again %1%</source>
+        <translation type="unfinished">Ξαναδιάβασμα %1%</translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.cpp" line="1717"/>
+        <source>Repairing the rip from the CTDB&apos;s parity data</source>
+        <translation type="unfinished">Επιδιόρθωση του rip από τα δεδομένα ισοτιμίας της CTDB</translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.cpp" line="1719"/>
+        <source>Track %1 (%2 of %3): %4, %5%</source>
+        <translation type="unfinished">Κομμάτι %1 (%2 από %3): %4, %5%</translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.cpp" line="1726"/>
+        <source>Before track 1: %1, %2%</source>
+        <translation type="unfinished">Πριν από το κομμάτι 1: %1, %2%</translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.cpp" line="1728"/>
+        <source>, %1×</source>
+        <translation type="unfinished">, %1×</translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.cpp" line="1735"/>
+        <source>%1% of the rip, %2</source>
+        <translation type="unfinished">%1% του rip, %2</translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.cpp" line="1764"/>
+        <source>Its reads so far: no errors</source>
+        <translation type="unfinished">Οι αναγνώσεις του ως τώρα: κανένα σφάλμα</translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.cpp" line="1765"/>
+        <source>Its reads so far: %1</source>
+        <translation type="unfinished">Οι αναγνώσεις του ως τώρα: %1</translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.cpp" line="1775"/>
+        <source>Testing track %1 (%2 of %3)</source>
+        <translation type="unfinished">Δοκιμή κομματιού %1 (%2 από %3)</translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.cpp" line="1776"/>
+        <source>Ripping track %1 (%2 of %3)</source>
+        <translation type="unfinished">Rip κομματιού %1 (%2 από %3)</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../mainwindow.cpp" line="1749"/>
+        <source>%n sectors flagged by C2</source>
+        <translation type="unfinished">
+            <numerusform>%n τομέας σημειωμένος από το C2</numerusform>
+            <numerusform>%n τομείς σημειωμένοι από το C2</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../mainwindow.cpp" line="1751"/>
+        <source>%n read differently</source>
+        <translation type="unfinished">
+            <numerusform>%n διαβάστηκε διαφορετικά</numerusform>
+            <numerusform>%n διαβάστηκαν διαφορετικά</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../mainwindow.cpp" line="1753"/>
+        <source>%n read again</source>
+        <translation type="unfinished">
+            <numerusform>%n διαβάστηκε ξανά</numerusform>
+            <numerusform>%n διαβάστηκαν ξανά</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../mainwindow.cpp" line="1755"/>
+        <source>%n read errors</source>
+        <translation type="unfinished">
+            <numerusform>%n σφάλμα ανάγνωσης</numerusform>
+            <numerusform>%n σφάλματα ανάγνωσης</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../mainwindow.cpp" line="1757"/>
+        <source>%n fixed by paranoia</source>
+        <translation type="unfinished">
+            <numerusform>%n διορθώθηκε από το paranoia</numerusform>
+            <numerusform>%n διορθώθηκαν από το paranoia</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../mainwindow.cpp" line="1759"/>
+        <source>%n skipped</source>
+        <translation type="unfinished">
+            <numerusform>%n παραλείφθηκε</numerusform>
+            <numerusform>%n παραλείφθηκαν</numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../mainwindow.cpp" line="1663"/>

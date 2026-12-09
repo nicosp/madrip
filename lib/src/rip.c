@@ -188,6 +188,18 @@ struct madrip_rip {
     /* o's strings, copied: what they point to (copy_strings()). */
     char *option_strings[OPTION_STRINGS];
     madrip_tags *track_edits[MADRIP_MAX_TRACKS + 1];
+    /* How the rip is going, for cb.status (status_*()): the sectors its
+     * reads finished, the stats of the read under way, and each track's
+     * reads' counts so far; when it began reading, last told, and the
+     * speed's window. */
+    madrip_rip_status status;
+    int64_t status_read_count; /* the read under way's sectors */
+    /* Reads to come, in the total already (status_expect()). */
+    int64_t status_budget;
+    const madrip_read_stats *status_live;
+    madrip_read_stats status_seen[MADRIP_MAX_TRACKS + 1];
+    int64_t status_began, status_told;
+    int64_t speed_since, speed_sectors;
 };
 
 /* --------------------------------------------------------------------- */
@@ -396,7 +408,12 @@ static bool rip_options_in(const madrip_rip_options *in,
 static bool rip_callbacks_in(const madrip_rip_callbacks *in,
                              madrip_rip_callbacks *out)
 {
-    return madrip_sized_in(out, sizeof(*out), in, RIP_CALLBACKS_FIRST);
+    if (!madrip_sized_in(out, sizeof(*out), in, RIP_CALLBACKS_FIRST))
+        return false;
+    /* Added since. */
+    if (MADRIP_HAS_FIELD(in, status))
+        out->status = in->status;
+    return true;
 }
 
 /* A test writes nothing: one file for the disc, and files kept from a
@@ -1544,6 +1561,8 @@ struct progress {
     bool encode;
 };
 
+static void status_tell(madrip_rip *r, int64_t done, bool force);
+
 static void on_progress(void *opaque, int64_t done, int64_t total)
 {
     const struct progress *p = opaque;
@@ -1552,6 +1571,177 @@ static void on_progress(void *opaque, int64_t done, int64_t total)
     if (r->cb.progress)
         r->cb.progress(r->cb.callback_data, p->track, p->pass * total + done,
                        shares * total);
+    madrip_rip *w = p->r;
+    if (w->cb.status && p->track == w->status.track) {
+        /* Of the step under way: its read, or writing its files. */
+        w->status.track_done = done;
+        w->status.track_total = total;
+        /* Reading: @done of the read under way's sectors. */
+        bool reading = w->status_read_count && w->status_read_count == total;
+        status_tell(w, reading ? done : 0, false);
+    }
+}
+
+/* --------------------------------------------------------------------- */
+/* How the rip is going (madrip_rip_callbacks.status)                     */
+
+/* Its reads in sectors, their phase and counts: from @chosen, the tracks
+ * madrip_rip_run() rips, whose first reads are counted from the start;
+ * every other read adds to the total as it begins. */
+static void status_start(madrip_rip *r, const bool *chosen)
+{
+    memset(&r->status, 0, sizeof(r->status));
+    r->status.size = sizeof(r->status);
+    memset(r->status_seen, 0, sizeof(r->status_seen));
+    for (int i = 0; i < r->toc.track_count; i++) {
+        const madrip_track *t = &r->toc.tracks[i];
+        if (chosen[t->number] && t->audio)
+            r->status.sectors_total += t->length;
+    }
+    r->status_live = NULL;
+    r->status_read_count = 0;
+    r->status_budget = 0;
+    r->status_began = r->status_told = r->speed_since = madrip_monotonic_ms();
+    r->speed_sectors = 0;
+}
+
+static const struct ripped *ripped_of(const madrip_rip *r, int n)
+{
+    for (int i = r->ripped_count - 1; i >= 0; i--)
+        if (r->ripped[i].pub.number == n)
+            return &r->ripped[i];
+    return NULL;
+}
+
+/* Tell it: now, or with @force, or 200 ms since last told. */
+static void status_tell(madrip_rip *r, int64_t done, bool force)
+{
+    if (!r->cb.status)
+        return;
+    int64_t now = madrip_monotonic_ms();
+    madrip_rip_status *s = &r->status;
+    int64_t sectors = s->sectors_done + done;
+    if (s->phase == MADRIP_RIP_WRITING || s->phase == MADRIP_RIP_REPAIRING)
+        s->speed = 0;
+    else if (now - r->speed_since >= 1000) {
+        s->speed = (double)(sectors - r->speed_sectors) * 1000.0 /
+                   (double)(now - r->speed_since) / MADRIP_SECTORS_PER_SECOND;
+        r->speed_since = now;
+        r->speed_sectors = sectors;
+    }
+    if (!force && now - r->status_told < 200)
+        return;
+    r->status_told = now;
+    madrip_rip_status out = *s;
+    out.sectors_done = sectors;
+    out.elapsed_ms = now - r->status_began;
+    int n = s->track >= 0 && s->track <= MADRIP_MAX_TRACKS ? s->track : 0;
+    madrip_read_stats seen = r->status_seen[n];
+    if (r->status_live) {
+        seen.c2_sectors += r->status_live->c2_sectors;
+        seen.read_errors += r->status_live->read_errors;
+        seen.fixups += r->status_live->fixups;
+        seen.skips += r->status_live->skips;
+    }
+    out.c2_sectors = seen.c2_sectors;
+    out.read_errors = seen.read_errors;
+    out.fixups = seen.fixups;
+    out.skips = seen.skips;
+    const struct ripped *d = ripped_of(r, s->track);
+    if (d) {
+        out.sectors_differed =
+            d->sectors ? secure_sectors_differed(d->sectors) : 0;
+        out.sectors_reread = d->pub.sectors_reread;
+    }
+    r->cb.status(r->cb.callback_data, &out);
+}
+
+/* A read of @count sectors begins, of track @n, its stats @live;
+ * @planned if its sectors are in the total already. */
+static void status_read(madrip_rip *r, int n, madrip_rip_phase phase, int round,
+                        bool paranoia, int64_t count, bool planned,
+                        const madrip_read_stats *live)
+{
+    madrip_rip_status *s = &r->status;
+    if (!planned) {
+        /* Out of what was expected, as far as it goes. */
+        int64_t expected = count < r->status_budget ? count : r->status_budget;
+        r->status_budget -= expected;
+        s->sectors_total += count - expected;
+    }
+    /* After a pause (a seek, writing files), the speed afresh. */
+    if (s->phase != phase || s->track != n) {
+        r->speed_since = madrip_monotonic_ms();
+        r->speed_sectors = s->sectors_done;
+    }
+    s->track = n;
+    s->phase = phase;
+    s->round = round;
+    s->paranoia = paranoia;
+    s->track_done = 0;
+    s->track_total = 0;
+    r->status_read_count = count;
+    r->status_live = live;
+    status_tell(r, 0, true);
+}
+
+/* @sectors of reads to come, counted in the total now: so that it does
+ * not grow by each as it begins. */
+static void status_expect(madrip_rip *r, int64_t sectors)
+{
+    r->status.sectors_total += sectors;
+    r->status_budget += sectors;
+}
+
+/* Track @d, to be read again after the disc's first pass: as few reads
+ * of it as there may be, expected. */
+static void status_expect_more(madrip_rip *r, const struct ripped *d,
+                               const madrip_track *t)
+{
+    int more = secure_passes(r->o.secure_read, r->o.passes) - d->pub.read_count;
+    if (more > 0)
+        status_expect(r, (int64_t)more * t->length);
+}
+
+/* Every read done: what was expected and not read, out of the total;
+ * the last of it told. */
+static void status_reads_done(madrip_rip *r)
+{
+    r->status.sectors_total -= r->status_budget;
+    r->status_budget = 0;
+    status_tell(r, 0, true);
+}
+
+/* The read under way is over: its sectors done, its stats the track's. */
+static void status_read_end(madrip_rip *r)
+{
+    madrip_rip_status *s = &r->status;
+    int n = s->track >= 0 && s->track <= MADRIP_MAX_TRACKS ? s->track : 0;
+    if (r->status_live) {
+        madrip_read_stats *seen = &r->status_seen[n];
+        seen->c2_sectors += r->status_live->c2_sectors;
+        seen->read_errors += r->status_live->read_errors;
+        seen->fixups += r->status_live->fixups;
+        seen->skips += r->status_live->skips;
+    }
+    s->sectors_done += r->status_read_count;
+    r->status_read_count = 0;
+    r->status_live = NULL;
+}
+
+/* Track @n's files written, or the rip repaired: no read under way. */
+static void status_phase(madrip_rip *r, int n, madrip_rip_phase phase)
+{
+    madrip_rip_status *s = &r->status;
+    s->track = n;
+    s->phase = phase;
+    s->round = 0;
+    s->paranoia = false;
+    s->track_done = 0;
+    s->track_total = 0;
+    r->status_read_count = 0;
+    r->status_live = NULL;
+    status_tell(r, 0, true);
 }
 
 /* cancelled(), for a callback given a struct progress. */
@@ -2116,10 +2306,17 @@ static madrip_status read_once(madrip_rip *r, int n, const madrip_track *t,
         r->speed_set = speed;
     }
     madrip_error e;
+    /* A track's first read was counted in from the start, but for what
+     * is before track 1. */
+    int before = done->pub.read_count;
+    status_read(r, n, before ? MADRIP_RIP_REREADING : MADRIP_RIP_READING,
+                before, level != MADRIP_PARANOIA_OFF, t->length,
+                !before && n > 0, &tr->stats);
     int64_t began = madrip_monotonic_ms();
     st = n ? madrip_read_track(r->drive, &r->toc, n, &ro, &e)
            : madrip_read_audio(r->drive, 0, t->length, &ro, &e);
     tr->seconds = (double)(madrip_monotonic_ms() - began) / 1000.0;
+    status_read_end(r);
     if (st != MADRIP_OK)
         return madrip_set_error(err, st, "track %d: %s", n, e.message);
     madrip_checksum_result(&checksum, &tr->sums);
@@ -2246,6 +2443,10 @@ static madrip_status finish_kept(madrip_rip *r, int n, const madrip_track *t,
         madrip_gain_to_tags(&done->gain, false, r->o.true_peak, done->tags);
     }
     update_tags(r, done);
+    /* Its first read, counted in from the start, not needed. */
+    if (n > 0)
+        r->status.sectors_done += t->length;
+    status_phase(r, n, MADRIP_RIP_WRITING);
     p->pass = p->passes;
     on_progress(p, t->length, t->length);
     if (cancelled(r))
@@ -2371,6 +2572,7 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
         /* Its sectors' CRC32s alone kept: read again after the disc. */
         pub->by_sectors = true;
         done->pending = true;
+        status_expect_more(r, done, t);
         track_read_free(&first);
         return MADRIP_OK;
     }
@@ -2384,6 +2586,7 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
             /* Its CRC32 alone kept: read again after the disc. */
             done->pending = true;
             done->step = step;
+            status_expect_more(r, done, t);
             track_read_free(&first);
             return MADRIP_OK;
         }
@@ -2543,9 +2746,14 @@ static madrip_status read_part(madrip_rip *r, int n, int32_t first,
     ro.progress_data = &progress;
     ro.stats = stats;
     ro.c2 = level == MADRIP_PARANOIA_OFF;
+    /* Re-read's rounds of sectors: after its second read, whole, round 1. */
+    const struct ripped *d = ripped_of(r, n);
+    status_read(r, n, MADRIP_RIP_REREADING, d ? d->pub.sector_rounds + 2 : 2,
+                level != MADRIP_PARANOIA_OFF, count, false, stats);
     madrip_error e;
     madrip_status st =
         madrip_read_track_part(r->drive, &r->toc, n, first, count, &ro, &e);
+    status_read_end(r);
     if (st != MADRIP_OK)
         return madrip_set_error(err, st, "track %d: %s", n, e.message);
     return MADRIP_OK;
@@ -2893,6 +3101,7 @@ static madrip_status write_track(madrip_rip *r, struct ripped *done,
     int n = pub->number;
     uint64_t frames = (uint64_t)t->length * MADRIP_FRAMES_PER_SECTOR;
     struct progress progress = {r, n, 1, 1, true};
+    status_phase(r, n, MADRIP_RIP_WRITING);
     const char *paths[MADRIP_RIP_MAX_FORMATS];
     for (size_t i = 0; i < r->output_count; i++)
         paths[i] = done->paths[i];
@@ -4507,6 +4716,7 @@ static madrip_status repair_rip(madrip_rip *r, bool whole, madrip_error *err)
             break;
         }
         snprintf(cue, n, "%s/%s.cue", dir, name);
+        status_phase(r, 0, MADRIP_RIP_REPAIRING);
         madrip_repair_options ro;
         madrip_repair_options_init(&ro);
         ro.cue = cue;
@@ -4765,6 +4975,7 @@ static madrip_status rip_run_in(madrip_rip *r, const int *tracks, size_t count,
         say(r, MADRIP_LOG_INFO, "standard output cannot be tagged "
                                 "afterwards: the ReplayGain is only shown");
 
+    status_start(r, chosen);
     /* Before track 1, when it is ripped (not to standard output, which
      * could not take back silence). */
     snprintf(r->htoa_note, sizeof(r->htoa_note), "not read");
@@ -4782,6 +4993,7 @@ static madrip_status rip_run_in(madrip_rip *r, const int *tracks, size_t count,
     }
     if (!r->o.single_file && (st = secure_reads(r, err)) != MADRIP_OK)
         return st;
+    status_reads_done(r);
     /* Data tracks, beside the audio's log. */
     for (int n = 1; n <= MADRIP_MAX_TRACKS; n++) {
         const madrip_track *t = madrip_toc_track(&r->toc, n);

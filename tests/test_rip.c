@@ -626,7 +626,8 @@ static void test_sizes(madrip_ctx *ctx)
     o.formats = "pcm";
     madrip_rip_callbacks cb;
     madrip_rip_callbacks_init(&cb);
-    CHECK(cb.size == sizeof(cb) && !cb.callback_data && !cb.track_done);
+    CHECK(cb.size == sizeof(cb) && !cb.callback_data && !cb.track_done &&
+          !cb.status);
 
     o.size = 0;
     CHECK(!madrip_rip_new(ctx, &o, &cb, &err) &&
@@ -907,6 +908,87 @@ static void test_verify_methods(madrip_ctx *ctx)
     madrip_rip_free(rip);
 }
 
+/* What the status callback told, call by call. */
+struct status_seen {
+    int calls, bad, phases[4];
+    int64_t last_done, last_total, last_elapsed;
+};
+
+static void on_status(void *opaque, const madrip_rip_status *st)
+{
+    struct status_seen *s = opaque;
+    if (st->size != sizeof(*st) || st->phase < 0 || st->phase > 3) {
+        s->bad++;
+        return;
+    }
+    s->phases[st->phase]++;
+    /* Its sectors never go back, its total never shrinks, nor is done
+     * past it; its track's progress within the track's. */
+    if (st->sectors_done < s->last_done || st->sectors_total < s->last_total ||
+        st->sectors_done > st->sectors_total ||
+        st->elapsed_ms < s->last_elapsed || st->track_done > st->track_total ||
+        st->speed < 0 || st->c2_sectors || st->skips || st->sectors_differed ||
+        (st->phase == MADRIP_RIP_REREADING && st->round < 1) ||
+        (st->phase == MADRIP_RIP_READING && st->round != 0))
+        s->bad++;
+    s->last_done = st->sectors_done;
+    s->last_total = st->sectors_total;
+    s->last_elapsed = st->elapsed_ms;
+    s->calls++;
+}
+
+/* How a rip is going: its reads, re-reads and writing, in sectors that
+ * add up. */
+static void test_status(madrip_ctx *ctx)
+{
+    madrip_error err;
+    madrip_rip_options o;
+    options(&o, "rip-work/status");
+    o.formats = "pcm";
+    for (int reread = 0; reread < 2; reread++) {
+        o.secure_read = reread ? MADRIP_SECURE_REREAD : MADRIP_SECURE_PARANOIA;
+        struct status_seen s = {0};
+        madrip_rip_callbacks cb;
+        madrip_rip_callbacks_init(&cb);
+        cb.callback_data = &s;
+        cb.status = on_status;
+        madrip_rip *rip = NULL;
+        CHECK_NEW(rip, madrip_rip_new(ctx, &o, &cb, &err), err);
+        if (!rip)
+            return;
+        CHECK_OK(madrip_rip_open(rip, &err), err);
+        CHECK_OK(madrip_rip_run(rip, NULL, 0, &err), err);
+        if (!reread) {
+            /* The first version's callbacks: no status, which is past
+             * them, whatever is there. */
+            struct status_seen before = s;
+            madrip_rip *old = NULL;
+            madrip_rip_callbacks cb2 = cb;
+            cb2.size = offsetof(madrip_rip_callbacks, track_done) +
+                       sizeof(cb2.track_done);
+            CHECK_NEW(old, madrip_rip_new(ctx, &o, &cb2, &err), err);
+            if (old) {
+                CHECK_OK(madrip_rip_open(old, &err), err);
+                CHECK_OK(madrip_rip_run(old, NULL, 0, &err), err);
+                CHECK(s.calls == before.calls);
+                madrip_rip_free(old);
+            }
+        }
+        int64_t sectors = lengths[1] + lengths[2] + lengths[3];
+        CHECK(s.calls > 0 && s.bad == 0);
+        CHECK(s.phases[MADRIP_RIP_READING] >= 3 &&
+              s.phases[MADRIP_RIP_WRITING] >= 3);
+        /* Re-read reads each track twice at least, which the total
+         * comes to count. */
+        CHECK(reread ? s.phases[MADRIP_RIP_REREADING] >= 3 &&
+                           s.last_total >= 2 * sectors
+                     : s.phases[MADRIP_RIP_REREADING] == 0 &&
+                           s.last_total == sectors);
+        CHECK(s.last_done == s.last_total);
+        madrip_rip_free(rip);
+    }
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 3) {
@@ -939,6 +1021,7 @@ int main(int argc, char **argv)
     test_set_options(ctx);
     test_then_rip(ctx);
     test_verify_methods(ctx);
+    test_status(ctx);
     madrip_ctx_free(ctx);
     free(disc);
     if (failures)

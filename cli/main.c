@@ -1246,21 +1246,98 @@ static int cmd_check_log(int argc, char **argv, int first)
 struct report {
     const struct options *o;
     bool show;        /* the progress, on a terminal */
-    int track;        /* whose progress shows */
-    int last_percent;
+    int width; /* of the progress line shown, to clear */
 };
 
-static void rip_progress(void *opaque, int track, int64_t done, int64_t total)
+/* "1:07", or "1:02:07". */
+static void clock_text(char *buf, size_t size, int64_t ms)
+{
+    int64_t s = ms / 1000;
+    if (s >= 3600)
+        snprintf(buf, size, "%d:%02d:%02d", (int)(s / 3600), (int)(s / 60 % 60),
+                 (int)(s % 60));
+    else
+        snprintf(buf, size, "%d:%02d", (int)(s / 60), (int)(s % 60));
+}
+
+/* The progress line gone, for what is printed next. */
+static void clear_progress(struct report *p)
+{
+    if (p->width)
+        fprintf(stderr, "\r%*s\r", p->width, "");
+    p->width = 0;
+}
+
+/* How the rip goes, on one line redrawn: its track, what it does and how
+ * fast, the whole rip's share and time left, and what the track's reads
+ * met so far. */
+static void rip_status(void *opaque, const madrip_rip_status *s)
 {
     struct report *p = opaque;
-    if (p->show) {
-        int percent = total ? (int)(done * 100 / total) : 100;
-        if (track != p->track || percent != p->last_percent) {
-            fprintf(stderr, "\rTrack %02d: %3d%%", track, percent);
-            p->track = track;
-            p->last_percent = percent;
-        }
+    if (!p->show)
+        return;
+    char what[32];
+    switch (s->phase) {
+    case MADRIP_RIP_REREADING:
+        snprintf(what, sizeof(what), "%s %d",
+                 s->paranoia ? "paranoia" : "re-read", s->round);
+        break;
+    case MADRIP_RIP_WRITING:
+        snprintf(what, sizeof(what), "writing");
+        break;
+    case MADRIP_RIP_REPAIRING:
+        snprintf(what, sizeof(what), "repairing");
+        break;
+    default:
+        snprintf(what, sizeof(what), "%s",
+                 s->paranoia ? "paranoia" : "reading");
+        break;
     }
+    char line[256];
+    int n;
+    if (s->phase == MADRIP_RIP_REPAIRING)
+        n = snprintf(line, sizeof(line), "Repairing");
+    else
+        n = snprintf(
+            line, sizeof(line), "Track %02d %-10s %3d%%", s->track, what,
+            s->track_total ? (int)(s->track_done * 100 / s->track_total) : 0);
+    if (s->speed > 0)
+        n += snprintf(line + n, sizeof(line) - (size_t)n, " %5.1fx", s->speed);
+    char elapsed[16];
+    clock_text(elapsed, sizeof(elapsed), s->elapsed_ms);
+    n += snprintf(
+        line + n, sizeof(line) - (size_t)n, " | rip %3d%% %s",
+        s->sectors_total ? (int)(s->sectors_done * 100 / s->sectors_total) : 0,
+        elapsed);
+    /* Time left, once there is enough to go on. */
+    if (s->sectors_done * 20 >= s->sectors_total && s->elapsed_ms > 5000 &&
+        s->sectors_done < s->sectors_total) {
+        char left[16];
+        clock_text(left, sizeof(left),
+                   s->elapsed_ms * (s->sectors_total - s->sectors_done) /
+                       s->sectors_done);
+        n += snprintf(line + n, sizeof(line) - (size_t)n, ", %s left", left);
+    }
+    struct {
+        const char *name;
+        int32_t count;
+    } met[] = {
+        {"C2", s->c2_sectors},          {"differed", s->sectors_differed},
+        {"re-read", s->sectors_reread}, {"errors", s->read_errors},
+        {"fixed", s->fixups},           {"skipped", s->skips}};
+    bool any = false;
+    for (size_t i = 0; i < sizeof(met) / sizeof(met[0]); i++) {
+        if (!met[i].count)
+            continue;
+        n += snprintf(line + n, sizeof(line) - (size_t)n, "%s%s %d",
+                      any ? ", " : " | ", met[i].name, (int)met[i].count);
+        any = true;
+    }
+    if (n >= (int)sizeof(line))
+        n = (int)sizeof(line) - 1;
+    /* Over the last, which may have been longer. */
+    fprintf(stderr, "\r%s%*s", line, p->width > n ? p->width - n : 0, "");
+    p->width = n;
 }
 
 /* For cmd_lookup the opaque is the options; for a rip, its report. */
@@ -1271,6 +1348,18 @@ static void rip_message(void *opaque, madrip_log_level level,
     if (level < MADRIP_LOG_WARNING && log_quiet)
         return;
     fprintf(stderr, "madrip: %s\n", text);
+}
+
+/* A rip's: under its progress line, which is redrawn after. */
+static void rip_run_message(void *opaque, madrip_log_level level,
+                            const char *text)
+{
+    struct report *p = opaque;
+    if (level < MADRIP_LOG_WARNING && log_quiet)
+        return;
+    if (p->show)
+        clear_progress(p);
+    rip_message(NULL, level, text);
 }
 
 /* "; 40 of digital silence, ...", for the AccurateRip summary. */
@@ -1290,8 +1379,7 @@ static void rip_track_done(void *opaque, const madrip_rip_track *t)
     struct report *p = opaque;
     const struct options *o = p->o;
     if (p->show)
-        fprintf(stderr, "\r");
-    p->last_percent = -1;
+        clear_progress(p);
     if (o->quiet)
         return;
     char *report = madrip_app_report_track(t, o->replaygain && !o->test);
@@ -1482,13 +1570,13 @@ static int rip_disc(struct options *o, const char *device)
         return EXIT_USAGE;
     }
 
-    struct report report = {o, !o->quiet && isatty(fileno(stderr)), 0, -1};
+    struct report report = {o, !o->quiet && isatty(fileno(stderr)), 0};
     madrip_rip_callbacks cb;
     madrip_rip_callbacks_init(&cb);
     cb.callback_data = &report;
-    cb.progress = rip_progress;
+    cb.status = rip_status;
     cb.cancelled = rip_cancelled;
-    cb.message = rip_message;
+    cb.message = rip_run_message;
     cb.track_done = rip_track_done;
     madrip_rip *rip = madrip_rip_new(o->ctx, &ro, &cb, &err);
     st = rip ? madrip_rip_open(rip, &err) : err.status;
@@ -1557,8 +1645,8 @@ static int rip_disc(struct options *o, const char *device)
     if (st == MADRIP_OK)
         st =
             madrip_rip_run(rip, track_count ? tracks : NULL, track_count, &err);
-    if (report.show && report.last_percent >= 0)
-        fprintf(stderr, "\r");
+    if (report.show)
+        clear_progress(&report);
     /* An offset found from this disc, the drive not in AccurateRip's
      * list: kept for it, for discs AccurateRip does not know. */
     madrip_rip_summary found;

@@ -54,8 +54,13 @@ Windows and macOS.
   - choosing a release, editing the tags, ticking all or some tracks,
     ripping, verifying and repairing;
   - playing a track before ripping it;
-  - following a rip in its log and status bar, track by track, with an
-    estimate of the time left;
+  - following a rip under its track list, as EAC's extraction dialog
+    shows one, but in the window: the track, what it is doing (reading,
+    reading again and which round, paranoia, writing its files) and how
+    fast; the whole rip's share, its time and the time left, re-reads
+    counted as they are known; what the track's reads met so far (C2
+    flags, sectors read differently or again, paranoia's fixes and
+    skips); each track's state in the list, and its report in the log;
   - rips go to the Music folder unless the settings say otherwise, and
     the status bar says where;
   - Settings for every option, by tab, which apply without reading the
@@ -96,6 +101,10 @@ Windows and macOS.
   server.
 - **The release asked:** `madrip rip` at a terminal lists the releases
   found, where there are several, and asks which tags the disc.
+- **A rip's progress at a terminal**, on one line redrawn (not with
+  `-q`, nor when standard error is not a terminal): the track, what it
+  is doing and how fast, the whole rip's share, time and time left, and
+  what the track's reads met.
 - **Packages:** for Windows a zip and an installer (MSI), for macOS an
   app on a disk image, for Linux a Flatpak; and the source with the
   libraries it needs that are not released yet.
@@ -108,7 +117,10 @@ Windows and macOS.
   test, then the rip), is stopped by one cancel callback or
   `madrip_rip_cancel()` from any thread, says what each track came to
   (`madrip_track_result`) and whether the rip is good
-  (`madrip_rip_summary.ok`), and fails a call made out of order with
+  (`madrip_rip_summary.ok`), tells how it is going
+  (`madrip_rip_callbacks.status`: the track, its phase and read speed,
+  the rip's sectors done of all it has to read, re-reads included, and
+  what the track's reads met), and fails a call made out of order with
   `MADRIP_ERR_STATE`.  A reference made with Doxygen
   ([nicosp.github.io/madrip](https://nicosp.github.io/madrip/)).
 

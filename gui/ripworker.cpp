@@ -81,6 +81,11 @@ void RipWorker::onProgress(void *opaque, int track, int64_t done,
     emit self->progress(track, done, total);
 }
 
+void RipWorker::onStatus(void *opaque, const madrip_rip_status *status)
+{
+    emit static_cast<RipWorker *>(opaque)->status(*status);
+}
+
 bool RipWorker::onCancelled(void *opaque)
 {
     return static_cast<RipWorker *>(opaque)->stop_;
@@ -257,6 +262,7 @@ void RipWorker::readDisc(const QString &device)
     madrip_rip_callbacks_init(&cb);
     cb.callback_data = this;
     cb.progress = onProgress;
+    cb.status = onStatus;
     cb.cancelled = onCancelled;
     cb.message = onMessage;
     cb.track_done = onTrackDone;

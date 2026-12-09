@@ -74,6 +74,7 @@ Q_DECLARE_METATYPE(DiscInfo)
 Q_DECLARE_METATYPE(TrackResult)
 Q_DECLARE_METATYPE(TagEdits)
 Q_DECLARE_METATYPE(madrip_drive_info)
+Q_DECLARE_METATYPE(madrip_rip_status)
 
 /* Settings the window and its worker share: they never change, so either
  * thread reads them, and the last to let go of them frees them. */
@@ -157,6 +158,9 @@ signals:
     void cover(const QByteArray &image);
     void discRead(const DiscInfo &disc);
     void progress(int track, qint64 done, qint64 total);
+    /* How the rip is going (madrip_rip_callbacks.status), a few times a
+     * second. */
+    void status(const madrip_rip_status &status);
     void message(int level, const QString &text);
     void trackDone(const TrackResult &track);
     void ripped(const QString &summary, bool exact);
@@ -178,6 +182,7 @@ signals:
 private:
   static void onProgress(void *opaque, int track, int64_t done,
                          int64_t total);
+  static void onStatus(void *opaque, const madrip_rip_status *status);
   static bool onCancelled(void *opaque);
   static void onMessage(void *opaque, madrip_log_level level,
                         const char *text);

@@ -273,6 +273,57 @@ typedef struct madrip_rip_track {
     bool exact;
 } madrip_rip_track;
 
+/** What a rip is doing (madrip_rip_status.phase). */
+typedef enum madrip_rip_phase {
+    /** Reading a track the first time: plainly, or with paranoia
+     * (madrip_rip_status.paranoia). */
+    MADRIP_RIP_READING = 0,
+    /** Reading a track again, after the disc's first pass: a whole read,
+     * or round @c round of re-read's sectors (madrip_rip_options.
+     * secure_read); with paranoia if that says so. */
+    MADRIP_RIP_REREADING,
+    /** Writing its files from the read kept. */
+    MADRIP_RIP_WRITING,
+    /** Repairing the rip from the CTDB's parity data, as it ends. */
+    MADRIP_RIP_REPAIRING
+} madrip_rip_phase;
+
+/** How a rip is going, for madrip_rip_callbacks.status: the session's,
+ * valid during the call only.  It may grow in later versions: a field
+ * newer than the libmadrip running is there only if MADRIP_HAS_FIELD()
+ * says so. */
+typedef struct madrip_rip_status {
+    /** sizeof the struct as this libmadrip has it. */
+    size_t size;
+    int track; /**< on the disc; 0: what is before track 1 */
+    madrip_rip_phase phase;
+    /** MADRIP_RIP_REREADING: 1 for the track's second read, whole, then
+     * 2, 3... for the rounds of its sectors read again. */
+    int round;
+    bool paranoia; /**< reading with paranoia */
+    /** How far the step under way is, for @c track: its read, in
+     * sectors, or writing its files. */
+    int64_t track_done, track_total;
+    /** The rip's reads, in sectors: those done, of all it has to do so
+     * far.  @c sectors_total grows as tracks are found to need reading
+     * again; it never shrinks. */
+    int64_t sectors_done, sectors_total;
+    /** Milliseconds since the rip began reading. */
+    int64_t elapsed_ms;
+    /** How fast it reads now, in times a CD's speed (75 sectors a
+     * second), over the last second or so; 0 when it is not reading, or
+     * it is too soon to say. */
+    double speed;
+    /** The track's reads so far, as they go: sectors C2 flagged (plain
+     * reads), sectors read differently (re-read), sectors read again in
+     * re-read's rounds; paranoia's read errors, fixups and skipped
+     * sectors.  The read under way's counts are included. */
+    int32_t c2_sectors;
+    int32_t sectors_differed;
+    int32_t sectors_reread;
+    int32_t read_errors, fixups, skips;
+} madrip_rip_status;
+
 /** What a session tells its caller as it goes, for madrip_rip_new():
  * madrip_rip_callbacks_init(), then the callbacks wanted.  It may grow in
  * later versions, which is why it has its size.
@@ -305,6 +356,10 @@ typedef struct madrip_rip_callbacks {
                     const char *text);
     /** A track is done: read, written, tagged and checked. */
     void (*track_done)(void *callback_data, const madrip_rip_track *track);
+    /** How the rip is going (madrip_rip_status), as madrip_rip_run()
+     * reads and writes: when the phase or track changes, and otherwise
+     * every 200 ms or so.  NULL for none. */
+    void (*status)(void *callback_data, const madrip_rip_status *status);
 } madrip_rip_callbacks;
 
 /**

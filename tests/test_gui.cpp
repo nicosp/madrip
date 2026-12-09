@@ -186,14 +186,38 @@ void TestGui::readAndRip()
 
     /* Tracks 1 and 2. */
     table->item(2, 0)->setCheckState(Qt::Unchecked);
+    auto *ripInfo = w.findChild<QWidget *>(QStringLiteral("ripInfo"));
+    auto *ripNow = w.findChild<QLabel *>(QStringLiteral("ripNow"));
+    auto *ripTime = w.findChild<QLabel *>(QStringLiteral("ripTime"));
+    QVERIFY(ripInfo && ripNow && ripTime && !ripInfo->isVisible());
+    /* What the rip panel said, as it went. */
+    QStringList said;
+    QTimer watch;
+    QObject::connect(&watch, &QTimer::timeout, ripNow, [&] {
+        if (ripInfo->isVisible() &&
+            (said.isEmpty() || said.last() != ripNow->text())) {
+            said << ripNow->text();
+            /* What it looks like ripping, for whoever wants to see. */
+            if (said.size() == 4)
+                w.grab().save(QStringLiteral("gui-work/ripping.png"));
+        }
+    });
+    watch.start(1);
     rip->trigger();
     QVERIFY(!rip->isEnabled());
+    QVERIFY(ripInfo->isVisible());
     /* While it rips, the list scrolls, but nothing in it changes. */
     QVERIFY(table->isEnabled());
     QVERIFY(!(table->item(0, 0)->flags() & Qt::ItemIsUserCheckable));
     QCOMPARE(table->editTriggers(),
              QAbstractItemView::EditTriggers(QAbstractItemView::NoEditTriggers));
     QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
+    watch.stop();
+    /* The panel told of the tracks, then went with the rip. */
+    QVERIFY(!ripInfo->isVisible());
+    QVERIFY2(said.filter(QStringLiteral("Track 1 (1 of 2): ")).size() > 0 &&
+                 said.filter(QStringLiteral("Track 2 (2 of 2): ")).size() > 0,
+             qPrintable(said.join(QLatin1Char('\n'))));
     /* No database asked: each track read again, plainly (re-read). */
     QCOMPARE(table->item(0, 6)->text(),
              QStringLiteral("Not verified, read the same 2 times"));
