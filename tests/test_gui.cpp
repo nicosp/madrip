@@ -937,6 +937,14 @@ void TestGui::windowState()
         const int width = qMax(700, w.minimumWidth());
         w.resize(width, 520);
         QTRY_COMPARE(w.size(), QSize(width, 520));
+        /* The track list's columns are resized by dragging: Title (3),
+         * Artist, Length; the tick, play button and number are not. */
+        QHeaderView *h = w.findChild<QTableWidget *>()->horizontalHeader();
+        for (int c : {3, 4, 5})
+            QCOMPARE(h->sectionResizeMode(c), QHeaderView::Interactive);
+        QCOMPARE(h->sectionResizeMode(0), QHeaderView::ResizeToContents);
+        QVERIFY(h->stretchLastSection());
+        h->resizeSection(3, 157);
         w.close();
     }
     QVERIFY(QFile::exists(ini));
@@ -946,6 +954,10 @@ void TestGui::windowState()
         QCOMPARE(drives->currentData().toString(), disc);
         w.show();
         QTRY_COMPARE(w.size(), QSize(qMax(700, w.minimumWidth()), 520));
+        /* As dragged, and still resizable. */
+        QHeaderView *h = w.findChild<QTableWidget *>()->horizontalHeader();
+        QCOMPARE(h->sectionSize(3), 157);
+        QCOMPARE(h->sectionResizeMode(3), QHeaderView::Interactive);
         w.close();
     }
     /* --no-config: nothing read, nothing written. */

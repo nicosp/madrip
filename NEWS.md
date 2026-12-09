@@ -54,6 +54,7 @@ Windows and macOS.
     several match, and opens the tray after each;
   - choosing a release, editing the tags, ticking all or some tracks,
     ripping, verifying and repairing;
+  - the track list's columns as wide as dragged, kept with the window;
   - playing a track before ripping it;
   - following a rip under its track list, as EAC's extraction dialog
     shows one, but in the window: the track, what it is doing (reading,

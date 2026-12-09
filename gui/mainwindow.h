@@ -150,6 +150,8 @@ private:
      * settings read (madrip.conf's place), or none with --no-config. */
     QString windowStatePath() const;
     void restoreWindowState();
+    void setColumnModes();
+    void sizeColumns();
     void saveWindowState();
     void clearDisc();
     void fillReleases();
@@ -237,6 +239,8 @@ private:
     int statusTrack_ = -1;         /* the track onStatus() told of last */
     QString lastRipDir_;           /* where Verify and Repair looked last */
     bool bulk_ = false;            /* Bulk Rip on */
+    bool columnsSized_ = false;    /* the track list's, by sizeColumns()
+                                      or the saved window state */
     bool bulkEject_ = true;        /* its tray opened after each disc */
     bool bulkRipping_ = false;     /* a disc of Bulk Rip's being ripped */
     bool reading_ = false;         /* a disc being read (readDisc()) */

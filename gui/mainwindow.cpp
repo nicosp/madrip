@@ -356,10 +356,7 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     table_->setSelectionMode(QAbstractItemView::NoSelection);
     table_->setEditTriggers(QAbstractItemView::DoubleClicked |
                             QAbstractItemView::EditKeyPressed);
-    QHeaderView *h = table_->horizontalHeader();
-    h->setSectionResizeMode(QHeaderView::ResizeToContents);
-    h->setSectionResizeMode(Title, QHeaderView::Stretch);
-    h->setSectionResizeMode(Artist, QHeaderView::Stretch);
+    setColumnModes();
     v->addWidget(table_);
     /* Over the empty list: what to do, or what is happening. */
     placeholder_ = new QLabel(table_->viewport());
@@ -882,6 +879,43 @@ QString MainWindow::windowStatePath() const
                          : dir + QStringLiteral("/window.ini");
 }
 
+/* The track list's columns: the tick, play button and number as wide as
+ * they need; the others as wide as dragged, the last one, Status, taking
+ * what is left. */
+void MainWindow::setColumnModes()
+{
+    QHeaderView *h = table_->horizontalHeader();
+    h->setStretchLastSection(true);
+    h->setMinimumSectionSize(24);
+    for (int c = 0; c < Columns; c++)
+        h->setSectionResizeMode(c, c == Rip || c == Play || c == Number
+                                       ? QHeaderView::ResizeToContents
+                                       : QHeaderView::Interactive);
+}
+
+/* The first disc's columns, where the window state had none: Length as
+ * wide as it needs, Title and Artist sharing what is left beside Status's
+ * share. */
+void MainWindow::sizeColumns()
+{
+    if (columnsSized_ || table_->rowCount() == 0)
+        return;
+    columnsSized_ = true;
+    table_->resizeColumnToContents(Length);
+    table_->resizeColumnToContents(Title);
+    table_->resizeColumnToContents(Artist);
+    QHeaderView *h = table_->horizontalHeader();
+    int fixed = 0;
+    for (int c : {int(Rip), int(Play), int(Number), int(Length)})
+        if (!table_->isColumnHidden(c))
+            fixed += h->sectionSize(c);
+    int status = h->fontMetrics().horizontalAdvance(tr("Reading again 100%")) +
+                 24;
+    int room = table_->viewport()->width() - fixed - status;
+    for (int c : {int(Title), int(Artist)})
+        h->resizeSection(c, qMax(h->sectionSize(c), room / 2));
+}
+
 void MainWindow::restoreWindowState()
 {
     QString path = windowStatePath();
@@ -891,8 +925,11 @@ void MainWindow::restoreWindowState()
     restoreGeometry(s.value(QStringLiteral("window/geometry")).toByteArray());
     restoreState(s.value(QStringLiteral("window/state")).toByteArray());
     split_->restoreState(s.value(QStringLiteral("window/split")).toByteArray());
-    table_->horizontalHeader()->restoreState(
+    columnsSized_ = table_->horizontalHeader()->restoreState(
         s.value(QStringLiteral("window/track-columns")).toByteArray());
+    /* The state has the columns' resize modes too: an older one's would
+     * not let them be resized. */
+    setColumnModes();
     lastDrive_ = s.value(QStringLiteral("disc/drive")).toString();
 }
 
@@ -1321,6 +1358,7 @@ void MainWindow::showTracks()
     }
     showPlaying();
     showTickHeader();
+    sizeColumns();
 }
 
 void MainWindow::setTicks(const std::function<bool(int row)> &tick)
