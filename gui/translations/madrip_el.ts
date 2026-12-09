@@ -1095,6 +1095,11 @@ Write over them? Or, for a rip that was stopped, keep the tracks whose files Acc
             <numerusform>, %n τομείς διαβάστηκαν ξανά ώσπου να συμφωνήσουν οι αναγνώσεις</numerusform>
         </translation>
     </message>
+    <message>
+        <location filename="../ripworker.cpp" line="176"/>
+        <source> (the first read %1 samples off)</source>
+        <translation type="unfinished"> (η πρώτη ανάγνωση μετατοπισμένη κατά %1 δείγματα)</translation>
+    </message>
     <message numerus="yes">
         <location filename="../ripworker.cpp" line="174"/>
         <location filename="../ripworker.cpp" line="184"/>

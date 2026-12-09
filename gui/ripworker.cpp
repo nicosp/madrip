@@ -173,6 +173,9 @@ void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
                                       "agreed",
                                       nullptr,
                                       t->sectors_differed);
+        if (t->first_read_shift)
+            r.status += RipWorker::tr(" (the first read %1 samples off)")
+                            .arg(QString::asprintf("%+d", t->first_read_shift));
         else
             r.status += RipWorker::tr(", read the same %n times", nullptr,
                                       t->agreeing);
