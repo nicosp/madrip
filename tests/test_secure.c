@@ -136,6 +136,80 @@ static void sectors(void)
 #define RE MADRIP_SECURE_REREAD
 #define PA MADRIP_SECURE_PARANOIA
 
+/* zlib's CRC-32, as checksum.c's madrip_crc32(), which secure.c uses. */
+uint32_t madrip_crc32(uint32_t crc, const void *data, size_t size);
+uint32_t madrip_crc32(uint32_t crc, const void *data, size_t size)
+{
+    const unsigned char *p = data;
+    crc = ~crc;
+    while (size--) {
+        crc ^= *p++;
+        for (int k = 0; k < 8; k++)
+            crc = crc & 1 ? (crc >> 1) ^ 0xEDB88320u : crc >> 1;
+    }
+    return ~crc;
+}
+
+enum { TRACK = 40, FRAMES = TRACK * 588 };
+
+/* A track's kept audio, as stereo frames: noise, or silence. */
+static uint32_t kept_audio[FRAMES + 2 * SECURE_SHIFT_RANGE];
+
+static bool kept_of(void *opaque, int64_t frame, int32_t frames, uint32_t *out)
+{
+    (void)opaque;
+    if (frame < 0 || frame + frames > FRAMES)
+        return false;
+    memcpy(out, kept_audio + frame, (size_t)frames * 4);
+    return true;
+}
+
+/* The track read first @shift samples off the kept audio (past its ends
+ * more of the same), or with every sector otherwise (@garbled), then
+ * twice as kept: the first read's shift as found. */
+static int32_t found_shift(int32_t shift, bool silent, bool garbled)
+{
+    uint32_t x = 12345;
+    static uint32_t around[FRAMES + 2 * SECURE_SHIFT_RANGE];
+    for (size_t i = 0; i < sizeof(around) / sizeof(around[0]); i++) {
+        x = x * 1103515245u + 12345u;
+        around[i] = silent ? 0 : x;
+    }
+    memcpy(kept_audio, around + SECURE_SHIFT_RANGE, FRAMES * 4);
+    secure_sectors *s = secure_sectors_new(TRACK, 2);
+    for (int32_t i = 0; i < TRACK; i++) {
+        uint32_t first[588];
+        memcpy(first, around + SECURE_SHIFT_RANGE + i * 588 + shift,
+               sizeof(first));
+        if (garbled)
+            first[i % 588] ^= 1;
+        uint32_t crc = madrip_crc32(0, first, sizeof(first));
+        uint32_t kept = madrip_crc32(0, kept_audio + i * 588, sizeof(first));
+        CHECK(secure_sectors_add(s, i, crc, false, NULL, false));
+        CHECK(secure_sectors_add(s, i, kept, false, NULL, true));
+        CHECK(secure_sectors_add(s, i, kept, false, NULL, false));
+    }
+    int32_t got = secure_first_read_shift(s, kept_of, NULL);
+    secure_sectors_free(s);
+    return got;
+}
+
+/* A first read all of it shifted is found so; not one otherwise. */
+static void first_read(void)
+{
+    CHECK(found_shift(6, false, false) == 6);
+    CHECK(found_shift(-300, false, false) == -300);
+    CHECK(found_shift(SECURE_SHIFT_RANGE, false, false) == SECURE_SHIFT_RANGE);
+    CHECK(found_shift(-SECURE_SHIFT_RANGE, false, false) ==
+          -SECURE_SHIFT_RANGE);
+    CHECK(found_shift(SECURE_SHIFT_RANGE + 1, false, false) == 0);
+    CHECK(found_shift(6, false, true) == 0);
+    /* Read alike: nothing differed. */
+    CHECK(found_shift(0, false, false) == 0);
+    /* Silence: every shift alike, so none says. */
+    CHECK(found_shift(6, true, false) == 0);
+}
+
 int main(void)
 {
     /* Passes: the defaults and the bounds. */
@@ -217,6 +291,7 @@ int main(void)
     CHECK(!secure_spacer(&toc, 1, 0, &start, &length) && length == 0);
 
     sectors();
+    first_read();
 
     if (failures)
         fprintf(stderr, "%d failed\n", failures);

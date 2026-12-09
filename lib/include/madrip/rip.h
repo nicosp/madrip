@@ -248,6 +248,12 @@ typedef struct madrip_rip_track {
      * rounds. */
     int32_t sectors_reread;
     int sector_rounds; /**< rounds of reading sectors again */
+    /** Its first read, whole, was the audio kept shifted by this many
+     * samples (its sample i the kept one's i + this), within 5 sectors
+     * either way: the drive lost its place, or framed the disc otherwise
+     * than when it seeks, as a CD-R's track joins may make it.  0 if it
+     * was not, or it is not known. */
+    int32_t first_read_shift;
     /** Sectors whose plain reads did not agree within the most reads
      * (twice the passes): read with paranoia, whose audio was kept. */
     int32_t sectors_paranoia;

@@ -178,6 +178,19 @@ read wrong its first two times and right after: its first and second
 reads differ, the third agrees with neither and keeps its audio, the
 fourth agrees with the third, and that value is written over the file.
 
+**A first read shifted.** When most of a track's sectors differ, madrip
+checks whether its first read was the audio kept, all of it, shifted:
+five of its sectors, spread over the track, each matching the kept audio
+at one shift only within 5 sectors less a sample, the same for all. The
+log then says so ("First read: +6 samples off the reads kept") rather
+than leaving it to look like a damaged disc. A drive that loses its place
+does it; so may a CD-R written track at a time, whose track joins a drive
+may frame otherwise when it reads across them than when it seeks: on one
+such disc an Optiarc AD-7740H's reads across a join came out 6 samples
+later than every read that sought there, from that join to the disc's
+end. The reads kept are the ones that agree, which are what seeking
+gives.
+
 **Spacing, and checking the cache.** Doing the reads after the whole
 disc, in rounds over all the tracks still to be read, puts the rest of
 the disc between two reads of a track. When less than a minute of audio

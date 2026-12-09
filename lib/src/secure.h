@@ -92,6 +92,27 @@ bool secure_sectors_wants(const secure_sectors *s, int32_t i, uint32_t crc);
 
 secure_sector_state secure_sectors_state(const secure_sectors *s, int32_t i);
 
+/* The CRC32 of sector @i's first read that counted (C2 did not flag
+ * it): false if it has none. */
+bool secure_sectors_first(const secure_sectors *s, int32_t i, uint32_t *crc);
+
+/* How far a read may be shifted and be found so: 5 sectors less a
+ * sample either way, as for other pressings (SHIFT_RANGE). */
+#define SECURE_SHIFT_RANGE 2939
+
+/* @frames of the kept audio from frame @frame of the track (from 0), as
+ * stereo frames' bytes, to @out; false if it cannot. */
+typedef bool (*secure_kept_fn)(void *opaque, int64_t frame, int32_t frames,
+                               uint32_t *out);
+
+/* Whether the track's first read was, all of it, the audio kept (its
+ * sectors as they settled, @kept's) shifted: most of its sectors read
+ * differently, and a few of those, spread over it, each match the kept
+ * audio at one shift only, the same, within SECURE_SHIFT_RANGE.  That
+ * shift (the first read's sample i the kept one's i + it), or 0. */
+int32_t secure_first_read_shift(const secure_sectors *s, secure_kept_fn kept,
+                                void *opaque);
+
 /* A settled sector's audio, where it is not the base's; else NULL. */
 const int16_t *secure_sectors_audio(const secure_sectors *s, int32_t i);
 

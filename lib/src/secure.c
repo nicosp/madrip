@@ -106,6 +106,9 @@ bool secure_spacer(const madrip_toc *toc, int n, int32_t since, int32_t *start,
 
 #include <madrip/core.h>
 
+/* checksum.c's (internal.h). */
+uint32_t madrip_crc32(uint32_t crc, const void *data, size_t size);
+
 /* A value a sector was read as: how many reads that count gave it,
  * whether the base did, and its audio (an index into the kept audio,
  * or -1). */
@@ -264,6 +267,18 @@ secure_sector_state secure_sectors_state(const secure_sectors *s, int32_t i)
                                   : SECTOR_SETTLED;
 }
 
+bool secure_sectors_first(const secure_sectors *s, int32_t i, uint32_t *crc)
+{
+    if (i < 0 || i >= s->count || s->sectors[i].first < 0)
+        return false;
+    /* Each new value goes first: the first read's is the last. */
+    int32_t v = s->sectors[i].first;
+    while (s->values[v].next >= 0)
+        v = s->values[v].next;
+    *crc = s->values[v].crc;
+    return true;
+}
+
 const int16_t *secure_sectors_audio(const secure_sectors *s, int32_t i)
 {
     if (i < 0 || i >= s->count || s->sectors[i].settled < 0)
@@ -304,4 +319,51 @@ size_t secure_sectors_ranges(const secure_sectors *s, secure_sector_state state,
         n++;
     }
     return n;
+}
+
+/* The shifts k (0 < |k| <= SECURE_SHIFT_RANGE) at which the kept audio
+ * gives sector @i's first read, its CRC32 @crc: how many, the last in
+ * *@k. */
+static int shifts_matching(const secure_sectors *s, secure_kept_fn kept,
+                           void *opaque, int32_t i, uint32_t crc, int32_t *k)
+{
+    enum { S = SECTOR_SAMPLES / 2, R = SECURE_SHIFT_RANGE, W = S + 2 * R };
+    int64_t first = (int64_t)i * S - R;
+    if (first < 0 || first + W > (int64_t)s->count * S)
+        return 0;
+    uint32_t *w = malloc(W * sizeof(*w));
+    if (!w)
+        return 0;
+    int found = 0;
+    if (kept(opaque, first, W, w))
+        for (int32_t j = 0; j <= 2 * R; j++)
+            if (j != R && madrip_crc32(0, w + j, MADRIP_SECTOR_BYTES) == crc) {
+                *k = j - R;
+                found++;
+            }
+    free(w);
+    return found;
+}
+
+int32_t secure_first_read_shift(const secure_sectors *s, secure_kept_fn kept,
+                                void *opaque)
+{
+    enum { PROBES = 5 };
+    if (s->differed < s->count / 2)
+        return 0;
+    int32_t shift = 0;
+    int agreed = 0;
+    for (int p = 1; p <= PROBES; p++) {
+        int32_t i = (int32_t)((int64_t)s->count * p / (PROBES + 1));
+        uint32_t crc;
+        int32_t k = 0;
+        if (!s->sectors[i].differed || !secure_sectors_first(s, i, &crc) ||
+            shifts_matching(s, kept, opaque, i, crc, &k) != 1)
+            continue;
+        if (agreed && k != shift)
+            return 0;
+        shift = k;
+        agreed++;
+    }
+    return agreed >= 2 ? shift : 0;
 }

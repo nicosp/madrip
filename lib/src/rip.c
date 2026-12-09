@@ -2620,6 +2620,18 @@ static secure_range *ranges_of(const secure_sectors *s,
 /* Sectors this close are read in one go: fewer seeks. */
 #define REREAD_GAP 64
 
+_Static_assert(SECURE_SHIFT_RANGE == SHIFT_RANGE, "shifts searched alike");
+
+/* secure_first_read_shift()'s window of the kept audio: from the base,
+ * the track's file. */
+static bool kept_frames(void *opaque, int64_t frame, int32_t frames,
+                        uint32_t *out)
+{
+    FILE *f = opaque;
+    return madrip_fseek64(f, frame * 4, SEEK_SET) == 0 &&
+           fread(out, 4, (size_t)frames, f) == (size_t)frames;
+}
+
 /* One round of re-read for track @d: its second read, whole, to its
  * file (the base); or its sectors whose reads have not agreed yet.
  * Once none is left, those that never agreed are read with paranoia,
@@ -2731,6 +2743,9 @@ static madrip_status reread_round(madrip_rip *r, struct ripped *d,
     if (st == MADRIP_OK && changed)
         st = rescan(r, n, t, &d->base, err);
     pub->sectors_differed = secure_sectors_differed(s);
+    if (st == MADRIP_OK)
+        pub->first_read_shift =
+            secure_first_read_shift(s, kept_frames, d->base.f);
     secure_sectors_free(s);
     d->sectors = NULL;
     *finished = st == MADRIP_OK;
@@ -2749,6 +2764,15 @@ static void reread_done(madrip_rip *r, struct ripped *d)
     if (!pub->sectors_differed)
         say(r, MADRIP_LOG_INFO, "track %d: read the same %d times (CRC32 %08X)",
             n, passes, d->base.sums.crc32);
+    else if (pub->first_read_shift)
+        say(r, pub->sectors_paranoia ? MADRIP_LOG_WARNING : MADRIP_LOG_INFO,
+            "track %d: its first read was %+d samples off the reads kept: "
+            "%d sectors read differently, %d read again, until %d reads "
+            "agreed%s (CRC32 %08X kept)",
+            n, pub->first_read_shift, pub->sectors_differed,
+            pub->sectors_reread, passes,
+            pub->sectors_paranoia ? ", but for those read once more" : "",
+            d->base.sums.crc32);
     else
         say(r, pub->sectors_paranoia ? MADRIP_LOG_WARNING : MADRIP_LOG_INFO,
             "track %d: %d sectors read differently: %d read again, until %d "
@@ -3516,6 +3540,13 @@ static void build_log(const madrip_rip *r, text *t)
                       d->sums->crc32,
                       d->sectors_paranoia ? ", or as their last read gave them"
                                           : "");
+            if (d->by_sectors && d->first_read_shift)
+                textf(t,
+                      "  First read:   %+d samples off the reads kept, all "
+                      "of it: the drive lost its place, or framed the disc "
+                      "otherwise than when it seeks (a CD-R's track joins "
+                      "may make it)\n",
+                      d->first_read_shift);
             if (d->by_sectors && d->sectors_paranoia)
                 textf(t,
                       "  Last read:    %d sectors, whose plain reads did not "

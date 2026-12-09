@@ -129,6 +129,11 @@ char *madrip_app_report_track(const madrip_rip_track *t, bool replaygain)
                 t->agreeing,
                 t->sectors_paranoia ? ", the rest by paranoia" : "",
                 t->sums->crc32);
+        if (t->by_sectors && t->first_read_shift)
+            add(&b,
+                "          The first read was %+d samples off the reads "
+                "kept, all of it\n",
+                t->first_read_shift);
         else
             add(&b, "\n          %d of %d the same%s\n", t->agreeing,
                 t->read_count,
