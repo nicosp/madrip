@@ -17,8 +17,10 @@ Windows and macOS.
   read offset corrected; read speed settable; disc images read as
   drives.
 - **Verifying:** AccurateRip and the CUETools database (CTDB), other
-  pressings' rips included; `madrip verify` checks a rip later from its
-  files, data tracks too (each sector's EDC, the log's CRC32).
+  pressings' rips included, the CTDB's confidence counting its rips at
+  every offset within 5 sectors, as CUETools does; `madrip verify`
+  checks a rip later from its files, data tracks too (each sector's EDC,
+  the log's CRC32).
 - **Testing:** `madrip rip --test`, and Test in the window, read and
   check a disc as a rip would, writing nothing; in the window, Rip then
   rips it without reading the disc again.

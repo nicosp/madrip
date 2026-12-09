@@ -6,7 +6,8 @@ built on, `libmadrip`.
 
 - **Exact reads.** It corrects the drive's read offset and checks every
   track against AccurateRip and the CUETools database (CTDB), other
-  pressings' rips included. A track the databases know is read plainly
+  pressings' rips included, the CTDB's rips at every offset counted as
+  CUETools counts them. A track the databases know is read plainly
   first, which is fast, and again only if they don't vouch for it or the
   drive's C2 pointers flag an error: after the whole disc, with
   libcdio-paranoia or, as EAC's Test & Copy, plainly until enough reads
