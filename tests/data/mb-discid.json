@@ -63,7 +63,7 @@
                            "sort-name": "Testers, The"}}
              ],
              "recording": {"id": "44444444-0000-4000-8000-000000000002",
-                           "title": "Second Track", "isrcs": []}},
+                           "title": "Second Track", "isrcs": ["GBAYE2600098"]}},
             {"id": "33333333-0000-4000-8000-000000000003", "position": 3,
              "number": "3", "title": "Third: Track?", "length": 9333,
              "recording": {"id": "44444444-0000-4000-8000-000000000003",

@@ -878,6 +878,7 @@ def main():
         '    PERFORMER "A. Singer feat. Ms. Guest"',
         '    ISRC GBAYE2600001',
         '    INDEX 01 00:00:00',
+        # Not MusicBrainz's ISRC for track 2: the disc has none.
         '  TRACK 02 AUDIO',
         '    TITLE "Second Track"',
         '    PERFORMER "The Testers"',

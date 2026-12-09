@@ -331,11 +331,10 @@ static void cue_track(madrip_strbuf *bp, const madrip_track *t,
         line(bp, "    ", "TITLE", v);
     if (tags && (v = madrip_tags_get(tags, "ARTIST")))
         line(bp, "    ", "PERFORMER", v);
-    const char *isrc = t->isrc[0] ? t->isrc
-                       : tags     ? madrip_tags_get(tags, "ISRC")
-                                  : NULL;
-    if (isrc && strlen(isrc) == 12)
-        madrip_strbuf_addf(bp, "    ISRC %s\r\n", isrc);
+    /* The disc's own ISRC alone: a cue sheet describes the disc, and
+     * the tags' (MusicBrainz's) may be another release's of the recording. */
+    if (strlen(t->isrc) == 12)
+        madrip_strbuf_addf(bp, "    ISRC %s\r\n", t->isrc);
     if (t->copy_permitted || pre || t->channels == 4)
         madrip_strbuf_addf(bp, "    FLAGS%s%s%s\r\n",
                            t->copy_permitted ? " DCP" : "",

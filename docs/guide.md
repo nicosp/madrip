@@ -390,7 +390,9 @@ artist% - %album%`), madrip writes for each format:
 - a cue sheet, when the whole disc was ripped, in the layout EAC calls
   "gaps appended" and players take for a rip of one file per track: each
   pregap at the end of the previous track's file (INDEX 00 in its FILE),
-  CATALOG, ISRC, FLAGS, PERFORMER and TITLE, REM GENRE, DATE and DISCID;
+  CATALOG, ISRC (the disc's own: MusicBrainz's, which may be another
+  release's of the recording, only in the tags), FLAGS, PERFORMER and
+  TITLE, REM GENRE, DATE and DISCID;
   UTF-8 without a byte order mark, lines ending in CR LF. The pregaps come
   from the Q sub-channel (raw P-W if the drive gives it, else formatted
   Q), or from a disc image's own cue sheet. So do index points after
@@ -401,7 +403,8 @@ artist% - %album%`), madrip writes for each format:
   early or late, which madrip says;
 - a log of what madrip did and found: the drive, the read offset and where
   it came from, paranoia, the disc's IDs, the release, the TOC with its
-  pregaps, then for each track its files, how the reading went (errors,
+  pregaps (track 1's with the two seconds before sector 0 that every disc
+  has, as EAC's, XLD's and CUERipper's logs count them), then for each track its files, how the reading went (errors,
   fixes, skipped sectors), CRC32, AccurateRip result and ReplayGain, and a
   summary. Its last line is a SHA-256 checksum of the rest, which `madrip
   check-log` checks: it shows any change to the log, though as madrip is

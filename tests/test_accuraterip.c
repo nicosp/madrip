@@ -433,7 +433,7 @@ static void test_rip_logs(void)
     const char *text =
         "madrip 0.1.0, rip log, 2026-11-30 18:06:59 UTC\n\n"
         "Track   Start  Length  Duration  Pregap    Type   ISRC\n"
-        "    1       0   13530  03:00.30  00:00.00  audio  \n"
+        "    1       0   13530  03:00.30  00:02.00  audio  \n"
         "    2   13530  229141  50:55.16  00:02.00  audio  \n"
         "    3  242671   12655  02:48.55  00:00.02  audio  GBARL9900128\n"
         "    4  266726   60648  13:28.48  ?         data   \n"
@@ -453,6 +453,8 @@ static void test_rip_logs(void)
     CHECK(log->size == sizeof(*log));
     CHECK(log->has_toc && log->toc.track_count == 4 &&
           log->toc.first_track == 1 && log->toc.leadout == 327374);
+    /* Track 1's counts the two seconds before sector 0. */
+    CHECK(log->toc.tracks[0].pregap == 0);
     CHECK(log->toc.tracks[1].pregap == 13530 - 150);
     CHECK(log->toc.tracks[2].start == 242671 &&
           log->toc.tracks[2].length == 12655 && log->toc.tracks[2].audio);

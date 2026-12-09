@@ -505,8 +505,10 @@ static int cmd_toc(const struct options *o)
         if (t->pregap < 0) {
             printf("  %-8s", "?");
         } else {
+            /* Track 1's with the two seconds before sector 0, as rip
+             * logs have it (EAC's, XLD's...). */
             printf("  ");
-            print_duration(t->start - t->pregap);
+            print_duration(t->start - t->pregap + (i == 0 ? 150 : 0));
         }
         printf("  %-5s  %-3s %-4s  %s\n", t->audio ? "audio" : "data",
                t->preemphasis ? "pre" : "-", t->copy_permitted ? "copy" : "-",

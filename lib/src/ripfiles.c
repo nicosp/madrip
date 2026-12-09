@@ -232,6 +232,11 @@ static void parse_madrip_log(char *text, madrip_rip_log *log)
             if (sscanf(line, "%d %d %d %15s %15s %7s", &n, &start, &length,
                        dur, pre, type) == 6) {
                 int32_t gap = duration(pre);
+                /* The first track's counts the two seconds before sector
+                 * 0 (logs before that did not: less than them is one). */
+                if (log->toc.track_count == 0 &&
+                    gap >= MADRIP_LEAD_IN_SECTORS)
+                    gap -= MADRIP_LEAD_IN_SECTORS;
                 if (!toc_add(&log->toc, n, start, length,
                              strcmp(type, "audio") == 0,
                              gap < 0 ? start : start - gap))

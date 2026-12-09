@@ -318,4 +318,9 @@ static inline bool tags_merge(madrip_tags *tags, const madrip_tags *src)
     return madrip_tags_merge(tags, src, NULL) == MADRIP_OK;
 }
 
+/* The two seconds before sector 0, which every disc has as track 1's
+ * pregap and no drive reads: counted in the first track's pregap where a
+ * log shows it, as EAC, XLD, CUERipper and cyanrip do. */
+#define MADRIP_LEAD_IN_SECTORS 150
+
 #endif

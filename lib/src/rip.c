@@ -3641,7 +3641,8 @@ static void build_log(const madrip_rip *r, text *t)
         if (k->pregap < 0)
             textf(t, "%-8s", "?");
         else
-            text_duration(t, k->start - k->pregap);
+            text_duration(t, k->start - k->pregap +
+                                 (i == 0 ? MADRIP_LEAD_IN_SECTORS : 0));
         textf(t, "  %-5s  %s\n", k->audio ? "audio" : "data", k->isrc);
     }
     textf(t, "Lead-out %6d\n", r->toc.leadout);
