@@ -10,7 +10,7 @@
 # libopusenc and WavPack are built here; libcdio and libcdio-paranoia are
 # the branches madrip's wraps follow, pinned:
 # their Meson builds, in the libcdio project's repositories, not yet in a
-# release (libcdio-C's main, libcdio-paranoia's meson-export-symbols).
+# release (libcdio-C's main, libcdio-paranoia's meson-build, #82).
 app-id: io.github.nicosp.madrip
 runtime: org.kde.Platform
 runtime-version: '6.10'
@@ -67,7 +67,7 @@ modules:
     sources:
       - type: git
         url: https://github.com/libcdio/libcdio-paranoia.git
-        commit: 50406059ae62408a165d10d0fa1aae038d8dc2c2
+        commit: 01fa84bb5df688aba0e09381c0afacbcb24da9b6
 
   - name: cjson
     buildsystem: cmake-ninja

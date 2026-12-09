@@ -27,8 +27,9 @@ The libcdio and libcdio-paranoia wraps pin commits with a Meson build,
 which neither project has released yet (so a build is the same whenever
 it is made): `main` in [libcdio-C](https://github.com/libcdio/libcdio-C)
 (Meson since [#138](https://github.com/libcdio/libcdio-C/pull/138)), and
-the `meson-export-symbols` branch in
-[libcdio-paranoia](https://github.com/libcdio/libcdio-paranoia). Both
+the `meson-build` branch in
+[libcdio-paranoia](https://github.com/libcdio/libcdio-paranoia) (proposed
+in [#82](https://github.com/libcdio/libcdio-paranoia/pull/82)). Both
 mark their exported symbols, so that MSVC can build them as DLLs.
 
 On Debian and Ubuntu:

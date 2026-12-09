@@ -1,9 +1,9 @@
-# libcdio-paranoia's meson-export-symbols branch (its Meson build and
-# exported symbols), pinned: a commit, so that a build is the same
+# libcdio-paranoia's meson-build branch, libcdio-paranoia#82 (its Meson
+# build and exported symbols), pinned: a commit, so that a build is the same
 # whenever it is made.  Update with the Flatpak's.
 [wrap-git]
 url = https://github.com/libcdio/libcdio-paranoia.git
-revision = 50406059ae62408a165d10d0fa1aae038d8dc2c2
+revision = 01fa84bb5df688aba0e09381c0afacbcb24da9b6
 depth = 1
 
 [provide]
