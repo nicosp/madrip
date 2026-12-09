@@ -153,7 +153,7 @@ uint32_t madrip_crc32(uint32_t crc, const void *data, size_t size)
 enum { TRACK = 40, FRAMES = TRACK * 588 };
 
 /* A track's kept audio, as stereo frames: noise, or silence. */
-static uint32_t kept_audio[FRAMES + 2 * SECURE_SHIFT_RANGE];
+static uint32_t kept_audio[FRAMES];
 
 static bool kept_of(void *opaque, int64_t frame, int32_t frames, uint32_t *out)
 {
@@ -169,18 +169,19 @@ static bool kept_of(void *opaque, int64_t frame, int32_t frames, uint32_t *out)
  * twice as kept: the first read's shift as found. */
 static int32_t found_shift(int32_t shift, bool silent, bool garbled)
 {
+    /* The track, with a shift past the range's worth either side. */
+    enum { MARGIN = SECURE_SHIFT_RANGE + 1 };
     uint32_t x = 12345;
-    static uint32_t around[FRAMES + 2 * SECURE_SHIFT_RANGE];
+    static uint32_t around[FRAMES + 2 * MARGIN];
     for (size_t i = 0; i < sizeof(around) / sizeof(around[0]); i++) {
         x = x * 1103515245u + 12345u;
         around[i] = silent ? 0 : x;
     }
-    memcpy(kept_audio, around + SECURE_SHIFT_RANGE, FRAMES * 4);
+    memcpy(kept_audio, around + MARGIN, FRAMES * 4);
     secure_sectors *s = secure_sectors_new(TRACK, 2);
     for (int32_t i = 0; i < TRACK; i++) {
         uint32_t first[588];
-        memcpy(first, around + SECURE_SHIFT_RANGE + i * 588 + shift,
-               sizeof(first));
+        memcpy(first, around + MARGIN + i * 588 + shift, sizeof(first));
         if (garbled)
             first[i % 588] ^= 1;
         uint32_t crc = madrip_crc32(0, first, sizeof(first));
