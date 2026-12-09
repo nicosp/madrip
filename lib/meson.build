@@ -44,6 +44,7 @@ sources = files(
   'src/picture.c',
   'src/pregap.c',
   'src/prov_cdtext.c',
+  'src/prov_ctdb.c',
   'src/prov_musicbrainz.c',
   'src/read.c',
   'src/replaygain.c',

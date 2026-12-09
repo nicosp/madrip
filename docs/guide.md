@@ -226,8 +226,13 @@ read error is, makes the track not exact.
 ## Metadata
 
 `madrip rip` looks the disc up with each provider in `-m` (default:
-`musicbrainz,cdtext`) and tags with the first release that matches the
-MusicBrainz disc ID exactly, or the disc's CD-Text. At a terminal, where
+`musicbrainz,cdtext,ctdb`) and tags with the first release that matches
+the MusicBrainz disc ID exactly, or the disc's CD-Text, or else one the
+CTDB has for the very TOC. The `ctdb` provider gives the Discogs and
+freedb releases the CUETools database has for the TOC, by how well they
+fit it, from the CTDB server the rip verifies with (`--ctdb-server`);
+MusicBrainz's are left to `musicbrainz` unless `-M ctdb:musicbrainz=true`.
+freedb's are as people typed them, so check them. At a terminal, where
 several releases are found, or one only by a close TOC, it lists them and
 asks which tags the disc (Enter takes the disc ID's, 0 none); `--release
 N` picks one without asking, as a script must, where releases found only

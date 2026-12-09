@@ -16,6 +16,7 @@
 static const madrip_provider_class *const providers[] = {
     &madrip_provider_musicbrainz,
     &madrip_provider_cdtext,
+    &madrip_provider_ctdb,
 };
 
 #define PROVIDER_COUNT (sizeof(providers) / sizeof(providers[0]))

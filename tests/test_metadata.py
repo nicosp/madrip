@@ -623,6 +623,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 parts[1] == 'parity':
             return self.reply(200, self.data[parts[0]][1],
                               'application/octet-stream')
+        # The CTDB's metadata, as it answers an extensive search.
+        if parts == ['ctdbmeta', 'lookup2.php']:
+            q = urllib.parse.parse_qs(url.query)
+            if q.get('metadata') != ['extensive'] or q.get('ctdb') != ['0']:
+                return self.reply(400, 'bad request', 'text/plain')
+            return self.reply(200, self.data['ctdbmeta'], 'application/xml')
         if parts == ['unknown-ctdb', 'lookup2.php']:
             return self.reply(404, 'Not Found', 'text/plain')
         if parts[:2] == ['shiftar', 'accuraterip']:
@@ -711,6 +717,8 @@ def main():
         disc = f.read()
         Handler.data = {'exact': exact, 'toc': toc, 'dbar': dbar(disc),
                         'bin': disc}
+    with open(os.path.join(data, 'ctdb-meta.xml'), 'rb') as f:
+        Handler.data['ctdbmeta'] = f.read()
 
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -733,6 +741,11 @@ def main():
         if '/accuraterip/' in path:
             continue
         assert agent == 'madrip-test/1.0', agent
+        if path.endswith('/lookup2.php'):
+            assert accept == 'application/xml', accept
+            q = urllib.parse.parse_qs(query)
+            assert q['toc'] == ['0:450:1500:2200'], q
+            continue
         assert accept == 'application/json', accept
         q = urllib.parse.parse_qs(query)
         assert q['fmt'] == ['json'], q
@@ -749,14 +762,19 @@ def main():
     os.makedirs(work)
     server_option = f'musicbrainz:server={base}/exact'
     p = subprocess.run([madrip, 'lookup', '-d', cue, '-M', server_option,
-                        '-M', 'musicbrainz:interval=0'],
+                        '-M', 'musicbrainz:interval=0',
+                        '-M', f'ctdb:server={base}/ctdbmeta'],
                        capture_output=True, text=True, encoding='utf-8')
     assert p.returncode == 0, p.stderr
     out = p.stdout
     assert 'MusicBrainz disc ID: KG.NY06lnFMeS7Ks1mw0UPzgJX4-' in out, out
-    assert '3 releases found' in out, out
+    # The default providers: MusicBrainz's, the CD-Text, then the CTDB's
+    # Discogs and freedb releases.
+    assert '6 releases found' in out, out
     assert '1. [musicbrainz, disc ID] The Testers & Ms. Guest' in out, out
     assert '3. [cdtext, disc ID] The Testers' in out, out
+    assert '4. [ctdb, disc ID] freedb: Testers \u2013 Test Disc' in out, out
+    assert '5. [ctdb, close TOC] Discogs 929815: The Testers' in out, out
     assert 'cdtoc/attach' not in out, out
     # A disc MusicBrainz does not know: its page adding it.
     p = subprocess.run([madrip, 'lookup', '-d', cue, '-m', 'musicbrainz',
@@ -788,8 +806,13 @@ def main():
     assert 'Verified: 3 of 3 tracks' in p.stderr, p.stderr
     assert 'CTDB: accurate' not in p.stderr, p.stderr
     asked = [r for r in Handler.requests if r[0] == '/ctdb/lookup2.php']
-    assert len(asked) == 1, asked
-    query = urllib.parse.parse_qs(asked[0][1])
+    # Once to verify; once for the ctdb provider's metadata, from the same
+    # server.
+    verify = [r for r in asked if 'metadata=none' in r[1]]
+    assert len(verify) == 1, asked
+    assert len([r for r in asked if 'metadata=extensive' in r[1]]) == 1, \
+        asked
+    query = urllib.parse.parse_qs(verify[0][1])
     assert {k: v[0] for k, v in query.items() if k != 'toc'} == {
         'version': '3', 'ctdb': '1', 'fuzzy': '0', 'metadata': 'none'}, query
     assert re.fullmatch(r'0(:\d+){3}', query['toc'][0]), query

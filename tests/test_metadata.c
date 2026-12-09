@@ -151,6 +151,9 @@ static void test_registry(void)
           madrip_provider_find("musicbrainz")->network);
     CHECK(madrip_provider_find("cdtext") &&
           !madrip_provider_find("cdtext")->network);
+    CHECK(madrip_provider_find("ctdb") &&
+          madrip_provider_find("ctdb")->network &&
+          !madrip_provider_find("ctdb")->search);
     CHECK(madrip_provider_find("nope") == NULL);
 
     madrip_provider *p;
@@ -405,6 +408,112 @@ static void test_musicbrainz(const madrip_toc *toc, const char *server)
     madrip_provider_free(p);
 }
 
+static madrip_provider *ctdb(const char *server, const char *path)
+{
+    madrip_error err;
+    char url[256];
+    snprintf(url, sizeof(url), "%s/%s", server, path);
+    madrip_provider *p = NULL;
+    CHECK_NEW(p, madrip_provider_new(ctx, "ctdb", &err), err);
+    if (p)
+        CHECK_OK(madrip_provider_set_option(p, "server", url, &err), err);
+    return p;
+}
+
+static void test_ctdb(const madrip_toc *toc, const char *server)
+{
+    madrip_error err;
+    madrip_releases *found = NULL;
+
+    /* Discogs's and freedb's, by relevance: freedb's disc under a second
+     * genre, the one with nothing to tag with and the source madrip does
+     * not know left out; MusicBrainz's, the musicbrainz provider's. */
+    madrip_provider *p = ctdb(server, "ctdbmeta");
+    CHECK_NEW(found, madrip_provider_lookup(p, NULL, toc, &err), err);
+    CHECK(madrip_releases_count(found) == 3);
+    const madrip_release *r = madrip_releases_at(found, 0);
+    if (r) {
+        CHECK(strcmp(madrip_release_provider(r), "ctdb") == 0);
+        CHECK(madrip_release_exact(r));
+        CHECK(strcmp(madrip_release_description(r),
+                     "freedb: Testers \xe2\x80\x93 Test Disc (2001, Misc)") ==
+              0);
+        const madrip_tags *a = madrip_release_album_tags(r);
+        CHECK(is(a, "ALBUMARTIST", "Testers") && is(a, "GENRE", "Misc"));
+        CHECK(is(madrip_release_track_tags(r, 3), "TITLE", "Three"));
+    }
+    r = madrip_releases_at(found, 1);
+    if (r) {
+        CHECK(!madrip_release_exact(r)); /* relevance 60 */
+        CHECK(strcmp(madrip_release_description(r),
+                     "Discogs 929815: The Testers \xe2\x80\x93 Test Disc & "
+                     "More (2001-03-04, GB, Test Tones, TT 1, 0123456789012, "
+                     "CD 1/2)") == 0);
+        const madrip_tags *a = madrip_release_album_tags(r);
+        CHECK(is(a, "DISCOGS_RELEASE_ID", "929815"));
+        CHECK(is(a, "ORIGINALYEAR", "1999") && is(a, "DISCTOTAL", "2"));
+        CHECK(is(a, "DISCSUBTITLE", "The First"));
+        CHECK(values(a, "LABEL") == 2 && values(a, "CATALOGNUMBER") == 2);
+        CHECK(madrip_tags_get(a, "MUSICBRAINZ_ALBUMID") == NULL);
+        const madrip_tags *t = madrip_release_track_tags(r, 1);
+        CHECK(is(t, "TITLE", "Caf\xc3\xa9 \xe2\x80\x99One\xe2\x80\x99"));
+        CHECK(is(t, "ARTIST", "The Testers") && is(t, "TRACKNUMBER", "1"));
+        CHECK(is(madrip_release_track_tags(r, 2), "ARTIST", "Ms. Guest"));
+        CHECK(is(madrip_release_track_tags(r, 3), "TITLE", "Three > Two"));
+    }
+    r = madrip_releases_at(found, 2);
+    if (r) {
+        CHECK(!madrip_release_exact(r)); /* no tracks */
+        CHECK(strcmp(madrip_release_description(r),
+                     "Discogs 44: Somebody \xe2\x80\x93 Few Tracks (2016, US, "
+                     "S-S Records, SS085)") == 0);
+        CHECK(is(madrip_release_album_tags(r), "ORIGINALYEAR", "1983"));
+        CHECK(madrip_release_track_tags(r, 1) == NULL);
+    }
+    madrip_releases_free(found);
+
+    /* MusicBrainz's too, when asked for: of relevance 100, after freedb's. */
+    madrip_provider *mb = ctdb(server, "ctdbmeta");
+    CHECK_OK(madrip_provider_set_option(mb, "musicbrainz", "true", &err), err);
+    CHECK_NEW(found, madrip_provider_lookup(mb, NULL, toc, &err), err);
+    CHECK(madrip_releases_count(found) == 4);
+    r = madrip_releases_at(found, 1);
+    if (r) {
+        CHECK(madrip_release_exact(r));
+        CHECK(is(madrip_release_album_tags(r), "MUSICBRAINZ_ALBUMID",
+                 "ca4b1392-c58f-43e2-996b-6f9fcbc6c1a5"));
+        CHECK(is(madrip_release_track_tags(r, 1), "TITLE",
+                 "One (MusicBrainz)"));
+    }
+    madrip_releases_free(found);
+    madrip_provider_free(mb);
+
+    /* Options. */
+    CHECK(madrip_provider_set_option(p, "server", "ftp://x", &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_provider_set_option(p, "discogs", "maybe", &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_provider_set_option(p, "colour", "red", &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK_OK(madrip_provider_set_option(p, "discogs", "false", &err), err);
+    CHECK_NEW(found, madrip_provider_lookup(p, NULL, toc, &err), err);
+    CHECK(madrip_releases_count(found) == 1); /* freedb's */
+    madrip_releases_free(found);
+    madrip_provider_free(p);
+
+    /* Unknown: nothing, and not an error. */
+    p = ctdb(server, "unknown-ctdb");
+    CHECK_NEW(found, madrip_provider_lookup(p, NULL, toc, &err), err);
+    CHECK(madrip_releases_count(found) == 0);
+    madrip_releases_free(found);
+    madrip_provider_free(p);
+
+    p = ctdb("http://127.0.0.1:9", "nothing-listens");
+    CHECK(!(found = madrip_provider_lookup(p, NULL, toc, &err)) &&
+          err.status == MADRIP_ERR_NETWORK);
+    madrip_provider_free(p);
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 4) {
@@ -431,6 +540,7 @@ int main(int argc, char **argv)
     test_cdtext(drive, &toc);
     if (strcmp(argv[3], "-") != 0) {
         test_musicbrainz(&toc, argv[3]);
+        test_ctdb(&toc, argv[3]);
         test_drive_offsets(argv[3]);
     }
 

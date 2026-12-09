@@ -12,6 +12,7 @@ Each parser has a fuzz target here, `fuzz_NAME.c`, for
 | `ctdb` | the CTDB's XML answers, entries' TOCs and syndromes |
 | `accuraterip` | AccurateRip's dBAR files |
 | `musicbrainz` | MusicBrainz's JSON answers |
+| `ctdbmeta` | the CTDB's metadata answers (XML): Discogs's and freedb's releases |
 | `template` | file name templates, formatted with some tags |
 | `config` | configuration files |
 | `iso` | ISO 9660 file systems, relocated as an Enhanced CD's are |

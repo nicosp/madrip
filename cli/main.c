@@ -245,7 +245,7 @@ static void usage(FILE *f)
         "                        an empty VALUE takes the tag out\n"
         "  -m, --metadata LIST   where to look the disc up, in order "
         "(default:\n"
-        "                        musicbrainz,cdtext), or none\n"
+        "                        musicbrainz,cdtext,ctdb), or none\n"
         "  -M, --metadata-option P:N=V  set provider P's option N to V, such\n"
         "                        as musicbrainz:server=https://...\n"
         "      --release N       use the Nth release lookup shows (default:\n"

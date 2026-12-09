@@ -42,6 +42,14 @@ typedef struct ctdb_entry {
     int32_t audio_sectors;
 } ctdb_entry;
 
+/* @needle in the @size bytes at @hay, or NULL. */
+const char *ctdb_find(const char *hay, size_t size, const char *needle);
+/* The value of attribute @name in an element's opening tag, from @p (past
+ * its name) to @end (its '>'), or NULL; its length in *len.  Entities are
+ * left as they are. */
+const char *ctdb_attribute(const char *p, const char *end, const char *name,
+                           size_t *len);
+
 const ctdb_entry *ctdb_entry_at(const madrip_ctdb *db, size_t i);
 
 /* madrip_ctdb_fetch(), with the CTDB's fuzzy lookup: entries of other

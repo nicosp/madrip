@@ -879,7 +879,7 @@ static const madrip_config_key schema[] = {
      "The cue sheet's and log's names, next to the first track."},
 
     {"metadata", "providers", MADRIP_CONFIG_PROVIDERS, NULL, 0, 0,
-     "musicbrainz,cdtext", "--metadata",
+     "musicbrainz,cdtext,ctdb", "--metadata",
      "Where to look the disc up, in order, or none."},
 
     {"verify", "methods", MADRIP_CONFIG_LIST, "accuraterip|ctdb", 0, 0,

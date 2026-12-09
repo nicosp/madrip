@@ -48,6 +48,7 @@ typedef struct madrip_provider_class {
 
 extern const madrip_provider_class madrip_provider_musicbrainz;
 extern const madrip_provider_class madrip_provider_cdtext;
+extern const madrip_provider_class madrip_provider_ctdb;
 
 /* Building releases. */
 madrip_releases *madrip_releases_new(void);
@@ -80,5 +81,12 @@ void madrip_strbuf_free(madrip_strbuf *b);
  * to @out, as a lookup does: for the fuzzer. */
 madrip_status musicbrainz_parse(const char *body, const madrip_lookup *l,
                                 madrip_releases *out, madrip_error *err);
+
+/* The CTDB's metadata answer (XML, @size bytes), the releases of the
+ * sources wanted (discogs, freedb, musicbrainz) to @out, as a lookup
+ * does: for the fuzzer. */
+madrip_status ctdb_meta_parse(const char *xml, size_t size,
+                              const bool sources[3], const madrip_lookup *l,
+                              madrip_releases *out, madrip_error *err);
 
 #endif

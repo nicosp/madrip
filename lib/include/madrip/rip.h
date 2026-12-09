@@ -474,7 +474,7 @@ typedef struct madrip_rip_options {
 
     /* Metadata. */
     /** Providers to ask, comma-separated, in order; "none"; NULL:
-     * "musicbrainz,cdtext". */
+     * "musicbrainz,cdtext,ctdb". */
     const char *providers;
     /** Leave out providers this build lacks instead of failing: for a
      * list nobody chose. */

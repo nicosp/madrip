@@ -51,7 +51,7 @@ static int hex_value(char c)
 }
 
 /* @p needle in the @p size bytes at @p hay (memmem is not standard C). */
-static const char *find(const char *hay, size_t size, const char *needle)
+const char *ctdb_find(const char *hay, size_t size, const char *needle)
 {
     size_t n = strlen(needle);
     for (size_t i = 0; n <= size && i <= size - n; i++)
@@ -123,8 +123,8 @@ void madrip_ctdb_track_window(const madrip_toc *toc, int number,
 
 /* The value of attribute @name in the element from @p to @end (its
  * opening tag), or NULL; its length in *len. */
-static const char *attribute(const char *p, const char *end,
-                             const char *name, size_t *len)
+const char *ctdb_attribute(const char *p, const char *end,
+                           const char *name, size_t *len)
 {
     size_t nl = strlen(name);
     while (p < end) {
@@ -247,11 +247,11 @@ static int32_t toc_audio_sectors(const char *s)
 static void parse_repair(const char *p, const char *end, ctdb_entry *e)
 {
     size_t len;
-    const char *v = attribute(p, end, "id", &len);
+    const char *v = ctdb_attribute(p, end, "id", &len);
     uint32_t n;
     if (parse_uint(v, len, &n))
         e->id = n;
-    v = attribute(p, end, "crc32", &len);
+    v = ctdb_attribute(p, end, "crc32", &len);
     if (v && len && len <= 8) {
         uint32_t crc = 0;
         size_t i = 0;
@@ -262,13 +262,13 @@ static void parse_repair(const char *p, const char *end, ctdb_entry *e)
             e->has_crc32 = true;
         }
     }
-    v = attribute(p, end, "stride", &len);
+    v = ctdb_attribute(p, end, "stride", &len);
     if (parse_uint(v, len, &n))
         e->stride = n;
-    v = attribute(p, end, "npar", &len);
+    v = ctdb_attribute(p, end, "npar", &len);
     if (parse_uint(v, len, &n))
         e->npar = n;
-    v = attribute(p, end, "syndrome", &len);
+    v = ctdb_attribute(p, end, "syndrome", &len);
     unsigned char b[2 * CTDB_MAX_NPAR];
     long got = v ? base64(v, len, b, sizeof(b)) : -1;
     if (got > 0 && got % 2 == 0) {
@@ -276,12 +276,12 @@ static void parse_repair(const char *p, const char *end, ctdb_entry *e)
         for (int i = 0; i < e->syndromes; i++)
             e->syndrome[i] = (uint16_t)(b[2 * i] | b[2 * i + 1] << 8);
     }
-    v = attribute(p, end, "hasparity", &len);
+    v = ctdb_attribute(p, end, "hasparity", &len);
     if (v && len && len < sizeof(e->parity_url)) {
         memcpy(e->parity_url, v, len);
         e->parity_url[len] = 0;
     }
-    v = attribute(p, end, "toc", &len);
+    v = ctdb_attribute(p, end, "toc", &len);
     if (v && len && len < sizeof(e->toc)) {
         memcpy(e->toc, v, len);
         e->toc[len] = 0;
@@ -294,7 +294,7 @@ static bool parse_entry(const char *p, const char *end, ctdb_entry *e)
     size_t len;
     memset(e, 0, sizeof(*e));
     parse_repair(p, end, e);
-    const char *v = attribute(p, end, "confidence", &len);
+    const char *v = ctdb_attribute(p, end, "confidence", &len);
     if (!v || !len || len > 9)
         return false;
     for (size_t i = 0; i < len; i++) {
@@ -302,7 +302,7 @@ static bool parse_entry(const char *p, const char *end, ctdb_entry *e)
             return false;
         e->confidence = e->confidence * 10 + (v[i] - '0');
     }
-    v = attribute(p, end, "trackcrcs", &len);
+    v = ctdb_attribute(p, end, "trackcrcs", &len);
     if (!v)
         return false;
     const char *ve = v + len;
@@ -333,7 +333,7 @@ madrip_ctdb *madrip_ctdb_parse(const char *xml, size_t size, madrip_error *err)
         return NULL;
     }
     const char *end = xml + size;
-    const char *root = find(xml, size, "<ctdb");
+    const char *root = ctdb_find(xml, size, "<ctdb");
     if (!root) {
         madrip_set_error(err, MADRIP_ERR_PARSE,
                          "CTDB: the answer is not its XML");
@@ -346,7 +346,7 @@ madrip_ctdb *madrip_ctdb_parse(const char *xml, size_t size, madrip_error *err)
     }
     const char *p = root;
     for (;;) {
-        const char *tag = find(p, (size_t)(end - p), "<entry");
+        const char *tag = ctdb_find(p, (size_t)(end - p), "<entry");
         if (!tag)
             break;
         p = tag + 6;

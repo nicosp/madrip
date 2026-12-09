@@ -33,7 +33,8 @@ Windows and macOS.
   encoder and decoder, Apple's and FFmpeg's files read too), WavPack, WAV (tags after the
   samples if asked, `wav:tags=true`), AIFF (tagged with ID3v2) and raw
   PCM, several at once; ReplayGain 2.0; tags as MusicBrainz Picard writes them, from
-  MusicBrainz or CD-Text; cover art from the Cover Art Archive; file
+  MusicBrainz, CD-Text, or the Discogs and freedb releases the CTDB has
+  for the TOC; cover art from the Cover Art Archive; file
   names from templates.
 - **The whole disc:** a cue sheet with the pregaps and index points
   (INDEX 02 to 99, from the Q sub-channel), hidden tracks before

@@ -25,7 +25,7 @@ fuzz_targets = {
   'config': madrip_app_dep,
 }
 if curl_dep.found()
-  fuzz_targets += {'musicbrainz': fuzz_lib}
+  fuzz_targets += {'musicbrainz': fuzz_lib, 'ctdbmeta': fuzz_lib}
 endif
 
 foreach name, dep : fuzz_targets

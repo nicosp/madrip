@@ -920,6 +920,9 @@ const madrip_release *madrip_rip_release_at(const madrip_rip *r,
     return NULL;
 }
 
+/* The metadata providers asked when the options name none. */
+#define DEFAULT_PROVIDERS "musicbrainz,cdtext,ctdb"
+
 /* A provider named in the options' list, set up as for a lookup; NULL,
  * why in @err (which must not be NULL), if not. */
 static madrip_status set_provider_option(void *provider, const char *key,
@@ -934,6 +937,15 @@ static madrip_provider *provider_for(madrip_rip *r, const char *name,
     madrip_provider *provider = madrip_provider_new(r->ctx, name, err);
     if (!provider)
         return NULL;
+    /* The CTDB's metadata from the server the rip verifies with, unless
+     * its own option says otherwise. */
+    if (strcmp(name, "ctdb") == 0 && r->o.ctdb_server &&
+        *r->o.ctdb_server &&
+        madrip_provider_set_option(provider, "server", r->o.ctdb_server,
+                                   err) != MADRIP_OK) {
+        madrip_provider_free(provider);
+        return NULL;
+    }
     if (named_apply(r->o.provider_options, name, set_provider_option, provider,
                     "provider_options", err) != MADRIP_OK) {
         madrip_provider_free(provider);
@@ -958,7 +970,7 @@ static madrip_status rip_search_in(madrip_rip *r, const char *artist,
     if (check_cancel(r, err) != MADRIP_OK)
         return MADRIP_ERR_CANCELLED;
     /* The first provider of the list that can search, and is built. */
-    const char *list = r->o.providers ? r->o.providers : "musicbrainz,cdtext";
+    const char *list = r->o.providers ? r->o.providers : DEFAULT_PROVIDERS;
     char name[32] = "";
     for (const char *p = list; p && !name[0];) {
         const char *end = strchr(p, ',');
@@ -1027,7 +1039,7 @@ static madrip_status rip_lookup_in(madrip_rip *r, madrip_error *err)
     r->musicbrainz_url[0] = '\0';
     bool musicbrainz_unknown = false;
 
-    const char *list = r->o.providers ? r->o.providers : "musicbrainz,cdtext";
+    const char *list = r->o.providers ? r->o.providers : DEFAULT_PROVIDERS;
     if (strcmp(list, "none") == 0) {
         madrip_clear_error(err);
         return MADRIP_OK;

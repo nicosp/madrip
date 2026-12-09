@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ctdb xmlns="http://db.cuetools.net/ns/mmd-1.0#" xmlns:ext="http://db.cuetools.net/ns/ext-1.0#">
+ <entry />
+ <metadata album="Test Disc" artist="The Testers" disccount="1" discnumber="1" id="ca4b1392-c58f-43e2-996b-6f9fcbc6c1a5" infourl="https://example.invalid/" source="musicbrainz" year="2001">
+  <track artist="The Testers" name="One (MusicBrainz)" />
+  <track artist="The Testers" name="Two" />
+  <track artist="The Testers" name="Three" />
+  <coverart primary="1" uri="http://example.invalid/front.jpg" uri150="http://example.invalid/front-250.jpg" />
+ </metadata>
+ <metadata album="Few Tracks" artist="Somebody" id="44" relevance="12" source="discogs" year="1983">
+  <extra>
+</extra>
+  <label catno="SS085" name="S-S Records" />
+  <release country="US" date="2016" />
+ </metadata>
+ <metadata album="Test Disc &amp; More" artist="The Testers" barcode="0123456789012" disccount="2" discnumber="1" discname="The First" id="929815" relevance="60" source="discogs" year="1999">
+  <extra>notes with a &lt;track name="x"/&gt; in them</extra>
+  <track name="Caf&#233; &#x2019;One&#8217;" />
+  <track artist="Ms. Guest" name="Two" />
+  <track name="Three &gt; Two" />
+  <label catno="TT 1" name="Test Tones" />
+  <label catno="TT-1" name="Other Label" />
+  <release country="GB" date="2001-03-04" />
+  <release country="US" date="2002" />
+ </metadata>
+ <metadata album="Test Disc" artist="Testers" genre="Misc" id="misc/1a02f203" relevance="100" source="freedb" year="2001">
+  <track artist="Testers" name="One" />
+  <track artist="Testers" name="Two" />
+  <track artist="Testers" name="Three" />
+ </metadata>
+ <metadata album="Test Disc" artist="Testers" genre="Misc" id="rock/1a02f203" relevance="100" source="freedb" year="2001">
+  <track artist="Testers" name="One" />
+  <track artist="Testers" name="Two" />
+  <track artist="Testers" name="Three" />
+ </metadata>
+ <metadata id="data/1a02f203" relevance="90" source="freedb" />
+ <metadata album="Elsewhere" artist="X" id="9" relevance="100" source="amazon" />
+</ctdb>
