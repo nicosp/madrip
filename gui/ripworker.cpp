@@ -217,6 +217,15 @@ void RipWorker::onTrackDone(void *opaque, const madrip_rip_track *t)
     emit self->trackDone(r);
 }
 
+static QList<QPair<QString, QString>> allTags(const madrip_tags *t)
+{
+    QList<QPair<QString, QString>> all;
+    const char *key, *value;
+    for (size_t i = 0; t && madrip_tags_at(t, i, &key, &value); i++)
+        all.append({QString::fromUtf8(key), QString::fromUtf8(value)});
+    return all;
+}
+
 static ReleaseInfo describe(const madrip_release *rel)
 {
     ReleaseInfo info;
@@ -230,10 +239,14 @@ static ReleaseInfo describe(const madrip_release *rel)
         info.artist = tag(album, "ARTIST");
     info.date = tag(album, "DATE");
     info.genre = tags(album, "GENRE");
-    for (int n = 1; n <= MADRIP_MAX_TRACKS; n++) {
+    info.albumTags = allTags(album);
+    for (int n = 0; n <= MADRIP_MAX_TRACKS; n++) {
         const madrip_tags *t = madrip_release_track_tags(rel, n);
-        if (t)
+        if (!t)
+            continue;
+        if (n > 0)
             info.tracks.insert(n, {tag(t, "TITLE"), tag(t, "ARTIST")});
+        info.trackTags.insert(n, allTags(t));
     }
     return info;
 }
@@ -420,17 +433,15 @@ void RipWorker::choose(int index)
 }
 
 /* @edits as madrip_tags (NULL for none). */
-static madrip_tags *to_tags(const QMap<QString, QString> &edits)
+static madrip_tags *to_tags(const QMap<QString, QStringList> &edits)
 {
     if (edits.isEmpty())
         return nullptr;
     madrip_tags *t = madrip_tags_new();
     for (auto i = edits.constBegin(); t && i != edits.constEnd(); ++i) {
         QByteArray k = i.key().toUtf8();
-        /* Several genres: "; " between them. */
-        QStringList values = i.key() == QLatin1String("GENRE")
-                                 ? i.value().split(QLatin1Char(';'))
-                                 : QStringList{i.value()};
+        const QStringList values =
+            i.value().isEmpty() ? QStringList{QString()} : i.value();
         bool first = true;
         for (const QString &value : values) {
             QByteArray v = value.trimmed().toUtf8();

@@ -305,7 +305,11 @@ it moved; raw keeps the sectors as on the disc.
 The release's tags can be changed before the rip. In the window, the
 album's fields (album artist, album, date, genre) are above the tracks,
 and a track's title and artist change with a double-click; choosing a
-release fills them again. On the command line, `-T KEY=VALUE` tags every
+release fills them again. **Tags…** beside them (or **Edit Tags…** in the
+menu, Ctrl+T, or in the track list's own menu for one track) shows every
+tag of the album and of each track, as the release gives them with what
+was typed over them, to change, add (a key twice for several values) or
+take out; the album's go to every track, a track's over them. On the command line, `-T KEY=VALUE` tags every
 track and `--track-tag N:KEY=VALUE` one track; an empty value takes the
 tag out. The names, the cue sheet and the log take the tags as edited.
 

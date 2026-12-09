@@ -45,6 +45,7 @@
 #include "ripworker.h"
 #include "translations.h"
 #include "settingsdialog.h"
+#include "tagdialog.h"
 #include "theme.h"
 
 static QString image;
@@ -64,6 +65,7 @@ private slots:
     void about();
     void hiddenTrack();
     void editMetadata();
+    void tagDialog();
     void dataTrack();
     void windowState();
     void coverPreview();
@@ -861,6 +863,128 @@ void TestGui::editMetadata()
     QVERIFY2(sheet.contains("REM GENRE \"hip hop\"") &&
                  sheet.contains("REM DATE 2001\r\n"),
              sheet.left(200).constData());
+}
+
+/* The tags dialog: every tag of the album's and the tracks', changed,
+ * added and taken out; the title it changes in the track list too. */
+void TestGui::tagDialog()
+{
+    QDir(QStringLiteral("gui-work/tagged")).removeRecursively();
+    QString conf = QStringLiteral("gui-work/tags.conf");
+    writeFile(conf, "[output]\nformat = flac\ndirectory = gui-work/tagged\n"
+                    "naming = %tracknumber%\n"
+                    "[metadata]\nproviders = cdtext\n"
+                    "[verify]\nmethods = none\n");
+    MainWindow w(conf);
+    auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
+    auto *table = w.findChild<QTableWidget *>(QStringLiteral("tracks"));
+    auto *read = w.findChild<QAction *>(QStringLiteral("read"));
+    auto *rip = w.findChild<QAction *>(QStringLiteral("rip"));
+    auto *tags = w.findChild<QAction *>(QStringLiteral("tags"));
+    QVERIFY(tags && !tags->isEnabled()); /* no disc yet */
+    QCOMPARE(tags->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_T));
+    drives->addItem(QStringLiteral("disc.cue"), image);
+    drives->setCurrentIndex(drives->count() - 1);
+    read->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
+    QVERIFY(tags->isEnabled());
+
+    /* The page's rows: KEY=value, in order. */
+    auto rows = [](QTableWidget *t) {
+        QStringList out;
+        for (int r = 0; r < t->rowCount(); r++)
+            out << t->item(r, 0)->text() + QLatin1Char('=') +
+                       t->item(r, 1)->text();
+        return out;
+    };
+    auto setRow = [](QTableWidget *t, const QString &key,
+                     const QString &value) {
+        for (int r = 0; r < t->rowCount(); r++)
+            if (t->item(r, 0)->text() == key) {
+                t->item(r, 1)->setText(value);
+                return;
+            }
+        int r = t->rowCount();
+        t->insertRow(r);
+        t->setItem(r, 0, new QTableWidgetItem(key));
+        t->setItem(r, 1, new QTableWidgetItem(value));
+    };
+    auto inDialog = [](const std::function<void(TagDialog *)> &f) {
+        QTimer::singleShot(0, qApp, [f] {
+            auto *d = qobject_cast<TagDialog *>(
+                QApplication::activeModalWidget());
+            QVERIFY(d);
+            f(d);
+        });
+    };
+
+    bool done = false;
+    inDialog([&](TagDialog *d) {
+        auto *page = d->findChild<QComboBox *>(QStringLiteral("tagPage"));
+        auto *t = d->findChild<QTableWidget *>(QStringLiteral("tagTable"));
+        auto *problem = d->findChild<QLabel *>(QStringLiteral("tagProblem"));
+        auto *ok = d->findChild<QDialogButtonBox *>()->button(
+            QDialogButtonBox::Ok);
+        /* The album and the three tracks; the album's first. */
+        QCOMPARE(page->count(), 4);
+        QCOMPARE(page->currentIndex(), 0);
+        QVERIFY2(rows(t).contains(QStringLiteral("ALBUM=Noise Café")),
+                 qPrintable(rows(t).join(QLatin1Char('\n'))));
+        setRow(t, QStringLiteral("LABEL"), QStringLiteral("Test Label"));
+        setRow(t, QStringLiteral("GENRE"), QStringLiteral("nonsense"));
+        /* Track 1: its songwriter, from the CD-Text, taken out. */
+        page->setCurrentIndex(1);
+        QVERIFY2(rows(t).contains(QStringLiteral("LYRICIST=W. Riter")),
+                 qPrintable(rows(t).join(QLatin1Char('\n'))));
+        setRow(t, QStringLiteral("TITLE"), QStringLiteral("Dialog One"));
+        setRow(t, QStringLiteral("LYRICIST"), QString());
+        page->setCurrentIndex(2);
+        setRow(t, QStringLiteral("comment"), QStringLiteral("hello"));
+        /* A genre MusicBrainz would not take: not accepted, and where. */
+        ok->click();
+        QVERIFY(d->isVisible());
+        QVERIFY(!problem->isHidden());
+        QVERIFY(problem->text().startsWith(QStringLiteral("GENRE")));
+        QCOMPARE(page->currentIndex(), 0);
+        setRow(t, QStringLiteral("GENRE"), QStringLiteral("jazz"));
+        ok->click();
+        done = true;
+    });
+    tags->trigger();
+    QVERIFY(done);
+    /* The fields' own tags in the fields. */
+    QCOMPARE(table->item(0, 3)->text(), QStringLiteral("Dialog One"));
+    QCOMPARE(w.findChild<QLineEdit *>(QStringLiteral("genre"))->text(),
+             QStringLiteral("jazz"));
+
+    /* Again: as left, track 2's shown from the list's menu would be. */
+    done = false;
+    inDialog([&](TagDialog *d) {
+        auto *page = d->findChild<QComboBox *>(QStringLiteral("tagPage"));
+        auto *t = d->findChild<QTableWidget *>(QStringLiteral("tagTable"));
+        QVERIFY(rows(t).contains(QStringLiteral("LABEL=Test Label")));
+        page->setCurrentIndex(1);
+        QVERIFY(rows(t).contains(QStringLiteral("TITLE=Dialog One")));
+        QVERIFY(!rows(t).join(QLatin1Char('\n')).contains(
+            QStringLiteral("LYRICIST")));
+        page->setCurrentIndex(2);
+        QVERIFY(rows(t).contains(QStringLiteral("COMMENT=hello")));
+        d->reject();
+        done = true;
+    });
+    tags->trigger();
+    QVERIFY(done);
+
+    rip->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
+    QByteArray one = readFile(QStringLiteral("gui-work/tagged/01.flac"));
+    QByteArray two = readFile(QStringLiteral("gui-work/tagged/02.flac"));
+    QVERIFY(one.contains("TITLE=Dialog One"));
+    QVERIFY(one.contains("LABEL=Test Label") &&
+            two.contains("LABEL=Test Label"));
+    QVERIFY(one.contains("GENRE=jazz"));
+    QVERIFY(!one.contains("LYRICIST="));
+    QVERIFY(two.contains("COMMENT=hello") && !one.contains("COMMENT=hello"));
 }
 
 /* An Enhanced CD's data track, kept as an ISO when the settings say so. */

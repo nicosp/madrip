@@ -186,6 +186,8 @@ private:
     void showBulk();
     void ejectDevice(const QString &device);
     TagEdits edits() const;
+    /* The tags dialog, at the album's (-1) or a row's track. */
+    void editTags(int row);
     /* Why a value of the album's is not one MusicBrainz takes; marks it. */
     QString checkAlbum();
 
@@ -220,10 +222,13 @@ private:
     QPlainTextEdit *log_;
     QAction *openAct_, *readAct_, *ripAct_, *stopAct_,
         *ejectAct_, *verifyAct_, *repairAct_, *settingsAct_, *aboutAct_,
-        *quitAct_, *bulkAct_, *testAct_;
+        *quitAct_, *bulkAct_, *testAct_, *tagsAct_;
     QSplitter *split_ = nullptr;
     QLabel *cover_ = nullptr;      /* the release's front cover, small */
     QToolButton *search_ = nullptr;
+    /* Edited in the tags dialog, over the release's: the tags the album's
+     * fields and the track list do not show (which keep their own). */
+    TagEdits moreEdits_;
     QToolButton *addToMusicBrainz_ = nullptr;
     Player *player_ = nullptr;     /* a track played before ripping */
     QLabel *placeholder_ = nullptr; /* over the track list while empty */

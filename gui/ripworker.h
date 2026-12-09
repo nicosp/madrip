@@ -43,6 +43,10 @@ struct ReleaseInfo {
     QString album, artist, date, genre;
     bool searched = false; /* found by a search, not the lookup */
     QMap<int, QPair<QString, QString>> tracks; /* title, artist */
+    /* Every tag, in order, a key once for each of its values: the
+     * album's, and each track's (by number). */
+    QList<QPair<QString, QString>> albumTags;
+    QMap<int, QList<QPair<QString, QString>>> trackTags;
 };
 
 struct DiscInfo {
@@ -63,11 +67,11 @@ struct TrackResult {
     QStringList paths;
 };
 
-/* Tags edited by hand: KEY to its value, "" to take it out; for the album,
- * and by track number. */
+/* Tags edited by hand: KEY to its values, {""} to take it out; for the
+ * album, and by track number. */
 struct TagEdits {
-    QMap<QString, QString> album;
-    QMap<int, QMap<QString, QString>> tracks;
+    QMap<QString, QStringList> album;
+    QMap<int, QMap<QString, QStringList>> tracks;
 };
 
 Q_DECLARE_METATYPE(DiscInfo)

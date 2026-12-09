@@ -8,6 +8,7 @@
 #include "aboutdialog.h"
 #include "player.h"
 #include "settingsdialog.h"
+#include "tagdialog.h"
 #include "theme.h"
 #include "icons.h"
 
@@ -161,6 +162,12 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
                             "AccurateRip and the CTDB, as a rip would, "
                             "writing nothing"));
     testAct_->setObjectName(QStringLiteral("test"));
+    tagsAct_ = menu->addAction(tr("Edit Tags…"), this,
+                               [this] { editTags(-1); });
+    tagsAct_->setToolTip(tr("Every tag of the album and its tracks, to read "
+                            "and to change"));
+    tagsAct_->setObjectName(QStringLiteral("tags"));
+    tagsAct_->setEnabled(false);
     menu->addSeparator();
     verifyAct_ = menu->addAction(tr("Verify…"), this, &MainWindow::askVerify);
     verifyAct_->setToolTip(tr("Check a finished rip, from its cue sheet's "
@@ -225,7 +232,7 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     quitAct_->setMenuRole(QAction::QuitRole);
 #ifdef Q_OS_MACOS
     QMenu *file = menuBar()->addMenu(tr("File"));
-    file->addActions({bulkAct_, testAct_, verifyAct_, repairAct_, settingsAct_,
+    file->addActions({bulkAct_, testAct_, tagsAct_, verifyAct_, repairAct_, settingsAct_,
                       aboutAct_, quitAct_});
 #endif
 
@@ -241,6 +248,7 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
         {ripAct_, QKeySequence(Qt::CTRL | Qt::Key_Return)},
         {stopAct_, QKeySequence(Qt::Key_Escape)},
         {ejectAct_, QKeySequence(Qt::CTRL | Qt::Key_E)},
+        {tagsAct_, QKeySequence(Qt::CTRL | Qt::Key_T)},
         {settingsAct_, QKeySequence(QKeySequence::Preferences).isEmpty()
                            ? QKeySequence(Qt::CTRL | Qt::Key_Comma)
                            : QKeySequence(QKeySequence::Preferences)},
@@ -324,6 +332,12 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
         f.edit->setEnabled(false);
         albumRow->addWidget(f.edit, f.stretch);
     }
+    /* Every tag, beyond these. */
+    auto *tagsButton = new QToolButton;
+    tagsButton->setObjectName(QStringLiteral("tagsButton"));
+    tagsButton->setDefaultAction(tagsAct_);
+    tagsButton->setText(tr("Tags…"));
+    albumRow->addWidget(tagsButton);
     headText->addLayout(albumRow);
     auto *head = new QHBoxLayout;
     head->addWidget(cover_);
@@ -460,6 +474,15 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
                                    [this, row] {
                                        setTicks([row](int r) { return r == row; });
                                    });
+                }
+                if (canRip_) {
+                    ticks.addSeparator();
+                    bool audio = row >= 0 && disc_.tracks[row].audio;
+                    ticks.addAction(
+                        audio ? tr("Edit Tags of Track %1…")
+                                    .arg(disc_.tracks[row].number)
+                              : tr("Edit Tags…"),
+                        this, [this, row, audio] { editTags(audio ? row : -1); });
                 }
                 ticks.exec(table_->viewport()->mapToGlobal(at));
             });
@@ -996,6 +1019,7 @@ void MainWindow::setBusy(bool busy)
     search_->setEnabled(!busy && canRip_);
     ripAct_->setEnabled(!busy && canRip_);
     testAct_->setEnabled(!busy && canRip_ && !bulk_);
+    tagsAct_->setEnabled(!busy && canRip_);
     stopAct_->setEnabled(busy);
     /* The track list stays enabled, to scroll and read while it rips,
        but nothing in it changes: no ticking, no editing. */
@@ -1283,6 +1307,7 @@ void MainWindow::showTracks()
         a.first->setText(a.second);
         a.first->setProperty("original", a.second);
     }
+    moreEdits_ = TagEdits(); /* the release's tags again, as above */
     player_->stopAndWait();
     table_->setRowCount(static_cast<int>(disc_.tracks.size()));
     placeholder_->setVisible(table_->rowCount() == 0);
@@ -1485,7 +1510,7 @@ QString MainWindow::checkAlbum()
 /* What was typed over the release's tags: only what changed. */
 TagEdits MainWindow::edits() const
 {
-    TagEdits e;
+    TagEdits e = moreEdits_;
     const QPair<QLineEdit *, const char *> album[] = {
         {albumArtist_, "ALBUMARTIST"},
         {albumTitle_, "ALBUM"},
@@ -1494,8 +1519,17 @@ TagEdits MainWindow::edits() const
     };
     for (const auto &a : album) {
         QString now = a.first->text().trimmed();
-        if (now != a.first->property("original").toString())
-            e.album.insert(QString::fromLatin1(a.second), now);
+        if (now == a.first->property("original").toString())
+            continue;
+        /* Several genres: "; " between them. */
+        QStringList values;
+        for (const QString &v : a.first == genre_
+                                    ? now.split(QLatin1Char(';'))
+                                    : QStringList{now})
+            if (!v.trimmed().isEmpty())
+                values << v.trimmed();
+        e.album.insert(QString::fromLatin1(a.second),
+                       values.isEmpty() ? QStringList{QString()} : values);
     }
     for (int row = 0; row < table_->rowCount(); row++) {
         for (auto [column, key] : {std::pair{int(Title), "TITLE"},
@@ -1506,10 +1540,171 @@ TagEdits MainWindow::edits() const
             QString now = item->text().trimmed();
             if (now != item->data(Qt::UserRole).toString())
                 e.tracks[disc_.tracks[row].number].insert(
-                    QString::fromLatin1(key), now);
+                    QString::fromLatin1(key), QStringList{now});
         }
     }
     return e;
+}
+
+namespace {
+
+using TagList = QList<QPair<QString, QString>>;
+
+/* @key's values in @tags, in order. */
+QStringList valuesOf(const TagList &tags, const QString &key)
+{
+    QStringList v;
+    for (const auto &t : tags)
+        if (t.first == key)
+            v << t.second;
+    return v;
+}
+
+/* @tags with @key's values @values instead, where its first was ({""}
+ * or none: taken out). */
+TagList withValues(const TagList &tags, const QString &key,
+                   const QStringList &values)
+{
+    TagList out;
+    bool placed = false;
+    auto place = [&] {
+        for (const QString &v : values)
+            if (!v.isEmpty())
+                out.append({key, v});
+        placed = true;
+    };
+    for (const auto &t : tags) {
+        if (t.first != key)
+            out.append(t);
+        else if (!placed)
+            place();
+    }
+    if (!placed)
+        place();
+    return out;
+}
+
+/* @tags with @edits over them. */
+TagList edited(TagList tags, const QMap<QString, QStringList> &edits)
+{
+    for (auto e = edits.constBegin(); e != edits.constEnd(); ++e)
+        tags = withValues(tags, e.key(), e.value());
+    return tags;
+}
+
+/* What makes @base @now, but for the keys @shown, which have their own
+ * fields: each key changed, with its values ({""}: taken out). */
+QMap<QString, QStringList> changes(const TagList &base, const TagList &now,
+                                   const QStringList &shown)
+{
+    QStringList keys;
+    for (const TagList *l : {&base, &now})
+        for (const auto &t : *l)
+            if (!keys.contains(t.first) && !shown.contains(t.first))
+                keys << t.first;
+    QMap<QString, QStringList> out;
+    for (const QString &k : keys) {
+        QStringList was = valuesOf(base, k), is = valuesOf(now, k);
+        if (was != is)
+            out.insert(k, is.isEmpty() ? QStringList{QString()} : is);
+    }
+    return out;
+}
+
+} // namespace
+
+void MainWindow::editTags(int row)
+{
+    if (!canRip_ || busy_)
+        return;
+    const ReleaseInfo *r = disc_.chosen >= 0 ? &disc_.releases[disc_.chosen]
+                                             : nullptr;
+    /* The album's: the release's, with the dialog's edits and the fields'
+     * text over them. */
+    const QPair<QLineEdit *, QString> fields[] = {
+        {albumArtist_, QStringLiteral("ALBUMARTIST")},
+        {albumTitle_, QStringLiteral("ALBUM")},
+        {date_, QStringLiteral("DATE")},
+        {genre_, QStringLiteral("GENRE")},
+    };
+    const QStringList albumShown = {QStringLiteral("ALBUMARTIST"),
+                                    QStringLiteral("ALBUM"),
+                                    QStringLiteral("DATE"),
+                                    QStringLiteral("GENRE")};
+    const QStringList trackShown = {QStringLiteral("TITLE"),
+                                    QStringLiteral("ARTIST")};
+    auto split = [](const QString &text, bool several) {
+        QStringList out;
+        for (const QString &v : several ? text.split(QLatin1Char(';'))
+                                        : QStringList{text})
+            if (!v.trimmed().isEmpty())
+                out << v.trimmed();
+        return out;
+    };
+    const TagList albumBase = r ? r->albumTags : TagList();
+    TagList album = edited(albumBase, moreEdits_.album);
+    for (const auto &f : fields)
+        album = withValues(album, f.second,
+                           split(f.first->text(), f.first == genre_));
+
+    QVector<TagDialog::Page> pages{{tr("Album (every track)"), album}};
+    QVector<int> rows{-1};
+    int current = 0;
+    for (int i = 0; i < disc_.tracks.size(); i++) {
+        const TrackInfo &t = disc_.tracks[i];
+        if (!t.audio)
+            continue;
+        TagList tags = edited(r ? r->trackTags.value(t.number) : TagList(),
+                              moreEdits_.tracks.value(t.number));
+        for (auto [column, key] : {std::pair{int(Title), "TITLE"},
+                                   std::pair{int(Artist), "ARTIST"}}) {
+            const QTableWidgetItem *item = table_->item(i, column);
+            if (item && (item->flags() & Qt::ItemIsEditable))
+                tags = withValues(tags, QString::fromLatin1(key),
+                                  split(item->text(), false));
+        }
+        QString title = valuesOf(tags, QStringLiteral("TITLE")).value(0);
+        pages.append({title.isEmpty()
+                          ? tr("Track %1").arg(t.number)
+                          : tr("Track %1: %2").arg(t.number).arg(title),
+                      tags});
+        if (i == row)
+            current = int(rows.size());
+        rows.append(i);
+    }
+
+    TagDialog dialog(pages, current, this);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    const QVector<TagList> now = dialog.tags();
+
+    /* The fields' tags back to the fields; the rest kept as edits. */
+    for (const auto &f : fields)
+        f.first->setText(valuesOf(now[0], f.second).join(QStringLiteral("; ")));
+    moreEdits_.album = changes(albumBase, now[0], albumShown);
+    for (int p = 1; p < now.size(); p++) {
+        int i = rows[p];
+        int number = disc_.tracks[i].number;
+        QStringList shown;
+        for (auto [column, key] : {std::pair{int(Title), "TITLE"},
+                                   std::pair{int(Artist), "ARTIST"}}) {
+            QTableWidgetItem *item = table_->item(i, column);
+            if (!item || !(item->flags() & Qt::ItemIsEditable))
+                continue;
+            item->setText(
+                valuesOf(now[p], QString::fromLatin1(key)).join(
+                    QStringLiteral("; ")));
+            shown << QString::fromLatin1(key);
+        }
+        QMap<QString, QStringList> c =
+            changes(r ? r->trackTags.value(number) : TagList(), now[p],
+                    shown);
+        if (c.isEmpty())
+            moreEdits_.tracks.remove(number);
+        else
+            moreEdits_.tracks.insert(number, c);
+    }
+    checkAlbum();
 }
 
 int MainWindow::rowOf(int track) const

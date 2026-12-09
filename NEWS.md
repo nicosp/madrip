@@ -52,8 +52,9 @@ Windows and macOS.
     `madrip_watch` in the library;
   - Bulk Rip, which rips each disc put in, asks which release where
     several match, and opens the tray after each;
-  - choosing a release, editing the tags, ticking all or some tracks,
-    ripping, verifying and repairing;
+  - choosing a release, editing the tags (the album's and titles in the
+    window, every tag of the album and each track in Tags…), ticking all
+    or some tracks, ripping, verifying and repairing;
   - the track list's columns as wide as dragged, kept with the window;
   - playing a track before ripping it;
   - following a rip under its track list, as EAC's extraction dialog
