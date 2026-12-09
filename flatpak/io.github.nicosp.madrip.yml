@@ -57,7 +57,7 @@ modules:
     sources:
       - type: git
         url: https://github.com/libcdio/libcdio-C.git
-        commit: cbbf6eb57419f44e034d2bb109bafecb7f32ba15
+        commit: 4cbea449f8e1dad888025221fe7b903414b3150b
 
   - name: libcdio-paranoia
     buildsystem: meson
