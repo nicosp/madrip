@@ -10,7 +10,6 @@
 #include <cstdint>
 
 #include <QDir>
-#include <QStandardPaths>
 #include <madrip/core.h>
 #include <madrip/tags.h>
 #include <madrip/metadata.h>
@@ -264,7 +263,7 @@ void RipWorker::readDisc(const QString &device)
     optionsSettings_ = settings_;
     madrip_status st =
         madrip_settings_rip_options(settings_.get(), &options_, &err);
-    directory_ = ripDirectory(settings_.get()).toUtf8();
+    directory_ = sessionDirectory(settings_.get()).toUtf8();
     options_.directory = directory_.constData();
     /* The window's choice of drive over the settings'; kept as long as
      * the session, which holds the options. */
@@ -364,16 +363,21 @@ void RipWorker::search(const QString &artist, const QString &title)
                                                  : QString::fromUtf8(err.message));
 }
 
+/* The session's directory: the settings', or with none (the window asks
+ * for one before a rip), the system's temporary one, where a test's
+ * reads, all it writes, go. */
+QString RipWorker::sessionDirectory(const madrip_settings *settings)
+{
+    QString dir = ripDirectory(settings);
+    return dir.isEmpty() ? QDir::tempPath() : dir;
+}
+
 QString RipWorker::ripDirectory(const madrip_settings *settings)
 {
-    madrip_setting_source source;
     const char *set = madrip_settings_get(settings, "output", "directory",
-                                          &source);
-    if (source == MADRIP_SETTING_DEFAULT || !set) {
-        QString music =
-            QStandardPaths::writableLocation(QStandardPaths::MusicLocation);
-        return music.isEmpty() ? QDir::homePath() : music;
-    }
+                                          nullptr);
+    if (!set || !*set)
+        return QString(); /* none: the window asks for one */
     /* As the command line takes it: "~/" the home directory; relative,
      * to the directory the window was started in. */
     const char *expanded = nullptr;
@@ -393,7 +397,7 @@ void RipWorker::reconfigure()
     madrip_status st = madrip_settings_rip_options(settings_.get(), &o, &err);
     if (!device_.isEmpty())
         o.device = device_.constData();
-    QByteArray directory = ripDirectory(settings_.get()).toUtf8();
+    QByteArray directory = sessionDirectory(settings_.get()).toUtf8();
     o.directory = directory.constData();
     if (st == MADRIP_OK)
         st = madrip_rip_set_options(rip_, &o, &err);

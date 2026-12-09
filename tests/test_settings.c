@@ -181,9 +181,10 @@ int main(void)
     CHECK(madrip_settings_get_path(s, "accuraterip", "server", &again, &err) ==
               MADRIP_ERR_INVALID_ARGUMENT &&
           again == NULL);
+    /* No default: unset, not the current directory. */
     CHECK_OK(madrip_settings_get_path(s, "output", "directory", &again, &err),
              err);
-    CHECK(again && strcmp(again, ".") == 0);
+    CHECK(again == NULL);
 
     /* Overrides over the file, checked as it is, and copied. */
     madrip_config *over = NULL;

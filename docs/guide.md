@@ -10,6 +10,7 @@ short. To build madrip, see [building.md](building.md).
 ```sh
 madrip drives                        # list the CD drives
 madrip toc                           # the default drive's table of contents
+madrip config set output.directory ~/Music   # where rips go, once
 madrip rip                           # every audio track to FLAC
 madrip rip -f flac,wav -o out/       # out/flac/ and out/wav/, in one pass
 madrip rip -T ARTIST=Someone -T ALBUM=Something
@@ -660,9 +661,9 @@ file's setting.
 
 `madrip-gui` is madrip in a window (Qt 6 Widgets), over the same library,
 settings and configuration file as the command line. Where no output
-directory is set, the window rips into the Music folder (Windows', macOS's,
-or the desktop's on Linux), not the directory it was started in as the
-command line does; the status bar says where, a link to open it. Choose a drive, or
+directory is set, the window asks for one (starting in the Music folder)
+the first time a rip needs it, and keeps it in the settings; the status
+bar says where rips go, a link to open it. Choose a drive, or
 open a disc image; **Read disc** reads its table of contents and looks
 it up, and the release found by disc ID is chosen (another, or none, can
 be). Tick the tracks and **Rip**: each track's row shows how its reading

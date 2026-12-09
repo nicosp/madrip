@@ -188,6 +188,13 @@ private:
     void showBulk();
     void ejectDevice(const QString &device);
     TagEdits edits() const;
+    /* The settings file: where it was read from, and where the window
+     * saves it (the user's, for the system's); false, said, if there is
+     * none to save. */
+    bool settingsPaths(QString *read, QString *write);
+    /* Where rips go: asked, and kept in the settings, if they say
+     * nowhere; false if none was chosen. */
+    bool askRipDirectory();
     /* The tags dialog, at the album's (-1) or a row's track. */
     void editTags(int row);
     /* Why a value of the album's is not one MusicBrainz takes; marks it. */
@@ -231,6 +238,8 @@ private:
     /* Edited in the tags dialog, over the release's: the tags the album's
      * fields and the track list do not show (which keep their own). */
     TagEdits moreEdits_;
+    /* Where rips go, chosen with --no-config: for this session alone. */
+    QString sessionRipDirectory_;
     QToolButton *addToMusicBrainz_ = nullptr;
     Player *player_ = nullptr;     /* a track played before ripping */
     QLabel *placeholder_ = nullptr; /* over the track list while empty */

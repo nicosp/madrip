@@ -322,6 +322,14 @@ Settings, Output, Directory changes it</source>
         <translation type="unfinished">Βάλτε έναν δίσκο και διαβάστε τον.</translation>
     </message>
     <message>
+        <source>Rips go nowhere yet: &lt;a href=&quot;choose&quot;&gt;choose where&lt;/a&gt;</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Asked the first time you rip; Settings, Output, Directory sets it</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>%1. Refresh reads a disc put in.</source>
         <translation type="unfinished">%1. Η Ανανέωση διαβάζει τον δίσκο που θα βάλετε.</translation>
     </message>
@@ -521,6 +529,30 @@ Settings, Output, Directory changes it</source>
     <message>
         <source>Settings</source>
         <translation type="unfinished">Ρυθμίσεις</translation>
+    </message>
+    <message>
+        <source>Where should rips go?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rip Here</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Nothing ripped: choose where rips go first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Where rips go cannot be saved in the settings: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rips go to %1 (Settings, Output, Directory changes it).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rips go to %1 while the window is open.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>madrip-gui was started with --no-config: there is no file to change.</source>
@@ -1361,6 +1393,10 @@ Write over them? Or, for a rip that was stopped, keep the tracks whose files Acc
     <message>
         <source>Kernel events</source>
         <translation type="unfinished">Συμβάντα πυρήνα</translation>
+    </message>
+    <message>
+        <source>Not set: asked when you rip</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>…</source>

@@ -738,7 +738,11 @@ QWidget *SettingsDialog::schemaTab(const QStringList &sections,
         } else {
             f.fallback = k->fallback ? str(k->fallback) : QString();
             f.line = new QLineEdit(current);
-            f.line->setPlaceholderText(fallback);
+            f.line->setPlaceholderText(
+                f.section == QLatin1String("output") &&
+                        f.key == QLatin1String("directory") && !k->fallback
+                    ? tr("Not set: asked when you rip")
+                    : fallback);
             f.line->setProperty("fallback", f.fallback);
             f.line->installEventFilter(this);
             field = f.line;

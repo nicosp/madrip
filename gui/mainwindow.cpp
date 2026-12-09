@@ -49,6 +49,7 @@
 #include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QSplitter>
+#include <QStandardPaths>
 #include <QStatusBar>
 #include <QTableWidget>
 #include <QTimer>
@@ -611,7 +612,12 @@ void MainWindow::showDestination()
         destination_->setTextFormat(Qt::RichText);
         destination_->setOpenExternalLinks(false);
         connect(destination_, &QLabel::linkActivated, this,
-                [](const QString &link) {
+                [this](const QString &link) {
+                    if (link == QLatin1String("choose")) {
+                        if (!busy_)
+                            askRipDirectory();
+                        return;
+                    }
                     /* Not made yet (the first rip makes it): the nearest
                      * folder that is there. */
                     QString path = QUrl(link).toLocalFile();
@@ -623,6 +629,13 @@ void MainWindow::showDestination()
         statusBar()->addPermanentWidget(destination_);
     }
     QString dir = RipWorker::ripDirectory(settings_.get());
+    if (dir.isEmpty()) {
+        destination_->setText(
+            tr("Rips go nowhere yet: <a href=\"choose\">choose where</a>"));
+        destination_->setToolTip(tr("Asked the first time you rip; "
+                                    "Settings, Output, Directory sets it"));
+        return;
+    }
     QString shown = QDir::toNativeSeparators(dir);
     /* ~ for the home folder where that is how it is written; Windows
      * gives the whole path. */
@@ -865,6 +878,13 @@ void MainWindow::readSettings()
     so.path = configPath_.isEmpty() ? nullptr : given.constData();
     so.warn = settingsWarning;
     so.warn_data = this;
+    /* Where rips go, chosen for the session (askRipDirectory()). */
+    madrip_config *over = nullptr;
+    QByteArray session = sessionRipDirectory_.toUtf8();
+    if (!session.isEmpty() && (over = madrip_config_new(&err)) &&
+        madrip_config_set(over, "output", "directory", session.constData(),
+                          &err) == MADRIP_OK)
+        so.overrides = over;
     madrip_settings *s = madrip_settings_new(ctx_, &so, &err);
     if (!s) {
         onMessage(MADRIP_LOG_ERROR,
@@ -874,6 +894,7 @@ void MainWindow::readSettings()
         so.no_file = true;
         s = madrip_settings_new(ctx_, &so, &err);
     }
+    madrip_config_free(over); /* the settings have their own copy */
     settings_ = shareSettings(s);
     emit settingsChanged(settings_);
     if (noConfig_)
@@ -1737,6 +1758,9 @@ bool MainWindow::startRip(bool test)
         statusBar()->showMessage(problem);
         return false;
     }
+    /* Somewhere to write to; a test writes nothing. */
+    if (!test && !askRipDirectory())
+        return false;
     /* One file holds the whole disc: every track goes in it. */
     if (madrip_settings_get_bool(settings_.get(), "output", "single-file")) {
         bool all = true;
@@ -1800,6 +1824,81 @@ void MainWindow::stop()
     statusBar()->showMessage(tr("Stopping…"));
 }
 
+bool MainWindow::settingsPaths(QString *read, QString *write)
+{
+    madrip_config_place place = MADRIP_CONFIG_USER;
+    const char *found = madrip_settings_path(settings_.get(), &place);
+    *read = found ? QString::fromUtf8(found) : configPath_;
+    *write = *read;
+    if (configPath_.isEmpty() &&
+        (read->isEmpty() || place == MADRIP_CONFIG_SYSTEM)) {
+        char *user = nullptr;
+        madrip_error err;
+        if (madrip_config_user_path(&user, &err) != MADRIP_OK) {
+            QMessageBox::warning(this, tr("Settings"),
+                                 QString::fromUtf8(err.message));
+            return false;
+        }
+        *write = QString::fromUtf8(user);
+        madrip_app_free(user);
+    }
+    return true;
+}
+
+bool MainWindow::askRipDirectory()
+{
+    if (!RipWorker::ripDirectory(settings_.get()).isEmpty())
+        return true;
+    QString music =
+        QStandardPaths::writableLocation(QStandardPaths::MusicLocation);
+    QFileDialog chooser(this, tr("Where should rips go?"),
+                        music.isEmpty() ? QDir::homePath() : music);
+    chooser.setObjectName(QStringLiteral("ripDirectoryDialog"));
+    chooser.setFileMode(QFileDialog::Directory);
+    chooser.setOption(QFileDialog::ShowDirsOnly);
+    chooser.setAcceptMode(QFileDialog::AcceptOpen);
+    chooser.setLabelText(QFileDialog::Accept, tr("Rip Here"));
+    if (chooser.exec() != QDialog::Accepted ||
+        chooser.selectedFiles().isEmpty()) {
+        statusBar()->showMessage(
+            tr("Nothing ripped: choose where rips go first."));
+        return false;
+    }
+    QString dir = chooser.selectedFiles().first();
+
+    /* Kept in the settings, so asked once; for this session alone with
+     * --no-config, or if they cannot be saved. */
+    bool saved = false;
+    QString readPath, writePath;
+    if (!noConfig_ && settingsPaths(&readPath, &writePath)) {
+        madrip_error err;
+        QByteArray rp = (readPath.isEmpty() ? writePath : readPath).toUtf8();
+        QByteArray wp = writePath.toUtf8(), d = dir.toUtf8();
+        madrip_config *c = madrip_config_load(rp.constData(), true, &err);
+        saved = c &&
+                madrip_config_set(c, "output", "directory", d.constData(),
+                                  &err) == MADRIP_OK &&
+                madrip_config_save(c, wp.constData(), &err) == MADRIP_OK;
+        madrip_config_free(c);
+        if (!saved)
+            onMessage(MADRIP_LOG_WARNING,
+                      tr("Where rips go cannot be saved in the settings: "
+                         "%1").arg(QString::fromUtf8(err.message)));
+    }
+    if (!saved)
+        sessionRipDirectory_ = dir;
+    loadSettings();
+    if (canRip_)
+        emit requestReconfigure(); /* before the rip, in the worker's queue */
+    onMessage(MADRIP_LOG_INFO,
+              saved ? tr("Rips go to %1 (Settings, Output, Directory "
+                         "changes it).")
+                          .arg(QDir::toNativeSeparators(dir))
+                    : tr("Rips go to %1 while the window is open.")
+                          .arg(QDir::toNativeSeparators(dir)));
+    return true;
+}
+
 void MainWindow::editSettings()
 {
     /* Saved where it was read from, but for the system's, which is not
@@ -1811,22 +1910,9 @@ void MainWindow::editSettings()
                                     "change."));
         return;
     }
-    madrip_config_place place = MADRIP_CONFIG_USER;
-    const char *found = madrip_settings_path(settings_.get(), &place);
-    QString readPath = found ? QString::fromUtf8(found) : configPath_;
-    QString writePath = readPath;
-    if (configPath_.isEmpty() &&
-        (readPath.isEmpty() || place == MADRIP_CONFIG_SYSTEM)) {
-        char *user = nullptr;
-        madrip_error err;
-        if (madrip_config_user_path(&user, &err) != MADRIP_OK) {
-            QMessageBox::warning(this, tr("Settings"),
-                                 QString::fromUtf8(err.message));
-            return;
-        }
-        writePath = QString::fromUtf8(user);
-        madrip_app_free(user);
-    }
+    QString readPath, writePath;
+    if (!settingsPaths(&readPath, &writePath))
+        return;
     /* The drive chosen (or the default drive), for its own settings: not
      * a disc image's, nor in the tests, which touch no drive. */
     QString device = drives_->currentData().toString();
@@ -2247,6 +2333,8 @@ void MainWindow::askBulk()
         endBulk();
         return;
     }
+    if (!askRipDirectory())
+        return;
     QDialog dialog(this);
     dialog.setObjectName(QStringLiteral("bulkDialog"));
     dialog.setWindowTitle(tr("Bulk Rip"));

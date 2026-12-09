@@ -64,8 +64,9 @@ Windows and macOS.
     counted as they are known; what the track's reads met so far (C2
     flags, sectors read differently or again, paranoia's fixes and
     skips); each track's state in the list, and its report in the log;
-  - rips go to the Music folder unless the settings say otherwise, and
-    the status bar says where;
+  - where rips go is asked the first time one needs it (starting in the
+    Music folder) and kept in the settings, and the status bar says
+    where;
   - Settings for every option, by tab, which apply without reading the
     disc again;
   - light and dark, its own icons (Lucide's) where the desktop has none;
@@ -73,6 +74,9 @@ Windows and macOS.
 - **`madrip watch`:** discs and drives as they come; with `--rip`, each
   disc put in ripped, which release asked where several match, and with
   `--eject`, ejected once done, for the next.
+- **No default output directory:** `madrip rip` and `madrip watch
+  --rip` stop, saying how to give one, unless `-o` or
+  `output.directory` does; `--test`, which writes nothing, needs none.
 - **Files are never written over:** a rip whose files are there already
   is refused before the disc is read, unless `--overwrite` (or the
   setting) says to.

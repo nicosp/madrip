@@ -17,6 +17,7 @@
 #include <QVector>
 #include <QLabel>
 #include <QGroupBox>
+#include <QFileDialog>
 #include <QHeaderView>
 #include <QKeySequence>
 #include <QFileInfo>
@@ -66,6 +67,7 @@ private slots:
     void hiddenTrack();
     void editMetadata();
     void tagDialog();
+    void askRipDirectory();
     void dataTrack();
     void windowState();
     void coverPreview();
@@ -987,6 +989,81 @@ void TestGui::tagDialog()
     QVERIFY(two.contains("COMMENT=hello") && !one.contains("COMMENT=hello"));
 }
 
+/* No output directory in the settings: Rip asks for one, nothing ripped
+ * if none is chosen; chosen, it is saved in the settings and the rip goes
+ * there.  Test writes nothing, and asks nothing. */
+void TestGui::askRipDirectory()
+{
+    QString chosen = QDir(QStringLiteral("gui-work/asked")).absolutePath();
+    QDir(chosen).removeRecursively();
+    QDir().mkpath(chosen);
+    QString conf = QStringLiteral("gui-work/ask.conf");
+    writeFile(conf, "[output]\nformat = pcm\nnaming = %tracknumber%\n"
+                    "[metadata]\nproviders = cdtext\n"
+                    "[verify]\nmethods = none\n");
+    MainWindow w(conf);
+    auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
+    auto *read = w.findChild<QAction *>(QStringLiteral("read"));
+    auto *rip = w.findChild<QAction *>(QStringLiteral("rip"));
+    auto *test = w.findChild<QAction *>(QStringLiteral("test"));
+    auto *where = w.findChild<QLabel *>(QStringLiteral("destination"));
+    QVERIFY(where->text().contains(QStringLiteral("nowhere")));
+    drives->addItem(QStringLiteral("disc.cue"), image);
+    drives->setCurrentIndex(drives->count() - 1);
+    read->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
+
+    /* The chooser, answered as it opens: no, then this folder. */
+    int asked = 0;
+    auto answer = [&asked](const QString &dir) {
+        QTimer::singleShot(0, qApp, [&asked, dir] {
+            auto *d = qobject_cast<QFileDialog *>(
+                QApplication::activeModalWidget());
+            QVERIFY(d);
+            QCOMPARE(d->objectName(), QStringLiteral("ripDirectoryDialog"));
+            asked++;
+            if (dir.isEmpty()) {
+                d->reject();
+                return;
+            }
+            d->setDirectory(dir);
+            d->selectFile(dir);
+            static_cast<QDialog *>(d)->accept();
+        });
+    };
+
+    /* Test writes nothing: no question. */
+    test->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(test->isEnabled(), 60000);
+    QCOMPARE(asked, 0);
+
+    answer(QString());
+    rip->trigger();
+    QCOMPARE(asked, 1);
+    QVERIFY(rip->isEnabled()); /* not started */
+    QVERIFY(w.statusBar()->currentMessage().contains(
+        QStringLiteral("choose where rips go")));
+    QVERIFY(!readFile(conf).contains("directory"));
+
+    answer(chosen);
+    rip->trigger();
+    QCOMPARE(asked, 2);
+    QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
+    QVERIFY(QFile::exists(chosen + QStringLiteral("/01.pcm")));
+    QVERIFY2(readFile(conf).contains("directory = " + chosen.toUtf8()),
+             readFile(conf).constData());
+    QVERIFY(where->toolTip().contains(QDir::toNativeSeparators(chosen)));
+
+    /* Asked once: the next rip, the disc read again, goes there too. */
+    QDir(chosen).removeRecursively();
+    read->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
+    rip->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
+    QCOMPARE(asked, 2);
+    QVERIFY(QFile::exists(chosen + QStringLiteral("/01.pcm")));
+}
+
 /* An Enhanced CD's data track, kept as an ISO when the settings say so. */
 void TestGui::dataTrack()
 {
@@ -1108,11 +1185,10 @@ void TestGui::windowState()
                  QDir::homePath() + QStringLiteral("/Rips"));
         madrip_settings_free(home);
         madrip_ctx_free(hctx);
-        /* No directory set: the Music folder. */
+        /* No directory set: none, asked for when a rip needs one. */
         auto *where = w.findChild<QLabel *>(QStringLiteral("destination"));
-        QVERIFY(where && where->toolTip().startsWith(QDir::toNativeSeparators(
-                             QStandardPaths::writableLocation(
-                                 QStandardPaths::MusicLocation))));
+        QVERIFY(where && where->text().contains(QStringLiteral("nowhere")));
+        QVERIFY(where->toolTip().startsWith(QStringLiteral("Asked")));
         w.show();
         w.close();
     }

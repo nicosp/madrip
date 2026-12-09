@@ -831,9 +831,10 @@ static const madrip_config_key schema[] = {
      "to twice this "
      "many."},
 
-    {"output", "directory", MADRIP_CONFIG_PATH, NULL, 0, 0, ".", "--output",
+    {"output", "directory", MADRIP_CONFIG_PATH, NULL, 0, 0, NULL, "--output",
      "Where the files go, with a directory per format when there are "
-     "several; - is standard output."},
+     "several; - is standard output.  None by default: madrip rip asks for "
+     "it, the window asks where."},
     {"output", "format", MADRIP_CONFIG_FORMATS, NULL, 0, 0, "flac", "--format",
      "The formats to write, all at once (flac when this build has it, else "
      "wav)."},

@@ -1091,7 +1091,21 @@ def check_indexes(madrip, cue, work):
         os.path.join(out, f'{name}.cue'))
 
 
-def check_watch(madrip, cue):
+def check_no_output(madrip, cue):
+    """The output directory has no default: a rip, and watch --rip, stop
+    without one, saying how to give it, and write nothing; a test, which
+    writes nothing, needs none."""
+    for args in (['rip', '-d', cue, '-m', 'none', '--verify', 'none'],
+                 ['watch', '--rip', '-d', cue]):
+        p = run(madrip, *args, expect=2)
+        assert b'no output directory' in p.stderr, p.stderr
+        assert b'madrip config set output.directory' in p.stderr, p.stderr
+    p = run(madrip, 'rip', '--test', '-q', '-d', cue, '-m', 'none',
+            '--verify', 'none', '-t', '1')
+    assert b'no output directory' not in p.stderr, p.stderr
+
+
+def check_watch(madrip, cue, work):
     """madrip watch: its options only where they belong; started, it says
     how it watches, and Ctrl-C stops it (where Python can send one).  No
     drive is read: --rip is tried on a disc image, which is no drive."""
@@ -1105,7 +1119,7 @@ def check_watch(madrip, cue):
         assert said in p.stderr, (args, p.stderr)
     if os.name == 'nt':
         return
-    for extra in ([], ['--rip', '-d', cue]):
+    for extra in ([], ['--rip', '-d', cue, '-o', os.path.join(work, 'w')]):
         p = subprocess.Popen([madrip, 'watch', *extra],
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         time.sleep(1.5)
@@ -1394,7 +1408,8 @@ def main():
             assert b'built without' in p.stderr, p.stderr
 
     check_config(madrip, cue, work, track_bytes)
-    check_watch(madrip, cue)
+    check_no_output(madrip, cue)
+    check_watch(madrip, cue, work)
     check_htoa(madrip, cue, work, disc)
     check_single_file(madrip, cue, work, disc)
     check_secure_reads(madrip, cue, work, disc, track_bytes)

@@ -99,10 +99,10 @@ class RipWorker : public QObject
     Q_OBJECT
 
 public:
-  /* Where rips go: the settings' output.directory, or, where they leave
-   * it at its default (the current directory, which means nothing to a
-   * window opened from a menu), the user's Music folder. */
+  /* Where rips go: the settings' output.directory, made absolute; empty
+   * if they set none (it has no default: the window asks). */
   static QString ripDirectory(const madrip_settings *settings);
+  static QString sessionDirectory(const madrip_settings *settings);
 
   explicit RipWorker(madrip_ctx *ctx);
   ~RipWorker() override;

@@ -272,8 +272,14 @@ list);
 lists them.
 .TP
 .BR \-o ", " \-\-output " \fIDIR\fR"
-The directory for the files (default: the current one), with a directory
-per format when there are several;
+The directory for the files, with a directory per format when there are
+several (the setting
+.BR output.directory ;
+there is no default:
+.B madrip rip
+and
+.B madrip watch \-\-rip
+stop if neither is given);
 .B \-
 writes one format to standard output.
 .TP

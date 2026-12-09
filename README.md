@@ -55,6 +55,7 @@ meson install -C build
 
 ```sh
 madrip drives                    # list the CD drives
+madrip config set output.directory ~/Music   # where rips go
 madrip rip                       # every audio track to FLAC
 madrip rip -f flac,mp3 -o out/   # out/flac/ and out/mp3/, in one pass
 madrip lookup                    # what MusicBrainz and CD-Text say

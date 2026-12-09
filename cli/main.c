@@ -206,10 +206,10 @@ static void usage(FILE *f)
         "                        exactly as read\n"
         "  -O, --option F:N=V    set format F's option N to V, such as\n"
         "                        flac:compression-level=5\n"
-        "  -o, --output DIR      directory for the files (default: .), with a\n"
-        "                        subdirectory per format when there are\n"
-        "                        several; - writes one format to standard\n"
-        "                        output\n"
+        "  -o, --output DIR      directory for the files (output.directory,\n"
+        "                        which has no default), with a subdirectory\n"
+        "                        per format when there are several; - writes\n"
+        "                        one format to standard output\n"
         "  -n, --naming TEMPLATE the files' names, in foobar2000's title\n"
         "                        formatting, '/' between directories\n"
         "                        (default: %s)\n"
@@ -1705,8 +1705,22 @@ static int rip_disc(struct options *o, const char *device)
     return sum.ok ? EXIT_SUCCESS : EXIT_INEXACT;
 }
 
+/* A rip writes its files where -o or output.directory says, which has no
+ * default; a test writes none.  Says so, and false, if neither is. */
+static bool have_output(const struct options *o)
+{
+    if (o->test || (o->output && *o->output))
+        return true;
+    fprintf(stderr, "madrip: no output directory: give one with -o DIR, or "
+                    "set it once with\n  madrip config set output.directory "
+                    "DIR\n");
+    return false;
+}
+
 static int cmd_rip(struct options *o)
 {
+    if (!have_output(o))
+        return EXIT_USAGE;
     return rip_disc(o, NULL);
 }
 
@@ -1767,6 +1781,8 @@ static int watch_rip(struct options *o, const char *device, int ret)
 
 static int cmd_watch(struct options *o)
 {
+    if (o->watch_rip && !have_output(o))
+        return EXIT_USAGE;
     watch_queue_init(&queue);
     madrip_watch_options wo;
     madrip_watch_options_init(&wo);
