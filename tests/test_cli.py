@@ -298,6 +298,26 @@ def check_aiff(madrip, cue, work, track_bytes):
               os.path.join(out, sheet[0])).stderr.decode()
     assert "NOT the log's" not in err and "as the log's" in err, err
 
+    # A byte of a track's audio changed, then of another's (not track 2,
+    # de-emphasised, whose CRC32 isn't checked): the summary counts them,
+    # in the singular for one.
+    def flip(name):
+        with open(os.path.join(out, name), 'r+b') as f:
+            f.seek(54 + 1000)
+            b = f.read(1)
+            f.seek(-1, 1)
+            f.write(bytes([b[0] ^ 1]))
+    flip('01.aiff')
+    err = run(madrip, 'verify', '--verify', 'none', os.path.join(out, sheet[0]),
+              expect=3).stderr.decode()
+    assert "1 track's CRC32 is not the log's" in err, err
+    flip('03.aiff')
+    err = run(madrip, 'verify', '--verify', 'none', os.path.join(out, sheet[0]),
+              expect=3).stderr.decode()
+    assert "2 tracks' CRC32s are not the log's" in err, err
+    flip('01.aiff')
+    flip('03.aiff')
+
     ffmpeg = shutil.which('ffmpeg')
     ffprobe = shutil.which('ffprobe')
     if ffmpeg and ffprobe:
@@ -915,7 +935,7 @@ def check_data_tracks(madrip, cue, work):
             after = err.split(heading)[1]
             assert "NOT the log's" in after, err
             assert ('EDC: 1 of ' in after) == (kind == 'raw'), err
-            assert '1 data tracks not as they were ripped' in err, err
+            assert '1 data track not as it was ripped' in err, err
             if name == 'mixed' and kind == 'iso':
                 os.remove(path)
                 err = run(madrip, 'verify', '--verify', 'none', sheet_path,

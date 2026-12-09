@@ -1020,10 +1020,14 @@ static int cmd_verify(struct options *o)
                     r->deemphasized);
         fprintf(stderr, "\n");
     }
-    if (r->log_mismatches)
-        fprintf(stderr, "%d tracks' CRC32 is not the log's\n",
+    if (r->log_mismatches == 1)
+        fprintf(stderr, "1 track's CRC32 is not the log's\n");
+    else if (r->log_mismatches)
+        fprintf(stderr, "%d tracks' CRC32s are not the log's\n",
                 r->log_mismatches);
-    if (r->data_problems)
+    if (r->data_problems == 1)
+        fprintf(stderr, "1 data track not as it was ripped\n");
+    else if (r->data_problems)
         fprintf(stderr, "%d data tracks not as they were ripped\n",
                 r->data_problems);
     int code = (!fo.verify_count || r->verified == checkable) &&
