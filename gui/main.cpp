@@ -15,6 +15,12 @@
 
 int main(int argc, char **argv)
 {
+    /* Before the application: Qt registers the app ID with the desktop
+     * portal as it starts if it has it, else only once the event loop
+     * runs, by when the theme's colour scheme read has tied the D-Bus
+     * connection to no app ID, and the portal refuses ("Connection
+     * already associated with an application ID"). */
+    QGuiApplication::setDesktopFileName(MainWindow::desktopFileName());
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("madrip"));
     QApplication::setApplicationVersion(QString::fromUtf8(madrip_version()));

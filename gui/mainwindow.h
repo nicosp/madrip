@@ -44,6 +44,8 @@ public:
     /* What the application needs before a window: its icon, and the
      * desktop entry's name, by which Wayland finds the icon. */
     static void setUpApplication();
+    /* The .desktop file's name, the app ID: io.github.nicosp.madrip. */
+    static QString desktopFileName();
     /* Whether a window reads the disc by itself, when it opens and when
      * another drive is chosen (the default); the tests say not. */
     static void setReadsByItself(bool reads);

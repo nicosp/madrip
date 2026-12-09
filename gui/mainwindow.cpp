@@ -673,11 +673,15 @@ static void initResources()
 #endif
 }
 
+QString MainWindow::desktopFileName()
+{
+    return QStringLiteral("io.github.nicosp.madrip");
+}
+
 void MainWindow::setUpApplication()
 {
     initResources();
-    QGuiApplication::setDesktopFileName(
-        QStringLiteral("io.github.nicosp.madrip"));
+    QGuiApplication::setDesktopFileName(desktopFileName());
     QIcon icon;
     for (int size : {16, 24, 32, 48, 64, 128, 256})
         icon.addFile(QStringLiteral(":/icons/%1.png").arg(size),
