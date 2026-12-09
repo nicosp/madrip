@@ -213,11 +213,14 @@ void TestGui::readAndRip()
              QAbstractItemView::EditTriggers(QAbstractItemView::NoEditTriggers));
     QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
     watch.stop();
-    /* The panel told of the tracks, then went with the rip. */
+    /* The panel went with the rip, its last word of the last track: what
+       it said on the way is not checked, as the window may take several
+       of the rip's statuses at once. */
     QVERIFY(!ripInfo->isVisible());
-    QVERIFY2(said.filter(QStringLiteral("Track 1 (1 of 2): ")).size() > 0 &&
-                 said.filter(QStringLiteral("Track 2 (2 of 2): ")).size() > 0,
-             qPrintable(said.join(QLatin1Char('\n'))));
+    QVERIFY2(ripNow->text().startsWith(QStringLiteral("Track 2 (2 of 2): ")),
+             qPrintable(ripNow->text()));
+    QVERIFY2(ripTime->text().startsWith(QStringLiteral("100% of the rip")),
+             qPrintable(ripTime->text()));
     /* No database asked: each track read again, plainly (re-read). */
     QCOMPARE(table->item(0, 6)->text(),
              QStringLiteral("Not verified, read the same 2 times"));
