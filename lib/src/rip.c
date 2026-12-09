@@ -1732,9 +1732,8 @@ static madrip_status verify_track(madrip_rip *r, int n, const madrip_track *t,
             pub->contradicted |= !ok && d->ar.in_database && !d->ar.silent;
         } else if (m == MADRIP_VERIFY_CTDB && n && r->ctdb &&
                    madrip_ctdb_count(r->ctdb)) {
-            shift_ctdb_verify(captured(r, n, t), r->ctdb,
-                              ar_number(&r->toc, n), d->sums.ctdb_crc32,
-                              &d->ctdb);
+            shift_ctdb_verify(captured(r, n, t), r->ctdb, ar_number(&r->toc, n),
+                              d->sums.ctdb_crc32, &d->ctdb);
             pub->ctdb_checked = true;
             r->ctdb_checked++;
             r->ctdb_accurate += d->ctdb.accurate;
@@ -2160,8 +2159,8 @@ static bool databases_vouch(madrip_rip *r, int n, const madrip_track *t,
                                      other_pressing(r, n, t, tmp));
         } else if (m == MADRIP_VERIFY_CTDB && r->ctdb &&
                    madrip_ctdb_count(r->ctdb)) {
-            shift_ctdb_verify(captured(r, n, t), r->ctdb, nth,
-                              sums->ctdb_crc32, &tmp->ctdb);
+            shift_ctdb_verify(captured(r, n, t), r->ctdb, nth, sums->ctdb_crc32,
+                              &tmp->ctdb);
             vouched = tmp->ctdb.accurate;
         }
         if (vouched)
@@ -3462,8 +3461,9 @@ static void build_log(const madrip_rip *r, text *t)
                 textf(t, "\n");
             else if (d->ctdb->accurate &&
                      d->ctdb->confidence_unshifted != d->ctdb->confidence)
-                textf(t, ": accurate, confidence %d of %d (%d at this "
-                         "offset)\n",
+                textf(t,
+                      ": accurate, confidence %d of %d (%d at this "
+                      "offset)\n",
                       d->ctdb->confidence, d->ctdb->total,
                       d->ctdb->confidence_unshifted);
             else if (d->ctdb->accurate)
