@@ -179,7 +179,12 @@ char *madrip_app_report_track(const madrip_rip_track *t, bool replaygain)
     }
     if (t->ctdb_checked) {
         const madrip_ctdb_result *c = t->ctdb;
-        if (c->accurate)
+        if (c->accurate && c->confidence_unshifted != c->confidence)
+            add(&b,
+                "          CTDB: accurate, confidence %d of %d (%d at this "
+                "offset)\n",
+                c->confidence, c->total, c->confidence_unshifted);
+        else if (c->accurate)
             add(&b, "          CTDB: accurate, confidence %d of %d\n",
                 c->confidence, c->total);
         else if (c->in_database)

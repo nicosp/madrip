@@ -1654,21 +1654,29 @@ static void read_neighbours(madrip_rip *r, const madrip_track *t)
     }
 }
 
-/* A database that knows the track otherwise: its rips of another
- * pressing, shifted. */
+/* Track @n's samples kept as it was read, and its neighbours', for its
+ * checksums shifted; or NULL. */
+static const shift_capture *captured(madrip_rip *r, int n,
+                                     const madrip_track *t)
+{
+    if (r->cap_track != n || r->cap->pos < r->cap->frames)
+        return NULL;
+    read_neighbours(r, t);
+    return r->cap;
+}
+
+/* AccurateRip knows the track otherwise: its rips of another pressing,
+ * shifted. */
 static bool other_pressing(madrip_rip *r, int n, const madrip_track *t,
-                           madrip_verify_method m, struct ripped *d)
+                           struct ripped *d)
 {
     madrip_rip_track *pub = &d->pub;
-    if (r->cap_track != n || r->cap->pos < r->cap->frames)
+    const shift_capture *cap = captured(r, n, t);
+    if (!cap)
         return false;
-    read_neighbours(r, t);
     shift_result found;
-    if (m == MADRIP_VERIFY_ACCURATERIP)
-        shift_search_ar(r->cap, d->sums.accuraterip_v1, r->ar,
-                        ar_number(&r->toc, n), &found);
-    else
-        shift_search_ctdb(r->cap, r->ctdb, ar_number(&r->toc, n), &found);
+    shift_search_ar(cap, d->sums.accuraterip_v1, r->ar, ar_number(&r->toc, n),
+                    &found);
     if (!found.found)
         return false;
     pub->shifted = true;
@@ -1720,18 +1728,17 @@ static madrip_status verify_track(madrip_rip *r, int n, const madrip_track *t,
             }
             ok = d->ar.accurate;
             if (!ok && d->ar.in_database && !d->ar.silent)
-                ok = other_pressing(r, n, t, m, d);
+                ok = other_pressing(r, n, t, d);
             pub->contradicted |= !ok && d->ar.in_database && !d->ar.silent;
         } else if (m == MADRIP_VERIFY_CTDB && n && r->ctdb &&
                    madrip_ctdb_count(r->ctdb)) {
-            madrip_ctdb_verify_into(r->ctdb, ar_number(&r->toc, n),
-                                    d->sums.ctdb_crc32, &d->ctdb);
+            shift_ctdb_verify(captured(r, n, t), r->ctdb,
+                              ar_number(&r->toc, n), d->sums.ctdb_crc32,
+                              &d->ctdb);
             pub->ctdb_checked = true;
             r->ctdb_checked++;
             r->ctdb_accurate += d->ctdb.accurate;
             ok = d->ctdb.accurate;
-            if (!ok && d->ctdb.in_database)
-                ok = other_pressing(r, n, t, m, d);
             pub->contradicted |= !ok && d->ctdb.in_database;
         }
         if (ok) {
@@ -2131,7 +2138,7 @@ static bool databases_know(const madrip_rip *r)
 }
 
 /* Whether a database asked vouches for @sums: AccurateRip's or the
- * CTDB's rips, another pressing's included.  Nothing counted. */
+ * CTDB's rips, shifted ones included.  Nothing counted. */
 static bool databases_vouch(madrip_rip *r, int n, const madrip_track *t,
                             const madrip_checksums *sums)
 {
@@ -2150,12 +2157,12 @@ static bool databases_vouch(madrip_rip *r, int n, const madrip_track *t,
             madrip_ar_verify_into(r->ar, nth, sums, &tmp->ar);
             vouched =
                 tmp->ar.accurate || (tmp->ar.in_database && !tmp->ar.silent &&
-                                     other_pressing(r, n, t, m, tmp));
+                                     other_pressing(r, n, t, tmp));
         } else if (m == MADRIP_VERIFY_CTDB && r->ctdb &&
                    madrip_ctdb_count(r->ctdb)) {
-            madrip_ctdb_verify_into(r->ctdb, nth, sums->ctdb_crc32, &tmp->ctdb);
-            vouched = tmp->ctdb.accurate || (tmp->ctdb.in_database &&
-                                             other_pressing(r, n, t, m, tmp));
+            shift_ctdb_verify(captured(r, n, t), r->ctdb, nth,
+                              sums->ctdb_crc32, &tmp->ctdb);
+            vouched = tmp->ctdb.accurate;
         }
         if (vouched)
             break;
@@ -3453,6 +3460,12 @@ static void build_log(const madrip_rip *r, text *t)
             textf(t, "  CTDB:         CRC %08X", d->sums->ctdb_crc32);
             if (!d->ctdb_checked)
                 textf(t, "\n");
+            else if (d->ctdb->accurate &&
+                     d->ctdb->confidence_unshifted != d->ctdb->confidence)
+                textf(t, ": accurate, confidence %d of %d (%d at this "
+                         "offset)\n",
+                      d->ctdb->confidence, d->ctdb->total,
+                      d->ctdb->confidence_unshifted);
             else if (d->ctdb->accurate)
                 textf(t, ": accurate, confidence %d of %d\n",
                       d->ctdb->confidence, d->ctdb->total);

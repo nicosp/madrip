@@ -14,11 +14,12 @@
  * one's last 10 to 19, as EAC's copy CRC does (madrip_checksums.ctdb_crc32
  * once madrip_checksum_set_ctdb() is given madrip_ctdb_track_window()).
  *
- * The CRCs only match for audio read with the drive's offset corrected,
- * and from the same pressing.  A rip of a pressing whose audio sits
- * elsewhere matches the others' with its samples shifted: the rip
- * session and madrip_verify_files() look within 5 sectors either way, as
- * CUETools does, when the database knows a track and nothing matches.
+ * An entry keeps the offset of the rip that made it: rips read with
+ * another offset, or of a pressing whose audio sits elsewhere, add to it
+ * all the same.  A rip matches it with its samples shifted, then: the rip
+ * session and madrip_verify_files() count, as CUETools does, every entry
+ * the track matches with its samples shifted up to 5 sectors less a
+ * sample either way, unshifted included.
  */
 
 #ifndef MADRIP_CTDB_H
@@ -102,15 +103,20 @@ typedef struct madrip_ctdb_result {
     bool in_database;
     /** The rip matches one: it is accurate. */
     bool accurate;
-    /** How many rips agree with this one. */
+    /** How many rips agree with this one: those of the entries it
+     * matches, shifted or not. */
     int32_t confidence;
     /** How many rips of this track the database holds, all entries. */
     int32_t total;
+    /** Of @c confidence, the rips of the entries it matches unshifted:
+     * all of them, for madrip_ctdb_verify(), which has its CRC alone. */
+    int32_t confidence_unshifted;
 } madrip_ctdb_result;
 
 /**
  * Check a rip of the disc's @p number th audio track (counting from 1,
- * data tracks left out) by its madrip_checksums.ctdb_crc32.
+ * data tracks left out) by its madrip_checksums.ctdb_crc32: unshifted
+ * alone, as one CRC cannot be shifted.
  * @return what the database says of it, which madrip_free() frees (not in
  *   it, for no @p db); or NULL if out of memory.
  */

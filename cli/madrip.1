@@ -505,10 +505,13 @@ one vouches for it, as one is enough; or
 matches its checksums against AccurateRip's;
 .B ctdb
 its CRC against the CUETools database's.
-A database that knows a track, none of whose rips match, is tried with
-the samples shifted up to 5 sectors either way, for another pressing's
-rips (AccurateRip's by their v1 checksums); without a match it
-contradicts the rip.
+The CTDB's confidence counts, as CUETools does, the rips that match with
+the samples shifted up to 5 sectors either way, as its entries keep their
+first rip's offset.
+AccurateRip, when it knows a track none of whose rips match, is tried
+with the samples so shifted, for another pressing's rips (by their v1
+checksums).
+A database that knows a track, with no match, contradicts the rip.
 A track neither knows rests on paranoia's read, whose read errors,
 fixups, drift, skipped sectors and cache warnings the log gives.
 Only the databases listed are asked.

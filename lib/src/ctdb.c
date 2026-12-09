@@ -524,6 +524,7 @@ void madrip_ctdb_verify_into(const madrip_ctdb *db, int number, uint32_t crc,
             result->confidence += e->confidence;
     }
     result->accurate = result->confidence > 0;
+    result->confidence_unshifted = result->confidence;
 }
 
 madrip_ctdb_result *madrip_ctdb_verify(const madrip_ctdb *db, int number,

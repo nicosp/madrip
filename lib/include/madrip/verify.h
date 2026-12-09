@@ -145,8 +145,8 @@ typedef struct madrip_verify_track {
     const madrip_ctdb_result *ctdb;
     bool verified;       /**< a method of @c verify vouched for it */
     madrip_verify_method verified_by; /**< the first that did */
-    /** Verified by another pressing's rips, its samples @c shift from
-     * these (see madrip_rip_track.shifted). */
+    /** Verified by AccurateRip by another pressing's rips, its samples
+     * @c shift from these (see madrip_rip_track.shifted). */
     bool shifted;
     int32_t shift;       /**< in samples */
     /** The database's rips of the track that matched so shifted. */

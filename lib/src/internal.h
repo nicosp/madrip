@@ -278,12 +278,15 @@ madrip_status shift_capture_init(shift_capture *c, uint64_t frames,
 madrip_status shift_capture_sink(void *c, const int16_t *samples, size_t frames,
                                  madrip_error *err);
 void shift_capture_free(shift_capture *c);
-/* The best match, by confidence, of the shifts but 0. */
+/* AccurateRip's best match, by confidence, of the shifts but 0. */
 void shift_search_ar(const shift_capture *c, uint32_t v1,
                      const madrip_accuraterip *db, int nth,
                      shift_result *best);
-void shift_search_ctdb(const shift_capture *c, const madrip_ctdb *db,
-                       int nth, shift_result *best);
+/* What the CTDB says of the track whose CRC is @crc: as
+ * madrip_ctdb_verify_into(), each entry counted that matches it shifted
+ * too, as CUETools counts them (@c NULL: unshifted alone). */
+void shift_ctdb_verify(const shift_capture *c, const madrip_ctdb *db, int nth,
+                       uint32_t crc, madrip_ctdb_result *r);
 
 /* @progress, if not NULL, told of @done frames of @total: the frames
  * counted unsigned, as the files' and checksums' are, the callback's

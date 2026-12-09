@@ -192,10 +192,11 @@ typedef struct madrip_rip_track {
      * (nor another pressing's): a sign of a misread, which only a match
      * in another database outweighs. */
     bool contradicted;
-    /** The database that verified it did by another pressing's rips: its
-     * samples matched shifted by @c shift (within 5 sectors either way),
-     * with this much confidence of how many rips.  AccurateRip's by its
-     * v1 checksums alone. */
+    /** AccurateRip verified it by another pressing's rips, by their v1
+     * checksums alone: its samples matched shifted by @c shift (within 5
+     * sectors either way), with this much confidence of how many rips.
+     * (The CTDB's confidence counts its rips matched shifted too:
+     * madrip_ctdb_result.) */
     bool shifted;
     int32_t shift;           /**< in samples, if shifted */
     int32_t shift_confidence; /**< the rips that matched shifted */

@@ -227,15 +227,23 @@ track.
 ### The CUETools database (CTDB)
 
 The CTDB holds, for each set of rips of a disc, a CRC-32 (zlib's) of each
-track, with how many rips gave it. Its window leaves out the first 5
+track, with how many rips gave it. Its window leaves out the first 10
 sectors of the disc's audio and a stretch at its end, as CUETools
 computes it. A match verifies the track.
+
+An entry keeps the offset of the rip that made it, and rips read with
+another offset add to it all the same: most of a disc's rips may match
+this one only with its samples shifted. madrip counts, as CUETools does,
+every entry the track matches within 5 sectors less a sample either way
+(below), unshifted included; the log says how many of the rips matched
+unshifted ("confidence 429 of 431 (2 at this offset)").
 
 ### Other pressings
 
 A disc pressed again often has its audio a few hundred samples earlier
 or later; the databases hold those rips too, which match this rip only
-with its samples shifted. madrip, as CUETools and EAC do, looks for a
+with its samples shifted. AccurateRip's are looked for when none of its
+rips matches unshifted; the CTDB's are always counted, as above. madrip, as CUETools and EAC do, looks for a
 match within 5 sectors less a sample either way, without reading again:
 it keeps the samples at each end of the track (and reads a few sectors
 past them) and moves the checksums one sample at a time.
@@ -243,8 +251,8 @@ AccurateRip's v1 checksum moves by its own algebra (its weighted sum
 `S(k)` and plain sum `T(k)` step to `S(k+1)` and `T(k+1)` from the
 samples entering and leaving); v2's high halves do not, so other
 pressings match by v1 alone. The CTDB's CRC-32 moves by CRC-32's
-algebra (zlib's `crc32_combine`). The log gives the shift and how many
-rips matched.
+algebra (zlib's `crc32_combine`). For AccurateRip the log gives the
+shift and how many rips matched.
 
 ### Order, and contradiction
 

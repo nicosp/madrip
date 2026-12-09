@@ -31,6 +31,8 @@
 #include <madrip/accuraterip.h>
 #include <madrip/ctdb.h>
 
+#include "ctdb_private.h"
+
 #define POLY 0xEDB88320u
 
 static uint32_t multmodp(uint32_t a, uint32_t b)
@@ -221,27 +223,20 @@ void shift_search_ar(const shift_capture *c, uint32_t v1,
     }
 }
 
-static int32_t ctdb_confidence(const madrip_ctdb *db, int nth, uint32_t crc,
-                               int32_t *total)
-{
-    madrip_ctdb_result r;
-    madrip_ctdb_verify_into(db, nth, crc, &r);
-    *total = r.total;
-    return r.accurate ? r.confidence : 0;
-}
+/* Each CRC of the track's window with its samples shifted by k, 0 < |k|
+ * <= SHIFT_RANGE, as far as the samples are kept, given to @fn: false
+ * from it stops. */
+typedef bool (*ctdb_shift_fn)(void *opaque, int32_t k, uint32_t crc);
 
-void shift_search_ctdb(const shift_capture *c, const madrip_ctdb *db,
-                       int nth, shift_result *best)
+static void ctdb_shifts(const shift_capture *c, ctdb_shift_fn fn, void *opaque)
 {
-    memset(best, 0, sizeof(*best));
     uint64_t cf = c->ctdb_from, ct = c->ctdb_to;
-    if (!db || ct < cf || ct - cf + 1 <= SHIFT_RANGE + 1)
+    if (ct < cf || ct - cf + 1 <= SHIFT_RANGE + 1)
         return;
     struct shifter sh;
     shifter_init(&sh);
     const uint32_t whole = c->crc; /* CRC(x[c..d]) */
     const uint64_t len = ct - cf + 1;
-    int32_t total = 0;
 
     /* Later: x[c+k .. d] (the prefix x[c .. c+k-1] off), then
      * x[d+1 .. d+k] on. */
@@ -255,7 +250,8 @@ void shift_search_ctdb(const shift_capture *c, const madrip_ctdb *db,
         suffix = crc_word(suffix, w_in);
         uint32_t rest = whole ^ shift_crc(&sh, prefix, 4 * (len - (uint64_t)k));
         uint32_t crc = shift_crc(&sh, rest, 4 * (uint64_t)k) ^ suffix;
-        consider(best, k, ctdb_confidence(db, nth, crc, &total), total);
+        if (!fn(opaque, k, crc))
+            return;
     }
 
     /* Earlier: x[c-m .. c-1], then x[c .. d-m] (kept while reading). */
@@ -277,6 +273,55 @@ void shift_search_ctdb(const shift_capture *c, const madrip_ctdb *db,
                                            4 * (uint64_t)m);
         uint32_t body = c->q[SHIFT_RANGE - m]; /* CRC(x[c .. d-m]) */
         uint32_t crc = shift_crc(&sh, head, 4 * (len - (uint64_t)m)) ^ body;
-        consider(best, -m, ctdb_confidence(db, nth, crc, &total), total);
+        if (!fn(opaque, -m, crc))
+            return;
     }
+}
+
+struct ctdb_count {
+    const madrip_ctdb *db;
+    int nth;
+    bool *matched;  /* by entry */
+    size_t left;    /* entries with the track not yet matched */
+    madrip_ctdb_result *r;
+};
+
+static bool ctdb_count_shift(void *opaque, int32_t k, uint32_t crc)
+{
+    (void)k;
+    struct ctdb_count *n = opaque;
+    for (size_t i = 0; n->left && i < madrip_ctdb_count(n->db); i++) {
+        const ctdb_entry *e = ctdb_entry_at(n->db, i);
+        if (n->matched[i] || (size_t)n->nth > e->tracks ||
+            e->crcs[n->nth - 1] != crc)
+            continue;
+        n->matched[i] = true;
+        n->left--;
+        n->r->confidence += e->confidence;
+    }
+    return n->left > 0;
+}
+
+void shift_ctdb_verify(const shift_capture *c, const madrip_ctdb *db, int nth,
+                       uint32_t crc, madrip_ctdb_result *r)
+{
+    madrip_ctdb_verify_into(db, nth, crc, r);
+    size_t count = madrip_ctdb_count(db);
+    if (!c || !r->in_database || nth < 1)
+        return;
+    bool *matched = calloc(count, sizeof(*matched));
+    if (!matched)
+        return; /* unshifted alone */
+    struct ctdb_count n = {db, nth, matched, 0, r};
+    for (size_t i = 0; i < count; i++) {
+        const ctdb_entry *e = ctdb_entry_at(db, i);
+        if ((size_t)nth > e->tracks)
+            continue;
+        matched[i] = e->crcs[nth - 1] == crc;
+        n.left += !matched[i];
+    }
+    if (n.left)
+        ctdb_shifts(c, ctdb_count_shift, &n);
+    free(matched);
+    r->accurate = r->confidence > 0;
 }

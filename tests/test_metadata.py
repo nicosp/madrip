@@ -162,6 +162,17 @@ def ctdb(disc, toc):
             '\n</ctdb>\n')
 
 
+def ctdb_mixed(disc, toc, shift):
+    """ctdb()'s entries of @disc (ids 1 and 2) and of another offset's
+    rips, its samples @shift from these (ids 3 and 4): one disc's rips at
+    two offsets, as an entry keeps its first rip's."""
+    here = ctdb(disc, toc)
+    there = ctdb(pressing(disc, shift), toc)
+    there = there.replace('id="1"', 'id="3"').replace('id="2"', 'id="4"')
+    entries = there[there.index('<entry'):there.index('</ctdb>')]
+    return here.replace('</ctdb>', entries + '</ctdb>')
+
+
 def repair_entry(disc, toc, helper, work, url, shift=0, entries=None):
     """A CTDB answer with an entry of @disc's audio moved by @shift
     samples (another pressing), as CUETools submits them: its CRC and
@@ -495,10 +506,23 @@ def check_verify(madrip, cue, work, name, servers, nocaa):
                  'accuraterip', sheet)
     assert out.count("Verified by AccurateRip, by another pressing's rips "
                      "(9 of 9), +123 samples apart") == 3, out
+    # The CTDB's rips at another offset are counted, as CUETools does: an
+    # entry keeps its first rip's offset, so it is no other pressing.
     out = verify('--ctdb-server', base + '/shiftctdb', '--verify', 'ctdb',
                  sheet)
-    assert out.count("Verified by the CTDB, by another pressing's rips") \
-        == 3 and '-77 samples apart' in out, out
+    assert out.count('Verified by the CTDB\n') == 3, out
+    assert 'another pressing' not in out, out
+    assert out.count('CTDB: accurate, confidence 7 of 7 (0 at this '
+                     'offset)') == 2, out
+    assert 'CTDB: accurate, confidence 5 of 7 (0 at this offset)' in out, out
+    # Rips at both offsets: each entry counted, as matched either way.
+    out = verify('--ctdb-server', base + '/mixedctdb', '--verify', 'ctdb',
+                 sheet)
+    assert out.count('Verified by the CTDB\n') == 3, out
+    assert out.count('CTDB: accurate, confidence 14 of 14 (7 at this '
+                     'offset)') == 2, out
+    assert 'CTDB: accurate, confidence 10 of 14 (5 at this offset)' in out, \
+        out
     # Without the log: the TOC from the cue sheet, the same disc.
     log = sheet[:-4] + '.log'
     os.rename(log, log + '.away')
@@ -612,6 +636,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             q = urllib.parse.parse_qs(url.query)
             other = pressing(self.data['bin'], -77)
             return self.reply(200, ctdb(other, q['toc'][0]),
+                              'application/xml')
+        if parts == ['mixedctdb', 'lookup2.php']:
+            q = urllib.parse.parse_qs(url.query)
+            return self.reply(200, ctdb_mixed(self.data['bin'], q['toc'][0],
+                                              -77),
                               'application/xml')
         if parts[:2] == ['badar', 'accuraterip']:
             # Knows the disc, with every sample of it otherwise.
@@ -1004,24 +1033,36 @@ def main():
             'matches\n') in text, text
     assert 'Contradicted: 1 tracks' in text, text
 
-    # Another pressing's rips alone: matched with the samples shifted,
-    # AccurateRip's by v1, the CTDB's either way.
-    for how, servers, want in (
+    # Another pressing's rips alone: AccurateRip's matched with the samples
+    # shifted, by v1.  The CTDB's rips at other offsets are counted, shifted
+    # either way, as CUETools does: alone, or with others unshifted.
+    for how, flags, want, confidences in (
             ('accuraterip', ['--accuraterip-server', f'{base}/shiftar'],
              ['AccurateRip, by another pressing\'s rips (9 of 9), +123 '
-              'samples apart'] * 3),
+              'samples apart'] * 3, []),
             ('ctdb', ['--ctdb-server', f'{base}/shiftctdb'],
-             ['the CTDB, by another pressing\'s rips (7 of 7), -77 '
-              'samples apart'] * 2 +
-             ['the CTDB, by another pressing\'s rips (5 of 7), -77 '
-              'samples apart'])):
+             ['the CTDB'] * 3,
+             ['7 of 7 (0 at this offset)'] * 2 +
+             ['5 of 7 (0 at this offset)']),
+            ('ctdb', ['--ctdb-server', f'{base}/mixedctdb'],
+             ['the CTDB'] * 3,
+             ['14 of 14 (7 at this offset)'] * 2 +
+             ['10 of 14 (5 at this offset)'])):
+        out = work + '-pressing-' + flags[1].rsplit('/', 1)[1]
         pp = subprocess.run([madrip, 'rip', '-d', cue, '-f', 'pcm', '-m',
-                             'none', *nocaa, *servers, '--verify', how,
-                             '-o', work + '-pressing-' + how],
+                             'none', *nocaa, *flags, '--verify', how,
+                             '-o', out],
                             capture_output=True, text=True, encoding='utf-8')
         assert pp.returncode == 0, (how, pp.stderr)
         got = re.findall(r'Verified by (.*)', pp.stderr)
         assert got == want, (how, got, pp.stderr)
+        log = next(os.path.join(d, f) for d, _, names in os.walk(out)
+                   for f in names if f.endswith('.log'))
+        with open(log, encoding='utf-8') as f:
+            text = f.read()
+        got = re.findall(r'CTDB: +CRC [0-9A-F]{8}: accurate, confidence (.*)',
+                         text)
+        assert not confidences or got == confidences, (flags, got, text)
 
     # Plain first (with paranoia asked for): a track AccurateRip knows is
     # read without it and kept; one it knows otherwise is read again with

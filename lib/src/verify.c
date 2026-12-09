@@ -295,15 +295,12 @@ static void neighbours(struct span *spans, int count, int i)
     }
 }
 
-static bool other_pressing(const struct span *s, madrip_verify_method m,
-                           const madrip_accuraterip *ar,
-                           const madrip_ctdb *ctdb, madrip_verify_track *t)
+/* AccurateRip's rips of another pressing, shifted. */
+static bool other_pressing(const struct span *s, const madrip_accuraterip *ar,
+                           madrip_verify_track *t)
 {
     shift_result found;
-    if (m == MADRIP_VERIFY_ACCURATERIP)
-        shift_search_ar(&s->cap, t->sums.accuraterip_v1, ar, s->nth, &found);
-    else
-        shift_search_ctdb(&s->cap, ctdb, s->nth, &found);
+    shift_search_ar(&s->cap, t->sums.accuraterip_v1, ar, s->nth, &found);
     if (!found.found)
         return false;
     t->shifted = true;
@@ -338,14 +335,13 @@ static void judge(const madrip_verify_options *o, const madrip_toc *toc,
             t->ar = a;
             t->ar_checked = true;
             t->verified = a->accurate || (a->in_database && !a->silent &&
-                                          other_pressing(s, m, ar, ctdb, t));
+                                          other_pressing(s, ar, t));
         } else if (m == MADRIP_VERIFY_CTDB && ctdb && madrip_ctdb_count(ctdb)) {
             madrip_ctdb_result *c = &own->ctdb[t - r->tracks];
-            madrip_ctdb_verify_into(ctdb, nth, t->sums.ctdb_crc32, c);
+            shift_ctdb_verify(&s->cap, ctdb, nth, t->sums.ctdb_crc32, c);
             t->ctdb = c;
             t->ctdb_checked = true;
-            t->verified = c->accurate ||
-                          (c->in_database && other_pressing(s, m, ar, ctdb, t));
+            t->verified = c->accurate;
         }
         if (t->verified)
             t->verified_by = m;

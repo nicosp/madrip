@@ -146,6 +146,9 @@ static madrip_ctdb_result ctdb_check(const madrip_ctdb *db, int number,
     madrip_error err;
     madrip_ctdb_result *got = madrip_ctdb_verify(db, number, crc, &err);
     CHECK(got && got->size == sizeof(*got) && MADRIP_HAS_FIELD(got, total));
+    /* One CRC: unshifted alone. */
+    CHECK(got && MADRIP_HAS_FIELD(got, confidence_unshifted) &&
+          got->confidence_unshifted == got->confidence);
     if (got)
         r = *got;
     madrip_free(got);
