@@ -828,12 +828,23 @@ static const char *method_title(madrip_verify_method m)
     return m == MADRIP_VERIFY_ACCURATERIP ? "AccurateRip" : "the CTDB";
 }
 
+/* verify's and repair's progress, as a rip's: on a terminal only, and
+ * redrawn as the percentage changes. */
+struct files_report {
+    bool show;
+    int last_percent;
+};
+
 static void verify_progress(void *opaque, int64_t done, int64_t total)
 {
-    const struct options *o = opaque;
-    if (!o->quiet && total)
-        fprintf(stderr, "\rReading the files: %3d%%",
-                (int)(done * 100 / total));
+    struct files_report *p = opaque;
+    if (p->show && total) {
+        int percent = (int)(done * 100 / total);
+        if (percent != p->last_percent) {
+            fprintf(stderr, "\rReading the files: %3d%%", percent);
+            p->last_percent = percent;
+        }
+    }
 }
 
 static bool verify_cancel(void *opaque)
@@ -870,8 +881,9 @@ static int cmd_verify(struct options *o)
     if (fo.accuraterip_server && !*fo.accuraterip_server)
         fo.accuraterip_server = NULL;
     fo.cancel = verify_cancel;
+    struct files_report report = {!o->quiet && isatty(fileno(stderr)), -1};
     fo.progress = verify_progress;
-    fo.progress_data = o;
+    fo.progress_data = &report;
     madrip_error err;
 
     /* The methods: --verify's, or the setting's, but reading again,
@@ -894,7 +906,7 @@ static int cmd_verify(struct options *o)
     fo.log = o->verify_log;
 
     madrip_verify_report *r = madrip_verify_files(o->ctx, &fo, &err);
-    if (!o->quiet)
+    if (report.show)
         fprintf(stderr, "\r%-30s\r", "");
     if (!r) {
         fprintf(stderr, "madrip: %s\n", err.message);
@@ -1043,11 +1055,12 @@ static int cmd_repair(struct options *o)
     ro.ctdb_server = o->ctdb_server && *o->ctdb_server ? o->ctdb_server
                                                         : NULL;
     ro.cancel = verify_cancel;
+    struct files_report report = {!o->quiet && isatty(fileno(stderr)), -1};
     ro.progress = verify_progress;
-    ro.progress_data = o;
+    ro.progress_data = &report;
     madrip_error err;
     madrip_repair_report *r = madrip_repair_files(o->ctx, &ro, &err);
-    if (!o->quiet)
+    if (report.show)
         fprintf(stderr, "\r%-30s\r", "");
     if (!r) {
         fprintf(stderr, "madrip: %s\n", err.message);
