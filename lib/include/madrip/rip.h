@@ -296,32 +296,37 @@ typedef struct madrip_rip_status {
     /** sizeof the struct as this libmadrip has it. */
     size_t size;
     int track; /**< on the disc; 0: what is before track 1 */
-    madrip_rip_phase phase;
+    madrip_rip_phase phase; /**< what the rip is doing */
     /** MADRIP_RIP_REREADING: 1 for the track's second read, whole, then
      * 2, 3... for the rounds of its sectors read again. */
     int round;
     bool paranoia; /**< reading with paranoia */
     /** How far the step under way is, for @c track: its read, in
-     * sectors, or writing its files. */
-    int64_t track_done, track_total;
-    /** The rip's reads, in sectors: those done, of all it has to do so
-     * far.  @c sectors_total grows as tracks are found to need reading
-     * again; it never shrinks. */
-    int64_t sectors_done, sectors_total;
+     * sectors, or writing its files; of @c track_total. */
+    int64_t track_done;
+    int64_t track_total; /**< what @c track_done counts up to */
+    /** The rip's reads, in sectors: those done, of @c sectors_total. */
+    int64_t sectors_done;
+    /** All the rip has to read so far, in sectors: it grows as tracks are
+     * found to need reading again; it never shrinks. */
+    int64_t sectors_total;
     /** Milliseconds since the rip began reading. */
     int64_t elapsed_ms;
     /** How fast it reads now, in times a CD's speed (75 sectors a
      * second), over the last second or so; 0 when it is not reading, or
      * it is too soon to say. */
     double speed;
-    /** The track's reads so far, as they go: sectors C2 flagged (plain
-     * reads), sectors read differently (re-read), sectors read again in
-     * re-read's rounds; paranoia's read errors, fixups and skipped
-     * sectors.  The read under way's counts are included. */
+    /** The track's reads so far (the read under way's included): sectors
+     * the C2 pointers flagged, in plain reads. */
     int32_t c2_sectors;
+    /** Re-read: the track's sectors read differently, or C2-flagged, at
+     * least once. */
     int32_t sectors_differed;
+    /** Re-read: the track's sectors read again in its rounds. */
     int32_t sectors_reread;
-    int32_t read_errors, fixups, skips;
+    int32_t read_errors; /**< reads the drive failed (paranoia retried) */
+    int32_t fixups; /**< paranoia's fixes: jitter, dropped bytes */
+    int32_t skips; /**< sectors paranoia gave up on */
 } madrip_rip_status;
 
 /** What a session tells its caller as it goes, for madrip_rip_new():
