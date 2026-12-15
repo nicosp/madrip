@@ -4,7 +4,7 @@
 # Update with the Flatpak's.
 [wrap-git]
 url = https://github.com/libcdio/libcdio-C.git
-revision = b1636aa2a94268371f888f403d1b2e3e05612551
+revision = 331e5e4819b42bef4c073532573b093e20267daf
 depth = 1
 
 [provide]
