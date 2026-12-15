@@ -731,6 +731,12 @@ typedef struct madrip_rip_summary {
      * database, every data track read without errors.  The command line's
      * exit status and the "after" hooks' MADRIP_EXIT say the same. */
     bool ok;
+    /** Of the tracks AccurateRip checked, besides @c accurate, those its
+     * rips matched with their samples shifted: another pressing's, or a
+     * CD-R's written with another offset (madrip_rip_track.shifted). */
+    int accurate_shifted;
+    /** Their shift, in samples, if they all have the same; else 0. */
+    int32_t accurate_shift;
 } madrip_rip_summary;
 
 /**

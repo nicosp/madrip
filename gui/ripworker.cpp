@@ -522,7 +522,18 @@ void RipWorker::rip(const QVector<int> &tracks, const TagEdits &edits)
                      "written")
                       .arg(s.exact)
                       .arg(s.tracks);
-    if (s.checked || s.silent)
+    if ((s.checked || s.silent) && s.accurate_shifted && s.accurate_shift)
+        summary += tr("; AccurateRip: %1 of %2 accurate (%3 at %4 samples)")
+                       .arg(s.accurate + s.accurate_shifted)
+                       .arg(s.checked)
+                       .arg(s.accurate_shifted)
+                       .arg(QString::asprintf("%+d", s.accurate_shift));
+    else if ((s.checked || s.silent) && s.accurate_shifted)
+        summary += tr("; AccurateRip: %1 of %2 accurate (%3 at other offsets)")
+                       .arg(s.accurate + s.accurate_shifted)
+                       .arg(s.checked)
+                       .arg(s.accurate_shifted);
+    else if (s.checked || s.silent)
         summary += tr("; AccurateRip: %1 of %2 accurate").arg(s.accurate).arg(s.checked);
     if (s.log_path)
         summary += tr("; log: %1").arg(QString::fromUtf8(s.log_path));

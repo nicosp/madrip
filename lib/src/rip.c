@@ -3512,6 +3512,27 @@ static const char *paranoia_name(int level, bool image)
 }
 
 /* "; 40 of digital silence, ...", for the AccurateRip summary. */
+/* The tracks AccurateRip vouched for with their samples shifted, and
+ * the shift if they all have the same (else 0). */
+static int ar_shifted(const madrip_rip *r, int32_t *shift)
+{
+    int n = 0;
+    bool same = true;
+    *shift = 0;
+    for (int i = 0; i < r->ripped_count; i++) {
+        const madrip_rip_track *p = &r->ripped[i].pub;
+        if (!p->ar_checked || !p->verified || !p->shifted ||
+            p->verified_by != MADRIP_VERIFY_ACCURATERIP)
+            continue;
+        same = same && (!n || p->shift == *shift);
+        *shift = p->shift;
+        n++;
+    }
+    if (!same)
+        *shift = 0;
+    return n;
+}
+
 static void silence_note(int silent, char *note, size_t size)
 {
     note[0] = '\0';
@@ -3993,8 +4014,20 @@ static void build_log(const madrip_rip *r, text *t)
     if (r->checked || r->silent) {
         char note[96];
         silence_note(r->silent, note, sizeof(note));
-        textf(t, "AccurateRip:  %d of %d tracks accurate%s\n", r->accurate,
-              r->checked, note);
+        int32_t shift;
+        int shifted = ar_shifted(r, &shift);
+        textf(t, "AccurateRip:  %d of %d tracks accurate",
+              r->accurate + shifted, r->checked);
+        /* Those matched shifted: where. */
+        if (shifted && r->accurate)
+            textf(t, ": %d at this offset, %d at ", r->accurate, shifted);
+        else if (shifted)
+            textf(t, ", at ");
+        if (shifted && shift)
+            textf(t, "%+d samples", shift);
+        else if (shifted)
+            textf(t, "other offsets");
+        textf(t, "%s\n", note);
     }
     if (r->ctdb_checked)
         textf(t, "CTDB:         %d of %d tracks accurate\n", r->ctdb_accurate,
@@ -5190,6 +5223,7 @@ madrip_status madrip_rip_summary_get_sized(const madrip_rip *r,
     s->contradicted = r->contradicted;
     s->repaired = r->repaired;
     s->ok = s->exact == s->tracks && !s->contradicted && !s->data_misread;
+    s->accurate_shifted = ar_shifted(r, &s->accurate_shift);
     madrip_sized_out(summary, size, s, sizeof(*s));
     madrip_clear_error(err);
     return MADRIP_OK;

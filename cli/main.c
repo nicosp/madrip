@@ -1689,9 +1689,22 @@ static int rip_disc(struct options *o, const char *device)
                         "%.6f), %.2f LUFS\n",
                 sum.album.gain, sum.album.peak, sum.album.true_peak,
                 sum.album.loudness);
-    if (!o->quiet && (sum.checked || sum.silent))
-        fprintf(stderr, "AccurateRip: %d of %d tracks accurate%s\n",
-                sum.accurate, sum.checked, silence_note(sum.silent));
+    if (!o->quiet && (sum.checked || sum.silent)) {
+        int shifted = sum.accurate_shifted;
+        fprintf(stderr, "AccurateRip: %d of %d tracks accurate",
+                sum.accurate + shifted, sum.checked);
+        /* Those matched shifted: where. */
+        if (shifted && sum.accurate)
+            fprintf(stderr, ": %d at this offset, %d at ", sum.accurate,
+                    shifted);
+        else if (shifted)
+            fprintf(stderr, ", at ");
+        if (shifted && sum.accurate_shift)
+            fprintf(stderr, "%+d samples", sum.accurate_shift);
+        else if (shifted)
+            fprintf(stderr, "other offsets");
+        fprintf(stderr, "%s\n", silence_note(sum.silent));
+    }
     if (!o->quiet && sum.ctdb_checked)
         fprintf(stderr, "CTDB: %d of %d tracks accurate\n", sum.ctdb_accurate,
                 sum.ctdb_checked);

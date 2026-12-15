@@ -1123,6 +1123,10 @@ def main():
         assert pp.returncode == 0, (how, pp.stderr)
         got = re.findall(r'Verified by (.*)', pp.stderr)
         assert got == want, (how, got, pp.stderr)
+        # The summary counts AccurateRip's shifted matches, and says where.
+        if want[0].startswith('AccurateRip'):
+            assert (f'AccurateRip: {len(want)} of {len(want)} tracks '
+                    'accurate, at +123 samples\n') in pp.stderr, pp.stderr
         log = next(os.path.join(d, f) for d, _, names in os.walk(out)
                    for f in names if f.endswith('.log'))
         with open(log, encoding='utf-8') as f:
@@ -1130,6 +1134,9 @@ def main():
         got = re.findall(r'CTDB: +CRC [0-9A-F]{8}: accurate, confidence (.*)',
                          text)
         assert not confidences or got == confidences, (flags, got, text)
+        if want[0].startswith('AccurateRip'):
+            assert (f'AccurateRip:  {len(want)} of {len(want)} tracks '
+                    'accurate, at +123 samples\n') in text, text
 
     # Plain first (with paranoia asked for): a track AccurateRip knows is
     # read without it and kept; one it knows otherwise is read again with
