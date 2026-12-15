@@ -171,6 +171,9 @@ struct span {
     shift_capture cap;  /* for other pressings */
     int nth;            /* among the audio tracks, from 1 */
     madrip_verify_track *track;
+    /* AccurateRip's v2 shifted, from a second pass. */
+    bool ar_again;
+    shift_ar_pass ar_pass;
 };
 
 struct pass {
@@ -179,6 +182,7 @@ struct pass {
     uint64_t pos;          /* frames into the timeline */
     uint64_t total;
     const madrip_verify_options *o;
+    bool again; /* the second pass: to the spans' ar_pass alone */
 };
 
 static madrip_status feed(void *opaque, const int16_t *samples, size_t frames,
@@ -198,10 +202,14 @@ static madrip_status feed(void *opaque, const int16_t *samples, size_t frames,
             break;
         uint64_t a = pos > s->from ? pos : s->from;
         uint64_t b = end < s->to ? end : s->to;
-        madrip_checksum_sink(&s->sum, samples + 2 * (a - p->pos),
-                             (size_t)(b - a), NULL);
-        shift_capture_sink(&s->cap, samples + 2 * (a - p->pos), (size_t)(b - a),
-                           NULL);
+        const int16_t *at = samples + 2 * (a - p->pos);
+        if (p->again) {
+            if (s->ar_again)
+                shift_ar_pass_sink(&s->ar_pass, at, (size_t)(b - a), NULL);
+        } else {
+            madrip_checksum_sink(&s->sum, at, (size_t)(b - a), NULL);
+            shift_capture_sink(&s->cap, at, (size_t)(b - a), NULL);
+        }
         pos = b;
     }
     p->pos = end;
@@ -295,12 +303,15 @@ static void neighbours(struct span *spans, int count, int i)
     }
 }
 
-/* AccurateRip's rips of another pressing, shifted. */
-static bool other_pressing(const struct span *s, const madrip_accuraterip *ar,
+/* AccurateRip's rips of another pressing, shifted: by v1, at any shift;
+ * by v2 too, at the shifts the second pass took. */
+static bool other_pressing(struct span *s, const madrip_accuraterip *ar,
                            madrip_verify_track *t)
 {
     shift_result found;
     shift_search_ar(&s->cap, t->sums.accuraterip_v1, ar, s->nth, &found);
+    if (!found.found && s->ar_again)
+        shift_ar_pass_result(&s->ar_pass, ar, s->nth, &found);
     if (!found.found)
         return false;
     t->shifted = true;
@@ -310,9 +321,52 @@ static bool other_pressing(const struct span *s, const madrip_accuraterip *ar,
     return true;
 }
 
+/* Does the track need AccurateRip's checksums shifted, from a second
+ * pass (where its pressings' sector 450, and the CTDB's rips, say)?  If
+ * so, the pass is set up for it. */
+static bool wants_ar_again(const madrip_verify_options *o,
+                           const madrip_accuraterip *ar,
+                           const madrip_ctdb *ctdb, struct span *s)
+{
+    const madrip_verify_track *t = s->track;
+    bool asks = false;
+    for (int i = 0; i < o->verify_count; i++)
+        asks |= o->verify[i] == MADRIP_VERIFY_ACCURATERIP;
+    if (!asks || !ar || !madrip_accuraterip_count(ar) || t->deemphasized)
+        return false;
+    madrip_ar_result a;
+    madrip_ar_verify_into(ar, s->nth, &t->sums, &a);
+    if (a.accurate || a.silent || !a.in_database)
+        return false;
+    shift_result found;
+    shift_search_ar(&s->cap, t->sums.accuraterip_v1, ar, s->nth, &found);
+    return !found.found && shift_ar_pass_init(&s->ar_pass, &s->cap, ar, s->nth,
+                                              ctdb, t->sums.ctdb_crc32);
+}
+
+/* The files, one pass over them all, to @p's spans. */
+static madrip_status pass_files(struct cue *c, struct pass *p,
+                                madrip_error *err)
+{
+    madrip_status st = MADRIP_OK;
+    for (int i = 0; i < c->file_count && st == MADRIP_OK; i++) {
+        struct cue_file *f = &c->files[i];
+        uint64_t base = (uint64_t)f->base * MADRIP_FRAMES_PER_SECTOR;
+        if (base > p->pos)
+            st = feed_silence(p, base - p->pos, err);
+        if (st != MADRIP_OK)
+            break;
+        if (f->kind == FILE_SKIP)
+            p->pos += f->frames;
+        else
+            st = ripfiles_read_file(f, feed, p, err);
+    }
+    return st;
+}
+
 static void judge(const madrip_verify_options *o, const madrip_toc *toc,
                   const madrip_accuraterip *ar, const madrip_ctdb *ctdb,
-                  madrip_verify_report *r, const struct span *s)
+                  madrip_verify_report *r, struct span *s)
 {
     madrip_verify_track *t = s->track;
     struct report *own = (struct report *)r; /* its first member */
@@ -460,27 +514,27 @@ madrip_verify_report *madrip_verify_files(madrip_ctx *ctx,
         goto done;
 
     /* One pass over the files. */
-    struct pass p = {spans, count, 0, 0, (uint64_t)c->end *
-                                             MADRIP_FRAMES_PER_SECTOR, o};
-    for (int i = 0; i < c->file_count && st == MADRIP_OK; i++) {
-        struct cue_file *f = &c->files[i];
-        uint64_t base = (uint64_t)f->base * MADRIP_FRAMES_PER_SECTOR;
-        if (base > p.pos)
-            st = feed_silence(&p, base - p.pos, err);
-        if (st != MADRIP_OK)
-            break;
-        if (f->kind == FILE_SKIP)
-            p.pos += f->frames;
-        else
-            st = ripfiles_read_file(f, feed, &p, err);
-    }
-    if (st != MADRIP_OK)
+    const uint64_t total = (uint64_t)c->end * MADRIP_FRAMES_PER_SECTOR;
+    struct pass p = {spans, count, 0, 0, total, o, false};
+    if ((st = pass_files(c, &p, err)) != MADRIP_OK)
         goto done;
+    bool again = false;
     for (int i = 0; i < count; i++) {
         madrip_checksum_result(&spans[i].sum, &spans[i].track->sums);
         neighbours(spans, count, i);
-        judge(o, &r->toc, ar, ctdb, r, &spans[i]);
     }
+    for (int i = 0; i < count; i++)
+        again |= spans[i].ar_again = wants_ar_again(o, ar, ctdb, &spans[i]);
+    /* A second, for AccurateRip's v2 rips shifted: a CD-R written with
+     * another offset, or another pressing, of which AccurateRip has newer
+     * rippers' rips alone. */
+    if (again) {
+        struct pass p2 = {spans, count, 0, 0, total, o, true};
+        if ((st = pass_files(c, &p2, err)) != MADRIP_OK)
+            goto done;
+    }
+    for (int i = 0; i < count; i++)
+        judge(o, &r->toc, ar, ctdb, r, &spans[i]);
     if ((st = check_data(&rf, r, err)) != MADRIP_OK)
         goto done;
     report = r;

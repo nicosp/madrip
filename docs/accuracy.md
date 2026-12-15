@@ -249,7 +249,9 @@ another offset add to it all the same: most of a disc's rips may match
 this one only with its samples shifted. madrip counts, as CUETools does,
 every entry the track matches within 5 sectors less a sample either way
 (below), unshifted included; the log says how many of the rips matched
-unshifted ("confidence 429 of 431 (2 at this offset)").
+unshifted, and how many at the shift most of the others matched at
+("confidence 6 of 10 (1 at this offset, 5 at +682 samples)"; any left
+over "at others").
 
 ### Other pressings
 
@@ -262,10 +264,22 @@ it keeps the samples at each end of the track (and reads a few sectors
 past them) and moves the checksums one sample at a time.
 AccurateRip's v1 checksum moves by its own algebra (its weighted sum
 `S(k)` and plain sum `T(k)` step to `S(k+1)` and `T(k+1)` from the
-samples entering and leaving); v2's high halves do not, so other
-pressings match by v1 alone. The CTDB's CRC-32 moves by CRC-32's
-algebra (zlib's `crc32_combine`). For AccurateRip the log gives the
-shift and how many rips matched.
+samples entering and leaving); v2's high halves do not, so the search
+matches by v1 alone. Newer rippers submit v2, though, and a disc's
+AccurateRip rips may all be v2: a CD-R written with its burner's offset
+is the common case. So when no v1 rip matches at any shift, madrip
+finds where AccurateRip's pressings are, and checks its v1 and v2 rips
+there, taking the track's samples once more (the read it still holds;
+`madrip verify` reads the files a second time). Where they are: each
+pressing's rips also give a checksum of the track's sector 450 (1 to
+588 times its samples, as v1), which AccurateRip keeps for finding a
+drive's offset; madrip keeps the samples around that sector as it reads
+and finds the shifts, within 5 sectors either way, at which it matches.
+A track shorter than 451 sectors has no sector 450, and some old rips
+give none; the shift the CTDB's rips matched at, if they did, is tried
+as well. The CTDB's CRC-32
+moves by CRC-32's algebra (zlib's `crc32_combine`). For AccurateRip the
+log gives the shift and how many rips matched.
 
 ### Order, and contradiction
 

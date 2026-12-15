@@ -814,12 +814,22 @@ static void print_ctdb_result(bool checked, const madrip_ctdb_result *c)
 {
     if (!checked)
         return;
-    if (c->accurate && c->confidence_unshifted != c->confidence)
+    if (c->accurate && c->confidence_unshifted != c->confidence) {
         fprintf(stderr,
                 "          CTDB: accurate, confidence %d of %d (%d at this "
-                "offset)\n",
+                "offset",
                 c->confidence, c->total, c->confidence_unshifted);
-    else if (c->accurate)
+        /* Where the others matched: the shift most did at, the rest. */
+        int32_t at = 0;
+        if (MADRIP_HAS_FIELD(c, shift_confidence) && c->shift_confidence) {
+            at = c->shift_confidence;
+            fprintf(stderr, ", %d at %+d samples", at, c->shift);
+        }
+        if (at && c->confidence_unshifted + at < c->confidence)
+            fprintf(stderr, ", %d at others",
+                    c->confidence - c->confidence_unshifted - at);
+        fprintf(stderr, ")\n");
+    } else if (c->accurate)
         fprintf(stderr, "          CTDB: accurate, confidence %d of %d\n",
                 c->confidence, c->total);
     else if (c->in_database)

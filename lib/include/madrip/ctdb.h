@@ -111,6 +111,13 @@ typedef struct madrip_ctdb_result {
     /** Of @c confidence, the rips of the entries it matches unshifted:
      * all of them, for madrip_ctdb_verify(), which has its CRC alone. */
     int32_t confidence_unshifted;
+    /** The shift, in samples, at which the most of its rips matched
+     * shifted: the rip's sample i + @c shift is their sample i (another
+     * pressing's, or a CD-R's written with another offset); 0 if none
+     * matched shifted, and always for madrip_ctdb_verify(). */
+    int32_t shift;
+    /** Of @c confidence, the rips that matched at @c shift. */
+    int32_t shift_confidence;
 } madrip_ctdb_result;
 
 /**

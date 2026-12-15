@@ -254,12 +254,20 @@ char *madrip_strdup(const char *s);
 #define SHIFT_RANGE 2939 /* 5 sectors less a sample, as CUETools */
 #define SHIFT_EDGE (20 * MADRIP_FRAMES_PER_SECTOR + SHIFT_RANGE + 2)
 
+/* AccurateRip's sector 450, whose v1 checksum (1 to 588 times its
+ * samples) each pressing's rips give to find their offset: the frames
+ * kept around it, for every shift, from 1 of the track's. */
+#define SHIFT_450_FROM (450 * MADRIP_FRAMES_PER_SECTOR + 1 - SHIFT_RANGE)
+#define SHIFT_450_FRAMES (MADRIP_FRAMES_PER_SECTOR + 2 * SHIFT_RANGE)
+
 typedef struct shift_capture {
     uint64_t frames, edge, pos;
     uint64_t ar_from, ar_to, ctdb_from, ctdb_to; /* the windows, from 1 */
     uint32_t ar_sum, crc; /* AccurateRip's plain sum; the CTDB's CRC */
     uint32_t *head, *tail; /* the first and last @edge frames */
     uint32_t *q;          /* CRC(x[from..j]) for the last positions j */
+    uint32_t *s450; /* SHIFT_450_FRAMES from SHIFT_450_FROM, or NULL
+                       for a track too short to have them */
     /* The neighbours': the SHIFT_RANGE + 1 frames before and after. */
     bool has_before, has_after;
     uint32_t before[SHIFT_RANGE + 1], after[SHIFT_RANGE + 1];
@@ -287,6 +295,39 @@ void shift_search_ar(const shift_capture *c, uint32_t v1,
  * too, as CUETools counts them (@c NULL: unshifted alone). */
 void shift_ctdb_verify(const shift_capture *c, const madrip_ctdb *db, int nth,
                        uint32_t crc, madrip_ctdb_result *r);
+
+/* A pressing's rips' checksum of the @nth audio track's sector 450,
+ * or 0 if it has none (accuraterip.c). */
+uint32_t ar_crc450(const madrip_accuraterip *db, size_t pressing, int nth);
+
+/* AccurateRip's v1 and v2 of the track with its samples shifted, at a
+ * few shifts: v2 cannot be slid as shift_search_ar() slides v1, so the
+ * track's samples go through shift_ar_pass_sink() again, all of them,
+ * in order; the capture, its neighbours' samples kept, gives what the
+ * window takes past its ends. */
+#define SHIFT_AR_SHIFTS 8
+
+typedef struct shift_ar_pass {
+    const shift_capture *c;
+    int count;
+    int32_t k[SHIFT_AR_SHIFTS];
+    uint32_t v1[SHIFT_AR_SHIFTS], v2[SHIFT_AR_SHIFTS];
+    uint64_t pos;
+} shift_ar_pass;
+
+/* The shifts worth a pass, into @p: where each of AccurateRip's
+ * pressings' sector 450 matches the track's, and where the CTDB's rips
+ * matched most (@ctdb NULL: none); false if there are none. */
+bool shift_ar_pass_init(shift_ar_pass *p, const shift_capture *c,
+                        const madrip_accuraterip *ar, int nth,
+                        const madrip_ctdb *ctdb, uint32_t ctdb_crc);
+madrip_status shift_ar_pass_sink(void *p, const int16_t *samples, size_t frames,
+                                 madrip_error *err);
+/* Whether the checksums could be had (every sample given); AccurateRip's
+ * rips that match them best, by v2 or v1, in @best (at a shift whose
+ * window needs neighbours' samples not kept, none). */
+bool shift_ar_pass_result(shift_ar_pass *p, const madrip_accuraterip *db,
+                          int nth, shift_result *best);
 
 /* @progress, if not NULL, told of @done frames of @total: the frames
  * counted unsigned, as the files' and checksums' are, the callback's

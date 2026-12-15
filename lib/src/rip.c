@@ -153,14 +153,17 @@ struct madrip_rip {
     int verified, verified_by[MADRIP_VERIFY_METHODS];
     int unverified, contradicted;
     int data_misread;
-    /* Other pressings: the track's samples kept while it is read. */
     /* The read speed set last: -1 none yet. */
     int speed_set;
     bool speed_warned;
     /* Sectors read so far, for secure reads' spacing. */
     int64_t clock;
+    /* Other pressings: the track's samples kept while it is read. */
     shift_capture *cap;
     int cap_track; /* the track it holds, or -1 */
+    /* The track's read being checked, its samples as read, to take them
+     * again for AccurateRip's v2 rips shifted; or NULL. */
+    struct track_read *checking;
     bool album_gain, cue_sheet;
     madrip_gain album;
     char *log_path;
@@ -1867,6 +1870,37 @@ static const shift_capture *captured(madrip_rip *r, int n,
     return r->cap;
 }
 
+/* AccurateRip's rips, by v2 too, where its pressings' sector 450 and
+ * the CTDB's rips say they are: the track's read, r->checking, taken
+ * again from its start. */
+static void ar_v2_shifted(madrip_rip *r, const shift_capture *cap, int nth,
+                          const struct ripped *d, shift_result *found)
+{
+    struct track_read *tr = r->checking;
+    shift_ar_pass pass;
+    if (!tr || !tr->f ||
+        !shift_ar_pass_init(&pass, cap, r->ar, nth, r->ctdb,
+                            d->sums.ctdb_crc32))
+        return;
+    enum { CHUNK = 4096 };
+    int16_t *buf = malloc(CHUNK * 4);
+    long at = ftell(tr->f);
+    bool ok =
+        buf && at >= 0 && fflush(tr->f) == 0 && fseek(tr->f, 0, SEEK_SET) == 0;
+    for (uint64_t left = cap->frames; ok && left;) {
+        size_t want = left < CHUNK ? (size_t)left : CHUNK;
+        ok = fread(buf, 4, want, tr->f) == want;
+        if (ok)
+            shift_ar_pass_sink(&pass, buf, want, NULL);
+        left -= want;
+    }
+    free(buf);
+    if (at >= 0)
+        fseek(tr->f, at, SEEK_SET);
+    if (ok)
+        shift_ar_pass_result(&pass, r->ar, nth, found);
+}
+
 /* AccurateRip knows the track otherwise: its rips of another pressing,
  * shifted. */
 static bool other_pressing(madrip_rip *r, int n, const madrip_track *t,
@@ -1877,8 +1911,10 @@ static bool other_pressing(madrip_rip *r, int n, const madrip_track *t,
     if (!cap)
         return false;
     shift_result found;
-    shift_search_ar(cap, d->sums.accuraterip_v1, r->ar, ar_number(&r->toc, n),
-                    &found);
+    int nth = ar_number(&r->toc, n);
+    shift_search_ar(cap, d->sums.accuraterip_v1, r->ar, nth, &found);
+    if (!found.found)
+        ar_v2_shifted(r, cap, nth, d, &found);
     if (!found.found)
         return false;
     pub->shifted = true;
@@ -2379,6 +2415,16 @@ static bool databases_vouch(madrip_rip *r, int n, const madrip_track *t,
     return vouched;
 }
 
+/* databases_vouch() for a read, its samples there to take again. */
+static bool vouch_read(madrip_rip *r, int n, const madrip_track *t,
+                       struct track_read *tr)
+{
+    r->checking = tr;
+    bool vouched = databases_vouch(r, n, t, &tr->sums);
+    r->checking = NULL;
+    return vouched;
+}
+
 /* With resume: track @n's files, all there already, kept if the first
  * lossless one holds the track's audio, as the databases' rips have it.
  * Its checksums then to @done.  Nothing kept for a track to be
@@ -2561,8 +2607,7 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
          * nothing, and the databases must vouch. */
         pub->plain_c2_sectors = first.stats.c2_sectors;
         bool flagged = first.stats.c2_sectors > 0;
-        vouched = !flagged && databases_know(r) &&
-                  databases_vouch(r, n, t, &first.sums);
+        vouched = !flagged && databases_know(r) && vouch_read(r, n, t, &first);
         if (!vouched) {
             pub->plain_failed = true;
             pub->plain_crc32 = first.sums.crc32;
@@ -3137,9 +3182,12 @@ static madrip_status write_track(madrip_rip *r, struct ripped *done,
     }
 
     if (r->o.test) {
-        /* Nothing written: checked alone. */
+        /* Nothing written: checked alone, the read kept till then. */
+        r->checking = use;
+        st = verify_track(r, n, t, done, err);
+        r->checking = NULL;
         track_read_free(use);
-        if ((st = verify_track(r, n, t, done, err)) != MADRIP_OK)
+        if (st != MADRIP_OK)
             return st;
         settle_track(pub);
         if (r->cb.track_done)
@@ -3211,19 +3259,23 @@ static madrip_status write_track(madrip_rip *r, struct ripped *done,
         st = madrip_set_error(err, st, "track %d: %s", n, e.message);
         goto out;
     }
-    track_read_free(use);
 
     if (r->rg) {
         if ((st = madrip_replaygain_end_track(r->rg, &done->gain, err)) !=
             MADRIP_OK)
-            return st;
+            goto out;
         /* A track's own file has its gain; the disc's, the album's. */
         if (!r->image) {
             madrip_gain_to_tags(&done->gain, false, r->o.true_peak, done->tags);
             update_tags(r, done);
         }
     }
-    if ((st = verify_track(r, n, t, done, err)) != MADRIP_OK)
+    /* Checked with the read kept, its samples there to take again. */
+    r->checking = use;
+    st = verify_track(r, n, t, done, err);
+    r->checking = NULL;
+    track_read_free(use);
+    if (st != MADRIP_OK)
         return st;
     if (pub->stats->cache_errors)
         say(r, MADRIP_LOG_WARNING,
@@ -3706,13 +3758,23 @@ static void build_log(const madrip_rip *r, text *t)
             if (!d->ctdb_checked)
                 textf(t, "\n");
             else if (d->ctdb->accurate &&
-                     d->ctdb->confidence_unshifted != d->ctdb->confidence)
-                textf(t,
-                      ": accurate, confidence %d of %d (%d at this "
-                      "offset)\n",
-                      d->ctdb->confidence, d->ctdb->total,
-                      d->ctdb->confidence_unshifted);
-            else if (d->ctdb->accurate)
+                     d->ctdb->confidence_unshifted != d->ctdb->confidence) {
+                const madrip_ctdb_result *c = d->ctdb;
+                textf(t, ": accurate, confidence %d of %d (%d at this offset",
+                      c->confidence, c->total, c->confidence_unshifted);
+                /* Where the others matched: the shift most did at, the
+                 * rest. */
+                if (c->shift_confidence)
+                    textf(t, ", %d at %+d samples", c->shift_confidence,
+                          c->shift);
+                if (c->shift_confidence &&
+                    c->confidence_unshifted + c->shift_confidence <
+                        c->confidence)
+                    textf(t, ", %d at others",
+                          c->confidence - c->confidence_unshifted -
+                              c->shift_confidence);
+                textf(t, ")\n");
+            } else if (d->ctdb->accurate)
                 textf(t, ": accurate, confidence %d of %d\n",
                       d->ctdb->confidence, d->ctdb->total);
             else if (d->ctdb->in_database)

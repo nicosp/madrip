@@ -13,8 +13,10 @@
  * (mod 2^32), and T(k), the plain sum, move by one sample as
  *   S(k+1) = S(k) - T(k) - (a-1) x[a+k] + b x[b+1+k]
  *   T(k+1) = T(k) - x[a+k] + x[b+1+k]
- * and back.  v2's high halves do not: other pressings match by the v1
- * rips alone.
+ * and back.  v2's high halves do not: the search matches by the v1 rips
+ * alone.  v2 rips are matched at a few shifts: where AccurateRip's own
+ * checksums of sector 450 say its pressings are, and where the CTDB's
+ * rips matched: the track's samples taken again (shift_ar_pass).
  *
  * The CTDB's CRC-32 of x[c+k .. d+k] comes from CRC-32's algebra
  * (zlib's crc32_combine): CRC(AB) = CRC(A) x^(8|B|) + CRC(B), so a
@@ -97,7 +99,11 @@ madrip_status shift_capture_init(shift_capture *c, uint64_t frames,
     c->head = malloc((size_t)(c->edge ? c->edge : 1) * sizeof(uint32_t));
     c->tail = malloc((size_t)(c->edge ? c->edge : 1) * sizeof(uint32_t));
     c->q = calloc(SHIFT_RANGE + 1, sizeof(uint32_t));
-    if (!c->head || !c->tail || !c->q) {
+    /* Sector 450 and the samples either side of it, for its checksum at
+     * every shift: in tracks long enough to have them all. */
+    bool has450 = frames >= SHIFT_450_FROM + SHIFT_450_FRAMES - 1;
+    c->s450 = has450 ? malloc(SHIFT_450_FRAMES * sizeof(uint32_t)) : NULL;
+    if (!c->head || !c->tail || !c->q || (has450 && !c->s450)) {
         shift_capture_free(c);
         return MADRIP_ERR_NO_MEMORY;
     }
@@ -109,7 +115,8 @@ void shift_capture_free(shift_capture *c)
     free(c->head);
     free(c->tail);
     free(c->q);
-    c->head = c->tail = c->q = NULL;
+    free(c->s450);
+    c->head = c->tail = c->q = c->s450 = NULL;
 }
 
 madrip_status shift_capture_sink(void *opaque, const int16_t *samples,
@@ -128,6 +135,9 @@ madrip_status shift_capture_sink(void *opaque, const int16_t *samples,
             c->head[pos - 1] = w;
         if (c->edge)
             c->tail[(pos - 1) % c->edge] = w;
+        if (c->s450 && pos >= SHIFT_450_FROM &&
+            pos < SHIFT_450_FROM + SHIFT_450_FRAMES)
+            c->s450[pos - SHIFT_450_FROM] = w;
         if (pos >= c->ar_from && pos <= c->ar_to)
             c->ar_sum += w;
         if (pos >= c->ctdb_from && pos <= c->ctdb_to) {
@@ -288,8 +298,8 @@ struct ctdb_count {
 
 static bool ctdb_count_shift(void *opaque, int32_t k, uint32_t crc)
 {
-    (void)k;
     struct ctdb_count *n = opaque;
+    int32_t here = 0;
     for (size_t i = 0; n->left && i < madrip_ctdb_count(n->db); i++) {
         const ctdb_entry *e = ctdb_entry_at(n->db, i);
         if (n->matched[i] || (size_t)n->nth > e->tracks ||
@@ -297,7 +307,14 @@ static bool ctdb_count_shift(void *opaque, int32_t k, uint32_t crc)
             continue;
         n->matched[i] = true;
         n->left--;
-        n->r->confidence += e->confidence;
+        here += e->confidence;
+    }
+    n->r->confidence += here;
+    /* The shift most rips matched at; of as many, the nearer 0. */
+    if (here > n->r->shift_confidence ||
+        (here && here == n->r->shift_confidence && abs(k) < abs(n->r->shift))) {
+        n->r->shift = k;
+        n->r->shift_confidence = here;
     }
     return n->left > 0;
 }
@@ -324,4 +341,134 @@ void shift_ctdb_verify(const shift_capture *c, const madrip_ctdb *db, int nth,
         ctdb_shifts(c, ctdb_count_shift, &n);
     free(matched);
     r->accurate = r->confidence > 0;
+}
+
+/* AccurateRip's v2 at a few shifts: its high halves do not slide as
+ * v1's sums do, so the track's samples are taken again, each at its
+ * place in each shifted window, x[i + k] multiplied by i; what a window
+ * takes past the track's ends comes from the neighbours' samples kept in
+ * the capture.  The shifts: where each pressing's checksum of sector 450
+ * (which AccurateRip keeps to find a drive's offset) matches the
+ * track's, and where the CTDB's rips matched. */
+
+/* @k to @p's shifts, once, while there is room. */
+static void pass_add_shift(shift_ar_pass *p, int32_t k)
+{
+    for (int i = 0; i < p->count; i++)
+        if (p->k[i] == k)
+            return;
+    if (p->count < SHIFT_AR_SHIFTS)
+        p->k[p->count++] = k;
+}
+
+/* The shifts k (but 0) at which 1 to 588 times x[450 * 588 + m + k] sums
+ * to a pressing's checksum of sector 450, to @p's shifts. */
+static void shifts_450(shift_ar_pass *p, const madrip_accuraterip *db, int nth)
+{
+    const shift_capture *c = p->c;
+    if (!c->s450 || c->pos < SHIFT_450_FROM + SHIFT_450_FRAMES - 1)
+        return; /* not all kept */
+    for (int32_t k = -SHIFT_RANGE; k <= SHIFT_RANGE; k++) {
+        if (!k)
+            continue;
+        /* x[450 * 588 + 1 + k] is s450[k + SHIFT_RANGE]. */
+        const uint32_t *x = c->s450 + k + SHIFT_RANGE;
+        uint32_t sum = 0;
+        for (uint32_t m = 0; m < MADRIP_FRAMES_PER_SECTOR; m++)
+            sum += (m + 1) * x[m];
+        for (size_t i = 0; i < madrip_accuraterip_count(db); i++) {
+            uint32_t want = ar_crc450(db, i, nth);
+            if (want && want == sum) {
+                pass_add_shift(p, k);
+                break;
+            }
+        }
+    }
+}
+
+bool shift_ar_pass_init(shift_ar_pass *p, const shift_capture *c,
+                        const madrip_accuraterip *ar, int nth,
+                        const madrip_ctdb *ctdb, uint32_t ctdb_crc)
+{
+    memset(p, 0, sizeof(*p));
+    p->c = c;
+    if (!ar || nth < 1)
+        return false;
+    shifts_450(p, ar, nth);
+    if (ctdb && madrip_ctdb_count(ctdb)) {
+        madrip_ctdb_result r;
+        shift_ctdb_verify(c, ctdb, nth, ctdb_crc, &r);
+        if (r.shift)
+            pass_add_shift(p, r.shift);
+    }
+    return p->count > 0;
+}
+
+static void ar_pass_add(shift_ar_pass *p, int s, uint64_t i, uint32_t w)
+{
+    uint64_t prod = i * (uint64_t)w;
+    p->v1[s] += (uint32_t)prod;
+    p->v2[s] += (uint32_t)prod + (uint32_t)(prod >> 32);
+}
+
+madrip_status shift_ar_pass_sink(void *opaque, const int16_t *samples,
+                                 size_t frames, madrip_error *err)
+{
+    (void)err;
+    shift_ar_pass *p = opaque;
+    const shift_capture *c = p->c;
+    const int64_t from = (int64_t)c->ar_from, to = (int64_t)c->ar_to;
+    for (size_t f = 0; f < frames; f++) {
+        int64_t j = (int64_t)++p->pos; /* the sample's place, from 1 */
+        if (j > (int64_t)c->frames)
+            break;
+        uint32_t w = (uint32_t)(uint16_t)samples[2 * f] |
+                     (uint32_t)(uint16_t)samples[2 * f + 1] << 16;
+        for (int s = 0; s < p->count; s++) {
+            int64_t i = j - p->k[s]; /* its multiplier in the window */
+            if (i >= from && i <= to)
+                ar_pass_add(p, s, (uint64_t)i, w);
+        }
+    }
+    return MADRIP_OK;
+}
+
+/* Shift @s's window's samples past the track's ends, |k| of them at
+ * most: before its start (i + k < 1) for k < 0, after its end
+ * (i + k > n) for k > 0; false if they are not kept. */
+static bool pass_ends(shift_ar_pass *p, int s)
+{
+    const shift_capture *c = p->c;
+    int64_t n = (int64_t)c->frames, k = p->k[s];
+    int64_t from = (int64_t)c->ar_from, to = (int64_t)c->ar_to;
+    if (k < 0 && to > -k)
+        to = -k;
+    if (k > 0 && from < n - k + 1)
+        from = n - k + 1;
+    for (int64_t i = from; k && i <= to; i++) {
+        uint32_t w;
+        if (!word_at(c, i + k, &w))
+            return false;
+        ar_pass_add(p, s, (uint64_t)i, w);
+    }
+    return true;
+}
+
+bool shift_ar_pass_result(shift_ar_pass *p, const madrip_accuraterip *db,
+                          int nth, shift_result *best)
+{
+    memset(best, 0, sizeof(*best));
+    const shift_capture *c = p->c;
+    if (!db || p->pos < c->frames || c->ar_to < c->ar_from)
+        return false;
+    for (int s = 0; s < p->count; s++) {
+        if (!pass_ends(p, s))
+            continue;
+        int32_t total = 0, v2, v1;
+        v2 = ar_confidence(db, nth, p->v2[s], &total);
+        v1 =
+            p->v1[s] != p->v2[s] ? ar_confidence(db, nth, p->v1[s], &total) : 0;
+        consider(best, p->k[s], v2 + v1, total);
+    }
+    return true;
 }

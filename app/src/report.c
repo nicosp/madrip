@@ -184,12 +184,23 @@ char *madrip_app_report_track(const madrip_rip_track *t, bool replaygain)
     }
     if (t->ctdb_checked) {
         const madrip_ctdb_result *c = t->ctdb;
-        if (c->accurate && c->confidence_unshifted != c->confidence)
+        if (c->accurate && c->confidence_unshifted != c->confidence) {
             add(&b,
                 "          CTDB: accurate, confidence %d of %d (%d at this "
-                "offset)\n",
+                "offset",
                 c->confidence, c->total, c->confidence_unshifted);
-        else if (c->accurate)
+            /* Where the others matched: the shift most did at, the
+             * rest. */
+            int32_t at = 0;
+            if (MADRIP_HAS_FIELD(c, shift_confidence) && c->shift_confidence) {
+                at = c->shift_confidence;
+                add(&b, ", %d at %+d samples", at, c->shift);
+            }
+            if (at && c->confidence_unshifted + at < c->confidence)
+                add(&b, ", %d at others",
+                    c->confidence - c->confidence_unshifted - at);
+            add(&b, ")\n");
+        } else if (c->accurate)
             add(&b, "          CTDB: accurate, confidence %d of %d\n",
                 c->confidence, c->total);
         else if (c->in_database)

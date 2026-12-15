@@ -66,6 +66,16 @@ size_t madrip_accuraterip_count(const madrip_accuraterip *db)
     return db ? db->count : 0;
 }
 
+uint32_t ar_crc450(const madrip_accuraterip *db, size_t pressing, int nth)
+{
+    if (!db || pressing >= db->count || nth < 1)
+        return 0;
+    const ar_pressing *p = &db->pressings[pressing];
+    if (nth > p->tracks || !p->entries[nth - 1].confidence)
+        return 0;
+    return p->entries[nth - 1].crc450;
+}
+
 /* Add a dBAR file's pressings to @db. */
 static madrip_status add_dbar(madrip_accuraterip *db, const unsigned char *p,
                               size_t size, madrip_error *err)
