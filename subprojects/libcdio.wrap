@@ -8,4 +8,4 @@ revision = 331e5e4819b42bef4c073532573b093e20267daf
 depth = 1
 
 [provide]
-libcdio = libcdio_dep
+dependency_names = libcdio

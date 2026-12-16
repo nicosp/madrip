@@ -67,7 +67,7 @@ modules:
     sources:
       - type: git
         url: https://github.com/libcdio/libcdio-paranoia.git
-        commit: 01fa84bb5df688aba0e09381c0afacbcb24da9b6
+        commit: f21849e7581edf3164503126b2ee98f1dc10ec2b
 
   - name: cjson
     buildsystem: cmake-ninja

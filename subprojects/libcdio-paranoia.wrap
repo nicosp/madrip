@@ -3,7 +3,7 @@
 # whenever it is made.  Update with the Flatpak's.
 [wrap-git]
 url = https://github.com/libcdio/libcdio-paranoia.git
-revision = 01fa84bb5df688aba0e09381c0afacbcb24da9b6
+revision = f21849e7581edf3164503126b2ee98f1dc10ec2b
 depth = 1
 
 [provide]
