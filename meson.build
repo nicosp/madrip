@@ -108,9 +108,12 @@ if get_option('mp3').allowed() and not lame_forced
   endif
 endif
 if not lame_dep.found() and get_option('mp3').allowed()
-  # The wrap's name for it.
+  # The wrap's name for it: the library alone, without the lame program
+  # or libmpg123 for decoding, which madrip has no use for.
   lame_dep = dependency('mp3lame', version: '>= 3.100',
-                        required: get_option('mp3'))
+                        required: get_option('mp3'),
+                        default_options: ['tools=disabled',
+                                          'decoder=disabled'])
 endif
 opusenc_dep = dependency('libopusenc', version: '>= 0.2',
                          required: get_option('opus'))

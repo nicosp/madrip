@@ -1,7 +1,6 @@
 subdir('vector')
 
 lame_sources = files(
-  'VbrTag.c',
   'bitstream.c',
   'encoder.c',
   'fft.c',
@@ -20,6 +19,7 @@ lame_sources = files(
   'takehiro.c',
   'util.c',
   'vbrquantize.c',
+  'VbrTag.c',
   'version.c',
 )
 
@@ -62,9 +62,21 @@ lamelib = library(
   install: true,
 )
 
+# lame.h as <lame/lame.h> (the build tree's copy) and, as upstream's
+# lame.pc has it, <lame.h> (the source tree's).
 lame_dep = declare_dependency(
   include_directories: lameinc,
   link_with: lamelib,
   dependencies: lame_deps,
 )
 meson.override_dependency('mp3lame', lame_dep)
+meson.override_dependency('lame', lame_dep)
+
+# lame.pc, as libmp3lame/lame.pc.in.
+import('pkgconfig').generate(
+  lamelib,
+  name: 'lame',
+  filebase: 'lame',
+  description: 'high quality MPEG Audio Layer III (MP3) encoder library',
+  subdirs: 'lame',
+)

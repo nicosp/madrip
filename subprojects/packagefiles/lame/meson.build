@@ -1,9 +1,7 @@
-# Meson build for LAME 4.1's library, libmp3lame.
-#
-# madrip's port of WrapDB's lame 3.100-11 build (MIT, like WrapDB) to LAME
-# 4.1, which has its own configure checks and vector routines and leaves
-# MP3 decoding to libmpg123.  It follows LAME's configure.ac; the frontends
-# (lame, mp3x, mp3rtp) are not built.
+# Meson build for LAME 4.1: the library, libmp3lame, and the lame program.
+# Ported from WrapDB's lame 3.100 build to 4.1, which has new configure
+# checks and vector routines and leaves MP3 decoding to libmpg123.  It
+# follows LAME's configure.ac.
 
 project(
   'lame',
@@ -40,6 +38,7 @@ foreach h : [
   'limits.h',
   'linux/soundcard.h',
   'machine/elf.h',
+  'ncurses/termcap.h',
   'stdint.h',
   'stdio.h',
   'stdlib.h',
@@ -51,6 +50,7 @@ foreach h : [
   'sys/time.h',
   'sys/types.h',
   'sys/utime.h',
+  'termcap.h',
   'unistd.h',
   'utime.h',
   'wchar.h',
@@ -65,13 +65,20 @@ foreach f, h : {
   'feenableexcept': 'fenv.h',
   'getauxval': 'sys/auxv.h',
   'gettimeofday': 'sys/time.h',
+  'nl_langinfo': 'langinfo.h',
   'strnlen': 'string.h',
   'strtol': 'stdlib.h',
   'sysctlbyname': 'sys/sysctl.h',
   'utime': 'utime.h',
 }
-  _prefix = '#define _GNU_SOURCE 1\n#include <sys/types.h>\n#include <@0@>'.format(h)
-  if cc.has_function(f, prefix: _prefix, dependencies: m_dep)
+  _prefix = '#define _GNU_SOURCE 1\n#include <sys/types.h>\n#include <@0@>'.format(
+    h,
+  )
+  if cc.has_function(
+    f,
+    prefix: _prefix,
+    dependencies: m_dep,
+  )
     cdata.set('HAVE_' + f.to_upper(), 1)
   endif
 endforeach
@@ -81,7 +88,10 @@ endif
 
 # alloca (AC_FUNC_ALLOCA).
 _alloca_prefix = cdata.has('HAVE_ALLOCA_H') ? '#include <alloca.h>' : '#include <malloc.h>'
-if cc.has_function('alloca', prefix: _alloca_prefix)
+if cc.has_function(
+  'alloca',
+  prefix: _alloca_prefix,
+)
   cdata.set('HAVE_ALLOCA', 1)
 endif
 
@@ -193,7 +203,9 @@ TIER_TARGET static void probe(void)
 int main(void) { probe(); return 0; }
 '''
 
-_avx512_probe = '#include <immintrin.h>\n' + _target_attr.format('avx512f,avx512vl,avx512bw,avx512dq') + '''
+_avx512_probe = '#include <immintrin.h>\n' + _target_attr.format(
+  'avx512f,avx512vl,avx512bw,avx512dq',
+) + '''
 static const float probe_tbl[16] = {
     0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15
 };
@@ -249,7 +261,10 @@ elif cpu_family in ['aarch64', 'arm']
     [
       'neon',
       _neon_probe,
-      cpu_family == 'arm' ? [['-mfpu=neon'], ['-mfpu=neon', '-mfloat-abi=softfp']] : [],
+      cpu_family == 'arm' ? [
+        ['-mfpu=neon'],
+        ['-mfpu=neon', '-mfloat-abi=softfp'],
+      ] : [],
       'HAVE_NEON_INTRINSICS',
     ],
   ]
@@ -264,21 +279,119 @@ foreach _spec : vector_tiers
     continue
   endif
   _flags = []
-  _ok = cc.compiles(_spec[1], name: _tier + ' intrinsics')
+  _ok = cc.compiles(
+    _spec[1],
+    name: _tier + ' intrinsics',
+  )
   if not _ok and gcc_syntax
     foreach _try : _spec[2]
-      if not _ok and cc.compiles(_spec[1], args: _try,
-                                 name: _tier + ' intrinsics with ' + ' '.join(_try))
+      if not _ok and cc.compiles(
+        _spec[1],
+        args: _try,
+        name: _tier + ' intrinsics with ' + ' '.join(_try),
+      )
         _ok = true
         _flags = _try
       endif
     endforeach
   endif
   if _ok
-    vector_flags += {_tier: _flags}
+    vector_flags += {
+      _tier: _flags,
+    }
     cdata.set(_spec[3], 1)
   endif
 endforeach
+
+# }}}
+
+# The lame program.  {{{
+
+tools_opt = get_option('tools')
+iconv_dep = dependency(
+  '',
+  required: false,
+)
+termcap_dep = dependency(
+  '',
+  required: false,
+)
+frontend_link_args = []
+if tools_opt.allowed()
+  # iconv, for ID3 tags in the locale's encoding (AM_ICONV).
+  iconv_dep = dependency(
+    'iconv',
+    required: false,
+  )
+  if iconv_dep.found()
+    cdata.set('HAVE_ICONV', 1)
+    _iconv_const_test = '''
+#include <iconv.h>
+size_t iconv(iconv_t, const char **, size_t *, char **, size_t *);
+int main(void) { return 0; }
+'''
+    cdata.set(
+      'ICONV_CONST',
+      cc.compiles(
+        _iconv_const_test,
+        dependencies: iconv_dep,
+        name: 'iconv() takes a const input buffer',
+      ) ? 'const' : '',
+    )
+  endif
+
+  # The termcap interface, from the first of termcap, curses and ncurses
+  # that provides it, as configure.ac probes it.
+  _termcap_test = '''
+#if defined(HAVE_NCURSES_TERMCAP_H)
+# include <ncurses/termcap.h>
+#elif defined(HAVE_TERMCAP_H)
+# include <termcap.h>
+#else
+# include <curses.h>
+# include <term.h>
+#endif
+int main(void) {
+    char termcap_buffer[2048];
+    char *area = termcap_buffer;
+    if (tgetent(termcap_buffer, "vt100") == 1) {
+        (void) tgetnum("li");
+        (void) tgetstr("ce", &area);
+    }
+    return 0;
+}
+'''
+  _termcap_args = []
+  foreach _h : ['ncurses/termcap.h', 'termcap.h']
+    if cdata.has('HAVE_' + _h.underscorify().to_upper())
+      _termcap_args += '-DHAVE_' + _h.underscorify().to_upper()
+    endif
+  endforeach
+  if host_machine.system() != 'windows'
+    foreach _lib : ['termcap', 'curses', 'ncurses']
+      if not termcap_dep.found()
+        _dep = cc.find_library(
+          _lib,
+          required: false,
+        )
+        if _dep.found() and cc.links(
+          _termcap_test,
+          args: _termcap_args,
+          dependencies: _dep,
+          name: 'termcap interface in -l' + _lib,
+        )
+          termcap_dep = _dep
+          cdata.set('HAVE_TERMCAP', 1)
+        endif
+      endif
+    endforeach
+  endif
+
+  # MinGW's Unicode command line: wmain.
+  if host_machine.system() == 'windows' and gcc_syntax
+    frontend_link_args += '-municode'
+  endif
+endif
 
 # }}}
 
@@ -296,10 +409,16 @@ confinc = include_directories('.')
 windows = import('windows')
 
 subdir('libmp3lame')
+if tools_opt.allowed()
+  subdir('frontend')
+endif
+
 
 summary(
   {
-    'Vector routines': vector_flags.keys().length() > 0 ? ' '.join(vector_flags.keys()) : 'none',
+    'Vector routines': vector_flags.keys().length() > 0 ? ' '.join(
+      vector_flags.keys(),
+    ) : 'none',
     'libmpg123 decoder': mpg123_dep.found(),
   },
   section: 'LAME',

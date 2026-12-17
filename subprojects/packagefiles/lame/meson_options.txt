@@ -1,6 +1,10 @@
 option(
     'decoder',
     type: 'feature',
-    value: 'disabled',
-    description: 'MP3 decoding (the hip_* functions) with libmpg123 >= 1.26.0',
+    description: 'MP3 decoding (the hip_* functions and MP3 input to lame) with libmpg123 >= 1.26.0',
+)
+option(
+    'tools',
+    type: 'feature',
+    description: 'Build the lame program',
 )

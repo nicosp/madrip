@@ -1,8 +1,8 @@
 # LAME 4.1, built with madrip's own Meson port in packagefiles/lame: a
 # port of WrapDB's lame 3.100-11 build (MIT, like WrapDB) to 4.1, since
-# WrapDB stops at 3.100.  The library only, without the libmpg123 decoder
-# madrip has no use for.  Used where no LAME is found, and for the
-# static build.
+# WrapDB stops at 3.100.  madrip builds the library only (meson.build),
+# without the lame program or the libmpg123 decoder.  Used where no LAME
+# is found, and for the static build.
 [wrap-file]
 directory = lame-4.1
 source_url = https://downloads.sourceforge.net/project/lame/lame/4.1/lame-4.1.tar.gz
