@@ -3,7 +3,7 @@
 project(
   'curl',
   'c',
-  version: '8.23.0',
+  version: '8.24.0',
   license: 'curl',
   meson_version: '>=0.60.0',
 )
@@ -127,11 +127,8 @@ if host_machine.system() == 'windows'
     error('only Windows XP or newer is supported')
   endif
   host_vista_or_newer = _WIN32_WINNT >= 0x600
-  # For `BCryptGenRandom()`.
-  sys_deps += cc.find_library(
-    'bcrypt',
-    required: false,
-  )
+  # For `BCryptGenRandom()`, and the BCrypt hashes in md5.c and sha256.c.
+  sys_deps += cc.find_library('bcrypt')
   sys_deps += cc.find_library('ws2_32')
 else
   host_vista_or_newer = false
@@ -172,7 +169,6 @@ _headerlist = {
   'io.h': [],
   'krb.h': [],
   'libgen.h': ['basename'],
-  'linux/tcp.h': [],
   'locale.h': ['setlocale'],
   'net/if.h': ['if_nametoindex'],
   'netdb.h': ['freeaddrinfo', 'getaddrinfo', 'gethostbyname_r'],
@@ -196,7 +192,14 @@ _headerlist = {
   'stdint.h': [],
   'stdio.h': ['_fseeki64', 'fseeko', 'snprintf'],
   'stdlib.h': ['_strtoi64', 'arc4random', 'strtoll'],
-  'string.h': ['strcmpi', 'strdup', 'strerror_r', 'stricmp', 'strtok_r'],
+  'string.h': [
+    'explicit_bzero',
+    'strcmpi',
+    'strdup',
+    'strerror_r',
+    'stricmp',
+    'strtok_r',
+  ],
   'strings.h': ['strcasecmp'],
   'stropts.h': [],
   'sys/eventfd.h': ['eventfd'],
@@ -387,18 +390,10 @@ if windows_desktop
   sys_deps += cc.find_library('iphlpapi')
 endif
 
-use_win32_crypto = (
-  windows_desktop
-  and cc.has_header_symbol(
-    'wincrypt.h',
-    'CryptAcquireContext',
-    prefix: '#include<windows.h>',
-  )
-)
-cdata.set('USE_WIN32_CRYPTO', use_win32_crypto)
-
-if use_win32_crypto
-  lib_deps += [cc.find_library('advapi32'), cc.find_library('crypt32')]
+# curl_setup.h defines USE_WIN32_CRYPTO itself outside UWP, as of 8.24.0.
+# For the Cert*() and Crypt*() functions in Schannel and OpenSSL's native CA.
+if windows_desktop
+  lib_deps += cc.find_library('crypt32')
 endif
 
 sspi_opt = get_option('sspi').disable_auto_if(get_option('gss-api').enabled()).require(
@@ -568,9 +563,6 @@ schannel_opt = get_option('schannel').disable_auto_if(ssl_backends.length() > 0)
 ).require(
   sspi_opt.allowed(),
   error_message: 'feature sspi is disabled',
-).require(
-  use_win32_crypto,
-  error_message: MISSING_LIBS_ERROR,
 )
 
 cdata.set('USE_SCHANNEL', schannel_opt.allowed())
@@ -618,16 +610,6 @@ cdata.set(
   cc.has_header_symbol(
     'openssl/ssl.h',
     'SSL_set0_wbio',
-    dependencies: _partial_dep,
-    required: _required,
-  ),
-)
-# Needed by NTLM.
-cdata.set(
-  'HAVE_DES_ECB_ENCRYPT',
-  cc.has_header_symbol(
-    'openssl/des.h',
-    'DES_ecb_encrypt',
     dependencies: _partial_dep,
     required: _required,
   ),
@@ -908,16 +890,6 @@ cdata.set('HAVE_LDAP_SSL', ldaps_opt.allowed())
 
 # }}}
 
-# NTLM. {{{
-
-ntlm_opt = get_option('ntlm').require(
-  (openssl_opt.allowed() and cdata.get('HAVE_DES_ECB_ENCRYPT')) or use_win32_crypto or sspi_opt.allowed(),
-  error_message: MISSING_LIBS_ERROR,
-)
-cdata.set('CURL_ENABLE_NTLM', ntlm_opt.allowed())
-
-# }}}
-
 # Public Suffix List. {{{
 
 psl_opt = get_option('psl')
@@ -1044,7 +1016,7 @@ lib_deps += dependency(
   required: libz_opt,
 )
 libz_opt = libz_opt.require(lib_deps[-1].found())
-cdata.set('HAVE_LIBZ', libz_opt.allowed())
+cdata.set('CURL_HAVE_ZLIB', libz_opt.allowed())
 
 # }}}
 
@@ -1621,7 +1593,6 @@ foreach _section, _optlist : {
     ['Largefile'],
     ['libz'],
     ['MultiSSL'],
-    ['NTLM'],
     ['PSL'],
     ['SHA512/256'],
     ['SPNEGO'],

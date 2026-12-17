@@ -155,9 +155,6 @@
 /* disable WebSockets */
 #mesondefine CURL_DISABLE_WEBSOCKETS
 
-/* enable NTLM support */
-#mesondefine CURL_ENABLE_NTLM
-
 /* Definition to make a library symbol externally visible. */
 #mesondefine CURL_EXTERN_SYMBOL
 
@@ -218,9 +215,6 @@
 
 /* Define to 1 if you have the fseeko declaration */
 #mesondefine HAVE_DECL_FSEEKO
-
-/* if you have the function DES_ecb_encrypt */
-#mesondefine HAVE_DES_ECB_ENCRYPT
 
 /* if you have <dirent.h> */
 #mesondefine HAVE_DIRENT_H
@@ -416,13 +410,10 @@
 #mesondefine HAVE_LIBSSL
 
 /* if zlib is available */
-#mesondefine HAVE_LIBZ
+#mesondefine CURL_HAVE_ZLIB
 
 /* Define to 1 if you have the `zstd' library (-lzstd). */
 #mesondefine HAVE_LIBZSTD
-
-/* Define to 1 if you have the <linux/tcp.h> header file. */
-#mesondefine HAVE_LINUX_TCP_H
 
 /* Define to 1 if you have the <locale.h> header file. */
 #mesondefine HAVE_LOCALE_H
@@ -433,11 +424,11 @@
 /* Define to 1 if you have the `mach_absolute_time' function. */
 #mesondefine HAVE_MACH_ABSOLUTE_TIME
 
-/* Define to 1 if you have the `mbedtls_des_crypt_ecb' function. */
-#mesondefine HAVE_MBEDTLS_DES_CRYPT_ECB
-
 /* Define to 1 if you have the memrchr function or macro. */
 #mesondefine HAVE_MEMRCHR
+
+/* Define to 1 if you have the explicit_bzero function. */
+#mesondefine HAVE_EXPLICIT_BZERO
 
 /* Define to 1 if you have the `memset_explicit' function. */
 #mesondefine HAVE_MEMSET_EXPLICIT
@@ -698,9 +689,6 @@
 /* Define to 1 if you have the <uv.h> header file. */
 #mesondefine HAVE_UV_H
 
-/* Define to 1 if you have the `wc_Des_EcbEncrypt' function. */
-#mesondefine HAVE_WC_DES_ECBENCRYPT
-
 /* Define to 1 if you have the `wolfSSL_BIO_new' function. */
 #mesondefine HAVE_WOLFSSL_BIO_NEW
 
@@ -880,10 +868,6 @@
 
 /* if Watt-32 is in use */
 #mesondefine USE_WATT32
-
-/* Define to 1 if you are building a Windows target with crypto API support.
-   */
-#mesondefine USE_WIN32_CRYPTO
 
 /* Define to 1 if you have the `normaliz' (WinIDN) library (-lnormaliz). */
 #mesondefine USE_WIN32_IDN

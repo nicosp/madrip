@@ -25,6 +25,7 @@ unit_targets = []
 tunit_targets = []
 
 subdir('log')
+subdir('certs')
 
 # Extract test targets info.
 makefile_extractions = (
@@ -137,6 +138,7 @@ _kwargs = {
   'depends': [
     curl_exe,
     curlinfo_exe,
+    certs_target,
     libtest_targets,
     server_targets,
     unit_targets,

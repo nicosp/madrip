@@ -255,12 +255,6 @@ option(
     choices: ['win32', 'openldap'],
 )
 
-# NTLM.
-option(
-    'ntlm',
-    type: 'feature',
-)
-
 # SSH support.
 option(
     'ssh',

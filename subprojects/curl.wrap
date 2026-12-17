@@ -1,16 +1,17 @@
-# curl 8.23.0, built with the Meson port proposed for WrapDB in
-# https://github.com/mesonbuild/wrapdb/pull/3007 (head 5cd5cb1a, MIT like
-# WrapDB), kept in packagefiles/curl until WrapDB has it: WrapDB's own
-# stops at 8.12.1, with _GNU_SOURCE added where curl's own builds define
-# it (packagefiles/curl/meson.build).  Used on Windows, and wherever no
-# libcurl is found;
-# macOS uses its own (meson.build).
+# curl 8.24.0, built with the Meson port proposed for WrapDB in
+# https://github.com/mesonbuild/wrapdb/pull/3007 (head 5cd5cb1a, for
+# 8.23.0; MIT like WrapDB), kept in packagefiles/curl until WrapDB has it:
+# WrapDB's own stops at 8.12.1.  madrip's changes: _GNU_SOURCE where curl's
+# own builds define it, the test certificates curl's TLS tests need, and
+# the update to 8.24.0 (sources, no NTLM, the CURL_HAVE_ZLIB rename,
+# explicit_bzero, BCrypt and no advapi32 on Windows).  Used on Windows,
+# and wherever no libcurl is found; macOS uses its own (meson.build).
 [wrap-file]
-directory = curl-8.23.0
-source_url = https://github.com/curl/curl/releases/download/curl-8_23_0/curl-8.23.0.tar.xz
-source_fallback_url = https://curl.se/download/curl-8.23.0.tar.xz
-source_filename = curl-8.23.0.tar.xz
-source_hash = 8dadd7d2536a314f982ad05a651b713f426bf7d02cc2c76cffb9796f2218e6c5
+directory = curl-8.24.0
+source_url = https://github.com/curl/curl/releases/download/curl-8_24_0/curl-8.24.0.tar.xz
+source_fallback_url = https://curl.se/download/curl-8.24.0.tar.xz
+source_filename = curl-8.24.0.tar.xz
+source_hash = fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174
 patch_directory = curl
 
 [provide]

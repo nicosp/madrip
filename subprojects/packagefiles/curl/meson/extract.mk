@@ -22,3 +22,10 @@ tests/unit:
 
 tests/tunit:
 	$(call extract_bundle,$@)
+
+# Test certificates (see tests/certs/Makefile.inc).
+.PHONY: tests/certs
+tests/certs:
+	$(eval include $@/Makefile.inc)
+	$(info CERTCONFIGS=$(CERTCONFIGS))
+	$(info GENERATEDCERTS=$(GENERATEDCERTS))

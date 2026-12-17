@@ -47,9 +47,10 @@ distributions' are older than the 2.3 madrip needs.
 madrip needs libcurl 7.84 or newer, whose set-up is safe from any thread;
 an older system libcurl is passed over for the wrap. On macOS, madrip uses
 the system's own libcurl, which has Apple's TLS and the system's
-certificates, if it is new enough. curl's wrap is curl 8.23.0, with the Meson
-build proposed for WrapDB, kept in `subprojects/packagefiles/curl` until
-WrapDB has it; on Windows it uses the system's TLS (Schannel).
+certificates, if it is new enough. curl's wrap is curl 8.24.0, with the Meson
+build proposed for WrapDB (for 8.23.0) brought up to 8.24.0, kept in
+`subprojects/packagefiles/curl` until WrapDB has it; on Windows it uses the
+system's TLS (Schannel).
 
 To build the libraries from the wraps into a self-contained binary (curl
 still from the system on Linux, as its wrap would need OpenSSL; on Windows
