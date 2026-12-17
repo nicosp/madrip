@@ -1,0 +1,6 @@
+option(
+    'decoder',
+    type: 'feature',
+    value: 'disabled',
+    description: 'MP3 decoding (the hip_* functions) with libmpg123 >= 1.26.0',
+)
