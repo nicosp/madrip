@@ -777,6 +777,8 @@ def main():
             assert q['toc'] == ['0:450:1500:2200'], q
             continue
         assert accept == 'application/json', accept
+        if path.startswith('/search/ws/2/release'):
+            continue  # test_search's: its queries are checked below
         q = urllib.parse.parse_qs(query)
         assert q['fmt'] == ['json'], q
         assert q['toc'] == ['1 3 2350 150 600 1650'], q
@@ -835,7 +837,8 @@ def main():
     assert p.stderr.count('Verified by AccurateRip') == 3, p.stderr
     assert 'Verified: 3 of 3 tracks' in p.stderr, p.stderr
     assert 'CTDB: accurate' not in p.stderr, p.stderr
-    asked = [r for r in Handler.requests if r[0] == '/ctdb/lookup2.php']
+    asked = [r for r in Handler.requests[len(lib_requests):]
+             if r[0] == '/ctdb/lookup2.php']
     # Once to verify; once for the ctdb provider's metadata, from the same
     # server.
     verify = [r for r in asked if 'metadata=none' in r[1]]

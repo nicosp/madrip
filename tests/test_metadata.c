@@ -432,6 +432,57 @@ static madrip_provider *ctdb(const char *server, const char *path)
     return p;
 }
 
+/* A search by artist and title, by the library's own call: the two
+ * releases with a CD of the disc's 3 tracks, neither exact. */
+static void test_search(const madrip_toc *toc, const char *server)
+{
+    madrip_error err;
+    madrip_releases *found = NULL;
+    madrip_provider *p = musicbrainz(server, "search");
+    CHECK_NEW(found,
+              madrip_provider_search(p, toc, "The Testers", "Noise Caf\xc3\xa9",
+                                     &err),
+              err);
+    CHECK(madrip_releases_count(found) == 2);
+    for (size_t i = 0; i < madrip_releases_count(found); i++) {
+        const madrip_release *r = madrip_releases_at(found, i);
+        CHECK(!madrip_release_exact(r) &&
+              strcmp(madrip_release_provider(r), "musicbrainz") == 0);
+    }
+    madrip_releases_free(found);
+    CHECK(!madrip_provider_search(p, toc, "", NULL, &err) &&
+          err.status == MADRIP_ERR_INVALID_ARGUMENT);
+    madrip_provider_free(p);
+
+    /* CD-Text has nothing to search. */
+    p = NULL;
+    CHECK_NEW(p, madrip_provider_new(ctx, "cdtext", &err), err);
+    CHECK(!madrip_provider_search(p, toc, "The Testers", NULL, &err) &&
+          err.status == MADRIP_ERR_UNSUPPORTED);
+    madrip_provider_free(p);
+}
+
+/* The CTDB's entries for the disc, fetched by the library's own call;
+ * none for a disc it does not know, which is no error. */
+static void test_ctdb_fetch(const madrip_toc *toc, const char *server)
+{
+    madrip_error err;
+    char url[256];
+    madrip_fetch_options o;
+    madrip_fetch_options_init(&o);
+    o.server = url;
+    madrip_ctdb *db = NULL;
+    snprintf(url, sizeof(url), "%s/ctdb", server);
+    CHECK_NEW(db, madrip_ctdb_fetch(ctx, toc, &o, &err), err);
+    CHECK(madrip_ctdb_count(db) == 2);
+    madrip_ctdb_free(db);
+    db = NULL;
+    snprintf(url, sizeof(url), "%s/unknown-ctdb", server);
+    CHECK_NEW(db, madrip_ctdb_fetch(ctx, toc, &o, &err), err);
+    CHECK(madrip_ctdb_count(db) == 0);
+    madrip_ctdb_free(db);
+}
+
 static void test_ctdb(const madrip_toc *toc, const char *server)
 {
     madrip_error err;
@@ -552,6 +603,8 @@ int main(int argc, char **argv)
     if (strcmp(argv[3], "-") != 0) {
         test_musicbrainz(&toc, argv[3]);
         test_ctdb(&toc, argv[3]);
+        test_search(&toc, argv[3]);
+        test_ctdb_fetch(&toc, argv[3]);
         test_drive_offsets(argv[3]);
     }
 

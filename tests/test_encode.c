@@ -400,6 +400,54 @@ static const unsigned char *find_bytes(const unsigned char *hay, size_t n,
                                        const void *needle, size_t len);
 static size_t id3_size(const unsigned char *p);
 
+/* A picture given to an output is in what it writes, until NULL takes it
+ * away; one without its data or type is refused. */
+static void test_set_picture(madrip_tags *tags)
+{
+    madrip_error err;
+    static const unsigned char png[33] = {
+        0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0,
+        0,    13,  'I', 'H', 'D',  'R',  0,    0,    2, 128,
+        0,    0,   1,   224, 8,    2,    0,    0,    0};
+    madrip_picture pic;
+    CHECK(madrip_picture_probe(png, sizeof(png), &pic));
+    madrip_output *out = NULL;
+    CHECK_NEW(out, madrip_output_new("flac", &err), err);
+    if (!out)
+        return;
+    CHECK(madrip_output_set_picture(NULL, &pic, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    madrip_picture bad = pic;
+    bad.mime = NULL;
+    CHECK(madrip_output_set_picture(out, &bad, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+
+    static int16_t silence[MADRIP_FRAMES_PER_SECTOR * 2];
+    for (int with = 1; with >= 0; with--) {
+        CHECK_OK(madrip_output_set_picture(out, with ? &pic : NULL, &err), err);
+        char path[1024];
+        path_of(path, sizeof(path), with ? "cover.flac" : "nocover.flac");
+        const char *paths[] = {path};
+        madrip_writer *w = NULL;
+        CHECK_NEW(w,
+                  madrip_writer_open(1, &out, paths, tags,
+                                     MADRIP_FRAMES_PER_SECTOR, &err),
+                  err);
+        if (!w)
+            continue;
+        CHECK(madrip_writer_sink(w, silence, MADRIP_FRAMES_PER_SECTOR, NULL) ==
+              MADRIP_OK);
+        CHECK_OK(madrip_writer_finish(w, &err), err);
+        long size = 0;
+        unsigned char *d = read_file(path, &size);
+        bool has = d && find_bytes(d, (size_t)size, "image/png", 9) &&
+                   find_bytes(d, (size_t)size, png, sizeof(png));
+        CHECK(d && has == (with == 1));
+        free(d);
+    }
+    madrip_output_free(out);
+}
+
 static uint32_t le32_at(const unsigned char *p)
 {
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 |
@@ -641,6 +689,7 @@ static void test_encoders(madrip_drive *drive, const madrip_toc *toc)
     free(data);
 
     test_wav_tags(t, tags);
+    test_set_picture(tags);
 
     /* Aborting removes every file. */
     path_of(flac, sizeof(flac), "aborted.flac");

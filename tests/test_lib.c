@@ -834,6 +834,12 @@ int main(int argc, char **argv)
         return 1;
     CHECK(madrip_drive_is_image(drive));
     CHECK(strcmp(madrip_drive_device(drive), argv[1]) == 0);
+    /* An image has no C2 pointers, and no speed to set. */
+    CHECK(!madrip_drive_has_c2(drive) && !madrip_drive_has_c2(NULL));
+    CHECK(madrip_drive_set_speed(drive, 8, &err) == MADRIP_ERR_UNSUPPORTED);
+    CHECK(madrip_drive_set_speed(drive, MADRIP_SPEED_MAX, &err) ==
+          MADRIP_ERR_UNSUPPORTED);
+    CHECK(madrip_drive_set_speed(NULL, 8, &err) == MADRIP_ERR_INVALID_ARGUMENT);
 
     madrip_drive_info info;
     CHECK_OK(madrip_drive_get_info(drive, &info, &err), err);
