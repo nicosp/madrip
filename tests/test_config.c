@@ -16,6 +16,8 @@
 
 #include <madrip-app/madrip-app.h>
 
+#include "app_internal.h" /* what the API leaves out */
+
 #ifdef _WIN32
 #include <direct.h>
 #define getcwd _getcwd

@@ -20,6 +20,8 @@
 #endif
 
 #include <madrip/core.h>
+#include <madrip-app/config.h>
+#include <madrip-app/settings.h>
 
 /* printf's formats are C99's: GCC checks MinGW's printf against
  * Microsoft's instead (no %zu) unless told gnu_printf, which is what
@@ -63,5 +65,40 @@ const char *app_strerror(int error, char *buf, size_t size);
 /* app_strerror() into a buffer that lasts to the end of the enclosing
  * block: for an error's message, as strerror() was. */
 #define APP_STRERROR(error) app_strerror((error), (char[128]){0}, 128)
+
+/* What the API leaves out, which the library's tests reach through its
+ * objects (tests/meson.build). */
+/*
+ * A copy of @p config, its lines, comments and line numbers as they are.
+ * @return the copy, which madrip_config_free() frees, or NULL: why in
+ *   @p err (MADRIP_ERR_INVALID_ARGUMENT for no @p config,
+ *   MADRIP_ERR_NO_MEMORY).
+ */
+madrip_config *madrip_config_copy(const madrip_config *config,
+                                  madrip_error *err);
+
+/* The line @p key's value is on, for messages; 0 if it is not set or
+ * was set since the file was read. */
+int madrip_config_line(const madrip_config *config, const char *section,
+                       const char *key);
+
+/* The configuration read, or NULL. */
+const madrip_config *madrip_settings_file(const madrip_settings *settings);
+
+/* Give @p output its format's options: the file's [format.NAME], then
+ * the overrides. */
+madrip_status madrip_settings_apply_output(const madrip_settings *settings,
+                                           madrip_output *output,
+                                           madrip_error *err);
+
+/* Give @p provider its options: the file's [metadata.NAME], then the
+ * overrides. */
+madrip_status madrip_settings_apply_provider(const madrip_settings *settings,
+                                             madrip_provider *provider,
+                                             madrip_error *err);
+
+/* The tags to give every track: the file's [tags], and the added ones
+ * over them; NULL if there are none. */
+const madrip_tags *madrip_settings_tags(const madrip_settings *settings);
 
 #endif

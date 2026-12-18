@@ -11,6 +11,8 @@
 
 #include <madrip-app/madrip-app.h>
 
+#include "app_internal.h" /* what the API leaves out */
+
 static int failures;
 
 #define CHECK(cond)                                                            \

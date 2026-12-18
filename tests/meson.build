@@ -158,9 +158,16 @@ test_vocab = executable('test_vocab', 'test_vocab.c',
   dependencies: madrip_dep)
 test('vocab', test_vocab)
 
+# libmadrip-app's objects, for what its API leaves out (app_internal.h).
+madrip_app_internal = declare_dependency(
+  objects: libmadrip_app.extract_all_objects(recursive: true),
+  include_directories: [madrip_app_inc, include_directories('../app/src')],
+  compile_args: app_args,
+  dependencies: madrip_dep)
+
 test_config = executable('test_config', 'test_config.c',
   override_options: strict_options,
-  dependencies: madrip_app_dep)
+  dependencies: madrip_app_internal)
 test('config', test_config, workdir: meson.current_build_dir())
 
 test_rip = executable('test_rip', 'test_rip.c',
@@ -171,7 +178,7 @@ test('rip', test_rip, args: [image[0], image[1]],
 
 test_settings = executable('test_settings', 'test_settings.c',
   override_options: strict_options,
-  dependencies: madrip_app_dep)
+  dependencies: madrip_app_internal)
 test('settings', test_settings, workdir: meson.current_build_dir())
 
 test_accuraterip = executable('test_accuraterip', 'test_accuraterip.c',
