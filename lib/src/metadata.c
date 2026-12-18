@@ -284,7 +284,7 @@ madrip_release *madrip_releases_add(madrip_releases *list, const char *provider)
     }
     madrip_release *r = calloc(1, sizeof(*r));
     if (r && (!(r->provider = madrip_strdup(provider)) ||
-              !(r->album = madrip_tags_new()))) {
+              !(r->album = madrip_tags_new(NULL)))) {
         release_free(r);
         r = NULL;
     }
@@ -326,7 +326,7 @@ madrip_tags *madrip_release_track(madrip_release *release, int number)
     if (number < 1 || number > MADRIP_MAX_TRACKS)
         return NULL;
     if (!release->tracks[number])
-        release->tracks[number] = madrip_tags_new();
+        release->tracks[number] = madrip_tags_new(NULL);
     return release->tracks[number];
 }
 

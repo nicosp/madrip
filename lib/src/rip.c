@@ -1165,7 +1165,7 @@ static madrip_status checked_copy(const madrip_tags *tags, madrip_tags **out,
                                   madrip_error *err)
 {
     *out = NULL;
-    madrip_tags *copy = madrip_tags_new();
+    madrip_tags *copy = madrip_tags_new(NULL);
     if (!copy)
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     const char *key, *value;
@@ -1228,7 +1228,7 @@ static bool apply_edits(madrip_tags *tags, const madrip_tags *edits)
 {
     if (!edits)
         return true;
-    madrip_tags *values = madrip_tags_new();
+    madrip_tags *values = madrip_tags_new(NULL);
     if (!values)
         return false;
     const char *key, *value;
@@ -1247,7 +1247,7 @@ static bool apply_edits(madrip_tags *tags, const madrip_tags *edits)
 /* The tags every track gets from the disc and the options. */
 static madrip_tags *track_tags(const madrip_rip *r, const madrip_track *t)
 {
-    madrip_tags *tags = madrip_tags_new();
+    madrip_tags *tags = madrip_tags_new(NULL);
     if (!tags)
         return NULL;
     char number[16], total[16];
@@ -2045,7 +2045,7 @@ static madrip_status track_path(const madrip_rip *r, size_t i,
     for (; enc->name[k] && k < sizeof(codec) - 1; k++)
         codec[k] = (char)toupper((unsigned char)enc->name[k]);
     codec[k] = '\0';
-    madrip_tags *naming_tags = madrip_tags_copy(tags);
+    madrip_tags *naming_tags = madrip_tags_copy(tags, NULL);
     if (!naming_tags || !tags_set(naming_tags, "CODEC", codec) ||
         !tags_set(naming_tags, "FORMAT", codec) ||
         !add_naming_tags(r, naming_tags)) {
@@ -3363,7 +3363,7 @@ static madrip_status rip_htoa(madrip_rip *r, madrip_error *err)
  * what the disc says, and the options' over them. */
 static madrip_tags *album_tags(const madrip_rip *r)
 {
-    madrip_tags *tags = madrip_tags_new();
+    madrip_tags *tags = madrip_tags_new(NULL);
     bool ok = tags != NULL;
     if (ok && r->toc.mcn[0])
         ok = tags_set(tags, "BARCODE", r->toc.mcn);
@@ -3402,7 +3402,7 @@ static madrip_status rip_image(madrip_rip *r, madrip_error *err)
     madrip_template *naming = madrip_template_parse(
         r->o.album_naming ? r->o.album_naming : MADRIP_TEMPLATE_ALBUM_DEFAULT,
         &e);
-    madrip_tags *named = madrip_tags_copy(r->image_tags);
+    madrip_tags *named = madrip_tags_copy(r->image_tags, NULL);
     madrip_status st =
         !naming ? madrip_error_forward(err, &e)
         : !named || !add_naming_tags(r, named)
@@ -4163,9 +4163,10 @@ static madrip_status album_file_name(const madrip_rip *r, char **name,
     if (!naming)
         return madrip_error_forward(err, &e);
     madrip_status st;
-    madrip_tags *tags = r->image_tags     ? madrip_tags_copy(r->image_tags)
-                        : r->ripped_count ? madrip_tags_copy(r->ripped[0].tags)
-                                          : album_tags(r);
+    madrip_tags *tags = r->image_tags ? madrip_tags_copy(r->image_tags, NULL)
+                        : r->ripped_count
+                            ? madrip_tags_copy(r->ripped[0].tags, NULL)
+                            : album_tags(r);
     st = tags && add_naming_tags(r, tags)
              ? madrip_template_path(naming, tags, name, err)
              : madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");

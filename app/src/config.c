@@ -1188,7 +1188,7 @@ madrip_status madrip_config_check_value(madrip_ctx *ctx, const char *section,
                              section, key);
         st = check_schema_value(k, value, err);
     } else if (same(section, "tags")) {
-        madrip_tags *tags = madrip_tags_new();
+        madrip_tags *tags = madrip_tags_new(NULL);
         if (!tags)
             return app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
         st = madrip_tags_add(tags, key, value, err);

@@ -258,7 +258,7 @@ static bool put_tags(madrip_bytes *b, enum container kind,
 {
     if (tags && kind == WAV)
         put_info(b, tags);
-    madrip_tags *none = tags ? NULL : madrip_tags_new();
+    madrip_tags *none = tags ? NULL : madrip_tags_new(NULL);
     if (!tags && !none)
         return false;
     size_t n;

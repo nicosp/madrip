@@ -1449,7 +1449,7 @@ static int set_track_tags(const struct options *o, madrip_rip *rip)
         }
         memcpy(key, end + 1, kl);
         key[kl] = '\0';
-        if (!by_track[n] && !(by_track[n] = madrip_tags_new())) {
+        if (!by_track[n] && !(by_track[n] = madrip_tags_new(NULL))) {
             ret = EXIT_FAILURE;
             break;
         }
@@ -2675,7 +2675,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "madrip: %s\n", err.message);
         return EXIT_FAILURE;
     }
-    if (!(o.tags = madrip_tags_new())) {
+    if (!(o.tags = madrip_tags_new(NULL))) {
         fprintf(stderr, "madrip: out of memory\n");
         madrip_ctx_free(o.ctx);
         return EXIT_FAILURE;

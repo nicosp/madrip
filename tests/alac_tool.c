@@ -44,7 +44,7 @@ static int encode(const char *in_path, const char *out_path, size_t chunk)
     void *stream = calloc(1, e->stream_size);
     int16_t *buf = malloc(chunk * 4);
     madrip_error err;
-    madrip_tags *tags = madrip_tags_new();
+    madrip_tags *tags = madrip_tags_new(NULL);
     madrip_tags_add(tags, "TITLE", "alac_tool", NULL);
     madrip_status st = e->open(stream, NULL, out, tags, NULL, 0, &err);
     size_t n;

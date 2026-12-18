@@ -126,7 +126,8 @@ static madrip_status alac_open(void *stream, const void *settings, FILE *file,
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "alac: an M4A file cannot be written to "
                                 "standard output");
-    if (!(s->tags = tags ? madrip_tags_copy(tags) : madrip_tags_new()) ||
+    if (!(s->tags =
+              tags ? madrip_tags_copy(tags, NULL) : madrip_tags_new(NULL)) ||
         !(s->enc = malloc(sizeof(*s->enc))))
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     alac_encoder_init(s->enc);

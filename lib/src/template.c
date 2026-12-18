@@ -845,7 +845,7 @@ static madrip_status run(const madrip_template *tmpl, const madrip_tags *tags,
                                 "no template or no place for the text");
     *text = NULL;
     madrip_tags *empty = NULL;
-    if (!tags && !(tags = empty = madrip_tags_new()))
+    if (!tags && !(tags = empty = madrip_tags_new(NULL)))
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     eval e = {tags, path, false};
     value out = {{0}, false};

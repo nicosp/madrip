@@ -88,7 +88,7 @@ static bool merge_tags(madrip_settings *s)
     size_t count = madrip_config_entry_count(s->file, "tags");
     if (!count && !s->added)
         return true;
-    madrip_tags *t = madrip_tags_new();
+    madrip_tags *t = madrip_tags_new(NULL);
     if (!t)
         return false;
     const char *key, *value;
@@ -212,7 +212,7 @@ madrip_settings *madrip_settings_new(madrip_ctx *ctx,
         return fail(s);
     if (o.overrides && check_overrides(ctx, s->overrides, err) != MADRIP_OK)
         return fail(s);
-    if (o.tags && !(s->added = madrip_tags_copy(o.tags)))
+    if (o.tags && !(s->added = madrip_tags_copy(o.tags, NULL)))
         return out_of_memory(s, err);
     if (!o.no_file) {
         s->has_file = true;
@@ -284,7 +284,7 @@ madrip_settings *madrip_settings_save(const madrip_settings *s,
                             : madrip_config_new(err)) ||
         !(n->overrides = madrip_config_copy(s->overrides, err)))
         return fail(n);
-    if (s->added && !(n->added = madrip_tags_copy(s->added)))
+    if (s->added && !(n->added = madrip_tags_copy(s->added, NULL)))
         return out_of_memory(n, err);
     if (madrip_config_set(n->file, section, key, value, err) != MADRIP_OK ||
         derive(n, err) != MADRIP_OK)

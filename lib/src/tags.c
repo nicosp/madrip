@@ -19,9 +19,14 @@ struct madrip_tags {
     size_t count, capacity;
 };
 
-madrip_tags *madrip_tags_new(void)
+madrip_tags *madrip_tags_new(madrip_error *err)
 {
-    return calloc(1, sizeof(madrip_tags));
+    madrip_tags *tags = calloc(1, sizeof(madrip_tags));
+    if (!tags)
+        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    else
+        madrip_clear_error(err);
+    return tags;
 }
 
 void madrip_tags_free(madrip_tags *tags)
@@ -36,10 +41,10 @@ void madrip_tags_free(madrip_tags *tags)
     free(tags);
 }
 
-madrip_tags *madrip_tags_copy(const madrip_tags *tags)
+madrip_tags *madrip_tags_copy(const madrip_tags *tags, madrip_error *err)
 {
-    madrip_tags *copy = madrip_tags_new();
-    if (copy && tags && madrip_tags_merge(copy, tags, NULL) != MADRIP_OK) {
+    madrip_tags *copy = madrip_tags_new(err);
+    if (copy && tags && madrip_tags_merge(copy, tags, err) != MADRIP_OK) {
         madrip_tags_free(copy);
         return NULL;
     }

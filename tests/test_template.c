@@ -69,7 +69,7 @@ static void bad(const char *tmpl, const char *where)
 
 int main(void)
 {
-    tags = madrip_tags_new();
+    tags = madrip_tags_new(NULL);
     madrip_tags_set(tags, "TITLE", "Mr Z.", NULL);
     madrip_tags_set(tags, "ARTIST", "Five", NULL);
     madrip_tags_set(tags, "ALBUM", "Invincible", NULL);
@@ -207,7 +207,7 @@ int main(void)
     /* A disc no database knows: its disc ID tells it from another. */
     {
         madrip_tags *known = tags;
-        tags = madrip_tags_new();
+        tags = madrip_tags_new(NULL);
         madrip_tags_set(tags, "TRACKNUMBER", "7", NULL);
         madrip_tags_set(tags, "MUSICBRAINZ_DISCID",
                         "KG.NY06lnFMeS7Ks1mw0UPzgJX4-", NULL);

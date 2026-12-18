@@ -441,7 +441,7 @@ static madrip_tags *to_tags(const QMap<QString, QStringList> &edits)
 {
     if (edits.isEmpty())
         return nullptr;
-    madrip_tags *t = madrip_tags_new();
+    madrip_tags *t = madrip_tags_new(NULL);
     for (auto i = edits.constBegin(); t && i != edits.constEnd(); ++i) {
         QByteArray k = i.key().toUtf8();
         const QStringList values =

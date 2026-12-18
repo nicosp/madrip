@@ -33,12 +33,15 @@ extern "C" {
  * than once. */
 typedef struct madrip_tags madrip_tags;
 
-/** A new, empty list, or NULL when out of memory. */
-MADRIP_API madrip_tags *madrip_tags_new(void);
+/** A new, empty list; NULL, and @p err MADRIP_ERR_NO_MEMORY, when out of
+ * memory. */
+MADRIP_API madrip_tags *madrip_tags_new(madrip_error *err);
 /** Free @p tags; NULL does nothing. */
 MADRIP_API void madrip_tags_free(madrip_tags *tags);
-/** A copy, or NULL when out of memory. */
-MADRIP_API madrip_tags *madrip_tags_copy(const madrip_tags *tags);
+/** A copy of @p tags (of NULL: an empty list); NULL, and @p err
+ * MADRIP_ERR_NO_MEMORY, when out of memory. */
+MADRIP_API madrip_tags *madrip_tags_copy(const madrip_tags *tags,
+                                         madrip_error *err);
 
 /**
  * Give @p key the single value @p value, replacing any it had; a NULL

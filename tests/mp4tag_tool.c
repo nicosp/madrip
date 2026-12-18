@@ -60,7 +60,7 @@ int main(int argc, char **argv)
                     from && to ? err.message : "cannot open the files");
         return st == MADRIP_OK ? 0 : st == MADRIP_ERR_PARSE ? 3 : 1;
     }
-    madrip_tags *tags = madrip_tags_new();
+    madrip_tags *tags = madrip_tags_new(NULL);
     unsigned char *image = NULL;
     madrip_picture picture = {0};
     int status = 1;

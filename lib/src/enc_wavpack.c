@@ -260,7 +260,7 @@ static madrip_status wv_open(void *stream, const void *settings, FILE *file,
     const wavpack_settings *cfg = settings;
     s->file = file;
     s->frames_expected = frames;
-    if (tags && !(s->tags = madrip_tags_copy(tags)))
+    if (tags && !(s->tags = madrip_tags_copy(tags, NULL)))
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     if (picture && picture->size) {
         if (!(s->cover = malloc(picture->size)))

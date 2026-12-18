@@ -214,7 +214,7 @@ int main(void)
     madrip_config_set(over, "drive", "device", "", &err);
     if (flac && flac->available)
         madrip_config_set(over, "format.flac", "compression-level", "3", &err);
-    madrip_tags *added = madrip_tags_new();
+    madrip_tags *added = madrip_tags_new(NULL);
     /* Tags: the first added for a key stands for the file's; more add. */
     CHECK(madrip_tags_add(added, "GENRE", "Rock", &err) == MADRIP_OK);
     CHECK(madrip_tags_add(added, "GENRE", "Jazz", &err) == MADRIP_OK);

@@ -13,7 +13,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
     char *text = fuzz_text(data, size);
     madrip_template *t = NULL;
-    madrip_tags *tags = madrip_tags_new();
+    madrip_tags *tags = madrip_tags_new(NULL);
     madrip_error err;
     if (text && tags && (t = madrip_template_parse(text, &err))) {
         madrip_tags_set(tags, "ARTIST", "Some Artist", NULL);

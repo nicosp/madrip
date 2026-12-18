@@ -104,7 +104,7 @@ static int16_t bin_sample(long index)
 
 static void test_tags(void)
 {
-    madrip_tags *t = madrip_tags_new();
+    madrip_tags *t = madrip_tags_new(NULL);
     CHECK(t != NULL);
     CHECK(madrip_tags_set(t, "title", "One", NULL) == MADRIP_OK);
     CHECK(madrip_tags_add(t, "Artists", "A", NULL) == MADRIP_OK);
@@ -130,14 +130,14 @@ static void test_tags(void)
           MADRIP_ERR_INVALID_ARGUMENT);
 
     /* merge keeps src's several values and replaces dst's. */
-    madrip_tags *src = madrip_tags_new();
+    madrip_tags *src = madrip_tags_new(NULL);
     CHECK(madrip_tags_add(src, "GENRE", "Rock", NULL) == MADRIP_OK);
     CHECK(madrip_tags_add(src, "GENRE", "Pop", NULL) == MADRIP_OK);
     CHECK(madrip_tags_add(src, "ARTISTS", "D", NULL) == MADRIP_OK);
     CHECK(madrip_tags_merge(t, src, NULL) == MADRIP_OK);
     CHECK(madrip_tags_count(t) == 3);
     CHECK(strcmp(madrip_tags_get(t, "ARTISTS"), "D") == 0);
-    madrip_tags *copy = madrip_tags_copy(t);
+    madrip_tags *copy = madrip_tags_copy(t, NULL);
     CHECK(copy && madrip_tags_count(copy) == 3);
     madrip_tags_free(copy);
     madrip_tags_free(src);
@@ -585,7 +585,7 @@ static void test_encoders(madrip_drive *drive, const madrip_toc *toc)
     path_of(pcm, sizeof(pcm), "t2.pcm");
     const char *paths[] = {flac, wav, pcm};
 
-    madrip_tags *tags = madrip_tags_new();
+    madrip_tags *tags = madrip_tags_new(NULL);
     CHECK(madrip_tags_set(tags, "TITLE", "Caf\xc3\xa9", NULL) == MADRIP_OK);
     CHECK(madrip_tags_set(tags, "TRACKNUMBER", "2", NULL) == MADRIP_OK);
 
@@ -862,7 +862,7 @@ static void test_replaygain(void)
     CHECK(NEAR(album.loudness, -23.0 + 10 * log10(1.1 / 2), 0.1));
     CHECK(NEAR(album.peak, a.peak, 1e-12)); /* the same sample's */
 
-    madrip_tags *tags = madrip_tags_new();
+    madrip_tags *tags = madrip_tags_new(NULL);
     madrip_gain g = {true, -20.0, 2.0, 0.5, 0.75};
     CHECK_OK(madrip_gain_to_tags(&g, false, true, tags, &err), err);
     CHECK(strcmp(madrip_tags_get(tags, "REPLAYGAIN_TRACK_GAIN"), "2.00 dB") ==
@@ -938,7 +938,7 @@ static void test_mp3(madrip_drive *drive, const madrip_toc *toc)
         char path[1024];
         path_of(path, sizeof(path), names[c]);
         const char *paths[] = {path};
-        madrip_tags *tags = madrip_tags_new();
+        madrip_tags *tags = madrip_tags_new(NULL);
         CHECK(madrip_tags_set(tags, "TITLE", "Caf\xc3\xa9", NULL) == MADRIP_OK);
         CHECK(madrip_tags_set(tags, "TRACKNUMBER", "2", NULL) == MADRIP_OK);
         CHECK(madrip_tags_set(tags, "TRACKTOTAL", "3", NULL) == MADRIP_OK);
