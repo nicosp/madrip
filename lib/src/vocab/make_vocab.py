@@ -45,8 +45,15 @@ def genres(path):
 
 
 def c_strings(name, values):
-    body = ',\n'.join(f'    "{v}"' for v in values)
-    return (f'static const char *const {name}[] = {{\n{body},\n}};\n'
+    # As clang-format lays it out (.clang-format, 80 columns): codes of one
+    # width as many to a line as fit, other strings one to a line.
+    items = [f'"{v}",' for v in values]
+    per_line = 1
+    if len({len(i) for i in items}) == 1:
+        per_line = max(1, (80 - 4 + 1) // (len(items[0]) + 1))
+    body = '\n'.join('    ' + ' '.join(items[i:i + per_line])
+                     for i in range(0, len(items), per_line))
+    return (f'static const char *const {name}[] = {{\n{body}\n}};\n'
             f'#define {name.upper()}_COUNT {len(values)}\n')
 
 
