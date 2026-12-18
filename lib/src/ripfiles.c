@@ -71,15 +71,43 @@ madrip_status ripfiles_read_whole(const char *path, char **out, size_t *size,
     return MADRIP_OK;
 }
 
-/* @data as text with ASCII alone (what the log's numbers and words are);
- * other bytes '?'. */
-static char *ascii_text(const unsigned char *d, size_t size)
+/* The length of the UTF-8 sequence at @d (of @left bytes), or 0 if none
+ * is there: overlong forms, surrogates and past U+10FFFF are none. */
+static size_t utf8_sequence(const unsigned char *d, size_t left)
+{
+    size_t n = d[0] < 0x80   ? 1
+               : d[0] < 0xC2 ? 0
+               : d[0] < 0xE0 ? 2
+               : d[0] < 0xF0 ? 3
+               : d[0] < 0xF5 ? 4
+                             : 0;
+    if (!n || n > left)
+        return 0;
+    for (size_t i = 1; i < n; i++)
+        if ((d[i] & 0xC0) != 0x80)
+            return 0;
+    if ((d[0] == 0xE0 && d[1] < 0xA0) || (d[0] == 0xED && d[1] >= 0xA0) ||
+        (d[0] == 0xF0 && d[1] < 0x90) || (d[0] == 0xF4 && d[1] >= 0x90))
+        return 0;
+    return n;
+}
+
+/* @data as text: the log is UTF-8 (its file names are the rip's), so that
+ * is kept; a NUL, or a byte of no UTF-8 sequence, is '?'. */
+static char *log_text(const unsigned char *d, size_t size)
 {
     char *out = malloc(size + 1);
     if (!out)
         return NULL;
-    for (size_t i = 0; i < size; i++)
-        out[i] = d[i] < 128 && d[i] ? (char)d[i] : '?';
+    for (size_t i = 0; i < size;) {
+        size_t n = d[i] ? utf8_sequence(d + i, size - i) : 0;
+        if (!n) {
+            out[i++] = '?';
+            continue;
+        }
+        memcpy(out + i, d + i, n);
+        i += n;
+    }
     out[size] = '\0';
     return out;
 }
@@ -290,7 +318,7 @@ madrip_status madrip_log_parse_into(const void *data, size_t size,
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no log or no place for what it says");
     memset(log, 0, sizeof(*log));
-    char *text = ascii_text(data, size);
+    char *text = log_text(data, size);
     if (!text)
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     if (strncmp(text, "madrip ", 7) != 0 || !strstr(text, "rip log")) {

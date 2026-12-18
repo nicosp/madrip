@@ -864,6 +864,18 @@ def check_data_tracks(madrip, cue, work):
     assert 'Result:       1 data track kept, every sector as its EDC says' \
         in log, log
     assert 'Verified:' not in log.split('Track 04')[-1], log
+    # A name not ASCII alone: the log's File: line read back as the UTF-8
+    # it is, so madrip verify finds the data track's file.
+    out = os.path.join(work, 'data-utf8')
+    run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none',
+        '-f', 'pcm', '-n', '%tracknumber%', '--data-tracks', 'raw',
+        '-T', 'ALBUMARTIST=X', '-T', 'ALBUM=Noise Café',
+        '-d', os.path.join(here, 'enhanced.cue'), '-o', out)
+    err = run(madrip, 'verify', '--verify', 'none',
+              os.path.join(out, 'X - Noise Café.cue')).stderr.decode()
+    after = err.split('Track 04: data, Mode 2, raw')[1]
+    assert 'Noise Café - Track 04.bin' in after, err
+    assert "as the log's" in after and 'NOT there' not in after, err
     # A data sector misread (its EDC does not match, read after read):
     # kept as read, but not exact.
     out = os.path.join(work, 'data-misread')
