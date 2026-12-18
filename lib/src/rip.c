@@ -144,6 +144,7 @@ struct madrip_rip {
      * them, but for the drive's speed, for the session to run again. */
     bool ran;
     bool completed; /* the last madrip_rip_run() returned MADRIP_OK */
+    bool offline;   /* a database not asked: the context is offline */
     madrip_accuraterip *ar; /* NULL without AccurateRip */
     madrip_ctdb *ctdb;      /* NULL without the CTDB */
     madrip_replaygain *rg;  /* NULL without ReplayGain */
@@ -1082,8 +1083,11 @@ static madrip_status rip_lookup_in(madrip_rip *r, madrip_error *err)
         if (!releases && e.status == MADRIP_ERR_CANCELLED)
             return madrip_error_forward(err, &e);
         if (!releases) {
-            say(r, MADRIP_LOG_WARNING, "%s: %s; going on without it", name,
-                e.message);
+            if (e.status == MADRIP_ERR_OFFLINE)
+                say(r, MADRIP_LOG_INFO, "%s: not asked, offline", name);
+            else
+                say(r, MADRIP_LOG_WARNING, "%s: %s; going on without it", name,
+                    e.message);
             continue;
         }
         r->lists[r->list_count++] = releases;
@@ -1315,7 +1319,12 @@ static madrip_status fetch_accuraterip(madrip_rip *r, madrip_error *err)
     if (!r->ar && e.status == MADRIP_ERR_CANCELLED)
         return madrip_error_forward(err, &e);
     if (!r->ar) {
-        say(r, MADRIP_LOG_WARNING, "%s; the rip cannot be checked", e.message);
+        r->offline |= e.status == MADRIP_ERR_OFFLINE;
+        if (e.status == MADRIP_ERR_OFFLINE)
+            say(r, MADRIP_LOG_INFO, "AccurateRip: not asked, offline");
+        else
+            say(r, MADRIP_LOG_WARNING, "%s; the rip cannot be checked",
+                e.message);
     } else if (!madrip_accuraterip_count(r->ar)) {
         say(r, MADRIP_LOG_INFO, "AccurateRip does not know this disc yet");
     }
@@ -1331,8 +1340,12 @@ static madrip_status fetch_ctdb(madrip_rip *r, madrip_error *err)
     if (!r->ctdb && e.status == MADRIP_ERR_CANCELLED)
         return madrip_error_forward(err, &e);
     if (!r->ctdb) {
-        say(r, MADRIP_LOG_WARNING, "%s; the rip cannot be checked by it",
-            e.message);
+        r->offline |= e.status == MADRIP_ERR_OFFLINE;
+        if (e.status == MADRIP_ERR_OFFLINE)
+            say(r, MADRIP_LOG_INFO, "CTDB: not asked, offline");
+        else
+            say(r, MADRIP_LOG_WARNING, "%s; the rip cannot be checked by it",
+                e.message);
     } else if (!madrip_ctdb_count(r->ctdb)) {
         say(r, MADRIP_LOG_INFO, "The CTDB does not know this disc yet");
     }
@@ -1400,7 +1413,11 @@ static madrip_status resolve_offset(madrip_rip *r, madrip_error *err)
                                                 &r->offset, &submissions, &e);
         if (st == MADRIP_ERR_CANCELLED)
             return madrip_set_error(err, st, "%s", e.message);
-        if (st != MADRIP_OK)
+        if (st == MADRIP_ERR_OFFLINE)
+            say(r, MADRIP_LOG_WARNING,
+                "read offset: AccurateRip's list of drives not asked, "
+                "offline");
+        else if (st != MADRIP_OK)
             say(r, MADRIP_LOG_WARNING, "%s", e.message);
     }
     if (found) {
@@ -1489,8 +1506,11 @@ static madrip_status fetch_cover(madrip_rip *r, madrip_error *err)
     if (st == MADRIP_ERR_CANCELLED)
         return madrip_set_error(err, st, "%s", e.message);
     if (st != MADRIP_OK) {
-        say(r, MADRIP_LOG_WARNING, "cover art: %s; going on without it",
-            e.message);
+        if (e.status == MADRIP_ERR_OFFLINE)
+            say(r, MADRIP_LOG_INFO, "cover art: not fetched, offline");
+        else
+            say(r, MADRIP_LOG_WARNING, "cover art: %s; going on without it",
+                e.message);
         snprintf(r->cover_note, sizeof(r->cover_note), "could not be had");
         return MADRIP_OK;
     }
@@ -1782,6 +1802,14 @@ static bool verifies_by(const madrip_rip *r, madrip_verify_method m)
     return false;
 }
 
+/* Whether a database the rip verifies by could be asked: its entries had,
+ * the disc among them or not; not when it was offline or unreachable. */
+static bool databases_had(const madrip_rip *r)
+{
+    return (verifies_by(r, MADRIP_VERIFY_ACCURATERIP) && r->ar) ||
+           (verifies_by(r, MADRIP_VERIFY_CTDB) && r->ctdb);
+}
+
 /* Read without sectors skipped. */
 static bool track_exact(const madrip_rip_track *d)
 {
@@ -2005,10 +2033,10 @@ static madrip_status verify_track(madrip_rip *r, int n, const madrip_track *t,
                 "matches",
                 n);
         else
-            say(r, MADRIP_LOG_INFO,
-                "track %d is not verified: no database "
-                "knows it",
-                n);
+            say(r, MADRIP_LOG_INFO, "track %d is not verified: %s", n,
+                databases_had(r) ? "no database knows it"
+                : r->offline     ? "no database asked, offline"
+                                 : "no database could be asked");
     }
     return MADRIP_OK;
 }
@@ -3709,13 +3737,15 @@ static void build_log(const madrip_rip *r, madrip_strbuf *t)
                                        : "none");
     madrip_strbuf_addf(t, "%-16s%s\n", "AccurateRip:",
                        !verifies_by(r, MADRIP_VERIFY_ACCURATERIP) ? "not asked"
-                       : !r->ar ? "could not be asked"
+                       : !r->ar && r->offline ? "not asked: offline"
+                       : !r->ar               ? "could not be asked"
                        : madrip_accuraterip_count(r->ar)
                            ? "the disc is in the database"
                            : "the disc is not in the database");
     madrip_strbuf_addf(t, "%-16s%s\n", "CTDB:",
                        !verifies_by(r, MADRIP_VERIFY_CTDB) ? "not asked"
-                       : !r->ctdb ? "could not be asked"
+                       : !r->ctdb && r->offline ? "not asked: offline"
+                       : !r->ctdb               ? "could not be asked"
                        : madrip_ctdb_count(r->ctdb)
                            ? "the disc is in the database"
                            : "the disc is not in the database");
@@ -3931,13 +3961,15 @@ static void build_log(const madrip_rip *r, madrip_strbuf *t)
                      d->shift_confidence, d->shift_total, d->shift);
         madrip_strbuf_addf(
             t, "  Verified:     %s%s%s\n",
-            d->verified       ? (d->verified_by == MADRIP_VERIFY_ACCURATERIP
-                                     ? "by AccurateRip"
-                                     : "by the CTDB")
-            : d->contradicted ? "NO: a database knows it, and none of its "
-                                "rips matches"
-            : o->verify_count ? "no: no database knows it"
-                              : "no: no database asked",
+            d->verified        ? (d->verified_by == MADRIP_VERIFY_ACCURATERIP
+                                      ? "by AccurateRip"
+                                      : "by the CTDB")
+            : d->contradicted  ? "NO: a database knows it, and none of its "
+                                 "rips matches"
+            : !o->verify_count ? "no: no database asked"
+            : databases_had(r) ? "no: no database knows it"
+            : r->offline       ? "no: no database asked, offline"
+                               : "no: no database could be asked",
             pressing,
             !d->verified && !d->contradicted && d->number
                 ? paranoia_level(r) == MADRIP_PARANOIA_OFF || last_read_plain(d)

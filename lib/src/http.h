@@ -25,11 +25,16 @@ typedef struct madrip_http_response {
 
 /* GET @url.  Any HTTP status is a success here; the caller looks at it.
  * Fails with MADRIP_ERR_NETWORK if no answer came, MADRIP_ERR_CANCELLED if
- * @cancel asked to stop, and MADRIP_ERR_UNSUPPORTED without libcurl. */
+ * @cancel asked to stop, MADRIP_ERR_OFFLINE if the context is offline, and
+ * MADRIP_ERR_UNSUPPORTED without libcurl. */
 madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
                               const char *accept, madrip_cancel_cb cancel,
                               void *opaque, madrip_http_response *response,
                               madrip_error *err);
+
+/* MADRIP_ERR_OFFLINE if @ctx is offline (said in @err), else MADRIP_OK:
+ * for a caller to check before it waits to make a request. */
+madrip_status madrip_http_offline(madrip_ctx *ctx, madrip_error *err);
 
 void madrip_http_response_free(madrip_http_response *response);
 

@@ -44,6 +44,17 @@ char *madrip_url_escape(const char *s)
     return out;
 }
 
+madrip_status madrip_http_offline(madrip_ctx *ctx, madrip_error *err)
+{
+    madrip_mutex_lock(&ctx->lock);
+    bool offline = ctx->offline;
+    madrip_mutex_unlock(&ctx->lock);
+    return offline ? madrip_set_error(err, MADRIP_ERR_OFFLINE,
+                                      "offline: nothing is asked of the "
+                                      "network")
+                   : MADRIP_OK;
+}
+
 #ifndef MADRIP_HAVE_CURL
 
 madrip_status madrip_http_new(madrip_http **http, madrip_error *err)
@@ -63,7 +74,9 @@ madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
                               void *opaque, madrip_http_response *response,
                               madrip_error *err)
 {
-    (void)ctx;
+    madrip_status st = madrip_http_offline(ctx, err);
+    if (st != MADRIP_OK)
+        return st;
     (void)url;
     (void)accept;
     (void)cancel;
@@ -218,6 +231,9 @@ madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
                               madrip_error *err)
 {
     memset(response, 0, sizeof(*response));
+    madrip_status off = madrip_http_offline(ctx, err);
+    if (off != MADRIP_OK)
+        return off;
     madrip_http *http = ctx->http;
 
     CURL *curl = curl_easy_init();
@@ -228,6 +244,7 @@ madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
     madrip_mutex_lock(&ctx->lock);
     snprintf(agent, sizeof(agent), "%s",
              ctx->user_agent ? ctx->user_agent : MADRIP_DEFAULT_USER_AGENT);
+    long timeout = ctx->network_timeout;
     madrip_mutex_unlock(&ctx->lock);
 
     struct curl_slist *headers = NULL;
@@ -253,10 +270,11 @@ madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L);
     curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, "");
-    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 20L);
-    /* Give up on a transfer slower than a byte a second for a minute. */
+    /* The context's timeout: to connect, then for a transfer slower than
+     * a byte a second. */
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, timeout);
     curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L);
-    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 60L);
+    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, timeout);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_cb);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
     if (headers)

@@ -81,6 +81,9 @@ typedef enum madrip_status {
     /** A call made when it cannot be: a session's before its disc is
      * open, say. */
     MADRIP_ERR_STATE,
+    /** The context is offline (madrip_ctx_set_offline()): no request was
+     * made. */
+    MADRIP_ERR_OFFLINE,
 } madrip_status;
 
 /** Where an error is reported.  Optional: pass NULL to ignore details. */
@@ -197,6 +200,36 @@ MADRIP_API void madrip_ctx_set_log_handler(madrip_ctx *ctx,
 MADRIP_API madrip_status madrip_ctx_set_user_agent(madrip_ctx *ctx,
                                                    const char *user_agent,
                                                    madrip_error *err);
+
+/** Seconds a network request waits by default: see
+ * madrip_ctx_set_network_timeout(). */
+#define MADRIP_NETWORK_TIMEOUT_DEFAULT 30
+/** The most seconds madrip_ctx_set_network_timeout() takes. */
+#define MADRIP_NETWORK_TIMEOUT_MAX 600
+
+/**
+ * How long, in seconds, the context's network requests wait before they
+ * give up with MADRIP_ERR_NETWORK: to connect to a server, and then for
+ * its answer while less than a byte a second comes.  1 to
+ * MADRIP_NETWORK_TIMEOUT_MAX; 0 restores the default,
+ * MADRIP_NETWORK_TIMEOUT_DEFAULT.  A request under way keeps the one it
+ * began with.  A cancel callback stops a request sooner (madrip_cancel_cb).
+ * @return MADRIP_OK, or MADRIP_ERR_INVALID_ARGUMENT for no context or
+ *   seconds out of range.
+ */
+MADRIP_API madrip_status madrip_ctx_set_network_timeout(madrip_ctx *ctx,
+                                                        int seconds,
+                                                        madrip_error *err);
+
+/**
+ * Offline (true), the context makes no network requests: each that would
+ * be made fails at once with MADRIP_ERR_OFFLINE, before anything is sent.
+ * MusicBrainz, the CTDB's metadata, AccurateRip, the CTDB's checksums and
+ * repairs, the cover art and AccurateRip's list of drive offsets are then
+ * not had; a rip goes on without them, as it does when they cannot be
+ * reached, and says so.  Online (false) is the default.
+ */
+MADRIP_API void madrip_ctx_set_offline(madrip_ctx *ctx, bool offline);
 
 /* ------------------------------------------------------------------ */
 /* Drives and disc images                                              */
@@ -454,9 +487,8 @@ typedef void (*madrip_progress_cb)(void *callback_data, int64_t done,
  *
  * A network request polls it about every 100 ms from start to end: as the
  * server's name is looked up and while it connects, not only once data
- * flows.  Without it, a request gives up by itself on a server not
- * connected to in 20 s, or one sending less than a byte a second for a
- * minute (MADRIP_ERR_NETWORK).
+ * flows.  Without it, a request gives up by itself after the context's
+ * timeout (madrip_ctx_set_network_timeout()).
  */
 typedef bool (*madrip_cancel_cb)(void *callback_data);
 

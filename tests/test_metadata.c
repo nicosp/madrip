@@ -428,11 +428,60 @@ static void test_cancel_connecting(const madrip_toc *toc)
     if (ar || err.status != MADRIP_ERR_CANCELLED || took >= 3)
         fprintf(stderr, "  %.1f s: %s\n", took, err.message);
     madrip_accuraterip_free(ar);
+    /* No cancel: the context's timeout, 1 s here, gives up on it. */
+    fo.cancel = NULL;
+    CHECK_OK(madrip_ctx_set_network_timeout(ctx, 1, &err), err);
+    start = now_s();
+    ar = madrip_accuraterip_fetch(ctx, toc, &fo, &err);
+    took = now_s() - start;
+    CHECK(!ar && err.status == MADRIP_ERR_NETWORK);
+    CHECK(took > 0.5 && took < 5);
+    if (ar || err.status != MADRIP_ERR_NETWORK || took <= 0.5 || took >= 5)
+        fprintf(stderr, "  %.1f s: %s\n", took, err.message);
+    madrip_accuraterip_free(ar);
+    CHECK_OK(madrip_ctx_set_network_timeout(ctx, 0, &err), err);
     while (filled--)
         close(fill[filled]);
     close(server);
 }
 #endif
+
+/* Offline: nothing is asked of the server (test_metadata.py counts what
+ * it is asked), every request failing at once; and the timeout's range. */
+static void test_offline(const madrip_toc *toc, const char *server)
+{
+    madrip_error err;
+    char url[512];
+    snprintf(url, sizeof(url), "%s/ar", server);
+    madrip_fetch_options fo;
+    madrip_fetch_options_init(&fo);
+    fo.server = url;
+    madrip_ctx_set_offline(ctx, true);
+    madrip_accuraterip *ar = madrip_accuraterip_fetch(ctx, toc, &fo, &err);
+    CHECK(!ar && err.status == MADRIP_ERR_OFFLINE);
+    madrip_accuraterip_free(ar);
+    madrip_provider *p = musicbrainz(server, "exact");
+    if (p) {
+        madrip_releases *found = madrip_provider_lookup(p, NULL, toc, &err);
+        CHECK(!found && err.status == MADRIP_ERR_OFFLINE);
+        madrip_releases_free(found);
+        madrip_provider_free(p);
+    }
+    CHECK(strcmp(madrip_status_string(MADRIP_ERR_OFFLINE), "offline") == 0);
+    madrip_ctx_set_offline(ctx, false);
+    madrip_ctx_set_offline(NULL, true); /* nothing */
+
+    CHECK(madrip_ctx_set_network_timeout(ctx, -1, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_ctx_set_network_timeout(ctx, MADRIP_NETWORK_TIMEOUT_MAX + 1,
+                                         &err) == MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_ctx_set_network_timeout(NULL, 5, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK_OK(
+        madrip_ctx_set_network_timeout(ctx, MADRIP_NETWORK_TIMEOUT_MAX, &err),
+        err);
+    CHECK_OK(madrip_ctx_set_network_timeout(ctx, 0, &err), err);
+}
 
 static void test_musicbrainz(const madrip_toc *toc, const char *server)
 {
@@ -685,6 +734,7 @@ int main(int argc, char **argv)
         test_search(&toc, argv[3]);
         test_ctdb_fetch(&toc, argv[3]);
         test_drive_offsets(argv[3]);
+        test_offline(&toc, argv[3]);
     }
 #ifdef __linux__
     test_cancel_connecting(&toc);

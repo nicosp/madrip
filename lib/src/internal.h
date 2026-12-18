@@ -29,6 +29,8 @@ struct madrip_ctx {
     /* For what follows, which threads share. */
     madrip_mutex lock;
     char *user_agent;
+    int network_timeout; /* seconds */
+    bool offline;
     /* MusicBrainz: when this context last asked it, under its own lock,
      * held while a request waits its turn. */
     madrip_mutex musicbrainz_lock;

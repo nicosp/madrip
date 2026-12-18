@@ -105,6 +105,7 @@ madrip_ctx *madrip_ctx_new(madrip_error *err)
     }
     madrip_mutex_init(&c->lock);
     madrip_mutex_init(&c->musicbrainz_lock);
+    c->network_timeout = MADRIP_NETWORK_TIMEOUT_DEFAULT;
     if (madrip_http_new(&c->http, err) != MADRIP_OK) {
         madrip_mutex_destroy(&c->musicbrainz_lock);
         madrip_mutex_destroy(&c->lock);
@@ -160,4 +161,30 @@ madrip_status madrip_ctx_set_user_agent(madrip_ctx *ctx, const char *agent,
     madrip_mutex_unlock(&ctx->lock);
     madrip_clear_error(err);
     return MADRIP_OK;
+}
+
+madrip_status madrip_ctx_set_network_timeout(madrip_ctx *ctx, int seconds,
+                                             madrip_error *err)
+{
+    if (!ctx)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no context");
+    if (seconds < 0 || seconds > MADRIP_NETWORK_TIMEOUT_MAX)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "a network timeout of %d s: 1 to %d, or 0 "
+                                "for the default",
+                                seconds, MADRIP_NETWORK_TIMEOUT_MAX);
+    madrip_mutex_lock(&ctx->lock);
+    ctx->network_timeout = seconds ? seconds : MADRIP_NETWORK_TIMEOUT_DEFAULT;
+    madrip_mutex_unlock(&ctx->lock);
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
+
+void madrip_ctx_set_offline(madrip_ctx *ctx, bool offline)
+{
+    if (!ctx)
+        return;
+    madrip_mutex_lock(&ctx->lock);
+    ctx->offline = offline;
+    madrip_mutex_unlock(&ctx->lock);
 }

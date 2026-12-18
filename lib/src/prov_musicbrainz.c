@@ -481,8 +481,9 @@ static madrip_status get(const mb_settings *s, const madrip_lookup *l,
                          const char *url, madrip_http_response *res,
                          madrip_error *err)
 {
-    madrip_status st = MADRIP_OK;
-    for (int attempt = 0; attempt < 4; attempt++) {
+    memset(res, 0, sizeof(*res));
+    madrip_status st = madrip_http_offline(l->ctx, err);
+    for (int attempt = 0; attempt < 4 && st == MADRIP_OK; attempt++) {
         wait_turn(l->ctx, s->interval_ms * (attempt + 1));
         st = madrip_http_get(l->ctx, url, "application/json", l->cancel,
                              l->cancel_data, res, err);

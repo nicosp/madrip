@@ -49,6 +49,8 @@ const char *madrip_status_string(madrip_status status)
         return "a file is there already";
     case MADRIP_ERR_STATE:
         return "not now: called out of order";
+    case MADRIP_ERR_OFFLINE:
+        return "offline";
     }
     return "unknown error";
 }
