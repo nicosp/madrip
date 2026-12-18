@@ -136,11 +136,10 @@ static void sha256_final(sha256 *s, unsigned char digest[32])
 #define SIGN_PREFIX "==== madrip log checksum (SHA-256) "
 #define SIGN_SUFFIX " ===="
 
-madrip_status madrip_log_checksum(const char *text, size_t size,
-                                  char line[MADRIP_LOG_CHECKSUM_SIZE],
-                                  madrip_error *err)
+madrip_status madrip_rip_log_checksum(const char *text, size_t size, char *line,
+                                      size_t line_size, madrip_error *err)
 {
-    if ((!text && size) || !line)
+    if ((!text && size) || !line || !line_size)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no text or no place for the line");
     sha256 s;
@@ -151,18 +150,24 @@ madrip_status madrip_log_checksum(const char *text, size_t size,
     char hex[65];
     for (int i = 0; i < 32; i++)
         snprintf(hex + 2 * i, 3, "%02x", d[i]);
-    snprintf(line, MADRIP_LOG_CHECKSUM_SIZE, SIGN_PREFIX "%s" SIGN_SUFFIX, hex);
+    int n = snprintf(line, line_size, SIGN_PREFIX "%s" SIGN_SUFFIX, hex);
+    if (n < 0 || (size_t)n >= line_size) {
+        line[0] = '\0';
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no room for the checksum line");
+    }
     madrip_clear_error(err);
     return MADRIP_OK;
 }
 
-madrip_status madrip_log_verify(const char *text, size_t size,
-                                madrip_log_check *result, madrip_error *err)
+madrip_status madrip_rip_log_verify(const char *text, size_t size,
+                                    madrip_rip_log_check *result,
+                                    madrip_error *err)
 {
     if ((!text && size) || !result)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no text or no place for the result");
-    *result = MADRIP_LOG_CHECK_UNSIGNED;
+    *result = MADRIP_RIP_LOG_CHECK_UNSIGNED;
     /* The last line, line breaks after it aside. */
     size_t end = size;
     while (end && (text[end - 1] == '\n' || text[end - 1] == '\r'))
@@ -176,14 +181,15 @@ madrip_status madrip_log_verify(const char *text, size_t size,
         madrip_clear_error(err);
         return MADRIP_OK;
     }
-    char want[MADRIP_LOG_CHECKSUM_SIZE];
-    madrip_status st = madrip_log_checksum(text, start, want, err);
+    char want[MADRIP_RIP_LOG_CHECKSUM_SIZE];
+    madrip_status st =
+        madrip_rip_log_checksum(text, start, want, sizeof(want), err);
     if (st != MADRIP_OK)
         return st;
     *result = end - start == strlen(want) &&
                       memcmp(text + start, want, end - start) == 0
-                  ? MADRIP_LOG_CHECK_OK
-                  : MADRIP_LOG_CHECK_CHANGED;
+                  ? MADRIP_RIP_LOG_CHECK_OK
+                  : MADRIP_RIP_LOG_CHECK_CHANGED;
     madrip_clear_error(err);
     return MADRIP_OK;
 }

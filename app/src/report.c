@@ -107,7 +107,7 @@ char *madrip_app_report_track(const madrip_rip_track *t, bool replaygain)
          * one last. */
         add(&b, "          Reads:");
         for (int i = 0; i < t->read_count; i++) {
-            const madrip_track_read *x = &t->reads[i];
+            const madrip_track_read *x = madrip_rip_track_read_at(t, i);
             add(&b, "%s %08X (%s", i ? "," : "", x->crc32,
                 x->paranoia ? "paranoia" : "plain");
             if (x->c2_sectors)

@@ -70,9 +70,6 @@ typedef enum madrip_watch_method {
     MADRIP_WATCH_WINDOWS,         /**< Windows: WM_DEVICECHANGE. */
 } madrip_watch_method;
 
-/** How many methods there are: madrip_watch_method_get()'s. */
-#define MADRIP_WATCH_METHODS 4
-
 /** A method, as madrip_watch_method_get() describes it. */
 typedef struct madrip_watch_method_info {
     madrip_watch_method method; /**< which it is */

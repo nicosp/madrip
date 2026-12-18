@@ -26,11 +26,46 @@
 #include <stdint.h>
 
 #include <madrip/core.h>
-#include <madrip/rip.h>
+#include <madrip/analysis.h>
+#include <madrip/accuraterip.h>
+#include <madrip/ctdb.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+/* ------------------------------------------------------------------ */
+/* Methods                                                             */
+/* ------------------------------------------------------------------ */
+
+/** A way to vouch for a track's rip. */
+typedef enum madrip_verify_method {
+    /** Its checksums match AccurateRip's (madrip/accuraterip.h). */
+    MADRIP_VERIFY_ACCURATERIP,
+    /** Its CRC matches the CUETools database's (madrip/ctdb.h). */
+    MADRIP_VERIFY_CTDB,
+} madrip_verify_method;
+
+/** Room for methods in the structs that list them
+ * (madrip_rip_options.verify, madrip_verify_options.verify): fixed,
+ * more than there are, so that a method added later moves nothing. */
+#define MADRIP_VERIFY_MAX 8
+
+/** The default methods, in order. */
+#define MADRIP_VERIFY_DEFAULT "accuraterip,ctdb"
+
+/** "accuraterip" or "ctdb". */
+MADRIP_API const char *madrip_verify_method_name(madrip_verify_method m);
+
+/**
+ * Methods from a comma-separated list of their names, in order, each
+ * once; "none" (or "") for none.  @p methods has room for @p max of
+ * them (MADRIP_VERIFY_MAX); more listed is MADRIP_ERR_INVALID_ARGUMENT.
+ */
+MADRIP_API madrip_status madrip_verify_parse(const char *list,
+                                             madrip_verify_method *methods,
+                                             size_t max, int *count,
+                                             madrip_error *err);
 
 /* ------------------------------------------------------------------ */
 /* Verifying files                                                     */

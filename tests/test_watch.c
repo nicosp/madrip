@@ -248,15 +248,19 @@ static void check_methods(void)
 {
     madrip_error err;
     listed[0] = NULL;
-    madrip_watch_method available[MADRIP_WATCH_METHODS];
+    /* Room for more methods than there are. */
+    madrip_watch_method available[16];
     size_t count = 0;
-    madrip_watch_method missing = MADRIP_WATCH_METHODS;
-    for (size_t i = 0; madrip_watch_method_get(i); i++) {
+    bool has_missing = false;
+    madrip_watch_method missing = MADRIP_WATCH_KERNEL;
+    for (size_t i = 0; madrip_watch_method_get(i) && i < 16; i++) {
         const madrip_watch_method_info *m = madrip_watch_method_get(i);
         if (m->available)
             available[count++] = m->method;
-        else
+        else {
             missing = m->method;
+            has_missing = true;
+        }
     }
 
     /* Each available one alone. */
@@ -274,9 +278,9 @@ static void check_methods(void)
     }
     /* All refused, and one this system has not: each says why. */
     refuse = ~0u;
-    madrip_watch_method tried[MADRIP_WATCH_METHODS + 1];
+    madrip_watch_method tried[16 + 1];
     size_t n = 0;
-    if (missing != MADRIP_WATCH_METHODS)
+    if (has_missing)
         tried[n++] = missing;
     for (size_t i = 0; i < count; i++)
         tried[n++] = available[i];
@@ -285,7 +289,7 @@ static void check_methods(void)
     for (size_t i = 0; i < n; i++)
         CHECK(strstr(err.message,
                      madrip_watch_method_get((size_t)tried[i])->name));
-    if (missing != MADRIP_WATCH_METHODS)
+    if (has_missing)
         CHECK(strstr(err.message, "not on this system"));
     CHECK(strstr(err.message, "refused") || count == 0);
     refuse = 0;

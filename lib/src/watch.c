@@ -45,7 +45,10 @@ void madrip_watch_options_init_sized(madrip_watch_options *options, size_t size)
 
 /* In the order tried by default: udev before the kernel, which it
  * describes. */
-static const madrip_watch_method_info methods[MADRIP_WATCH_METHODS] = {
+/* The methods there are (madrip_watch_method). */
+#define WATCH_METHODS 4
+
+static const madrip_watch_method_info methods[WATCH_METHODS] = {
     {MADRIP_WATCH_UDEV, "udev",
      "udev's events, once it has read a disc put in (Linux)", HAVE_UDEV},
     {MADRIP_WATCH_KERNEL, "kernel",
@@ -60,12 +63,12 @@ static const madrip_watch_method_info methods[MADRIP_WATCH_METHODS] = {
 
 const madrip_watch_method_info *madrip_watch_method_get(size_t index)
 {
-    return index < MADRIP_WATCH_METHODS ? &methods[index] : NULL;
+    return index < WATCH_METHODS ? &methods[index] : NULL;
 }
 
 bool madrip_watch_available(madrip_watch_method method)
 {
-    for (size_t i = 0; i < MADRIP_WATCH_METHODS; i++)
+    for (size_t i = 0; i < WATCH_METHODS; i++)
         if (methods[i].method == method)
             return methods[i].available;
     return false;
@@ -73,7 +76,7 @@ bool madrip_watch_available(madrip_watch_method method)
 
 static const char *method_name(madrip_watch_method method)
 {
-    for (size_t i = 0; i < MADRIP_WATCH_METHODS; i++)
+    for (size_t i = 0; i < WATCH_METHODS; i++)
         if (methods[i].method == method)
             return methods[i].name;
     return NULL;
@@ -105,14 +108,14 @@ static madrip_watch *watch_new_in(madrip_ctx *ctx,
         return NULL;
     }
     /* The methods asked for, or every one, in order. */
-    madrip_watch_method all[MADRIP_WATCH_METHODS];
+    madrip_watch_method all[WATCH_METHODS];
     const madrip_watch_method *tried = o.methods;
     size_t count = o.method_count;
     if (!tried) {
-        for (size_t i = 0; i < MADRIP_WATCH_METHODS; i++)
+        for (size_t i = 0; i < WATCH_METHODS; i++)
             all[i] = methods[i].method;
         tried = all;
-        count = MADRIP_WATCH_METHODS;
+        count = WATCH_METHODS;
     }
     if (count == 0) {
         madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,

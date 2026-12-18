@@ -387,13 +387,14 @@ static void check_watch(void)
     o.size = sizeof(o);
 
     /* Every method described; those of this system available. */
-    size_t available = 0;
-    for (size_t i = 0; i < MADRIP_WATCH_METHODS; i++) {
-        const madrip_watch_method_info *m = madrip_watch_method_get(i);
-        CHECK(m && m->name && *m->name && m->description);
+    size_t available = 0, methods = 0;
+    for (; madrip_watch_method_get(methods); methods++) {
+        const madrip_watch_method_info *m = madrip_watch_method_get(methods);
+        CHECK(m->name && *m->name && m->description);
+        CHECK(m->method == (madrip_watch_method)methods);
         available += m->available;
     }
-    CHECK(!madrip_watch_method_get(MADRIP_WATCH_METHODS));
+    CHECK(methods == 4);
 #if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
     CHECK(available > 0);
 #endif
@@ -774,6 +775,39 @@ static void check_subchannel(const char *path)
     madrip_drive_close(drive);
 }
 
+/* A rip log's checksum line: in the room given, or refused; checked
+ * against the text before it. */
+static void test_log_checksum(void)
+{
+    madrip_error err;
+    const char *text = "madrip 0.1.0, rip log\n\nResult: exact\n";
+    char line[MADRIP_RIP_LOG_CHECKSUM_SIZE];
+    CHECK_OK(
+        madrip_rip_log_checksum(text, strlen(text), line, sizeof(line), &err),
+        err);
+    CHECK(strncmp(line, "==== madrip log checksum (SHA-256) ", 35) == 0 &&
+          strlen(line) == 35 + 64 + 5);
+    char small[40] = "x";
+    CHECK(madrip_rip_log_checksum(text, strlen(text), small, sizeof(small),
+                                  &err) == MADRIP_ERR_INVALID_ARGUMENT &&
+          small[0] == '\0');
+
+    char signed_log[256];
+    snprintf(signed_log, sizeof(signed_log), "%s%s\n", text, line);
+    madrip_rip_log_check result = MADRIP_RIP_LOG_CHECK_UNSIGNED;
+    CHECK_OK(
+        madrip_rip_log_verify(signed_log, strlen(signed_log), &result, &err),
+        err);
+    CHECK(result == MADRIP_RIP_LOG_CHECK_OK);
+    signed_log[7] = 'X';
+    CHECK_OK(
+        madrip_rip_log_verify(signed_log, strlen(signed_log), &result, &err),
+        err);
+    CHECK(result == MADRIP_RIP_LOG_CHECK_CHANGED);
+    CHECK_OK(madrip_rip_log_verify(text, strlen(text), &result, &err), err);
+    CHECK(result == MADRIP_RIP_LOG_CHECK_UNSIGNED);
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 5) {
@@ -784,6 +818,7 @@ int main(int argc, char **argv)
     load_bin(argv[2]);
     test_components();
     test_version();
+    test_log_checksum();
 
     CHECK(strcmp(madrip_version(), MADRIP_VERSION_STRING) == 0);
 

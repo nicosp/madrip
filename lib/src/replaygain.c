@@ -165,19 +165,23 @@ madrip_status madrip_replaygain_album(madrip_replaygain *rg, madrip_gain *album,
     return MADRIP_OK;
 }
 
-bool madrip_gain_to_tags(const madrip_gain *gain, bool album, bool true_peak,
-                         madrip_tags *tags)
+madrip_status madrip_gain_to_tags(const madrip_gain *gain, bool album,
+                                  bool true_peak, madrip_tags *tags,
+                                  madrip_error *err)
 {
     if (!gain || !tags)
-        return false;
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no gain or no tags");
     const char *gain_key =
         album ? "REPLAYGAIN_ALBUM_GAIN" : "REPLAYGAIN_TRACK_GAIN";
     const char *peak_key =
         album ? "REPLAYGAIN_ALBUM_PEAK" : "REPLAYGAIN_TRACK_PEAK";
-    if (!gain->valid)
-        return tags_set(tags, gain_key, NULL) && tags_set(tags, peak_key, NULL);
     char g[32], p[32];
     snprintf(g, sizeof(g), "%.2f dB", gain->gain);
     snprintf(p, sizeof(p), "%.6f", true_peak ? gain->true_peak : gain->peak);
-    return tags_set(tags, gain_key, g) && tags_set(tags, peak_key, p);
+    if (!tags_set(tags, gain_key, gain->valid ? g : NULL) ||
+        !tags_set(tags, peak_key, gain->valid ? p : NULL))
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    madrip_clear_error(err);
+    return MADRIP_OK;
 }

@@ -44,6 +44,7 @@
 #include <madrip/metadata.h>
 #include <madrip/accuraterip.h>
 #include <madrip/ctdb.h>
+#include <madrip/verify.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -68,19 +69,6 @@ typedef enum madrip_deemphasis_mode {
 /** Most formats written at once. */
 #define MADRIP_RIP_MAX_FORMATS 8
 
-/** A way to vouch for a track's rip. */
-typedef enum madrip_verify_method {
-    /** Its checksums match AccurateRip's (madrip/accuraterip.h). */
-    MADRIP_VERIFY_ACCURATERIP,
-    /** Its CRC matches the CUETools database's (madrip/ctdb.h). */
-    MADRIP_VERIFY_CTDB,
-} madrip_verify_method;
-
-/** Room for methods in the structs that list them
- * (madrip_rip_options.verify): fixed, more than there are, so that a
- * method added later moves nothing. */
-#define MADRIP_VERIFY_MAX 8
-
 /** How a track no database vouches for is read again
  * (madrip_rip_options.secure_read). */
 typedef enum madrip_secure_read {
@@ -102,28 +90,16 @@ typedef enum madrip_secure_read {
  * them. */
 #define MADRIP_RIP_MAX_READS (2 * MADRIP_PASSES_MAX + 1)
 
-/** One read of a track (madrip_rip_track.reads). */
+/** One read of a track: madrip_rip_track_read_at().  libmadrip makes it,
+ * and later versions add fields only at its end. */
 typedef struct madrip_track_read {
+    /** The library's sizeof: a field newer than the libmadrip running is
+     * there only if MADRIP_HAS_FIELD() says so. */
+    size_t size;
     uint32_t crc32;      /**< of what it read */
     bool paranoia;       /**< with paranoia; or plainly */
     int32_t c2_sectors; /**< plain: sectors the C2 pointers flagged */
 } madrip_track_read;
-
-/** The default methods, in order. */
-#define MADRIP_VERIFY_DEFAULT "accuraterip,ctdb"
-
-/** "accuraterip" or "ctdb". */
-MADRIP_API const char *madrip_verify_method_name(madrip_verify_method m);
-
-/**
- * Methods from a comma-separated list of their names, in order, each
- * once; "none" (or "") for none.  @p methods has room for @p max of
- * them (MADRIP_VERIFY_MAX); more listed is MADRIP_ERR_INVALID_ARGUMENT.
- */
-MADRIP_API madrip_status madrip_verify_parse(const char *list,
-                                             madrip_verify_method *methods,
-                                             size_t max, int *count,
-                                             madrip_error *err);
 
 /** What a track's rip came to, all things considered
  * (madrip_rip_track.result): what a caller shows, and what decides
@@ -223,12 +199,12 @@ typedef struct madrip_rip_track {
     /** Not read: its files, there already, were kept
      * (madrip_rip_options.resume), their audio as the databases' rips. */
     bool kept;
-    /** Its reads, the disc's first pass's first; more than one when no
-     * database vouched for the first (madrip_rip_options.secure_read),
-     * read after the whole disc's first pass.  The kept read is the last. */
-    const madrip_track_read *reads;
-    int read_count; /**< how many reads there are, MADRIP_RIP_MAX_READS at most
-                     */
+    /** How many reads it had (madrip_rip_track_read_at()), the disc's
+     * first pass's first; more than one when no database vouched for the
+     * first (madrip_rip_options.secure_read), read after the whole disc's
+     * first pass.  The kept read is the last.  MADRIP_RIP_MAX_READS at
+     * most, which a later version may raise. */
+    int read_count;
     /** Of the reads that count (not plain ones C2 flagged), how many give
      * the kept read's CRC32; and whether any gave another. */
     int agreeing;
@@ -756,6 +732,11 @@ MADRIP_API size_t madrip_rip_track_count(const madrip_rip *rip);
  * until the session runs again or is freed. */
 MADRIP_API const madrip_rip_track *madrip_rip_track_at(const madrip_rip *rip,
                                                        size_t index);
+
+/** The @p index th read of @p track, from 0, of its read_count; NULL past
+ * them.  The track's, valid as long as it is. */
+MADRIP_API const madrip_track_read *
+madrip_rip_track_read_at(const madrip_rip_track *track, int index);
 
 #ifdef __cplusplus
 }

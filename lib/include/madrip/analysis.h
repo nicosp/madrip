@@ -78,8 +78,10 @@ MADRIP_API madrip_status madrip_replaygain_album(madrip_replaygain *rg,
  * "-6.52 dB" and "0.988525", the peak being the true peak if
  * @p true_peak.  Removes them for an invalid gain.
  */
-MADRIP_API bool madrip_gain_to_tags(const madrip_gain *gain, bool album,
-                                    bool true_peak, madrip_tags *tags);
+MADRIP_API madrip_status madrip_gain_to_tags(const madrip_gain *gain,
+                                             bool album, bool true_peak,
+                                             madrip_tags *tags,
+                                             madrip_error *err);
 
 /* ------------------------------------------------------------------ */
 /* Checksums                                                           */

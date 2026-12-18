@@ -107,7 +107,6 @@ static void wire_track(struct ripped *d)
     d->pub.iso = &d->iso;
     d->pub.iso_problem = d->iso_problem;
     d->pub.files = &d->files;
-    d->pub.reads = d->reads;
 }
 
 /* The string options a session copies. */
@@ -2525,7 +2524,9 @@ static madrip_status finish_kept(madrip_rip *r, int n, const madrip_track *t,
             (st = madrip_replaygain_end_track(r->rg, &done->gain, err)) !=
                 MADRIP_OK)
             return st;
-        madrip_gain_to_tags(&done->gain, false, r->o.true_peak, done->tags);
+        if ((st = madrip_gain_to_tags(&done->gain, false, r->o.true_peak,
+                                      done->tags, err)) != MADRIP_OK)
+            return st;
     }
     update_tags(r, done);
     /* Its first read, counted in from the start, not needed. */
@@ -2688,6 +2689,7 @@ static void record_read(madrip_rip *r, struct ripped *done,
     madrip_rip_track *pub = &done->pub;
     if (pub->read_count < MADRIP_RIP_MAX_READS) {
         madrip_track_read *x = &done->reads[pub->read_count++];
+        x->size = sizeof(*x);
         x->crc32 = tr->sums.crc32;
         x->paranoia = paranoia;
         x->c2_sectors = paranoia ? 0 : tr->stats.c2_sectors;
@@ -3292,7 +3294,9 @@ static madrip_status write_track(madrip_rip *r, struct ripped *done,
             goto out;
         /* A track's own file has its gain; the disc's, the album's. */
         if (!r->image) {
-            madrip_gain_to_tags(&done->gain, false, r->o.true_peak, done->tags);
+            if ((st = madrip_gain_to_tags(&done->gain, false, r->o.true_peak,
+                                          done->tags, err)) != MADRIP_OK)
+                goto out;
             update_tags(r, done);
         }
     }
@@ -3846,7 +3850,7 @@ static void build_log(const madrip_rip *r, madrip_strbuf *t)
         if (d->read_count > 1) {
             /* Read again after the disc's first pass. */
             for (int k = 0; k < d->read_count; k++) {
-                const madrip_track_read *x = &d->reads[k];
+                const madrip_track_read *x = madrip_rip_track_read_at(d, k);
                 madrip_strbuf_addf(t, "  %-14s%08X, %s",
                                    k ? "" : "Reads:", x->crc32,
                                    x->paranoia ? "paranoia" : "plain");
@@ -3943,7 +3947,8 @@ static void build_log(const madrip_rip *r, madrip_strbuf *t)
             !d->verified && !d->contradicted && d->number
                 ? paranoia_level(r) == MADRIP_PARANOIA_OFF ||
                           (d->read_count &&
-                           !d->reads[d->read_count - 1].paranoia)
+                           !madrip_rip_track_read_at(d, d->read_count - 1)
+                                ->paranoia)
                       ? " (read without paranoia)"
                       : " (paranoia's read: see Read above)"
                 : "");
@@ -4512,9 +4517,9 @@ static madrip_status write_reports(madrip_rip *r, bool whole, madrip_error *err)
 
     madrip_strbuf log = {0};
     build_log(r, &log);
-    char sum[MADRIP_LOG_CHECKSUM_SIZE];
-    if (log.failed ||
-        madrip_log_checksum(log.s, log.len, sum, err) != MADRIP_OK) {
+    char sum[MADRIP_RIP_LOG_CHECKSUM_SIZE];
+    if (log.failed || madrip_rip_log_checksum(log.s, log.len, sum, sizeof(sum),
+                                              err) != MADRIP_OK) {
         free(name);
         free(log_name);
         free(log.s);
@@ -5207,9 +5212,11 @@ static madrip_status rip_run_in(madrip_rip *r, const int *tracks, size_t count,
         r->album_gain = true;
         /* The disc's one file: the album's gain is its own too. */
         if (r->image_tags) {
-            madrip_gain_to_tags(&r->album, false, r->o.true_peak,
-                                r->image_tags);
-            madrip_gain_to_tags(&r->album, true, r->o.true_peak, r->image_tags);
+            if ((st = madrip_gain_to_tags(&r->album, false, r->o.true_peak,
+                                          r->image_tags, err)) != MADRIP_OK ||
+                (st = madrip_gain_to_tags(&r->album, true, r->o.true_peak,
+                                          r->image_tags, err)) != MADRIP_OK)
+                return st;
             for (size_t i = 0; i < r->output_count && !r->to_stdout; i++) {
                 madrip_error e;
                 if (madrip_output_update_tags(r->outputs[i], r->image_paths[i],
@@ -5218,8 +5225,9 @@ static madrip_status rip_run_in(madrip_rip *r, const int *tracks, size_t count,
             }
         }
         for (int i = 0; i < r->ripped_count && !r->image_tags; i++) {
-            madrip_gain_to_tags(&r->album, true, r->o.true_peak,
-                                r->ripped[i].tags);
+            if ((st = madrip_gain_to_tags(&r->album, true, r->o.true_peak,
+                                          r->ripped[i].tags, err)) != MADRIP_OK)
+                return st;
             update_tags(r, &r->ripped[i]);
         }
     }
@@ -5294,6 +5302,18 @@ const madrip_rip_summary *madrip_rip_summary_get(const madrip_rip *r)
     s->ok = s->exact == s->tracks && !s->contradicted && !s->data_misread;
     s->accurate_shifted = ar_shifted(r, &s->accurate_shift);
     return s;
+}
+
+const madrip_track_read *madrip_rip_track_read_at(const madrip_rip_track *t,
+                                                  int index)
+{
+    if (!t || index < 0 || index >= t->read_count)
+        return NULL;
+    /* Every track handed out is a struct ripped's pub. */
+    const struct ripped *d =
+        (const struct ripped *)(const void *)((const char *)t -
+                                              offsetof(struct ripped, pub));
+    return &d->reads[index];
 }
 
 size_t madrip_rip_track_count(const madrip_rip *r)

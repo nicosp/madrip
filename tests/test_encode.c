@@ -864,16 +864,16 @@ static void test_replaygain(void)
 
     madrip_tags *tags = madrip_tags_new();
     madrip_gain g = {true, -20.0, 2.0, 0.5, 0.75};
-    CHECK(madrip_gain_to_tags(&g, false, true, tags));
+    CHECK_OK(madrip_gain_to_tags(&g, false, true, tags, &err), err);
     CHECK(strcmp(madrip_tags_get(tags, "REPLAYGAIN_TRACK_GAIN"), "2.00 dB") ==
           0);
     CHECK(strcmp(madrip_tags_get(tags, "REPLAYGAIN_TRACK_PEAK"), "0.750000") ==
           0);
-    CHECK(madrip_gain_to_tags(&g, true, false, tags));
+    CHECK_OK(madrip_gain_to_tags(&g, true, false, tags, &err), err);
     CHECK(strcmp(madrip_tags_get(tags, "REPLAYGAIN_ALBUM_PEAK"), "0.500000") ==
           0);
     g.valid = false;
-    CHECK(madrip_gain_to_tags(&g, false, true, tags));
+    CHECK_OK(madrip_gain_to_tags(&g, false, true, tags, &err), err);
     CHECK(madrip_tags_get(tags, "REPLAYGAIN_TRACK_GAIN") == NULL);
     madrip_tags_free(tags);
 

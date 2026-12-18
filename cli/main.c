@@ -1234,16 +1234,16 @@ static int cmd_check_log(int argc, char **argv, int first)
             continue;
         }
         fclose(f);
-        madrip_log_check result;
+        madrip_rip_log_check result;
         madrip_error err;
-        if (madrip_log_verify(data, size, &result, &err) != MADRIP_OK) {
+        if (madrip_rip_log_verify(data, size, &result, &err) != MADRIP_OK) {
             fprintf(stderr, "madrip: %s: %s\n", argv[i], err.message);
             ret = EXIT_FAILURE;
-        } else if (result == MADRIP_LOG_CHECK_OK) {
+        } else if (result == MADRIP_RIP_LOG_CHECK_OK) {
             printf("%s: checksum matches\n", argv[i]);
         } else {
             printf("%s: %s\n", argv[i],
-                   result == MADRIP_LOG_CHECK_CHANGED
+                   result == MADRIP_RIP_LOG_CHECK_CHANGED
                        ? "CHANGED: the checksum does not match"
                        : "no madrip checksum");
             ret = EXIT_INEXACT;
