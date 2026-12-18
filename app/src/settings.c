@@ -307,9 +307,8 @@ const madrip_config *madrip_settings_file(const madrip_settings *s)
     return s ? s->file : NULL;
 }
 
-const char *madrip_settings_get(const madrip_settings *s,
-                                const char *section, const char *key,
-                                madrip_setting_source *source)
+const char *madrip_settings_get(const madrip_settings *s, const char *section,
+                                const char *key, madrip_setting_source *source)
 {
     if (source)
         *source = MADRIP_SETTING_DEFAULT;
@@ -406,8 +405,8 @@ static madrip_status apply(const madrip_settings *s, const char *section,
             if (set(target, key, value, &e) == MADRIP_OK)
                 continue;
             if (l == 0)
-                return app_error(err, e.status, "%s:%d: [%s] %s: %s",
-                                 s->path, line, section, key, e.message);
+                return app_error(err, e.status, "%s:%d: [%s] %s: %s", s->path,
+                                 line, section, key, e.message);
             return app_error(err, e.status, "%s", e.message);
         }
     }
@@ -491,8 +490,8 @@ static bool own_max_read(const madrip_settings *s,
     if (!madrip_settings_drive_section(drive, section, sizeof(section)))
         return false;
     const char *v = madrip_settings_get(s, section, "max-read", NULL);
-    if (!v || !app_parse_int(v, MADRIP_MIN_READ_SECTORS,
-                             MADRIP_MAX_READ_SECTORS, &n))
+    if (!v ||
+        !app_parse_int(v, MADRIP_MIN_READ_SECTORS, MADRIP_MAX_READ_SECTORS, &n))
         return false;
     *sectors = (int)n;
     return true;
@@ -645,7 +644,8 @@ static madrip_status rip_options(const madrip_settings *s,
         if (!app_parse_int(v, -MADRIP_MAX_OFFSET, MADRIP_MAX_OFFSET, &n))
             return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                              "[drive] offset: \"%s\" is not auto or a "
-                             "number", v);
+                             "number",
+                             v);
         o->offset = (int32_t)n;
     }
     v = madrip_settings_get(s, "drive", "paranoia", NULL);
@@ -684,8 +684,8 @@ static madrip_status rip_options(const madrip_settings *s,
         else
             return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                              "[drive] %s: \"%s\" is not %s, max or a speed "
-                             "from 1 to 99", speeds[i], v,
-                             i ? "same" : "auto");
+                             "from 1 to 99",
+                             speeds[i], v, i ? "same" : "auto");
     }
 
     o->formats = madrip_settings_get(s, "output", "format", NULL);
@@ -734,9 +734,9 @@ static madrip_status rip_options(const madrip_settings *s,
 
     o->cover_art = madrip_settings_get_bool(s, "cover", "enabled");
     v = madrip_settings_get(s, "cover", "size", NULL);
-    o->cover_size = !v || same_word(v, "original") ? 0
+    o->cover_size = !v || same_word(v, "original")    ? 0
                     : app_parse_int(v, 250, 1200, &n) ? (int)n
-                                                       : 500;
+                                                      : 500;
     o->cover_embed = madrip_settings_get_bool(s, "cover", "embed");
     o->cover_file = madrip_settings_get(s, "cover", "file", NULL);
     v = madrip_settings_get(s, "cover", "server", NULL);

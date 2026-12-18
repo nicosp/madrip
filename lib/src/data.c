@@ -22,7 +22,8 @@ static bool read_raw(madrip_drive *d, unsigned char *buf, int32_t lsn,
                      uint32_t n)
 {
     if (d->is_image)
-        return cdio_read_audio_sectors(d->cdio, buf, lsn, n) == DRIVER_OP_SUCCESS;
+        return cdio_read_audio_sectors(d->cdio, buf, lsn, n) ==
+               DRIVER_OP_SUCCESS;
     return mmc_read_cd(d->cdio, buf, lsn, 0 /* any type */, false,
                        true /* sync */, 3 /* every header */,
                        true /* user data */, true /* EDC and ECC */,
@@ -74,8 +75,7 @@ static void edc_table(uint32_t table[256])
     }
 }
 
-static uint32_t edc(const uint32_t table[256], const unsigned char *p,
-                    size_t n)
+static uint32_t edc(const uint32_t table[256], const unsigned char *p, size_t n)
 {
     uint32_t e = 0;
     for (size_t i = 0; i < n; i++)
@@ -86,15 +86,22 @@ static uint32_t edc(const uint32_t table[256], const unsigned char *p,
 static int sector_kind(const unsigned char *s);
 
 /* Whether raw sector @s has an EDC (in *has) and matches it. */
-static bool edc_ok(const uint32_t table[256], const unsigned char *s,
-                   bool *has)
+static bool edc_ok(const uint32_t table[256], const unsigned char *s, bool *has)
 {
     size_t from, to;
     switch (sector_kind(s)) {
-    case 1: from = 0, to = 2064; break;   /* Mode 1 */
-    case 2: from = 16, to = 2072; break;  /* Mode 2 Form 1 */
-    case 3: from = 16, to = 2348; break;  /* Form 2: 0 when it has none */
-    default: *has = false; return true;
+    case 1:
+        from = 0, to = 2064;
+        break;   /* Mode 1 */
+    case 2:
+        from = 16, to = 2072;
+        break;  /* Mode 2 Form 1 */
+    case 3:
+        from = 16, to = 2348;
+        break;  /* Form 2: 0 when it has none */
+    default:
+        *has = false;
+        return true;
     }
     uint32_t stored = (uint32_t)s[to] | (uint32_t)s[to + 1] << 8 |
                       (uint32_t)s[to + 2] << 16 | (uint32_t)s[to + 3] << 24;
@@ -145,8 +152,8 @@ static bool user_data(madrip_drive *d, int32_t lsn, unsigned char *out)
 
 static uint32_t be32_at(const unsigned char *p)
 {
-    return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 |
-           (uint32_t)p[2] << 8 | p[3];
+    return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 |
+           p[3];
 }
 
 static bool data_track_hfs_in_track_in(madrip_drive *d, int32_t start,
@@ -232,7 +239,8 @@ static madrip_status read_data_track_in(madrip_drive *d, const madrip_toc *toc,
     const madrip_track *t = toc ? madrip_toc_track(toc, number) : NULL;
     if (mode == MADRIP_DATA_DIRECTORY)
         mode = MADRIP_DATA_ISO; /* the files come from the ISO */
-    if (!d || !t || !sink || (mode != MADRIP_DATA_RAW && mode != MADRIP_DATA_ISO))
+    if (!d || !t || !sink ||
+        (mode != MADRIP_DATA_RAW && mode != MADRIP_DATA_ISO))
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no drive, track %d, sink or mode", number);
     if (t->audio)
@@ -246,9 +254,8 @@ static madrip_status read_data_track_in(madrip_drive *d, const madrip_toc *toc,
     for (int i = 0; i + 1 < toc->track_count; i++)
         if (toc->tracks[i].number == number) {
             const madrip_track *next = &toc->tracks[i + 1];
-            end = next->pregap >= 0 && next->pregap < next->start
-                      ? next->pregap
-                      : next->start;
+            end = next->pregap >= 0 && next->pregap < next->start ? next->pregap
+                                                                  : next->start;
         }
     res.start = t->start;
     res.length = end - t->start;
@@ -274,20 +281,20 @@ static madrip_status read_data_track_in(madrip_drive *d, const madrip_toc *toc,
         st = madrip_set_error(err, MADRIP_ERR_READ,
                               "track %d: its raw sectors cannot be read%s; "
                               "it can be kept as an ISO",
-                              number, d->is_image ? " (the image keeps "
-                                                    "only the user data)"
-                                                  : "");
+                              number,
+                              d->is_image ? " (the image keeps "
+                                            "only the user data)"
+                                          : "");
         goto done;
     }
     res.cooked = !raw;
-    res.mode = raw ? (sector_kind(buf) == 1 ? 1 : 2)
-                   : cdio_get_track_format(d->cdio, (track_t)number) ==
-                             TRACK_FORMAT_DATA
-                         ? 1
-                         : cdio_get_track_format(d->cdio, (track_t)number) ==
-                                   TRACK_FORMAT_XA
-                               ? 2
-                               : 0;
+    res.mode =
+        raw ? (sector_kind(buf) == 1 ? 1 : 2)
+        : cdio_get_track_format(d->cdio, (track_t)number) == TRACK_FORMAT_DATA
+            ? 1
+        : cdio_get_track_format(d->cdio, (track_t)number) == TRACK_FORMAT_XA
+            ? 2
+            : 0;
 
     uint32_t table[256];
     edc_table(table);
@@ -298,8 +305,8 @@ static madrip_status read_data_track_in(madrip_drive *d, const madrip_toc *toc,
     bool stop = false;
     for (int32_t lsn = t->start; lsn < end && !stop && st == MADRIP_OK;) {
         uint32_t n = (uint32_t)(end - lsn < chunk ? end - lsn : chunk);
-        if (!read_retried(d, raw ? read_raw : read_user, raw ? RAW : USER,
-                          buf, lsn, n, retries, &res, &bad)) {
+        if (!read_retried(d, raw ? read_raw : read_user, raw ? RAW : USER, buf,
+                          lsn, n, retries, &res, &bad)) {
             if (!raw && bad >= end - run_out) {
                 /* Every sector from it on: none reads. */
                 n = (uint32_t)(bad - lsn);
@@ -348,8 +355,8 @@ static madrip_status read_data_track_in(madrip_drive *d, const madrip_toc *toc,
                     res.left_out++;
                 }
             }
-            if (st == MADRIP_OK && res.left_out &&
-                lsn + (int32_t)n == end && res.left_out > run_out)
+            if (st == MADRIP_OK && res.left_out && lsn + (int32_t)n == end &&
+                res.left_out > run_out)
                 st = madrip_set_error(err, MADRIP_ERR_READ,
                                       "track %d: its last %d sectors are "
                                       "not user data (Mode 2 Form 2?); it "
@@ -363,8 +370,8 @@ static madrip_status read_data_track_in(madrip_drive *d, const madrip_toc *toc,
             break;
         if (size) {
             res.crc32 = madrip_crc32(res.crc32, out, size);
-            res.sectors += (int32_t)(size / (mode == MADRIP_DATA_RAW ? RAW
-                                                                     : USER));
+            res.sectors +=
+                (int32_t)(size / (mode == MADRIP_DATA_RAW ? RAW : USER));
             st = sink(sink_data, out, size, err);
         }
         lsn += (int32_t)n;

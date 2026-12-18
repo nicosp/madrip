@@ -28,23 +28,23 @@
 static int failures;
 static madrip_ctx *ctx;
 
-#define CHECK(cond)                                                          \
-    do {                                                                     \
-        if (!(cond)) {                                                       \
-            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
-                    #cond);                                                  \
-            failures++;                                                      \
-        }                                                                    \
+#define CHECK(cond)                                                            \
+    do {                                                                       \
+        if (!(cond)) {                                                         \
+            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__,   \
+                    #cond);                                                    \
+            failures++;                                                        \
+        }                                                                      \
     } while (0)
 
-#define CHECK_OK(call, err)                                                  \
-    do {                                                                     \
-        madrip_status st_ = (call);                                          \
-        if (st_ != MADRIP_OK) {                                              \
-            fprintf(stderr, "%s:%d: %s: %s (%s)\n", __FILE__, __LINE__,      \
-                    #call, madrip_status_string(st_), (err).message);        \
-            failures++;                                                      \
-        }                                                                    \
+#define CHECK_OK(call, err)                                                    \
+    do {                                                                       \
+        madrip_status st_ = (call);                                            \
+        if (st_ != MADRIP_OK) {                                                \
+            fprintf(stderr, "%s:%d: %s: %s (%s)\n", __FILE__, __LINE__, #call, \
+                    madrip_status_string(st_), (err).message);                 \
+            failures++;                                                        \
+        }                                                                      \
     } while (0)
 
 /* A constructor's call: what it makes, set in @var, NULL a failure. */
@@ -245,16 +245,16 @@ static madrip_status shifted_sink(void *opaque, const int16_t *samples,
 
 static void check_offsets(madrip_drive *drive, const madrip_toc *toc)
 {
-    static const int32_t offsets[] = {48, -48, 588, -588, 600, -1000, 2939,
-                                      -5880, 5880};
+    static const int32_t offsets[] = {48,    -48,  588,   -588, 600,
+                                      -1000, 2939, -5880, 5880};
     madrip_error err;
     for (size_t k = 0; k < sizeof(offsets) / sizeof(offsets[0]); k++) {
         for (int n = 1; n <= 3; n++) {
             for (int paranoia = 0; paranoia <= 2; paranoia += 2) {
                 const madrip_track *t = madrip_toc_track(toc, n);
-                struct shifted c = {
-                    (long)t->start * MADRIP_FRAMES_PER_SECTOR + offsets[k],
-                    2200L * MADRIP_FRAMES_PER_SECTOR, 0, 0};
+                struct shifted c = {(long)t->start * MADRIP_FRAMES_PER_SECTOR +
+                                        offsets[k],
+                                    2200L * MADRIP_FRAMES_PER_SECTOR, 0, 0};
                 madrip_read_options o;
                 madrip_read_options_init(&o);
                 o.paranoia = paranoia;
@@ -263,9 +263,10 @@ static void check_offsets(madrip_drive *drive, const madrip_toc *toc)
                 o.sink_data = &c;
                 CHECK_OK(madrip_read_track(drive, toc, n, &o, &err), err);
                 if (c.mismatches)
-                    fprintf(stderr, "track %d, offset %d, paranoia %d: %ld "
-                                    "samples differ\n", n, offsets[k],
-                            paranoia, c.mismatches);
+                    fprintf(stderr,
+                            "track %d, offset %d, paranoia %d: %ld "
+                            "samples differ\n",
+                            n, offsets[k], paranoia, c.mismatches);
                 CHECK(c.mismatches == 0);
                 CHECK(c.frames == (long)t->length * MADRIP_FRAMES_PER_SECTOR);
             }
@@ -829,17 +830,17 @@ int main(int argc, char **argv)
      * with paranoia or without; 0 is madrip's own again. */
     CHECK(madrip_drive_get_max_read(drive) == MADRIP_DEFAULT_READ_SECTORS);
     CHECK(madrip_drive_get_max_read(NULL) == MADRIP_DEFAULT_READ_SECTORS);
-    CHECK(madrip_drive_set_max_read(drive, MADRIP_MAX_READ_SECTORS + 1,
-                                    &err) == MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_drive_set_max_read(drive, MADRIP_MAX_READ_SECTORS + 1, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
     CHECK(madrip_drive_set_max_read(drive, -1, &err) ==
           MADRIP_ERR_INVALID_ARGUMENT);
-    CHECK(madrip_drive_set_max_read(drive, MADRIP_MIN_READ_SECTORS - 1,
-                                    &err) == MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_drive_set_max_read(drive, MADRIP_MIN_READ_SECTORS - 1, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
     CHECK(madrip_drive_set_max_read(NULL, 4, &err) ==
           MADRIP_ERR_INVALID_ARGUMENT);
     static const int most[] = {MADRIP_MIN_READ_SECTORS, 13,
-                                MADRIP_DEFAULT_READ_SECTORS, 40,
-                                MADRIP_MAX_READ_SECTORS};
+                               MADRIP_DEFAULT_READ_SECTORS, 40,
+                               MADRIP_MAX_READ_SECTORS};
     for (size_t k = 0; k < sizeof(most) / sizeof(most[0]); k++) {
         CHECK_OK(madrip_drive_set_max_read(drive, most[k], &err), err);
         CHECK(madrip_drive_get_max_read(drive) == most[k]);

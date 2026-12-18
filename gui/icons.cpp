@@ -15,8 +15,8 @@
 namespace {
 
 /* gui/icons/NAME.svg, compiled in as :/glyphs/NAME.svg. */
-const char *const files[] = {"refresh", "open",          "stop", "eject",
-                             "play",    "playback-stop", "menu", "rip"};
+const char *const files[] = {"refresh", "open", "stop", "eject",
+                             "play", "playback-stop", "menu", "rip"};
 
 QString path(Glyph glyph)
 {
@@ -27,10 +27,11 @@ QString path(Glyph glyph)
 /* madrip's icon for a glyph, its SVG's black recoloured to the palette's
  * text colour for the mode (greyed when disabled) each time it is drawn:
  * it follows a light or dark scheme as it changes. */
-class TintEngine : public QIconEngine
-{
-public:
-    explicit TintEngine(Glyph glyph) : glyph_(glyph), svg_(path(glyph)) {}
+class TintEngine : public QIconEngine {
+  public:
+    explicit TintEngine(Glyph glyph) : glyph_(glyph), svg_(path(glyph))
+    {
+    }
 
     void paint(QPainter *p, const QRect &rect, QIcon::Mode mode,
                QIcon::State state) override
@@ -63,10 +64,16 @@ public:
         return pm;
     }
 
-    QIconEngine *clone() const override { return new TintEngine(glyph_); }
-    QString key() const override { return QStringLiteral("madrip-glyph"); }
+    QIconEngine *clone() const override
+    {
+        return new TintEngine(glyph_);
+    }
+    QString key() const override
+    {
+        return QStringLiteral("madrip-glyph");
+    }
 
-private:
+  private:
     Glyph glyph_;
     QIcon svg_;
 };
@@ -92,21 +99,35 @@ QIcon glyphIcon(Glyph glyph)
     QIcon::ThemeIcon theme = QIcon::ThemeIcon::ViewRefresh;
     bool known = true;
     switch (glyph) {
-    case Glyph::Refresh: theme = QIcon::ThemeIcon::ViewRefresh; break;
-    case Glyph::Open: theme = QIcon::ThemeIcon::DocumentOpen; break;
-    case Glyph::Stop: theme = QIcon::ThemeIcon::ProcessStop; break;
-    case Glyph::Eject: theme = QIcon::ThemeIcon::MediaEject; break;
-    case Glyph::Play: theme = QIcon::ThemeIcon::MediaPlaybackStart; break;
-    case Glyph::PlaybackStop: theme = QIcon::ThemeIcon::MediaPlaybackStop; break;
+    case Glyph::Refresh:
+        theme = QIcon::ThemeIcon::ViewRefresh;
+        break;
+    case Glyph::Open:
+        theme = QIcon::ThemeIcon::DocumentOpen;
+        break;
+    case Glyph::Stop:
+        theme = QIcon::ThemeIcon::ProcessStop;
+        break;
+    case Glyph::Eject:
+        theme = QIcon::ThemeIcon::MediaEject;
+        break;
+    case Glyph::Play:
+        theme = QIcon::ThemeIcon::MediaPlaybackStart;
+        break;
+    case Glyph::PlaybackStop:
+        theme = QIcon::ThemeIcon::MediaPlaybackStop;
+        break;
     case Glyph::Menu:
-    case Glyph::Rip: known = false; break;
+    case Glyph::Rip:
+        known = false;
+        break;
     }
     if (known)
         icon = QIcon::fromTheme(theme);
 #else
     static const char *const names[] = {
-        "view-refresh",     "document-open",        "process-stop",
-        "media-eject",      "media-playback-start", "media-playback-stop",
+        "view-refresh", "document-open", "process-stop",
+        "media-eject", "media-playback-start", "media-playback-stop",
         "application-menu", "tools-rip-audio-cd"};
     icon = QIcon::fromTheme(QLatin1String(names[static_cast<int>(glyph)]));
 #endif

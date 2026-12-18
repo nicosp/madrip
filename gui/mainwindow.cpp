@@ -62,16 +62,22 @@
 
 namespace {
 
-enum Column { Rip, Play, Number, Title, Artist, Length, Status, Columns };
+enum Column { Rip,
+              Play,
+              Number,
+              Title,
+              Artist,
+              Length,
+              Status,
+              Columns };
 
 /* A tick the user may change, when the window is not busy. */
 constexpr int TickableRole = Qt::UserRole + 1;
 
 /* The drive list: it looks for drives again each time it is opened, a
  * drive plugged in since found. */
-class DriveBox : public QComboBox
-{
-public:
+class DriveBox : public QComboBox {
+  public:
     std::function<void()> aboutToShow;
     void showPopup() override
     {
@@ -464,17 +470,17 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
                     return;
                 QMenu ticks(this);
                 ticks.addAction(tr("Tick all"), this,
-                               [this] { setTicks([](int) { return true; }); });
+                                [this] { setTicks([](int) { return true; }); });
                 ticks.addAction(tr("Untick all"), this,
-                               [this] { setTicks([](int) { return false; }); });
+                                [this] { setTicks([](int) { return false; }); });
                 int row = table_->rowAt(at.y());
                 QTableWidgetItem *t = row >= 0 ? table_->item(row, Rip) : nullptr;
                 if (t && t->data(TickableRole).toBool()) {
                     int number = disc_.tracks[row].number;
                     ticks.addAction(tr("Tick only track %1").arg(number), this,
-                                   [this, row] {
-                                       setTicks([row](int r) { return r == row; });
-                                   });
+                                    [this, row] {
+                                        setTicks([row](int r) { return r == row; });
+                                    });
                 }
                 if (canRip_) {
                     ticks.addSeparator();
@@ -653,8 +659,7 @@ void MainWindow::showDestination()
             .arg(QUrl::fromLocalFile(dir).toString().toHtmlEscaped(),
                  shown.toHtmlEscaped()));
     destination_->setToolTip(
-        tr("%1\nSettings, Output, Directory changes it").arg(
-            QDir::toNativeSeparators(dir)));
+        tr("%1\nSettings, Output, Directory changes it").arg(QDir::toNativeSeparators(dir)));
 }
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
@@ -1438,7 +1443,7 @@ void MainWindow::showTickHeader()
         table_->setHorizontalHeaderItem(Rip, header);
     }
     /* All, none, some: as a box would show them. */
-    header->setText(!tickable           ? QString()
+    header->setText(!tickable            ? QString()
                     : ticked == tickable ? QStringLiteral("\u2611")  /* ☑ */
                     : ticked == 0        ? QStringLiteral("\u2610")  /* ☐ */
                                          : QStringLiteral("\u229f")); /* ⊟ */
@@ -1717,8 +1722,7 @@ void MainWindow::editTags(int row)
             if (!item || !(item->flags() & Qt::ItemIsEditable))
                 continue;
             item->setText(
-                valuesOf(now[p], QString::fromLatin1(key)).join(
-                    QStringLiteral("; ")));
+                valuesOf(now[p], QString::fromLatin1(key)).join(QStringLiteral("; ")));
             shown << QString::fromLatin1(key);
         }
         QMap<QString, QStringList> c =
@@ -1883,7 +1887,8 @@ bool MainWindow::askRipDirectory()
         if (!saved)
             onMessage(MADRIP_LOG_WARNING,
                       tr("Where rips go cannot be saved in the settings: "
-                         "%1").arg(QString::fromUtf8(err.message)));
+                         "%1")
+                          .arg(QString::fromUtf8(err.message)));
     }
     if (!saved)
         sessionRipDirectory_ = dir;

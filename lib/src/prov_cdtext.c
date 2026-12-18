@@ -64,8 +64,11 @@ static char *undo_latin1(const char *s)
     bool multibyte = false;
     for (size_t i = 0; i < out;) {
         unsigned char c = b[i];
-        size_t len = c < 0x80 ? 1 : (c & 0xE0) == 0xC0 ? 2
-                   : (c & 0xF0) == 0xE0 ? 3 : (c & 0xF8) == 0xF0 ? 4 : 0;
+        size_t len = c < 0x80             ? 1
+                     : (c & 0xE0) == 0xC0 ? 2
+                     : (c & 0xF0) == 0xE0 ? 3
+                     : (c & 0xF8) == 0xF0 ? 4
+                                          : 0;
         if (!len || i + len > out || (len == 2 && c < 0xC2)) {
             free(b);
             return NULL;
@@ -104,30 +107,54 @@ static bool add(madrip_tags *tags, const char *key, const char *value,
 static const char *mb_genre(cdtext_genre_t genre)
 {
     switch (genre) {
-    case CDTEXT_GENRE_ALT_ROCK: return "alternative rock";
-    case CDTEXT_GENRE_CHILDRENS: return "children's music";
-    case CDTEXT_GENRE_CLASSIC: return "classical";
-    case CDTEXT_GENRE_CHRIST_CONTEMP: return "contemporary christian";
-    case CDTEXT_GENRE_COUNTRY: return "country";
-    case CDTEXT_GENRE_DANCE: return "dance";
-    case CDTEXT_GENRE_EASY_LISTENING: return "easy listening";
-    case CDTEXT_GENRE_FOLK: return "folk";
-    case CDTEXT_GENRE_GOSPEL: return "gospel";
-    case CDTEXT_GENRE_HIPHOP: return "hip hop";
-    case CDTEXT_GENRE_JAZZ: return "jazz";
-    case CDTEXT_GENRE_LATIN: return "latin";
-    case CDTEXT_GENRE_MUSICAL: return "musical";
-    case CDTEXT_GENRE_NEWAGE: return "new age";
-    case CDTEXT_GENRE_OPERA: return "opera";
-    case CDTEXT_GENRE_OPERETTA: return "operetta";
-    case CDTEXT_GENRE_POP: return "pop";
-    case CDTEXT_GENRE_RAP: return "hip hop";
-    case CDTEXT_GENRE_REGGAE: return "reggae";
-    case CDTEXT_GENRE_ROCK: return "rock";
-    case CDTEXT_GENRE_RYTHMANDBLUES: return "r&b";
-    case CDTEXT_GENRE_SOUNDEFFECTS: return "sound effects";
-    case CDTEXT_GENRE_SPOKEN_WORD: return "spoken word";
-    default: return NULL;
+    case CDTEXT_GENRE_ALT_ROCK:
+        return "alternative rock";
+    case CDTEXT_GENRE_CHILDRENS:
+        return "children's music";
+    case CDTEXT_GENRE_CLASSIC:
+        return "classical";
+    case CDTEXT_GENRE_CHRIST_CONTEMP:
+        return "contemporary christian";
+    case CDTEXT_GENRE_COUNTRY:
+        return "country";
+    case CDTEXT_GENRE_DANCE:
+        return "dance";
+    case CDTEXT_GENRE_EASY_LISTENING:
+        return "easy listening";
+    case CDTEXT_GENRE_FOLK:
+        return "folk";
+    case CDTEXT_GENRE_GOSPEL:
+        return "gospel";
+    case CDTEXT_GENRE_HIPHOP:
+        return "hip hop";
+    case CDTEXT_GENRE_JAZZ:
+        return "jazz";
+    case CDTEXT_GENRE_LATIN:
+        return "latin";
+    case CDTEXT_GENRE_MUSICAL:
+        return "musical";
+    case CDTEXT_GENRE_NEWAGE:
+        return "new age";
+    case CDTEXT_GENRE_OPERA:
+        return "opera";
+    case CDTEXT_GENRE_OPERETTA:
+        return "operetta";
+    case CDTEXT_GENRE_POP:
+        return "pop";
+    case CDTEXT_GENRE_RAP:
+        return "hip hop";
+    case CDTEXT_GENRE_REGGAE:
+        return "reggae";
+    case CDTEXT_GENRE_ROCK:
+        return "rock";
+    case CDTEXT_GENRE_RYTHMANDBLUES:
+        return "r&b";
+    case CDTEXT_GENRE_SOUNDEFFECTS:
+        return "sound effects";
+    case CDTEXT_GENRE_SPOKEN_WORD:
+        return "spoken word";
+    default:
+        return NULL;
     }
 }
 
@@ -170,10 +197,10 @@ static madrip_status cdtext_lookup(void *settings, const madrip_lookup *l,
             break;
         }
         for (size_t f = 0; ok && f < sizeof(fields) / sizeof(fields[0]); f++)
-            ok = add(tags, fields[f].track_key,
-                     cdtext_get_const(text, fields[f].field,
-                                      (track_t)t->number),
-                     image, &track_found);
+            ok =
+                add(tags, fields[f].track_key,
+                    cdtext_get_const(text, fields[f].field, (track_t)t->number),
+                    image, &track_found);
         /* A track without a performer is by the album's. */
         if (ok && track_found && !madrip_tags_get(tags, "ARTIST") &&
             album_artist && *album_artist)
@@ -205,12 +232,14 @@ static madrip_status cdtext_lookup(void *settings, const madrip_lookup *l,
 }
 
 const madrip_provider_class madrip_provider_cdtext = {
-    .info = {
-        .name = "cdtext",
-        .description = "CD-Text: the titles and names the disc itself holds",
-        .network = false,
-        .options = "",
-        .available = true,
-    },
+    .info =
+        {
+            .name = "cdtext",
+            .description =
+                "CD-Text: the titles and names the disc itself holds",
+            .network = false,
+            .options = "",
+            .available = true,
+        },
     .lookup = cdtext_lookup,
 };

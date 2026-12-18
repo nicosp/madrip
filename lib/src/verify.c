@@ -152,8 +152,7 @@ static madrip_status check_data(const struct ripfiles *rf,
             d->path = madrip_strdup(c->files[t->file1].path);
         }
         if (!d->path)
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                    "out of memory");
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
         if (d->extracted)
             continue;
         check_data_file(d);
@@ -256,8 +255,8 @@ static madrip_status ask_databases(madrip_ctx *ctx,
                                  ? MADRIP_DB_KNOWN
                                  : MADRIP_DB_UNKNOWN;
             if (st != MADRIP_OK)
-                snprintf(r->accuraterip_problem,
-                         sizeof(r->accuraterip_problem), "%s", e.message);
+                snprintf(r->accuraterip_problem, sizeof(r->accuraterip_problem),
+                         "%s", e.message);
         } else if (o->verify[i] == MADRIP_VERIFY_CTDB) {
             madrip_fetch_options fo;
             madrip_fetch_options_init(&fo);

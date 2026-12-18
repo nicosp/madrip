@@ -118,8 +118,7 @@ static void set_gain(madrip_gain *g, double loudness, double peak,
 }
 
 madrip_status madrip_replaygain_end_track(madrip_replaygain *rg,
-                                          madrip_gain *track,
-                                          madrip_error *err)
+                                          madrip_gain *track, madrip_error *err)
 {
     if (!rg || !rg->current || !track)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
@@ -134,8 +133,7 @@ madrip_status madrip_replaygain_end_track(madrip_replaygain *rg,
         size_t cap = rg->capacity ? rg->capacity * 2 : 32;
         ebur128_state **t = realloc(rg->tracks, cap * sizeof(*t));
         if (!t)
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                    "out of memory");
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
         rg->tracks = t;
         rg->capacity = cap;
     }
@@ -151,8 +149,8 @@ madrip_status madrip_replaygain_end_track(madrip_replaygain *rg,
     return MADRIP_OK;
 }
 
-madrip_status madrip_replaygain_album(madrip_replaygain *rg,
-                                      madrip_gain *album, madrip_error *err)
+madrip_status madrip_replaygain_album(madrip_replaygain *rg, madrip_gain *album,
+                                      madrip_error *err)
 {
     if (!rg || !album || !rg->count)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
@@ -172,10 +170,10 @@ bool madrip_gain_to_tags(const madrip_gain *gain, bool album, bool true_peak,
 {
     if (!gain || !tags)
         return false;
-    const char *gain_key = album ? "REPLAYGAIN_ALBUM_GAIN"
-                                 : "REPLAYGAIN_TRACK_GAIN";
-    const char *peak_key = album ? "REPLAYGAIN_ALBUM_PEAK"
-                                 : "REPLAYGAIN_TRACK_PEAK";
+    const char *gain_key =
+        album ? "REPLAYGAIN_ALBUM_GAIN" : "REPLAYGAIN_TRACK_GAIN";
+    const char *peak_key =
+        album ? "REPLAYGAIN_ALBUM_PEAK" : "REPLAYGAIN_TRACK_PEAK";
     if (!gain->valid)
         return tags_set(tags, gain_key, NULL) && tags_set(tags, peak_key, NULL);
     char g[32], p[32];

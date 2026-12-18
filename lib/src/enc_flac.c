@@ -41,14 +41,16 @@ static madrip_status flac_set_option(void *settings, const char *name,
             return MADRIP_OK;
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "flac: compression-level is 0 to 8, not "
-                                "\"%s\"", value);
+                                "\"%s\"",
+                                value);
     }
     if (strcmp(name, "padding") == 0) {
         if (madrip_parse_int(value, 0, 1 << 24, &s->padding))
             return MADRIP_OK;
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "flac: padding is 0 to 16777216 bytes, not "
-                                "\"%s\"", value);
+                                "\"%s\"",
+                                value);
     }
     if (strcmp(name, "verify") == 0) {
         if (madrip_parse_bool(value, &s->verify))
@@ -75,8 +77,7 @@ typedef struct flac_stream {
 
 static FLAC__StreamEncoderWriteStatus write_cb(const FLAC__StreamEncoder *e,
                                                const FLAC__byte buffer[],
-                                               size_t bytes,
-                                               uint32_t samples,
+                                               size_t bytes, uint32_t samples,
                                                uint32_t frame, void *client)
 {
     (void)e;
@@ -89,8 +90,7 @@ static FLAC__StreamEncoderWriteStatus write_cb(const FLAC__StreamEncoder *e,
 }
 
 static FLAC__StreamEncoderSeekStatus seek_cb(const FLAC__StreamEncoder *e,
-                                             FLAC__uint64 offset,
-                                             void *client)
+                                             FLAC__uint64 offset, void *client)
 {
     (void)e;
     flac_stream *s = client;
@@ -100,8 +100,7 @@ static FLAC__StreamEncoderSeekStatus seek_cb(const FLAC__StreamEncoder *e,
 }
 
 static FLAC__StreamEncoderTellStatus tell_cb(const FLAC__StreamEncoder *e,
-                                             FLAC__uint64 *offset,
-                                             void *client)
+                                             FLAC__uint64 *offset, void *client)
 {
     (void)e;
     flac_stream *s = client;
@@ -138,8 +137,8 @@ static const char *encoder_state(const flac_stream *s)
         s->encoder)];
 }
 
-static madrip_status flac_open(void *stream, const void *settings,
-                               FILE *file, const madrip_tags *tags,
+static madrip_status flac_open(void *stream, const void *settings, FILE *file,
+                               const madrip_tags *tags,
                                const madrip_picture *picture, uint64_t frames,
                                madrip_error *err)
 {
@@ -173,8 +172,7 @@ static madrip_status flac_open(void *stream, const void *settings,
         FLAC__StreamMetadata *pic =
             FLAC__metadata_object_new(FLAC__METADATA_TYPE_PICTURE);
         if (!pic)
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                    "out of memory");
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
         s->metadata[s->metadata_count++] = pic;
         pic->data.picture.type = FLAC__STREAM_METADATA_PICTURE_TYPE_FRONT_COVER;
         pic->data.picture.width = (uint32_t)picture->width;
@@ -195,8 +193,7 @@ static madrip_status flac_open(void *stream, const void *settings,
         FLAC__StreamMetadata *padding =
             FLAC__metadata_object_new(FLAC__METADATA_TYPE_PADDING);
         if (!padding)
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                    "out of memory");
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
         padding->length = (uint32_t)cfg->padding;
         s->metadata[s->metadata_count++] = padding;
     }
@@ -259,8 +256,7 @@ static size_t io_read(void *ptr, size_t size, size_t n, FLAC__IOHandle h)
     return fread(ptr, size, n, (FILE *)h);
 }
 
-static size_t io_write(const void *ptr, size_t size, size_t n,
-                       FLAC__IOHandle h)
+static size_t io_write(const void *ptr, size_t size, size_t n, FLAC__IOHandle h)
 {
     return fwrite(ptr, size, n, (FILE *)h);
 }
@@ -325,9 +321,10 @@ static madrip_status flac_update_tags(const void *settings, const char *path,
     } while (FLAC__metadata_iterator_next(it));
     if (!comments) {
         FLAC__metadata_iterator_init(it, chain);
-        comments = FLAC__metadata_object_new(FLAC__METADATA_TYPE_VORBIS_COMMENT);
-        if (!comments || !FLAC__metadata_iterator_insert_block_after(it,
-                                                                     comments)) {
+        comments =
+            FLAC__metadata_object_new(FLAC__METADATA_TYPE_VORBIS_COMMENT);
+        if (!comments ||
+            !FLAC__metadata_iterator_insert_block_after(it, comments)) {
             FLAC__metadata_object_delete(comments);
             st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
             goto out;

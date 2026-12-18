@@ -146,15 +146,14 @@ static uint32_t cddb_id(const madrip_toc *toc, int first, int last,
     int sum = 0;
     for (int i = first; i <= last; i++)
         sum += digit_sum((toc->tracks[i].start + LEADIN) / 75);
-    int seconds = (leadout + LEADIN) / 75 -
-                  (toc->tracks[first].start + LEADIN) / 75;
+    int seconds =
+        (leadout + LEADIN) / 75 - (toc->tracks[first].start + LEADIN) / 75;
     return (uint32_t)(sum % 0xFF) << 24 | (uint32_t)seconds << 8 |
            (uint32_t)(last - first + 1);
 }
 
 madrip_status madrip_disc_ids_compute(const madrip_toc *toc,
-                                      madrip_disc_ids *ids,
-                                      madrip_error *err)
+                                      madrip_disc_ids *ids, madrip_error *err)
 {
     if (!toc || !ids || toc->track_count < 1)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
@@ -193,8 +192,8 @@ madrip_status madrip_disc_ids_compute(const madrip_toc *toc,
         if (n == 0)
             offset = (uint32_t)(leadout + LEADIN);
         else if (n >= toc->tracks[first].number && n <= end->number)
-            offset = (uint32_t)(toc->tracks[n - toc->first_track].start +
-                                LEADIN);
+            offset =
+                (uint32_t)(toc->tracks[n - toc->first_track].start + LEADIN);
         snprintf(buf, sizeof(buf), "%08X", offset);
         sha1_update(&s, buf, 8);
     }
@@ -202,9 +201,9 @@ madrip_status madrip_disc_ids_compute(const madrip_toc *toc,
     sha1_final(&s, digest);
     mb_base64(digest, sizeof(digest), ids->musicbrainz);
 
-    int len = snprintf(ids->musicbrainz_toc, sizeof(ids->musicbrainz_toc),
-                       "%d %d %d", toc->tracks[first].number, end->number,
-                       leadout + LEADIN);
+    int len =
+        snprintf(ids->musicbrainz_toc, sizeof(ids->musicbrainz_toc), "%d %d %d",
+                 toc->tracks[first].number, end->number, leadout + LEADIN);
     for (int i = first; i <= last; i++)
         len += snprintf(ids->musicbrainz_toc + len,
                         sizeof(ids->musicbrainz_toc) - (size_t)len, " %d",
@@ -225,11 +224,11 @@ madrip_status madrip_disc_ids_compute(const madrip_toc *toc,
     }
     ids->audio_tracks = count;
     ids->accuraterip_id1 = sum_offsets + (uint32_t)toc->leadout;
-    ids->accuraterip_id2 = sum_weighted +
-                           (uint32_t)toc->leadout * (uint32_t)(count + 1);
+    ids->accuraterip_id2 =
+        sum_weighted + (uint32_t)toc->leadout * (uint32_t)(count + 1);
     ids->accuraterip_session_id1 = sum_offsets + (uint32_t)leadout;
-    ids->accuraterip_session_id2 = sum_weighted +
-                                   (uint32_t)leadout * (uint32_t)(count + 1);
+    ids->accuraterip_session_id2 =
+        sum_weighted + (uint32_t)leadout * (uint32_t)(count + 1);
 
     /* freedb: every track, and the disc's own lead-out. */
     uint32_t cddb = cddb_id(toc, 0, toc->track_count - 1, toc->leadout);
@@ -242,8 +241,7 @@ madrip_status madrip_disc_ids_compute(const madrip_toc *toc,
 }
 
 bool madrip_disc_ids_musicbrainz_url(const madrip_disc_ids *ids,
-                                     const char *server, char *url,
-                                     size_t size)
+                                     const char *server, char *url, size_t size)
 {
     if (!ids || !url || !size || !ids->musicbrainz[0])
         return false;

@@ -106,8 +106,8 @@ MADRIP_APP_API void madrip_settings_free(madrip_settings *settings);
 
 /** The file read, or NULL; @p place, if not NULL and there is one, says
  * where it was found (MADRIP_CONFIG_USER for one given by path). */
-MADRIP_APP_API const char *madrip_settings_path(
-    const madrip_settings *settings, madrip_config_place *place);
+MADRIP_APP_API const char *madrip_settings_path(const madrip_settings *settings,
+                                                madrip_config_place *place);
 
 /**
  * The section of @p drive's own settings, in @p section: "drive." and its
@@ -151,17 +151,18 @@ madrip_settings_save(const madrip_settings *settings, const char *section,
                      const char *key, const char *value, madrip_error *err);
 
 /** The configuration read, or NULL. */
-MADRIP_APP_API const madrip_config *madrip_settings_file(
-    const madrip_settings *settings);
+MADRIP_APP_API const madrip_config *
+madrip_settings_file(const madrip_settings *settings);
 
 /**
  * The value in effect, and where it came from if @p source is not NULL;
  * NULL if none has one (the default drive, say).  output.format's
  * default is flac where this build has it, else wav.
  */
-MADRIP_APP_API const char *madrip_settings_get(
-    const madrip_settings *settings, const char *section, const char *key,
-    madrip_setting_source *source);
+MADRIP_APP_API const char *madrip_settings_get(const madrip_settings *settings,
+                                               const char *section,
+                                               const char *key,
+                                               madrip_setting_source *source);
 
 /** The value as true or false; false where there is none. */
 MADRIP_APP_API bool madrip_settings_get_bool(const madrip_settings *settings,
@@ -187,19 +188,18 @@ madrip_settings_get_path(const madrip_settings *settings, const char *section,
 /** Give @p output its format's options: the file's [format.NAME], then
  * the overrides. */
 MADRIP_APP_API madrip_status madrip_settings_apply_output(
-    const madrip_settings *settings, madrip_output *output,
-    madrip_error *err);
+    const madrip_settings *settings, madrip_output *output, madrip_error *err);
 
 /** Give @p provider its options: the file's [metadata.NAME], then the
  * overrides. */
-MADRIP_APP_API madrip_status madrip_settings_apply_provider(
-    const madrip_settings *settings, madrip_provider *provider,
-    madrip_error *err);
+MADRIP_APP_API madrip_status
+madrip_settings_apply_provider(const madrip_settings *settings,
+                               madrip_provider *provider, madrip_error *err);
 
 /** The tags to give every track: the file's [tags], and the added ones
  * over them; NULL if there are none. */
-MADRIP_APP_API const madrip_tags *madrip_settings_tags(
-    const madrip_settings *settings);
+MADRIP_APP_API const madrip_tags *
+madrip_settings_tags(const madrip_settings *settings);
 
 /**
  * Fill the first @p size bytes of @p options from the settings, and its

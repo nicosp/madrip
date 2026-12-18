@@ -41,19 +41,19 @@ extern "C" {
 #endif
 
 /** The functions templates know, as foobar2000 defines them. */
-#define MADRIP_TEMPLATE_FUNCTIONS                                           \
-    "$if(c,then[,else]) $if2(a,else) $if3(a,b,...,else) "                  \
-    "$ifequal(n,m,then,else) $ifgreater(n,m,then,else) "                   \
-    "$iflonger(s,n,then,else) $select(n,a,b,...) "                         \
-    "$and(...) $or(...) $not(a) $xor(...) $greater(n,m) $longer(s,t) "     \
-    "$strcmp(s,t) $stricmp(s,t) "                                          \
-    "$add(n,...) $sub(n,...) $mul(n,...) $div(n,...) $mod(n,m) "           \
-    "$min(n,...) $max(n,...) $num(n,len) "                                 \
-    "$left(s,n) $cut(s,n) $right(s,n) $substr(s,from,to) $len(s) "         \
-    "$pad(s,n[,c]) $pad_right(s,n[,c]) $padcut(s,n) $repeat(s,n) "         \
-    "$insert(s,t,n) $replace(s,a,b,...) $trim(s) $lower(s) $upper(s) "     \
-    "$caps(s) $caps2(s) $strchr(s,c) $strrchr(s,c) $strstr(s,t) "          \
-    "$meta(name[,n]) $meta_sep(name,sep[,last]) $meta_num(name) "          \
+#define MADRIP_TEMPLATE_FUNCTIONS                                              \
+    "$if(c,then[,else]) $if2(a,else) $if3(a,b,...,else) "                      \
+    "$ifequal(n,m,then,else) $ifgreater(n,m,then,else) "                       \
+    "$iflonger(s,n,then,else) $select(n,a,b,...) "                             \
+    "$and(...) $or(...) $not(a) $xor(...) $greater(n,m) $longer(s,t) "         \
+    "$strcmp(s,t) $stricmp(s,t) "                                              \
+    "$add(n,...) $sub(n,...) $mul(n,...) $div(n,...) $mod(n,m) "               \
+    "$min(n,...) $max(n,...) $num(n,len) "                                     \
+    "$left(s,n) $cut(s,n) $right(s,n) $substr(s,from,to) $len(s) "             \
+    "$pad(s,n[,c]) $pad_right(s,n[,c]) $padcut(s,n) $repeat(s,n) "             \
+    "$insert(s,t,n) $replace(s,a,b,...) $trim(s) $lower(s) $upper(s) "         \
+    "$caps(s) $caps2(s) $strchr(s,c) $strrchr(s,c) $strstr(s,t) "              \
+    "$meta(name[,n]) $meta_sep(name,sep[,last]) $meta_num(name) "              \
     "$meta_test(name,...)"
 
 /**
@@ -91,8 +91,7 @@ MADRIP_API void madrip_template_free(madrip_template *tmpl);
 /** The text the template gives for @p tags (madrip_free() frees it). */
 MADRIP_API madrip_status madrip_template_format(const madrip_template *tmpl,
                                                 const madrip_tags *tags,
-                                                char **text,
-                                                madrip_error *err);
+                                                char **text, madrip_error *err);
 
 /**
  * A relative file path for @p tags, without an extension: '/' (or '\')
@@ -105,8 +104,7 @@ MADRIP_API madrip_status madrip_template_format(const madrip_template *tmpl,
  */
 MADRIP_API madrip_status madrip_template_path(const madrip_template *tmpl,
                                               const madrip_tags *tags,
-                                              char **path,
-                                              madrip_error *err);
+                                              char **path, madrip_error *err);
 
 /** Make the directories of the path @p file (UTF-8), as needed.  Errors:
  * MADRIP_ERR_PERMISSION, MADRIP_ERR_NOT_FOUND (a part of the path is a

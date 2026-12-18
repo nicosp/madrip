@@ -52,7 +52,8 @@ static madrip_status opus_set_option(void *settings, const char *name,
             return MADRIP_OK;
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "opus: bitrate is 6 to 510 kbit/s, not "
-                                "\"%s\"", value);
+                                "\"%s\"",
+                                value);
     }
     if (strcmp(name, "complexity") == 0) {
         if (madrip_parse_int(value, 0, 10, &s->complexity))
@@ -73,7 +74,8 @@ static madrip_status opus_set_option(void *settings, const char *name,
             return MADRIP_OK;
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "opus: padding is 0 to 1048576 bytes, not "
-                                "\"%s\"", value);
+                                "\"%s\"",
+                                value);
     }
     return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                             "opus has no option \"%s\"", name);
@@ -131,8 +133,7 @@ typedef struct opus_stream {
     bool write_failed;
 } opus_stream;
 
-static int write_cb(void *user_data, const unsigned char *ptr,
-                    opus_int32 len)
+static int write_cb(void *user_data, const unsigned char *ptr, opus_int32 len)
 {
     opus_stream *s = user_data;
     if (len > 0 && fwrite(ptr, 1, (size_t)len, s->file) != (size_t)len) {
@@ -184,11 +185,11 @@ static madrip_status opus_open(void *stream, const void *settings, FILE *file,
     if (!s->enc)
         return ope_failed("cannot start", error, err);
     int r;
-    if ((r = ope_encoder_ctl(s->enc, OPUS_SET_BITRATE(
-                                         (opus_int32)(cfg->bitrate * 1000)))) !=
+    if ((r = ope_encoder_ctl(
+             s->enc, OPUS_SET_BITRATE((opus_int32)(cfg->bitrate * 1000)))) !=
             OPE_OK ||
-        (r = ope_encoder_ctl(s->enc, OPUS_SET_COMPLEXITY(
-                                         (opus_int32)cfg->complexity))) !=
+        (r = ope_encoder_ctl(
+             s->enc, OPUS_SET_COMPLEXITY((opus_int32)cfg->complexity))) !=
             OPE_OK ||
         (r = ope_encoder_ctl(s->enc, OPUS_SET_VBR(cfg->vbr ? 1 : 0))) !=
             OPE_OK ||
@@ -247,8 +248,7 @@ typedef struct ogg_page {
 } ogg_page;
 
 /* The page at @at of @d, or false if there is none whole. */
-static bool read_page(const unsigned char *d, size_t n, size_t at,
-                      ogg_page *p)
+static bool read_page(const unsigned char *d, size_t n, size_t at, ogg_page *p)
 {
     if (at > n || n - at < 27 || memcmp(d + at, "OggS", 4) != 0 ||
         d[at + 4] != 0)

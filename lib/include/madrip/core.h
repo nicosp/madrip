@@ -127,7 +127,7 @@ typedef struct madrip_component {
     /** sizeof the struct as this libmadrip has it: a field newer than
      * the libmadrip running is there only if MADRIP_HAS_FIELD() says so. */
     size_t size;
-    const char *name;    /**< "libFLAC" */
+    const char *name; /**< "libFLAC" */
     /** As the library says when it runs, where it can say (a shared one
      * may be newer than the one built with), else as built. */
     char version[64];
@@ -161,10 +161,10 @@ MADRIP_API void madrip_ctx_free(madrip_ctx *ctx);
 
 /** How much a message matters. */
 typedef enum madrip_log_level {
-    MADRIP_LOG_DEBUG,   /**< Detail, such as each network request. */
-    MADRIP_LOG_INFO,    /**< Worth knowing, not a problem. */
+    MADRIP_LOG_DEBUG, /**< Detail, such as each network request. */
+    MADRIP_LOG_INFO, /**< Worth knowing, not a problem. */
     MADRIP_LOG_WARNING, /**< Something went wrong, and was got past. */
-    MADRIP_LOG_ERROR,   /**< Something failed. */
+    MADRIP_LOG_ERROR, /**< Something failed. */
 } madrip_log_level;
 
 /** Receives libmadrip's messages, and libcdio's.  It is called from the
@@ -257,8 +257,7 @@ MADRIP_API bool madrip_drive_is_image(const madrip_drive *drive);
  * until told otherwise, by this or another program.
  * MADRIP_ERR_UNSUPPORTED for disc images, and drives that cannot.
  */
-MADRIP_API madrip_status madrip_drive_set_speed(madrip_drive *drive,
-                                                int speed,
+MADRIP_API madrip_status madrip_drive_set_speed(madrip_drive *drive, int speed,
                                                 madrip_error *err);
 
 /** What a read asks for, unless madrip_drive_set_max_read() says
@@ -299,8 +298,8 @@ MADRIP_API int madrip_drive_get_max_read(const madrip_drive *drive);
  * characters, which the fields hold whole).  Empty strings for an
  * image. */
 typedef struct madrip_drive_info {
-    char vendor[9];   /**< Its maker, trailing spaces taken off. */
-    char model[17];   /**< Its product name, likewise. */
+    char vendor[9]; /**< Its maker, trailing spaces taken off. */
+    char model[17]; /**< Its product name, likewise. */
     char revision[5]; /**< Its firmware revision, likewise. */
 } madrip_drive_info;
 
@@ -328,17 +327,17 @@ MADRIP_API bool madrip_drive_info_name(const madrip_drive_info *info,
 
 /** A track, as the table of contents gives it. */
 typedef struct madrip_track {
-    int number;          /**< 1 to 99. */
-    int32_t start;       /**< LSN of index 1. */
-    int32_t length;      /**< Sectors, to the next track or the lead-out. */
-    bool audio;          /**< False for a data track. */
-    bool preemphasis;    /**< The audio was mastered with pre-emphasis. */
+    int number; /**< 1 to 99. */
+    int32_t start; /**< LSN of index 1. */
+    int32_t length; /**< Sectors, to the next track or the lead-out. */
+    bool audio; /**< False for a data track. */
+    bool preemphasis; /**< The audio was mastered with pre-emphasis. */
     /** It was the Q sub-channel that said so, not the TOC (some discs
      * flag it only there): madrip_read_pregaps() reads it. */
     bool preemphasis_in_q;
     bool copy_permitted; /**< The subchannel's digital copy bit. */
-    int channels;        /**< 2, or 4 for the (never used) quadraphonic flag. */
-    char isrc[13];       /**< International Standard Recording Code, or "". */
+    int channels; /**< 2, or 4 for the (never used) quadraphonic flag. */
+    char isrc[13]; /**< International Standard Recording Code, or "". */
     /**
      * LSN of the track's pregap (INDEX 00), the silence or hidden audio
      * before INDEX 01, which belongs to the previous track's length: equal
@@ -356,10 +355,10 @@ typedef struct madrip_track {
 
 /** A disc's table of contents. */
 typedef struct madrip_toc {
-    int first_track;     /**< Number of the first track, usually 1. */
-    int track_count;     /**< Tracks in tracks[], audio and data. */
-    int32_t leadout;     /**< LSN of the lead-out: the end of the disc. */
-    char mcn[14];        /**< Media Catalog Number (the UPC/EAN), or "". */
+    int first_track; /**< Number of the first track, usually 1. */
+    int track_count; /**< Tracks in tracks[], audio and data. */
+    int32_t leadout; /**< LSN of the lead-out: the end of the disc. */
+    char mcn[14]; /**< Media Catalog Number (the UPC/EAN), or "". */
     madrip_track tracks[MADRIP_MAX_TRACKS]; /**< tracks[0] is first_track. */
 } madrip_toc;
 
@@ -379,10 +378,10 @@ MADRIP_API madrip_status madrip_read_toc(madrip_drive *drive, madrip_toc *toc,
 /** How a drive gives the Q sub-channel, which holds the pregaps. */
 typedef enum madrip_subchannel {
     MADRIP_SUBCHANNEL_UNKNOWN = 0, /**< Not asked yet. */
-    MADRIP_SUBCHANNEL_NONE,        /**< It does not (or a disc image
-                                        without the disc's sub-channel). */
-    MADRIP_SUBCHANNEL_RAW,         /**< Raw P-W, Q taken out of it. */
-    MADRIP_SUBCHANNEL_Q,           /**< Q, formatted by the drive. */
+    MADRIP_SUBCHANNEL_NONE, /**< It does not (or a disc image
+                                 without the disc's sub-channel). */
+    MADRIP_SUBCHANNEL_RAW, /**< Raw P-W, Q taken out of it. */
+    MADRIP_SUBCHANNEL_Q, /**< Q, formatted by the drive. */
 } madrip_subchannel;
 
 struct madrip_read_options; /* below */
@@ -511,7 +510,7 @@ typedef struct madrip_read_stats {
      * madrip_read_stats_init() sets: a later libmadrip, with fields
      * added, fills only what it covers. */
     size_t size;
-    int32_t sectors;     /**< Sectors passed to the sink. */
+    int32_t sectors; /**< Sectors passed to the sink. */
     int32_t read_errors; /**< Reads the drive failed (and paranoia retried). */
     int32_t skips; /**< Sectors given up on after the retries. */
     int32_t fixups; /**< Jitter, dropped and duplicated bytes fixed. */
@@ -555,7 +554,7 @@ typedef struct madrip_read_options {
     madrip_paranoia paranoia;
     /** Retries of a sector before paranoia skips it; 0 for the default. */
     int max_retries;
-    madrip_pcm_sink sink;        /**< Where the audio goes. */
+    madrip_pcm_sink sink; /**< Where the audio goes. */
     void *sink_data; /**< What the sink is called with. */
     madrip_progress_cb progress; /**< Optional. */
     void *progress_data; /**< What progress is called with. */
@@ -642,16 +641,16 @@ typedef struct madrip_data_result {
     /** sizeof the struct as this libmadrip has it: a field newer than
      * the libmadrip running is there only if MADRIP_HAS_FIELD() says so. */
     size_t size;
-    int mode;              /**< 1, or 2 (CD-ROM XA); 0 if not known */
+    int mode; /**< 1, or 2 (CD-ROM XA); 0 if not known */
     int32_t start; /**< LSN of the track's data: its INDEX 01. */
     int32_t length; /**< Sectors of the track's data. */
-    int32_t sectors;       /**< Sectors written. */
+    int32_t sectors; /**< Sectors written. */
     /** Sectors at the end left out of an ISO: run-out, not user data. */
     int32_t left_out;
     /** Reads retried: those that failed, and sectors not as their EDC
      * says. */
     int32_t read_errors;
-    uint32_t crc32;        /**< Of every byte written. */
+    uint32_t crc32; /**< Of every byte written. */
     /** The raw sectors could not be read (an image keeping only the user
      * data, or a drive refusing): the ISO is of the drive's own reads. */
     bool cooked;

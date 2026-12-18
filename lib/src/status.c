@@ -15,18 +15,30 @@
 const char *madrip_status_string(madrip_status status)
 {
     switch (status) {
-    case MADRIP_OK:                    return "success";
-    case MADRIP_ERR_INVALID_ARGUMENT:  return "invalid argument";
-    case MADRIP_ERR_NO_MEMORY:         return "out of memory";
-    case MADRIP_ERR_OPEN:              return "cannot open the drive or image";
-    case MADRIP_ERR_NO_DISC:           return "no audio disc";
-    case MADRIP_ERR_NOT_AUDIO:         return "not an audio track";
-    case MADRIP_ERR_READ:              return "read error";
-    case MADRIP_ERR_SINK:              return "the output failed";
-    case MADRIP_ERR_CANCELLED:         return "cancelled";
-    case MADRIP_ERR_NETWORK:           return "network error";
-    case MADRIP_ERR_PARSE:             return "unexpected answer";
-    case MADRIP_ERR_UNSUPPORTED:       return "not supported by this build";
+    case MADRIP_OK:
+        return "success";
+    case MADRIP_ERR_INVALID_ARGUMENT:
+        return "invalid argument";
+    case MADRIP_ERR_NO_MEMORY:
+        return "out of memory";
+    case MADRIP_ERR_OPEN:
+        return "cannot open the drive or image";
+    case MADRIP_ERR_NO_DISC:
+        return "no audio disc";
+    case MADRIP_ERR_NOT_AUDIO:
+        return "not an audio track";
+    case MADRIP_ERR_READ:
+        return "read error";
+    case MADRIP_ERR_SINK:
+        return "the output failed";
+    case MADRIP_ERR_CANCELLED:
+        return "cancelled";
+    case MADRIP_ERR_NETWORK:
+        return "network error";
+    case MADRIP_ERR_PARSE:
+        return "unexpected answer";
+    case MADRIP_ERR_UNSUPPORTED:
+        return "not supported by this build";
     case MADRIP_ERR_PERMISSION:
         return "permission denied";
     case MADRIP_ERR_NOT_FOUND:

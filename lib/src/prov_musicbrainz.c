@@ -53,11 +53,11 @@ static madrip_status mb_set_option(void *settings, const char *name,
             strncmp(value, "https://", 8) != 0)
             return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                     "musicbrainz: server is an http:// or "
-                                    "https:// URL, not \"%s\"", value);
+                                    "https:// URL, not \"%s\"",
+                                    value);
         char *copy = madrip_strdup(value);
         if (!copy)
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                    "out of memory");
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
         size_t n = strlen(copy);
         while (n > 0 && copy[n - 1] == '/')
             copy[--n] = '\0';
@@ -70,14 +70,16 @@ static madrip_status mb_set_option(void *settings, const char *name,
             return MADRIP_OK;
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "musicbrainz: interval is 0 to 60000 ms, "
-                                "not \"%s\"", value);
+                                "not \"%s\"",
+                                value);
     }
     if (strcmp(name, "fuzzy") == 0) {
         if (madrip_parse_bool(value, &s->fuzzy))
             return MADRIP_OK;
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "musicbrainz: fuzzy is true or false, not "
-                                "\"%s\"", value);
+                                "\"%s\"",
+                                value);
     }
     return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                             "musicbrainz has no option \"%s\"", name);
@@ -130,7 +132,7 @@ static const cJSON *children(const cJSON *array)
     return array ? array->child : NULL;
 }
 
-#define FOR_EACH(element, array) \
+#define FOR_EACH(element, array)                                               \
     for (element = children(array); element; element = element->next)
 
 static bool set(madrip_tags *t, const char *key, const char *value)
@@ -183,8 +185,9 @@ static bool credit(madrip_tags *t, const cJSON *credits, const char *name_key,
         if (!credited)
             credited = artist_name;
         madrip_strbuf_add(&name, credited ? credited : "");
-        madrip_strbuf_add(&sort, sort_name ? sort_name
-                                           : credited ? credited : "");
+        madrip_strbuf_add(&sort, sort_name  ? sort_name
+                                 : credited ? credited
+                                            : "");
         if (join) {
             madrip_strbuf_add(&name, join);
             madrip_strbuf_add(&sort, join);
@@ -342,11 +345,10 @@ static bool describe(madrip_release *r, const madrip_tags *t)
     v = madrip_tags_get(t, "ALBUM");
     madrip_strbuf_add(&d, v ? v : "(untitled)");
     madrip_strbuf_add(&d, " (");
-    const char *parts[] = {madrip_tags_get(t, "DATE"),
-                           madrip_tags_get(t, "RELEASECOUNTRY"),
-                           madrip_tags_get(t, "LABEL"),
-                           madrip_tags_get(t, "CATALOGNUMBER"),
-                           madrip_tags_get(t, "BARCODE")};
+    const char *parts[] = {
+        madrip_tags_get(t, "DATE"), madrip_tags_get(t, "RELEASECOUNTRY"),
+        madrip_tags_get(t, "LABEL"), madrip_tags_get(t, "CATALOGNUMBER"),
+        madrip_tags_get(t, "BARCODE")};
     bool first = true;
     for (size_t i = 0; i < sizeof(parts) / sizeof(parts[0]); i++) {
         if (!parts[i])
@@ -416,8 +418,8 @@ static madrip_status parse_release(const cJSON *rel, const madrip_lookup *l,
         FOR_EACH(d, arr(medium, "discs"))
         {
             const char *did = str(d, "id");
-            medium_exact = medium_exact ||
-                           (did && strcmp(did, l->ids->musicbrainz) == 0);
+            medium_exact =
+                medium_exact || (did && strcmp(did, l->ids->musicbrainz) == 0);
         }
     }
     madrip_release_set_exact(r, medium_exact);
@@ -559,7 +561,8 @@ static bool mbid(const char *id)
     for (int i = 0; i < 36; i++) {
         char c = id[i];
         bool dash = i == 8 || i == 13 || i == 18 || i == 23;
-        if (dash ? c != '-' : !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))
+        if (dash ? c != '-'
+                 : !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))
             return false;
     }
     return true;
@@ -640,13 +643,14 @@ static madrip_status mb_search(void *settings, const madrip_lookup *l,
         if (!mbid(id) || !fits(rel, l->ids->audio_tracks))
             continue;
         fetched++;
-        madrip_strbuf_addf(&url, "%s/ws/2/release/%s?fmt=json&inc="
-                                 "artist-credits%%2Blabels%%2Brecordings"
-                                 "%%2Brelease-groups%%2Bisrcs",
+        madrip_strbuf_addf(&url,
+                           "%s/ws/2/release/%s?fmt=json&inc="
+                           "artist-credits%%2Blabels%%2Brecordings"
+                           "%%2Brelease-groups%%2Bisrcs",
                            s->server, id);
-        st = url.failed ? madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                           "out of memory")
-                        : get(s, l, url.s, &res, err);
+        st = url.failed
+                 ? madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory")
+                 : get(s, l, url.s, &res, err);
         madrip_strbuf_free(&url);
         if (st == MADRIP_OK && res.status == 200) {
             cJSON *one = cJSON_Parse(res.body);
@@ -665,21 +669,22 @@ static madrip_status mb_search(void *settings, const madrip_lookup *l,
 }
 
 const madrip_provider_class madrip_provider_musicbrainz = {
-    .info = {
-        .name = "musicbrainz",
-        .description = "MusicBrainz (musicbrainz.org): by disc ID, or by a "
-                       "close TOC; or a search by artist and title",
-        .network = true,
-        .options =
-            "server=https://musicbrainz.org: the MusicBrainz server\n"
-            "fuzzy=true: also find releases with a close TOC\n"
-            "interval=1000 (0 to 60000): least milliseconds between "
-            "requests\n",
+    .info =
+        {
+            .name = "musicbrainz",
+            .description = "MusicBrainz (musicbrainz.org): by disc ID, or by a "
+                           "close TOC; or a search by artist and title",
+            .network = true,
+            .options =
+                "server=https://musicbrainz.org: the MusicBrainz server\n"
+                "fuzzy=true: also find releases with a close TOC\n"
+                "interval=1000 (0 to 60000): least milliseconds between "
+                "requests\n",
 #ifdef MADRIP_HAVE_CURL
-        .available = true,
+            .available = true,
 #endif
-        .search = true,
-    },
+            .search = true,
+        },
     .settings_size = sizeof(mb_settings),
     .init = mb_init,
     .uninit = mb_uninit,

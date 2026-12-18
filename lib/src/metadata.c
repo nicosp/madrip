@@ -112,10 +112,9 @@ madrip_status madrip_provider_set_option(madrip_provider *provider,
                                 "no provider, option or value");
     if (!provider->cls->set_option)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "%s has no options",
-                                provider->cls->info.name);
-    madrip_status st = provider->cls->set_option(provider->settings, name,
-                                                 value, err);
+                                "%s has no options", provider->cls->info.name);
+    madrip_status st =
+        provider->cls->set_option(provider->settings, name, value, err);
     if (st == MADRIP_OK)
         madrip_clear_error(err);
     return st;
@@ -273,8 +272,7 @@ void madrip_releases_free(madrip_releases *releases)
     free(releases);
 }
 
-madrip_release *madrip_releases_add(madrip_releases *list,
-                                    const char *provider)
+madrip_release *madrip_releases_add(madrip_releases *list, const char *provider)
 {
     if (list->count == list->capacity) {
         size_t cap = list->capacity ? list->capacity * 2 : 8;
@@ -340,8 +338,7 @@ size_t madrip_releases_count(const madrip_releases *releases)
 const madrip_release *madrip_releases_at(const madrip_releases *releases,
                                          size_t index)
 {
-    return releases && index < releases->count ? releases->items[index]
-                                                : NULL;
+    return releases && index < releases->count ? releases->items[index] : NULL;
 }
 
 const char *madrip_release_provider(const madrip_release *release)

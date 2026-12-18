@@ -24,20 +24,22 @@
  * Without Qt Multimedia (MADRIP_GUI_PLAYBACK undefined), available() is
  * false and play() fails.
  */
-class Player : public QObject
-{
+class Player : public QObject {
     Q_OBJECT
 
-public:
+  public:
     explicit Player(madrip_ctx *ctx, QObject *parent = nullptr);
     ~Player() override;
 
     /* Whether madrip was built with playback. */
     static bool available();
     /* The track playing, or -1. */
-    int track() const { return track_; }
+    int track() const
+    {
+        return track_;
+    }
 
-public slots:
+  public slots:
     /* Play @sectors sectors from @start of @device (a drive or an
      * image) as track @track: started, then position as it plays, then
      * stopped (or failed).  @maxRead: the most sectors a read of the
@@ -49,14 +51,14 @@ public slots:
     /* Stop, and wait for the reading to end, so the drive is free. */
     void stopAndWait();
 
-signals:
+  signals:
     void started(int track);
     /* Seconds played of track @track. */
     void position(int track, int seconds);
     void stopped(int track);
     void failed(int track, const QString &error);
 
-private:
+  private:
     struct State;
     void finish(bool emitStopped);
     /* Whether play @id is the one playing. */

@@ -121,8 +121,7 @@ madrip_status madrip_output_set_picture(madrip_output *output,
                                         madrip_error *err)
 {
     if (!output)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no output");
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no output");
     unsigned char *data = NULL;
     char *mime = NULL;
     if (picture && picture->size) {
@@ -134,8 +133,7 @@ madrip_status madrip_output_set_picture(madrip_output *output,
         if (!data || !mime) {
             free(data);
             free(mime);
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                    "out of memory");
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
         }
         memcpy(data, picture->data, picture->size);
     }
@@ -158,9 +156,8 @@ const madrip_encoder_info *madrip_output_encoder(const madrip_output *output)
     return output ? &output->encoder->info : NULL;
 }
 
-madrip_status madrip_output_set_option(madrip_output *output,
-                                       const char *name, const char *value,
-                                       madrip_error *err)
+madrip_status madrip_output_set_option(madrip_output *output, const char *name,
+                                       const char *value, madrip_error *err)
 {
     if (!output || !name || !value)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
@@ -169,8 +166,8 @@ madrip_status madrip_output_set_option(madrip_output *output,
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "%s has no options",
                                 output->encoder->info.name);
-    madrip_status st = output->encoder->set_option(output->settings, name,
-                                                   value, err);
+    madrip_status st =
+        output->encoder->set_option(output->settings, name, value, err);
     if (st == MADRIP_OK)
         madrip_clear_error(err);
     return st;
@@ -313,15 +310,14 @@ madrip_status madrip_writer_sink(void *opaque, const int16_t *samples,
 madrip_status madrip_writer_finish(madrip_writer *writer, madrip_error *err)
 {
     if (!writer)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no writer");
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no writer");
     madrip_status st = MADRIP_OK;
     for (size_t i = 0; i < writer->count; i++) {
         struct stream *s = &writer->streams[i];
         madrip_error e;
         madrip_status r = s->output->encoder->finish(s->state, &e);
-        if (r == MADRIP_OK && (s->is_stdout ? fflush(s->file)
-                                            : ferror(s->file))) {
+        if (r == MADRIP_OK &&
+            (s->is_stdout ? fflush(s->file) : ferror(s->file))) {
             r = madrip_set_error(&e, MADRIP_ERR_WRITE, "%s: cannot write",
                                  s->path);
         }

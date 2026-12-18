@@ -37,8 +37,8 @@ typedef struct madrip_encoder {
                           const madrip_tags *tags,
                           const madrip_picture *picture, uint64_t frames,
                           madrip_error *err);
-    madrip_status (*write)(void *stream, const int16_t *samples,
-                           size_t frames, madrip_error *err);
+    madrip_status (*write)(void *stream, const int16_t *samples, size_t frames,
+                           madrip_error *err);
     /* Flush what is left and complete the file's headers. */
     madrip_status (*finish)(void *stream, madrip_error *err);
     /* Release the stream, finished or not.  May be NULL. */
@@ -54,35 +54,33 @@ typedef struct madrip_encoder {
 /* Each format's info is defined once, here, whether it is built or not:
  * encode.c lists the ones left out by this alone.  available is set where
  * the encoder is defined. */
-#define MADRIP_INFO_FLAC                                                    \
-    .name = "flac", .description = "FLAC (Free Lossless Audio Codec)",     \
-    .extension = "flac", .lossless = true, .tags = true,                   \
-    .library = "libFLAC",                                                  \
-    .options = "compression-level=8 (0 to 8): 0 the fastest, 8 the "      \
-               "smallest\n"                                                \
-               "verify=true: decode what is written and compare\n"         \
-               "padding=8192 (0 to 16777216): bytes left for tags added " \
+#define MADRIP_INFO_FLAC                                                       \
+    .name = "flac", .description = "FLAC (Free Lossless Audio Codec)",         \
+    .extension = "flac", .lossless = true, .tags = true, .library = "libFLAC", \
+    .options = "compression-level=8 (0 to 8): 0 the fastest, 8 the "           \
+               "smallest\n"                                                    \
+               "verify=true: decode what is written and compare\n"             \
+               "padding=8192 (0 to 16777216): bytes left for tags added "      \
                "later\n"
-#define MADRIP_INFO_MP3                                                     \
-    .name = "mp3", .description = "MP3, with LAME, tagged with ID3v2.4",   \
-    .extension = "mp3", .lossless = false, .tags = true,                   \
-    .library = "LAME",                                                     \
-    .options = "mode=vbr (vbr|cbr): VBR, a variable bitrate (vbr-quality), " \
-               "or CBR, a constant one (bitrate)\n"                       \
-               "vbr-quality=2 (0 to 9): VBR's, 0 the best, 9 the "         \
-               "smallest\n"                                                \
-               "bitrate=320 (32|40|48|56|64|80|96|112|128|160|192|224|"     \
-               "256|320): CBR's bitrate in kbit/s\n"                       \
-               "padding=4096 (0 to 1048576): bytes left in the ID3 tag "  \
+#define MADRIP_INFO_MP3                                                        \
+    .name = "mp3", .description = "MP3, with LAME, tagged with ID3v2.4",       \
+    .extension = "mp3", .lossless = false, .tags = true, .library = "LAME",    \
+    .options = "mode=vbr (vbr|cbr): VBR, a variable bitrate (vbr-quality), "   \
+               "or CBR, a constant one (bitrate)\n"                            \
+               "vbr-quality=2 (0 to 9): VBR's, 0 the best, 9 the "             \
+               "smallest\n"                                                    \
+               "bitrate=320 (32|40|48|56|64|80|96|112|128|160|192|224|"        \
+               "256|320): CBR's bitrate in kbit/s\n"                           \
+               "padding=4096 (0 to 1048576): bytes left in the ID3 tag "       \
                "for tags added later\n"
-#define MADRIP_INFO_OPUS                                                    \
-    .name = "opus", .description = "Opus, in Ogg, with libopusenc",        \
-    .extension = "opus", .lossless = false, .tags = true,                  \
-    .library = "libopusenc",                                               \
-    .options = "bitrate=160 (6 to 510): in kbit/s\n"                      \
-               "complexity=10 (0 to 10): 0 the fastest, 10 the best\n"     \
-               "vbr=true: a variable bitrate, else constant\n"             \
-               "padding=4096 (0 to 1048576): bytes left in the comment "  \
+#define MADRIP_INFO_OPUS                                                       \
+    .name = "opus", .description = "Opus, in Ogg, with libopusenc",            \
+    .extension = "opus", .lossless = false, .tags = true,                      \
+    .library = "libopusenc",                                                   \
+    .options = "bitrate=160 (6 to 510): in kbit/s\n"                           \
+               "complexity=10 (0 to 10): 0 the fastest, 10 the best\n"         \
+               "vbr=true: a variable bitrate, else constant\n"                 \
+               "padding=4096 (0 to 1048576): bytes left in the comment "       \
                "header for tags added later\n"
 
 #define MADRIP_INFO_ALAC                                                       \
@@ -104,10 +102,10 @@ typedef struct madrip_encoder {
 #define MADRIP_INFO_AIFF                                                       \
     .name = "aiff", .description = "AIFF: PCM, big-endian, tagged with ID3v2", \
     .extension = "aiff", .lossless = true, .tags = true, .options = ""
-#define MADRIP_INFO_PCM                                                     \
-    .name = "pcm",                                                         \
-    .description = "Raw PCM: 16-bit signed little-endian stereo at "       \
-                   "44.1 kHz, exactly as read",                            \
+#define MADRIP_INFO_PCM                                                        \
+    .name = "pcm",                                                             \
+    .description = "Raw PCM: 16-bit signed little-endian stereo at "           \
+                   "44.1 kHz, exactly as read",                                \
     .extension = "pcm", .lossless = true, .tags = false, .options = ""
 
 extern const madrip_encoder madrip_encoder_pcm;

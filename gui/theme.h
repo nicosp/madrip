@@ -9,7 +9,9 @@
 #include <QString>
 
 /* The window's colours, as the settings' [gui] theme says. */
-enum class Theme { Auto, Light, Dark };
+enum class Theme { Auto,
+                   Light,
+                   Dark };
 
 Theme themeFromName(const QString &name);
 

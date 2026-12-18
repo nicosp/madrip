@@ -40,22 +40,22 @@ static FILE *utf8_fopen(const char *path, const char *mode)
 
 static int failures;
 
-#define CHECK(cond)                                                          \
-    do {                                                                     \
-        if (!(cond)) {                                                       \
-            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
-                    #cond);                                                  \
-            failures++;                                                      \
-        }                                                                    \
+#define CHECK(cond)                                                            \
+    do {                                                                       \
+        if (!(cond)) {                                                         \
+            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__,   \
+                    #cond);                                                    \
+            failures++;                                                        \
+        }                                                                      \
     } while (0)
 
-#define CHECK_OK(call, err)                                                  \
-    do {                                                                     \
-        if ((call) != MADRIP_OK) {                                           \
-            fprintf(stderr, "%s:%d: %s: %s\n", __FILE__, __LINE__, #call,    \
-                    (err).message);                                          \
-            failures++;                                                      \
-        }                                                                    \
+#define CHECK_OK(call, err)                                                    \
+    do {                                                                       \
+        if ((call) != MADRIP_OK) {                                             \
+            fprintf(stderr, "%s:%d: %s: %s\n", __FILE__, __LINE__, #call,      \
+                    (err).message);                                            \
+            failures++;                                                        \
+        }                                                                      \
     } while (0)
 
 /* A constructor's call: what it makes, set in @var, NULL a failure. */
@@ -192,12 +192,9 @@ static void test_options(madrip_ctx *ctx)
         const char *formats, *naming, *directory;
         bool offset_far;
     } bad[] = {
-        {"ogg", NULL, NULL, false},
-        {"wav,wav", NULL, NULL, false},
-        {"wav,", NULL, NULL, false},
-        {"wav", "$if(%title%", NULL, false},
-        {"wav,pcm", NULL, "-", false},
-        {"wav", NULL, NULL, true},
+        {"ogg", NULL, NULL, false},    {"wav,wav", NULL, NULL, false},
+        {"wav,", NULL, NULL, false},   {"wav", "$if(%title%", NULL, false},
+        {"wav,pcm", NULL, "-", false}, {"wav", NULL, NULL, true},
     };
     for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
         options(&o, "rip-work/bad");
@@ -781,8 +778,7 @@ static void test_edits(madrip_ctx *ctx)
                                                "- Edited Album.log") == 0);
     char *sheet = slurp_text("rip-work/edited/The Testers - Edited Album.cue");
     CHECK(sheet && strstr(sheet, "TITLE \"Edited Album\"\r\n"));
-    CHECK(sheet &&
-          strstr(sheet, "TRACK 02 AUDIO\r\n    TITLE \"Edited Two\""));
+    CHECK(sheet && strstr(sheet, "TRACK 02 AUDIO\r\n    TITLE \"Edited Two\""));
     CHECK(sheet && !strstr(sheet, "TITLE \"Third\""));
     free(sheet);
     /* After the rip, for the next. */
@@ -879,7 +875,8 @@ static void test_verify_methods(madrip_ctx *ctx)
     CHECK_OK(madrip_verify_parse("none", m, &count, &err), err);
     CHECK(count == 0);
     CHECK(madrip_verify_parse("ctdb,ctdb", m, &count, &err) ==
-              MADRIP_ERR_INVALID_ARGUMENT && count == 0);
+              MADRIP_ERR_INVALID_ARGUMENT &&
+          count == 0);
     CHECK(madrip_verify_parse("double-read", m, &count, &err) ==
           MADRIP_ERR_INVALID_ARGUMENT);
     CHECK(strcmp(madrip_verify_method_name(MADRIP_VERIFY_CTDB), "ctdb") == 0);

@@ -17,23 +17,23 @@
 static int failures;
 static madrip_ctx *ctx;
 
-#define CHECK(cond)                                                          \
-    do {                                                                     \
-        if (!(cond)) {                                                       \
-            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
-                    #cond);                                                  \
-            failures++;                                                      \
-        }                                                                    \
+#define CHECK(cond)                                                            \
+    do {                                                                       \
+        if (!(cond)) {                                                         \
+            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__,   \
+                    #cond);                                                    \
+            failures++;                                                        \
+        }                                                                      \
     } while (0)
 
-#define CHECK_OK(call, err)                                                  \
-    do {                                                                     \
-        madrip_status st_ = (call);                                          \
-        if (st_ != MADRIP_OK) {                                              \
-            fprintf(stderr, "%s:%d: %s: %s (%s)\n", __FILE__, __LINE__,      \
-                    #call, madrip_status_string(st_), (err).message);        \
-            failures++;                                                      \
-        }                                                                    \
+#define CHECK_OK(call, err)                                                    \
+    do {                                                                       \
+        madrip_status st_ = (call);                                            \
+        if (st_ != MADRIP_OK) {                                                \
+            fprintf(stderr, "%s:%d: %s: %s (%s)\n", __FILE__, __LINE__, #call, \
+                    madrip_status_string(st_), (err).message);                 \
+            failures++;                                                        \
+        }                                                                      \
     } while (0)
 
 /* A constructor's call: what it makes, set in @var, NULL a failure. */
@@ -59,9 +59,8 @@ static uint32_t word_at(long frame)
 }
 
 /* The database's checksum of a track, its audio @shift samples on. */
-static void track_crcs(const madrip_track *t, bool first, bool last,
-                       long shift, uint32_t *v1, uint32_t *v2,
-                       uint32_t *crc450)
+static void track_crcs(const madrip_track *t, bool first, bool last, long shift,
+                       uint32_t *v1, uint32_t *v2, uint32_t *crc450)
 {
     long frames = (long)t->length * 588, base = (long)t->start * 588 + shift;
     long from = first ? 2940 : 1, to = last ? frames - 2940 : frames;
@@ -403,15 +402,13 @@ static void test_ctdb(void)
     CHECK(madrip_ctdb_count(db) == 2);
     madrip_ctdb_result r;
     r = ctdb_check(db, 1, 0x8cea3d17);
-    CHECK(r.in_database && r.accurate && r.confidence == 73 &&
-          r.total == 73);
+    CHECK(r.in_database && r.accurate && r.confidence == 73 && r.total == 73);
     r = ctdb_check(db, 2, 0x47d5f2c2);
     CHECK(r.accurate && r.confidence == 71 && r.total == 73);
     r = ctdb_check(db, 3, 0x37346e8e);
     CHECK(r.accurate && r.confidence == 73);
     r = ctdb_check(db, 2, 0x12345678);
-    CHECK(r.in_database && !r.accurate && r.confidence == 0 &&
-          r.total == 73);
+    CHECK(r.in_database && !r.accurate && r.confidence == 0 && r.total == 73);
     r = ctdb_check(db, 4, 0x8cea3d17);
     CHECK(!r.in_database && !r.accurate);
     madrip_ctdb_free(db);

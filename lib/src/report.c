@@ -136,7 +136,8 @@ static void sha256_final(sha256 *s, unsigned char digest[32])
 #define SIGN_SUFFIX " ===="
 
 madrip_status madrip_log_checksum(const char *text, size_t size,
-                                  char line[MADRIP_LOG_CHECKSUM_SIZE], madrip_error *err)
+                                  char line[MADRIP_LOG_CHECKSUM_SIZE],
+                                  madrip_error *err)
 {
     if ((!text && size) || !line)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
@@ -149,8 +150,7 @@ madrip_status madrip_log_checksum(const char *text, size_t size,
     char hex[65];
     for (int i = 0; i < 32; i++)
         snprintf(hex + 2 * i, 3, "%02x", d[i]);
-    snprintf(line, MADRIP_LOG_CHECKSUM_SIZE, SIGN_PREFIX "%s" SIGN_SUFFIX,
-             hex);
+    snprintf(line, MADRIP_LOG_CHECKSUM_SIZE, SIGN_PREFIX "%s" SIGN_SUFFIX, hex);
     madrip_clear_error(err);
     return MADRIP_OK;
 }
@@ -170,7 +170,8 @@ madrip_status madrip_log_verify(const char *text, size_t size,
     while (start && text[start - 1] != '\n')
         start--;
     const size_t prefix = sizeof(SIGN_PREFIX) - 1;
-    if (end - start < prefix || memcmp(text + start, SIGN_PREFIX, prefix) != 0) {
+    if (end - start < prefix ||
+        memcmp(text + start, SIGN_PREFIX, prefix) != 0) {
         madrip_clear_error(err);
         return MADRIP_OK;
     }
@@ -374,10 +375,11 @@ madrip_status madrip_cue_write(const char *path, const madrip_toc *toc,
             return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                     "a cue sheet needs the file of every "
                                     "audio track, in order: track %d's is "
-                                    "missing", t->number);
-        if (has && (t->audio ? files[f].data_mode != 0
-                             : files[f].data_mode != 1 &&
-                                   files[f].data_mode != 2))
+                                    "missing",
+                                    t->number);
+        if (has &&
+            (t->audio ? files[f].data_mode != 0
+                      : files[f].data_mode != 1 && files[f].data_mode != 2))
             return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                     "track %d's file is %s", t->number,
                                     t->audio ? "data, for an audio track"
@@ -385,7 +387,8 @@ madrip_status madrip_cue_write(const char *path, const madrip_toc *toc,
         if (has && t->audio && i > last)
             return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                     "track %d is audio after the data: not "
-                                    "of the audio session", t->number);
+                                    "of the audio session",
+                                    t->number);
         f += has;
     }
     if (f != count)
@@ -417,8 +420,9 @@ madrip_status madrip_cue_write(const char *path, const madrip_toc *toc,
             bool pregap = prev && prev->audio && t->pregap >= prev->start &&
                           t->pregap < t->start;
             if (pregap) {
-                madrip_strbuf_addf(&b, "  TRACK %02d MODE%d/2352\r\n"
-                                       "    INDEX 00 ",
+                madrip_strbuf_addf(&b,
+                                   "  TRACK %02d MODE%d/2352\r\n"
+                                   "    INDEX 00 ",
                                    t->number, file->data_mode);
                 msf(&b, t->pregap - prev->start);
                 madrip_strbuf_add(&b, "\r\n");
@@ -501,8 +505,8 @@ madrip_status madrip_cue_write(const char *path, const madrip_toc *toc,
 }
 
 madrip_status madrip_cue_write_image(const char *path, const madrip_toc *toc,
-                                     const madrip_tags *album,
-                                     const char *file, int32_t start,
+                                     const madrip_tags *album, const char *file,
+                                     int32_t start,
                                      const madrip_cue_file *tracks,
                                      size_t count, const char *comment,
                                      madrip_error *err)
@@ -539,10 +543,9 @@ madrip_status madrip_cue_write_image(const char *path, const madrip_toc *toc,
         cue_track(&b, t, tags, deemphasized);
         /* INDEX 00: the pregap, where it is in the file; the first
          * track's from the file's start when the file begins before it. */
-        int32_t index0 = t->pregap >= start && t->pregap < t->start
-                             ? t->pregap
-                         : first && start < t->start ? start
-                                                     : -1;
+        int32_t index0 = t->pregap >= start && t->pregap < t->start ? t->pregap
+                         : first && start < t->start                ? start
+                                                                    : -1;
         if (index0 >= 0) {
             madrip_strbuf_add(&b, "    INDEX 00 ");
             msf(&b, index0 - start);

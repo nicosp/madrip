@@ -66,7 +66,6 @@ enum { EXIT_USAGE = 2, EXIT_INEXACT = 3, EXIT_CANNOT = 4 };
 #define MADRIP_CLI_PRINTF(f, a)
 #endif
 
-
 #define MAX_FORMATS 8
 #define MAX_SETTINGS 32
 
@@ -432,8 +431,7 @@ static int cmd_formats(void)
     const madrip_encoder_info *e;
     for (size_t i = 0; (e = madrip_encoder_get(i)); i++) {
         printf("%-6s %s%s%s\n", e->name, e->description,
-               e->tags ? "" : " (no tags)",
-               e->available ? "" : " (not built)");
+               e->tags ? "" : " (no tags)", e->available ? "" : " (not built)");
         const char *line = e->options;
         while (line && *line) {
             const char *end = strchr(line, '\n');
@@ -491,10 +489,10 @@ static int cmd_toc(const struct options *o)
         printf("MCN: %s\n", toc.mcn);
     madrip_subchannel sub = madrip_drive_subchannel(drive);
     if (!madrip_drive_is_image(drive))
-        printf("Q sub-channel: %s\n",
-               sub == MADRIP_SUBCHANNEL_RAW ? "raw P-W"
-               : sub == MADRIP_SUBCHANNEL_Q ? "formatted Q"
-                                            : "not given, so no pregaps");
+        printf("Q sub-channel: %s\n", sub == MADRIP_SUBCHANNEL_RAW ? "raw P-W"
+                                      : sub == MADRIP_SUBCHANNEL_Q
+                                          ? "formatted Q"
+                                          : "not given, so no pregaps");
 
     printf("\nTrack  Start   Length  Duration  Pregap    Type   Flags     "
            "ISRC\n");
@@ -571,8 +569,7 @@ static bool rip_cancelled(void *opaque)
     return interrupted != 0;
 }
 
-static void rip_message(void *opaque, madrip_log_level level,
-                        const char *text);
+static void rip_message(void *opaque, madrip_log_level level, const char *text);
 
 /* --search-artist, --search-title: MusicBrainz searched too, its
  * releases after the lookup's. */
@@ -582,8 +579,8 @@ static madrip_status search(const struct options *o, madrip_rip *rip,
     if (!o->search_artist && !o->search_title)
         return MADRIP_OK;
     size_t found = 0;
-    madrip_status st = madrip_rip_search(rip, o->search_artist,
-                                         o->search_title, &found, err);
+    madrip_status st =
+        madrip_rip_search(rip, o->search_artist, o->search_title, &found, err);
     if (st == MADRIP_OK && !o->quiet)
         fprintf(stderr, "madrip: the search found %lu release%s\n",
                 (unsigned long)found, found == 1 ? "" : "s");
@@ -640,7 +637,7 @@ static int cmd_lookup(struct options *o)
         const madrip_release *r = madrip_rip_release_at(rip, i);
         printf("\n%lu. [%s, %s] %s\n", (unsigned long)i + 1,
                madrip_release_provider(r),
-               i >= looked_up           ? "search"
+               i >= looked_up            ? "search"
                : madrip_release_exact(r) ? "disc ID"
                                          : "close TOC",
                madrip_release_description(r));
@@ -870,11 +867,10 @@ static bool verify_cancel(void *opaque)
     return interrupted != 0;
 }
 
-static void print_db(const char *name, madrip_db_state s,
-                     const char *problem)
+static void print_db(const char *name, madrip_db_state s, const char *problem)
 {
     fprintf(stderr, "%-13s%s%s\n", name,
-            s == MADRIP_DB_NOT_ASKED    ? "not asked"
+            s == MADRIP_DB_NOT_ASKED     ? "not asked"
             : s == MADRIP_DB_UNREACHABLE ? "could not be asked: "
             : s == MADRIP_DB_UNKNOWN     ? "does not know the disc"
                                          : "knows the disc",
@@ -893,8 +889,7 @@ static int cmd_verify(struct options *o)
     madrip_verify_options_init(&fo);
     fo.cue = o->verify_cue;
     fo.accuraterip_server = o->accuraterip_server;
-    fo.ctdb_server = o->ctdb_server && *o->ctdb_server ? o->ctdb_server
-                                                        : NULL;
+    fo.ctdb_server = o->ctdb_server && *o->ctdb_server ? o->ctdb_server : NULL;
     if (fo.accuraterip_server && !*fo.accuraterip_server)
         fo.accuraterip_server = NULL;
     fo.cancel = verify_cancel;
@@ -946,9 +941,10 @@ static int cmd_verify(struct options *o)
         fprintf(stderr, "Track %02d: %s\n          CRC32 %08X", t->number,
                 t->path, t->sums.crc32);
         if (t->in_log && !t->deemphasized)
-            fprintf(stderr, t->log_matches ? ", as the log's\n"
-                                           : ", NOT the log's %08X: the "
-                                             "file has changed\n",
+            fprintf(stderr,
+                    t->log_matches ? ", as the log's\n"
+                                   : ", NOT the log's %08X: the "
+                                     "file has changed\n",
                     t->log_crc32);
         else
             fprintf(stderr, "\n");
@@ -1022,9 +1018,10 @@ static int cmd_verify(struct options *o)
                     d->edc_checked);
         fprintf(stderr, "          CRC32 %08X", d->crc32);
         if (d->in_log)
-            fprintf(stderr, d->log_matches ? ", as the log's\n"
-                                           : ", NOT the log's %08X: the "
-                                             "file has changed\n",
+            fprintf(stderr,
+                    d->log_matches ? ", as the log's\n"
+                                   : ", NOT the log's %08X: the "
+                                     "file has changed\n",
                     d->log_crc32);
         else
             fprintf(stderr, "\n");
@@ -1073,8 +1070,7 @@ static int cmd_repair(struct options *o)
     ro.cue = o->repair_cue;
     ro.log = o->verify_log;
     ro.out_dir = o->output;
-    ro.ctdb_server = o->ctdb_server && *o->ctdb_server ? o->ctdb_server
-                                                        : NULL;
+    ro.ctdb_server = o->ctdb_server && *o->ctdb_server ? o->ctdb_server : NULL;
     ro.cancel = verify_cancel;
     struct files_report report = {!o->quiet && isatty(fileno(stderr)), -1};
     ro.progress = verify_progress;
@@ -1353,8 +1349,7 @@ static void rip_status(void *opaque, const madrip_rip_status *s)
 }
 
 /* For cmd_lookup the opaque is the options; for a rip, its report. */
-static void rip_message(void *opaque, madrip_log_level level,
-                        const char *text)
+static void rip_message(void *opaque, madrip_log_level level, const char *text)
 {
     (void)opaque;
     if (level < MADRIP_LOG_WARNING && log_quiet)
@@ -1380,11 +1375,12 @@ static const char *silence_note(int silent)
     static char note[96];
     if (!silent)
         return "";
-    snprintf(note, sizeof(note), "; %d of digital silence, which "
-                                 "AccurateRip does not check", silent);
+    snprintf(note, sizeof(note),
+             "; %d of digital silence, which "
+             "AccurateRip does not check",
+             silent);
     return note;
 }
-
 
 static void rip_track_done(void *opaque, const madrip_rip_track *t)
 {
@@ -1413,8 +1409,10 @@ static bool check_format_options(const struct options *o, const char *formats)
             p += n + (p[n] == ',');
         }
         if (!written) {
-            fprintf(stderr, "madrip: -O %s: %.*s is not among the formats "
-                            "written\n", s, (int)fn, s);
+            fprintf(stderr,
+                    "madrip: -O %s: %.*s is not among the formats "
+                    "written\n",
+                    s, (int)fn, s);
             return false;
         }
     }
@@ -1436,8 +1434,10 @@ static int set_track_tags(const struct options *o, madrip_rip *rip)
         size_t kl = eq ? (size_t)(eq - end - 1) : 0;
         if (end == s || n < 0 || n > MADRIP_MAX_TRACKS || !eq || !kl ||
             kl >= sizeof(key)) {
-            fprintf(stderr, "madrip: --track-tag takes N:KEY=VALUE, not "
-                            "\"%s\"\n", s);
+            fprintf(stderr,
+                    "madrip: --track-tag takes N:KEY=VALUE, not "
+                    "\"%s\"\n",
+                    s);
             ret = EXIT_USAGE;
             break;
         }
@@ -1456,8 +1456,7 @@ static int set_track_tags(const struct options *o, madrip_rip *rip)
     madrip_error err;
     for (int n = 0; n <= MADRIP_MAX_TRACKS; n++) {
         if (ret == EXIT_SUCCESS && by_track[n] &&
-            madrip_rip_set_track_tags(rip, n, by_track[n], &err) !=
-                MADRIP_OK) {
+            madrip_rip_set_track_tags(rip, n, by_track[n], &err) != MADRIP_OK) {
             fprintf(stderr, "madrip: %s\n", err.message);
             ret = EXIT_USAGE;
         }
@@ -1668,9 +1667,10 @@ static int rip_disc(struct options *o, const char *device)
                 madrip_drive_get_info(madrip_rip_drive(rip), &found_drive,
                                       NULL) == MADRIP_OK;
     if (st == MADRIP_ERR_EXISTS)
-        fprintf(stderr, "madrip: %s; --resume keeps the tracks the databases "
-                        "vouch for and rips the rest, --overwrite writes "
-                        "over them\n",
+        fprintf(stderr,
+                "madrip: %s; --resume keeps the tracks the databases "
+                "vouch for and rips the rest, --overwrite writes "
+                "over them\n",
                 err.message);
     else if (st != MADRIP_OK)
         fprintf(stderr, "madrip: %s\n", err.message);
@@ -1685,8 +1685,9 @@ static int rip_disc(struct options *o, const char *device)
     madrip_rip_summary sum;
     madrip_rip_summary_get(rip, &sum, NULL);
     if (!o->quiet && sum.album_gain && sum.album.valid)
-        fprintf(stderr, "Album: ReplayGain %+.2f dB, peak %.6f (true peak "
-                        "%.6f), %.2f LUFS\n",
+        fprintf(stderr,
+                "Album: ReplayGain %+.2f dB, peak %.6f (true peak "
+                "%.6f), %.2f LUFS\n",
                 sum.album.gain, sum.album.peak, sum.album.true_peak,
                 sum.album.loudness);
     if (!o->quiet && (sum.checked || sum.silent)) {
@@ -1898,8 +1899,8 @@ static bool parse_level(const char *s, madrip_paranoia *level)
 
 /* Match argv[*i] against -s/--long, taking a value as the next argument
  * or after "=". */
-static bool take(int argc, char **argv, int *i, const char *s,
-                 const char *l, const char **value)
+static bool take(int argc, char **argv, int *i, const char *s, const char *l,
+                 const char **value)
 {
     const char *a = argv[*i];
     size_t n = strlen(l);
@@ -1949,8 +1950,8 @@ static char *copy_string(const char *s)
 /* Which configuration file to read: --config's, else the first there of
  * the one next to the program, the user's and the system's
  * (malloc'd; NULL if there is none). */
-static char *config_to_read(const struct options *o,
-                            madrip_config_place *place, bool *given)
+static char *config_to_read(const struct options *o, madrip_config_place *place,
+                            bool *given)
 {
     *given = o->config_path != NULL;
     if (*given)
@@ -1993,8 +1994,8 @@ static bool override(struct options *o, madrip_config *overrides,
     /* Named as it was given: the option, not the setting. */
     const madrip_config_key *k = madrip_config_schema_find(section, key);
     if (k && k->option)
-        fprintf(stderr, "madrip: %.*s: %s\n",
-                (int)strcspn(k->option, ","), k->option, err.message);
+        fprintf(stderr, "madrip: %.*s: %s\n", (int)strcspn(k->option, ","),
+                k->option, err.message);
     else
         fprintf(stderr, "madrip: %s\n", err.message);
     return false;
@@ -2105,9 +2106,10 @@ static int given_settings(struct options *o, madrip_config *overrides)
             const char *value;
             if (!split_setting(s, name, sizeof(name), option, sizeof(option),
                                &value)) {
-                fprintf(stderr, "madrip: %s takes %s:NAME=VALUE, not "
-                                "\"%s\"\n", pass ? "-M" : "-O",
-                        pass ? "PROVIDER" : "FORMAT", s);
+                fprintf(stderr,
+                        "madrip: %s takes %s:NAME=VALUE, not "
+                        "\"%s\"\n",
+                        pass ? "-M" : "-O", pass ? "PROVIDER" : "FORMAT", s);
                 return EXIT_USAGE;
             }
             snprintf(section, sizeof(section), "%s.%s",
@@ -2149,8 +2151,8 @@ static int read_settings(struct options *o)
     o->after = madrip_settings_get(st, "output", "after", NULL);
     o->metadata = madrip_settings_get(st, "metadata", "providers", &source);
     o->metadata_by_default = source == MADRIP_SETTING_DEFAULT;
-    o->accuraterip_server = madrip_settings_get(st, "accuraterip", "server",
-                                                NULL);
+    o->accuraterip_server =
+        madrip_settings_get(st, "accuraterip", "server", NULL);
     o->replaygain = madrip_settings_get_bool(st, "replaygain", "enabled");
     const char *peak = madrip_settings_get(st, "replaygain", "peak", NULL);
     o->true_peak = strcmp(lowered(peak, word, sizeof(word)), "sample") != 0;
@@ -2170,8 +2172,10 @@ static bool split_key(const char *s, char *section, size_t size,
 {
     const char *dot = strrchr(s, '.');
     if (!dot || dot == s || !dot[1] || (size_t)(dot - s) >= size) {
-        fprintf(stderr, "madrip: \"%s\" is not SECTION.KEY, such as "
-                        "output.format\n", s);
+        fprintf(stderr,
+                "madrip: \"%s\" is not SECTION.KEY, such as "
+                "output.format\n",
+                s);
         return false;
     }
     memcpy(section, s, (size_t)(dot - s));
@@ -2273,21 +2277,21 @@ static int cmd_config(struct options *o, int argc, char **argv)
     }
     const char *read_path = found ? found : default_path;
     const char *path = default_path ? default_path : found;
-    const char *where = given                          ? "given"
-                        : !found                       ? "not there yet"
+    const char *where = given                            ? "given"
+                        : !found                         ? "not there yet"
                         : place == MADRIP_CONFIG_PROGRAM ? "next to madrip"
-                        : place == MADRIP_CONFIG_USER  ? "yours"
-                                                       : "the system's";
+                        : place == MADRIP_CONFIG_USER    ? "yours"
+                                                         : "the system's";
 
     const char *verb = argc ? argv[0] : "list";
-    int args = strcmp(verb, "get") == 0 || strcmp(verb, "unset") == 0   ? 1
+    int args = strcmp(verb, "get") == 0 || strcmp(verb, "unset") == 0 ? 1
                : strcmp(verb, "set") == 0 || strcmp(verb, "add") == 0 ? 2
-                                                                        : 0;
-    bool known = args || strcmp(verb, "list") == 0 ||
-                 strcmp(verb, "path") == 0;
+                                                                      : 0;
+    bool known = args || strcmp(verb, "list") == 0 || strcmp(verb, "path") == 0;
     if (!known || (argc && argc != 1 + args)) {
-        fprintf(stderr, known ? "madrip: config %s takes %d argument%s\n"
-                              : "madrip: config: unknown action \"%s\"\n",
+        fprintf(stderr,
+                known ? "madrip: config %s takes %d argument%s\n"
+                      : "madrip: config: unknown action \"%s\"\n",
                 verb, args, args == 1 ? "" : "s");
         free(found);
         madrip_app_free(default_path);
@@ -2333,12 +2337,13 @@ static int cmd_config(struct options *o, int argc, char **argv)
         if (st == MADRIP_OK)
             st = madrip_config_save(c, path, &err);
         if (st == MADRIP_OK && found && path != found)
-            fprintf(stderr, "madrip: config: wrote %s, from the system's "
-                            "%s, which it now stands for\n", path, found);
+            fprintf(stderr,
+                    "madrip: config: wrote %s, from the system's "
+                    "%s, which it now stands for\n",
+                    path, found);
         if (st != MADRIP_OK) {
             fprintf(stderr, "madrip: %s\n", err.message);
-            ret = st == MADRIP_ERR_INVALID_ARGUMENT ? EXIT_USAGE
-                                                    : EXIT_FAILURE;
+            ret = st == MADRIP_ERR_INVALID_ARGUMENT ? EXIT_USAGE : EXIT_FAILURE;
         }
     }
     madrip_config_free(c);

@@ -95,8 +95,8 @@ static bool fail(parser *ps, const char *what)
 static bool no_memory(parser *ps)
 {
     if (ps->st == MADRIP_OK)
-        ps->st = madrip_set_error(ps->err, MADRIP_ERR_NO_MEMORY,
-                                  "out of memory");
+        ps->st =
+            madrip_set_error(ps->err, MADRIP_ERR_NO_MEMORY, "out of memory");
     return false;
 }
 
@@ -696,18 +696,16 @@ static bool call(eval *e, const node *n, value *out)
             end--;
         add_range(&out->s, s, 0, (size_t)(end - s));
         out->truth = ARG(0)->truth;
-    } else if ((strcmp(f, "lower") == 0 || strcmp(f, "upper") == 0) &&
-               k == 1) {
+    } else if ((strcmp(f, "lower") == 0 || strcmp(f, "upper") == 0) && k == 1) {
         char one[2] = {0, 0};
         for (const char *s = S(0); *s; s++) {
             unsigned char c = (unsigned char)*s;
-            one[0] = (char)(c < 0x80 ? (f[0] == 'l' ? tolower(c) : toupper(c))
-                                     : c);
+            one[0] =
+                (char)(c < 0x80 ? (f[0] == 'l' ? tolower(c) : toupper(c)) : c);
             put_str(out, one);
         }
         out->truth = ARG(0)->truth;
-    } else if ((strcmp(f, "caps") == 0 || strcmp(f, "caps2") == 0) &&
-               k == 1) {
+    } else if ((strcmp(f, "caps") == 0 || strcmp(f, "caps2") == 0) && k == 1) {
         caps(S(0), f[4] != '2', &out->s);
         out->truth = ARG(0)->truth;
     } else if ((strcmp(f, "strchr") == 0 || strcmp(f, "strrchr") == 0 ||
@@ -892,8 +890,8 @@ static bool reserved(const char *c, size_t n)
     for (size_t i = 0; i < 4; i++)
         if (strcmp(up, names[i]) == 0)
             return true;
-    return base == 4 && (strncmp(up, "COM", 3) == 0 ||
-                         strncmp(up, "LPT", 3) == 0) &&
+    return base == 4 &&
+           (strncmp(up, "COM", 3) == 0 || strncmp(up, "LPT", 3) == 0) &&
            up[3] >= '1' && up[3] <= '9';
 }
 

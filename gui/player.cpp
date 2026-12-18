@@ -41,10 +41,12 @@ constexpr qint64 prefill = bytesPerSecond / 2;
  * pull mode, on the window's thread).  A drive slower than the music
  * plays silence rather than stopping.
  */
-class PcmBuffer : public QIODevice
-{
-public:
-    PcmBuffer() : ring_(capacity) { open(QIODevice::ReadOnly); }
+class PcmBuffer : public QIODevice {
+  public:
+    PcmBuffer() : ring_(capacity)
+    {
+        open(QIODevice::ReadOnly);
+    }
 
     /* The reading thread's: false once cancelled. */
     bool push(const char *data, qint64 n)
@@ -89,14 +91,17 @@ public:
         return eof_ && size_ == 0;
     }
 
-    bool isSequential() const override { return true; }
+    bool isSequential() const override
+    {
+        return true;
+    }
     qint64 bytesAvailable() const override
     {
         std::lock_guard<std::mutex> lock(m_);
         return (eof_ ? size_ : capacity) + QIODevice::bytesAvailable();
     }
 
-protected:
+  protected:
     qint64 readData(char *out, qint64 max) override
     {
         std::lock_guard<std::mutex> lock(m_);
@@ -114,9 +119,12 @@ protected:
         }
         return k;
     }
-    qint64 writeData(const char *, qint64) override { return -1; }
+    qint64 writeData(const char *, qint64) override
+    {
+        return -1;
+    }
 
-private:
+  private:
     mutable std::mutex m_;
     std::condition_variable space_;
     std::vector<char> ring_;
@@ -249,9 +257,7 @@ void Player::play(const QString &device, int track, int start, int sectors,
                 if (!c->started && c->s->buffer.primed()) {
                     c->started = true;
                     Player *p = c->player;
-                    QMetaObject::invokeMethod(p, [p, id = c->id] {
-                        p->startOutput(id);
-                    }, Qt::QueuedConnection);
+                    QMetaObject::invokeMethod(p, [p, id = c->id] { p->startOutput(id); }, Qt::QueuedConnection);
                 }
                 return MADRIP_OK;
             };
@@ -265,9 +271,7 @@ void Player::play(const QString &device, int track, int start, int sectors,
             s->buffer.endOfData();
             /* A track shorter than the half second waited for. */
             if (st == MADRIP_OK && !ctx_read.started)
-                QMetaObject::invokeMethod(this, [this, id] {
-                    startOutput(id);
-                }, Qt::QueuedConnection);
+                QMetaObject::invokeMethod(this, [this, id] { startOutput(id); }, Qt::QueuedConnection);
         } else {
             s->buffer.endOfData();
         }
@@ -277,8 +281,7 @@ void Player::play(const QString &device, int track, int start, int sectors,
                 if (!current(id))
                     return;
                 finish(false);
-                emit failed(track, message);
-            }, Qt::QueuedConnection);
+                emit failed(track, message); }, Qt::QueuedConnection);
         }
     });
     s->reader->start();
@@ -372,9 +375,13 @@ bool Player::current(quint64) const
     return false;
 }
 
-void Player::startOutput(quint64) {}
+void Player::startOutput(quint64)
+{
+}
 
-void Player::stop() {}
+void Player::stop()
+{
+}
 
 void Player::stopAndWait()
 {
@@ -382,6 +389,8 @@ void Player::stopAndWait()
     (void)plays_;
 }
 
-void Player::finish(bool) {}
+void Player::finish(bool)
+{
+}
 
 #endif

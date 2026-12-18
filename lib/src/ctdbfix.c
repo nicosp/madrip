@@ -283,15 +283,13 @@ static uint32_t crc_words(uint32_t crc, const ctdbfix *f, uint64_t from,
 
 bool ctdbfix_crc(const ctdbfix *f, int32_t offset, uint32_t *crc)
 {
-    if (!f->done || offset > CTDBFIX_MAX_OFFSET ||
-        offset < -CTDBFIX_MAX_OFFSET)
+    if (!f->done || offset > CTDBFIX_MAX_OFFSET || offset < -CTDBFIX_MAX_OFFSET)
         return false;
     int64_t o2 = 2 * (int64_t)offset;
     uint64_t window_end = f->words - f->laststride;
     uint64_t middle_end = window_end - STRIDE;
     /* [stride + 2o, 2 stride), the middle, [middle_end, window_end + 2o). */
-    uint32_t head = crc_words(0, f, (uint64_t)(STRIDE + o2), 2 * STRIDE,
-                              true);
+    uint32_t head = crc_words(0, f, (uint64_t)(STRIDE + o2), 2 * STRIDE, true);
     uint32_t tail = crc_words(0, f, middle_end,
                               (uint64_t)((int64_t)window_end + o2), false);
     uint64_t middle_bytes = 2 * (middle_end - 2 * STRIDE);
@@ -301,8 +299,8 @@ bool ctdbfix_crc(const ctdbfix *f, int32_t offset, uint32_t *crc)
     return true;
 }
 
-void ctdbfix_syndromes(const ctdbfix *f, int32_t offset, int column,
-                       int npar, uint16_t *out)
+void ctdbfix_syndromes(const ctdbfix *f, int32_t offset, int column, int npar,
+                       uint16_t *out)
 {
     const int32_t o2 = 2 * offset;
     const uint32_t n = f->stridecount;
@@ -400,8 +398,8 @@ static bool roots(const uint16_t *sigma, int nu, uint32_t n, uint32_t *at)
 
 /* Forney's formula, the first syndrome alpha^0: the error at X = alpha^i
  * is X Omega(X^-1) / sigma'(X^-1), Omega = S sigma mod z^npar. */
-static unsigned error_value(const uint16_t *s, int npar,
-                            const uint16_t *sigma, int nu, uint32_t i)
+static unsigned error_value(const uint16_t *s, int npar, const uint16_t *sigma,
+                            int nu, uint32_t i)
 {
     uint16_t omega[NPAR] = {0};
     for (int a = 0; a < npar; a++)
@@ -410,13 +408,12 @@ static unsigned error_value(const uint16_t *s, int npar,
     unsigned zi = (GF_MAX - i % GF_MAX) % GF_MAX; /* log of X^-1 */
     unsigned ov = 0, dv = 0;
     for (int j = 0; j < npar; j++)
-        ov ^= gf_mul_exp(omega[j], (unsigned)(((uint64_t)zi * (unsigned)j) %
-                                              GF_MAX));
+        ov ^= gf_mul_exp(omega[j],
+                         (unsigned)(((uint64_t)zi * (unsigned)j) % GF_MAX));
     /* sigma'(z) = sum over odd j of sigma_j z^(j - 1). */
     for (int j = 1; j <= nu; j += 2)
-        dv ^= gf_mul_exp(sigma[j], (unsigned)(((uint64_t)zi *
-                                                (unsigned)(j - 1)) %
-                                               GF_MAX));
+        dv ^= gf_mul_exp(
+            sigma[j], (unsigned)(((uint64_t)zi * (unsigned)(j - 1)) % GF_MAX));
     if (!dv)
         return 0;
     return gf_mul_exp(gf_div(ov, dv), i % GF_MAX);
@@ -424,8 +421,8 @@ static unsigned error_value(const uint16_t *s, int npar,
 
 /* The errors of one column's syndromes @s: their degrees in it and
  * values; how many, or -1 if they cannot be corrected. */
-static int column_errors(const uint16_t *s, int npar, uint32_t n,
-                         uint32_t *at, uint16_t *value)
+static int column_errors(const uint16_t *s, int npar, uint32_t n, uint32_t *at,
+                         uint16_t *value)
 {
     uint16_t sigma[NPAR / 2 + 1];
     int nu = locator(s, npar, sigma);
@@ -439,9 +436,8 @@ static int column_errors(const uint16_t *s, int npar, uint32_t n,
     return nu;
 }
 
-bool ctdbfix_find_offset(const ctdbfix *f, const uint16_t *syndromes0,
-                         int npar, uint32_t crc, int32_t *offset,
-                         bool *exact)
+bool ctdbfix_find_offset(const ctdbfix *f, const uint16_t *syndromes0, int npar,
+                         uint32_t crc, int32_t *offset, bool *exact)
 {
     if (!f->done || npar < 2 || npar > NPAR)
         return false;
@@ -526,8 +522,8 @@ bool ctdbfix_decode(const ctdbfix *f, const uint16_t *syndromes, int npar,
             /* CRC-32 is linear: the change's own, moved to its place. */
             uint32_t diff = madrip_crc32(0, b, 2) ^ madrip_crc32(0, zero2, 2);
             rip_crc ^= crc_shift(diff, window_bytes - 2 * pos - 2);
-            list[used].word = (uint64_t)((int64_t)(STRIDE + pos) -
-                                         2 * (int64_t)offset);
+            list[used].word =
+                (uint64_t)((int64_t)(STRIDE + pos) - 2 * (int64_t)offset);
             list[used++].mask = value[j];
         }
     }

@@ -38,23 +38,23 @@
 static int failures;
 static madrip_ctx *ctx;
 
-#define CHECK(cond)                                                          \
-    do {                                                                     \
-        if (!(cond)) {                                                       \
-            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
-                    #cond);                                                  \
-            failures++;                                                      \
-        }                                                                    \
+#define CHECK(cond)                                                            \
+    do {                                                                       \
+        if (!(cond)) {                                                         \
+            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__,   \
+                    #cond);                                                    \
+            failures++;                                                        \
+        }                                                                      \
     } while (0)
 
-#define CHECK_OK(call, err)                                                  \
-    do {                                                                     \
-        madrip_status st_ = (call);                                          \
-        if (st_ != MADRIP_OK) {                                              \
-            fprintf(stderr, "%s:%d: %s: %s (%s)\n", __FILE__, __LINE__,      \
-                    #call, madrip_status_string(st_), (err).message);        \
-            failures++;                                                      \
-        }                                                                    \
+#define CHECK_OK(call, err)                                                    \
+    do {                                                                       \
+        madrip_status st_ = (call);                                            \
+        if (st_ != MADRIP_OK) {                                                \
+            fprintf(stderr, "%s:%d: %s: %s (%s)\n", __FILE__, __LINE__, #call, \
+                    madrip_status_string(st_), (err).message);                 \
+            failures++;                                                        \
+        }                                                                      \
     } while (0)
 
 /* A constructor's call: what it makes, set in @var, NULL a failure. */
@@ -330,8 +330,7 @@ static double deemphasis_db(double hz, double amplitude)
 static void test_deemphasis(void)
 {
     /* The curve's: -0.370 dB at 1 kHz, -7.602 dB at 10 kHz. */
-    double db1 = deemphasis_db(1000, 12000), db10 = deemphasis_db(10000,
-                                                                  12000);
+    double db1 = deemphasis_db(1000, 12000), db10 = deemphasis_db(10000, 12000);
     if (fabs(db1 + 0.370) > 0.02 || fabs(db10 + 7.602) > 0.02) {
         fprintf(stderr, "de-emphasis: %.3f dB at 1 kHz, %.3f dB at 10 kHz\n",
                 db1, db10);
@@ -373,8 +372,9 @@ static void test_picture_probe(void)
 {
     /* PNG: the signature and IHDR, 640x480, 8-bit RGB. */
     static const unsigned char png[33] = {
-        0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0, 0, 13,
-        'I', 'H', 'D', 'R', 0, 0, 2, 128, 0, 0, 1, 224, 8, 2, 0, 0, 0};
+        0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0,
+        0,    13,  'I', 'H', 'D',  'R',  0,    0,    2, 128,
+        0,    0,   1,   224, 8,    2,    0,    0,    0};
     madrip_picture p;
     CHECK(madrip_picture_probe(png, sizeof(png), &p));
     CHECK(strcmp(p.mime, "image/png") == 0 && p.width == 640 &&
@@ -382,9 +382,9 @@ static void test_picture_probe(void)
           p.size == sizeof(png));
     /* JPEG: SOI, an APP0 to skip, then SOF0: 8 bits, 300 high, 500 wide,
      * 3 components. */
-    static const unsigned char jpeg[] = {
-        0xFF, 0xD8, 0xFF, 0xE0, 0, 4, 'J', 'F', 0xFF, 0xC0, 0, 11, 8,
-        1, 44, 1, 244, 3, 1, 0x22, 0};
+    static const unsigned char jpeg[] = {0xFF, 0xD8, 0xFF, 0xE0, 0,  4,    'J',
+                                         'F',  0xFF, 0xC0, 0,    11, 8,    1,
+                                         44,   1,    244,  3,    1,  0x22, 0};
     CHECK(madrip_picture_probe(jpeg, sizeof(jpeg), &p));
     CHECK(strcmp(p.mime, "image/jpeg") == 0 && p.width == 500 &&
           p.height == 300 && p.depth == 24);
@@ -865,10 +865,13 @@ static void test_replaygain(void)
     madrip_tags *tags = madrip_tags_new();
     madrip_gain g = {true, -20.0, 2.0, 0.5, 0.75};
     CHECK(madrip_gain_to_tags(&g, false, true, tags));
-    CHECK(strcmp(madrip_tags_get(tags, "REPLAYGAIN_TRACK_GAIN"), "2.00 dB") == 0);
-    CHECK(strcmp(madrip_tags_get(tags, "REPLAYGAIN_TRACK_PEAK"), "0.750000") == 0);
+    CHECK(strcmp(madrip_tags_get(tags, "REPLAYGAIN_TRACK_GAIN"), "2.00 dB") ==
+          0);
+    CHECK(strcmp(madrip_tags_get(tags, "REPLAYGAIN_TRACK_PEAK"), "0.750000") ==
+          0);
     CHECK(madrip_gain_to_tags(&g, true, false, tags));
-    CHECK(strcmp(madrip_tags_get(tags, "REPLAYGAIN_ALBUM_PEAK"), "0.500000") == 0);
+    CHECK(strcmp(madrip_tags_get(tags, "REPLAYGAIN_ALBUM_PEAK"), "0.500000") ==
+          0);
     g.valid = false;
     CHECK(madrip_gain_to_tags(&g, false, true, tags));
     CHECK(madrip_tags_get(tags, "REPLAYGAIN_TRACK_GAIN") == NULL);
@@ -891,8 +894,8 @@ static const unsigned char *find_bytes(const unsigned char *hay, size_t n,
 
 static size_t id3_size(const unsigned char *p)
 {
-    return 10 + ((size_t)p[6] << 21 | (size_t)p[7] << 14 |
-                 (size_t)p[8] << 7 | p[9]);
+    return 10 +
+           ((size_t)p[6] << 21 | (size_t)p[7] << 14 | (size_t)p[8] << 7 | p[9]);
 }
 
 static void test_mp3(madrip_drive *drive, const madrip_toc *toc)
@@ -922,9 +925,8 @@ static void test_mp3(madrip_drive *drive, const madrip_toc *toc)
      * mode); VBR by mode=vbr, the bitrate given notwithstanding; CBR by
      * mode=cbr. */
     for (int c = 0; c <= 3; c++) {
-        static const char *const names[] = {"t2-vbr.mp3", "t2-cbr.mp3",
-                                            "t2-mode-vbr.mp3",
-                                            "t2-mode-cbr.mp3"};
+        static const char *const names[] = {
+            "t2-vbr.mp3", "t2-cbr.mp3", "t2-mode-vbr.mp3", "t2-mode-cbr.mp3"};
         bool cbr = c == 1 || c == 3;
         if (c == 1)
             CHECK_OK(madrip_output_set_option(mp3, "bitrate", "320", &err),
@@ -966,10 +968,18 @@ static void test_mp3(madrip_drive *drive, const madrip_toc *toc)
         size_t tag = id3_size(data);
         CHECK(tag > 4096 && tag < (size_t)size); /* the padding */
         /* The tag's frames: UTF-8 text, several values NUL-separated. */
-        CHECK(find_bytes(data, tag, "TIT2", 4) &&
-              find_bytes(data, tag, "\x03" "Caf\xc3\xa9", 6));
-        CHECK(find_bytes(data, tag, "\x03" "2/3", 4));
-        CHECK(find_bytes(data, tag, "\x03" "ARTISTS\0A\0B", 12));
+        CHECK(find_bytes(data, tag, "TIT2", 4) && find_bytes(data, tag,
+                                                             "\x03"
+                                                             "Caf\xc3\xa9",
+                                                             6));
+        CHECK(find_bytes(data, tag,
+                         "\x03"
+                         "2/3",
+                         4));
+        CHECK(find_bytes(data, tag,
+                         "\x03"
+                         "ARTISTS\0A\0B",
+                         12));
         /* Then MPEG frames, the first LAME's Info (CBR) or Xing (VBR). */
         CHECK(data[tag] == 0xFF && (data[tag + 1] & 0xE0) == 0xE0);
         CHECK(find_bytes(data + tag, 200, cbr ? "Info" : "Xing", 4) != NULL);
@@ -985,10 +995,11 @@ static void test_mp3(madrip_drive *drive, const madrip_toc *toc)
                               NULL) == MADRIP_OK);
         CHECK_OK(madrip_output_update_tags(mp3, path, tags, &err), err);
         data = read_file(path, &size);
-        CHECK(data && (size_t)size == tag + audio_size && id3_size(data) == tag);
+        CHECK(data && (size_t)size == tag + audio_size &&
+              id3_size(data) == tag);
         CHECK(data && memcmp(data + tag, audio, audio_size) == 0);
-        CHECK(data && find_bytes(data, tag, "REPLAYGAIN_TRACK_GAIN\0-1.23 dB",
-                                 30));
+        CHECK(data &&
+              find_bytes(data, tag, "REPLAYGAIN_TRACK_GAIN\0-1.23 dB", 30));
         free(data);
 
         /* Past the padding, the file is rewritten, the audio the same. */

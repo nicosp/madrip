@@ -193,7 +193,8 @@ static bool find_disc(const struct ripfiles *rf, struct disc *d, char *why,
         if (!t) {
             snprintf(why, why_size,
                      "track %d is not in the cue sheet: repair needs the "
-                     "whole disc's audio", k->number);
+                     "whole disc's audio",
+                     k->number);
             return false;
         }
         int32_t at = c->files[t->file1].base + t->index1;
@@ -201,19 +202,19 @@ static bool find_disc(const struct ripfiles *rf, struct disc *d, char *why,
             shift = k->start - at;
         have_first = true;
         if (k->start != at + shift) {
-            snprintf(why, why_size,
-                     "track %d is not where the disc has it", k->number);
+            snprintf(why, why_size, "track %d is not where the disc has it",
+                     k->number);
             return false;
         }
         if (rf->log && rf->log->tracks[k->number].deemphasized) {
             snprintf(why, why_size,
                      "track %d was written de-emphasised: its audio is not "
-                     "the disc's", k->number);
+                     "the disc's",
+                     k->number);
             return false;
         }
         d->tracks[d->count].number = k->number;
-        d->tracks[d->count].from =
-            (uint64_t)at * MADRIP_FRAMES_PER_SECTOR;
+        d->tracks[d->count].from = (uint64_t)at * MADRIP_FRAMES_PER_SECTOR;
         d->tracks[d->count++].to =
             (uint64_t)(at + k->length) * MADRIP_FRAMES_PER_SECTOR;
     }
@@ -339,8 +340,7 @@ static madrip_status patch_file(const struct cue_file *cf, const char *path,
             b[0] ^= (unsigned char)m;
             b[1] ^= (unsigned char)(m >> 8);
         }
-        ok = ok && fseek(f, (long)at, SEEK_SET) == 0 &&
-             fwrite(b, 1, 2, f) == 2;
+        ok = ok && fseek(f, (long)at, SEEK_SET) == 0 && fwrite(b, 1, 2, f) == 2;
     }
     if (fclose(f) != 0)
         ok = false;
@@ -443,8 +443,7 @@ static madrip_status reencode_flac(const madrip_repair_options *o,
         r->at.count = count;
         r->at.word = first_word;
         FLAC__StreamEncoder *e = r->enc;
-        if (!e ||
-            !FLAC__stream_encoder_set_channels(e, 2) ||
+        if (!e || !FLAC__stream_encoder_set_channels(e, 2) ||
             !FLAC__stream_encoder_set_bits_per_sample(e, 16) ||
             !FLAC__stream_encoder_set_sample_rate(e, 44100) ||
             !FLAC__stream_encoder_set_compression_level(e, 8) ||
@@ -617,8 +616,7 @@ static int by_confidence(const void *a, const void *b)
 
 static bool add_written(madrip_repair_report *r, const char *path)
 {
-    char **grown = realloc(r->written,
-                           (r->written_count + 1) * sizeof(*grown));
+    char **grown = realloc(r->written, (r->written_count + 1) * sizeof(*grown));
     if (!grown)
         return false;
     r->written = grown;
@@ -655,8 +653,7 @@ static madrip_status write_rip(const madrip_repair_options *o,
     /* Nothing written over, and none twice. */
     for (int i = -1; i < c->file_count && st == MADRIP_OK; i++) {
         char *p = i < 0 ? madrip_strdup(cue_out)
-                        : join(o->out_dir, relative(o->cue,
-                                                    c->files[i].path));
+                        : join(o->out_dir, relative(o->cue, c->files[i].path));
         if (!p)
             st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
         else if (exists(p))
@@ -705,8 +702,8 @@ static madrip_status write_rip(const madrip_repair_options *o,
 #endif
         } else if (cf->kind == FILE_FLAC) {
 #ifdef MADRIP_HAVE_FLAC
-            st = reencode_flac(o, cf, path, fixes + a, b - a,
-                               (uint64_t)first, err);
+            st = reencode_flac(o, cf, path, fixes + a, b - a, (uint64_t)first,
+                               err);
 #endif
         } else {
             st = copy_file(cf->path, path, err);
@@ -724,20 +721,23 @@ static madrip_status write_rip(const madrip_repair_options *o,
         struct ripfiles out;
         char *cue = join(o->out_dir, relative(o->cue, o->cue));
         st = cue ? ripfiles_load(cue, NULL, false, &out, err)
-                 : madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                    "out of memory");
+                 : madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
         free(cue);
         if (st == MADRIP_OK) {
             uint64_t words = ctdbfix_words(fix);
             uint64_t laststride = CTDBFIX_STRIDE + words % CTDBFIX_STRIDE;
             struct check k = {
                 (uint64_t)((int64_t)CTDBFIX_STRIDE - 2 * (int64_t)offset),
-                (uint64_t)((int64_t)(words - laststride) -
-                           2 * (int64_t)offset),
+                (uint64_t)((int64_t)(words - laststride) - 2 * (int64_t)offset),
                 d->from, 0};
-            struct walk w = {o, 0, d->from, d->to,
-                             d->to - d->from, 2 * (d->to - d->from),
-                             into_check, &k};
+            struct walk w = {o,
+                             0,
+                             d->from,
+                             d->to,
+                             d->to - d->from,
+                             2 * (d->to - d->from),
+                             into_check,
+                             &k};
             st = walk_files(&out, &w, err);
             ripfiles_free(&out);
             if (st == MADRIP_OK && k.crc != want_crc)
@@ -845,8 +845,7 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
         r->entries = 0;
         if (!usable) {
             r->outcome = MADRIP_REPAIR_UNKNOWN;
-            snprintf(r->why, sizeof(r->why),
-                     "the CTDB does not know the disc");
+            snprintf(r->why, sizeof(r->why), "the CTDB does not know the disc");
             goto report;
         }
     } else {
@@ -896,7 +895,8 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
             /* Not even its first column near enough to place it. */
             snprintf(r->why, sizeof(r->why),
                      "too much is damaged to place it against entry %lu, "
-                     "or it is not its rip", (unsigned long)e->id);
+                     "or it is not its rip",
+                     (unsigned long)e->id);
             continue;
         }
         free(parity);
@@ -918,7 +918,8 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
         }
         snprintf(r->why, sizeof(r->why),
                  "too much is damaged for entry %lu's parity, or it is not "
-                 "its rip", (unsigned long)e->id);
+                 "its rip",
+                 (unsigned long)e->id);
     }
     free(offsets);
     free(found);
@@ -941,8 +942,8 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
             if (frame >= d->tracks[t].from && frame < d->tracks[t].to)
                 r->tracks[t].samples_fixed++;
     }
-    if ((st = write_rip(o, &rf, d, fixes, count, fix, r->offset, entry_crc,
-                        r, err)) != MADRIP_OK)
+    if ((st = write_rip(o, &rf, d, fixes, count, fix, r->offset, entry_crc, r,
+                        err)) != MADRIP_OK)
         goto done;
 
 report:

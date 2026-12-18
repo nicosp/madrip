@@ -13,22 +13,22 @@
 
 static int failures;
 
-#define CHECK(cond)                                                          \
-    do {                                                                     \
-        if (!(cond)) {                                                       \
-            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
-                    #cond);                                                  \
-            failures++;                                                      \
-        }                                                                    \
+#define CHECK(cond)                                                            \
+    do {                                                                       \
+        if (!(cond)) {                                                         \
+            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__,   \
+                    #cond);                                                    \
+            failures++;                                                        \
+        }                                                                      \
     } while (0)
 
-#define CHECK_OK(call, err)                                                  \
-    do {                                                                     \
-        if ((call) != MADRIP_OK) {                                           \
-            fprintf(stderr, "%s:%d: %s: %s\n", __FILE__, __LINE__, #call,    \
-                    (err).message);                                          \
-            failures++;                                                      \
-        }                                                                    \
+#define CHECK_OK(call, err)                                                    \
+    do {                                                                       \
+        if ((call) != MADRIP_OK) {                                             \
+            fprintf(stderr, "%s:%d: %s: %s\n", __FILE__, __LINE__, #call,      \
+                    (err).message);                                            \
+            failures++;                                                        \
+        }                                                                      \
     } while (0)
 
 /* A constructor's call: what it makes, set in @var, NULL a failure. */
@@ -170,8 +170,7 @@ int main(void)
     }
     /* Paths: "~/" expanded, for as long as the settings last. */
     const char *path = NULL, *again = NULL;
-    CHECK_OK(madrip_settings_get_path(s, "drive", "device", &path, &err),
-             err);
+    CHECK_OK(madrip_settings_get_path(s, "drive", "device", &path, &err), err);
     CHECK(path && path[0] != '~' && strstr(path, "/disc.cue"));
     CHECK_OK(madrip_settings_get_path(s, "drive", "device", &again, &err), err);
     CHECK(again == path);

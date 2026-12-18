@@ -37,12 +37,13 @@ static void copy_code(const madrip_drive *drive, const char *what, int track,
         if (track)
             madrip_log(drive->ctx, MADRIP_LOG_INFO,
                        "%s: track %d: ignoring the %s "
-                       "\"%s\", which is not one", drive->device, track, what,
-                       src);
+                       "\"%s\", which is not one",
+                       drive->device, track, what, src);
         else
             madrip_log(drive->ctx, MADRIP_LOG_INFO,
                        "%s: ignoring the %s \"%s\", which "
-                       "is not one", drive->device, what, src);
+                       "is not one",
+                       drive->device, what, src);
     }
     cdio_free(src);
 }
@@ -83,16 +84,16 @@ static madrip_status read_toc_in(madrip_drive *drive, madrip_toc *toc,
         lsn_t start = cdio_get_track_lsn(drive->cdio, t);
         if (start == CDIO_INVALID_LSN)
             return madrip_set_error(err, MADRIP_ERR_NO_DISC,
-                                    "%s: track %d has no start",
-                                    drive->device, t);
+                                    "%s: track %d has no start", drive->device,
+                                    t);
         track->number = t;
         track->start = start;
-        track->audio = cdio_get_track_format(drive->cdio, t) ==
-                       TRACK_FORMAT_AUDIO;
-        track->preemphasis = cdio_get_track_preemphasis(drive->cdio, t) ==
-                             CDIO_TRACK_FLAG_TRUE;
-        track->copy_permitted = cdio_get_track_copy_permit(drive->cdio, t) ==
-                                CDIO_TRACK_FLAG_TRUE;
+        track->audio =
+            cdio_get_track_format(drive->cdio, t) == TRACK_FORMAT_AUDIO;
+        track->preemphasis =
+            cdio_get_track_preemphasis(drive->cdio, t) == CDIO_TRACK_FLAG_TRUE;
+        track->copy_permitted =
+            cdio_get_track_copy_permit(drive->cdio, t) == CDIO_TRACK_FLAG_TRUE;
         int channels = cdio_get_track_channels(drive->cdio, t);
         track->channels = channels > 0 ? channels : 2;
         if (track->audio)
@@ -103,9 +104,8 @@ static madrip_status read_toc_in(madrip_drive *drive, madrip_toc *toc,
         track->pregap = -1;
         if (drive->is_image) {
             lsn_t pregap = cdio_get_track_pregap_lsn(drive->cdio, t);
-            track->pregap = pregap != CDIO_INVALID_LSN && pregap <= start
-                                ? pregap
-                                : start;
+            track->pregap =
+                pregap != CDIO_INVALID_LSN && pregap <= start ? pregap : start;
         }
     }
 
@@ -124,8 +124,7 @@ static madrip_status read_toc_in(madrip_drive *drive, madrip_toc *toc,
         track->length = end - track->start;
     }
 
-    copy_code(drive, "MCN", 0, toc->mcn, 13, false,
-              cdio_get_mcn(drive->cdio));
+    copy_code(drive, "MCN", 0, toc->mcn, 13, false, cdio_get_mcn(drive->cdio));
 
     madrip_clear_error(err);
     return MADRIP_OK;

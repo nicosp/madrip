@@ -18,11 +18,10 @@
  * chosen's copyright notice and license (data/notices); the GPL in full,
  * from COPYING.  And Qt's own About.
  */
-class AboutDialog : public QDialog
-{
+class AboutDialog : public QDialog {
     Q_OBJECT
 
-public:
+  public:
     explicit AboutDialog(QWidget *parent = nullptr);
 
     /* The libraries, as madrip --version prints them. */

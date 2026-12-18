@@ -16,7 +16,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-
 #include "internal.h"
 #include <madrip/core.h>
 
@@ -93,9 +92,8 @@ static bool read_q(madrip_drive *d, madrip_subchannel mode, lsn_t lsn,
 {
     uint8_t buf[CDIO_CD_FRAMESIZE_RAW + RAW_SUB];
     uint8_t q[12];
-    cdio_read_sub_t sub = mode == MADRIP_SUBCHANNEL_RAW
-                              ? CDIO_READ_SUB_PW_RAW
-                              : CDIO_READ_SUB_Q;
+    cdio_read_sub_t sub =
+        mode == MADRIP_SUBCHANNEL_RAW ? CDIO_READ_SUB_PW_RAW : CDIO_READ_SUB_Q;
     if (cdio_read_audio_sectors_sub(d->cdio, buf, lsn, sub, 1) !=
         DRIVER_OP_SUCCESS)
         return false;
@@ -260,8 +258,8 @@ static madrip_status read_pregaps_in(madrip_drive *drive, madrip_toc *toc,
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no drive or TOC, or options of a size "
                                 "madrip does not know");
-    int retries = options && options->max_retries > 0 ? options->max_retries
-                                                       : 5;
+    int retries =
+        options && options->max_retries > 0 ? options->max_retries : 5;
 
     const madrip_track *first = NULL;
     for (int i = 0; i < toc->track_count && !first; i++)
@@ -279,8 +277,8 @@ static madrip_status read_pregaps_in(madrip_drive *drive, madrip_toc *toc,
     madrip_log(drive->ctx, MADRIP_LOG_INFO, "%s: Q sub-channel: %s",
                drive->device,
                drive->subchannel == MADRIP_SUBCHANNEL_RAW ? "raw P-W"
-               : drive->subchannel == MADRIP_SUBCHANNEL_Q  ? "formatted Q"
-                                                           : "none");
+               : drive->subchannel == MADRIP_SUBCHANNEL_Q ? "formatted Q"
+                                                          : "none");
     if (drive->subchannel == MADRIP_SUBCHANNEL_NONE) {
         madrip_clear_error(err);
         return MADRIP_OK;
@@ -318,12 +316,12 @@ static madrip_status read_pregaps_in(madrip_drive *drive, madrip_toc *toc,
 
         /* The pregap, if any, ends at the sector before INDEX 01. */
         lsn_t lo = prev->start, end = t->start;
-        int last = in_pregap_near(drive, end - 1, lo, end, t->number,
-                                  retries);
+        int last = in_pregap_near(drive, end - 1, lo, end, t->number, retries);
         if (last < 0) {
             madrip_log(drive->ctx, MADRIP_LOG_WARNING,
                        "%s: track %d: cannot read the Q sub-channel before "
-                       "it", drive->device, t->number);
+                       "it",
+                       drive->device, t->number);
             continue;
         }
         if (!last) {
@@ -364,7 +362,8 @@ static madrip_status read_pregaps_in(madrip_drive *drive, madrip_toc *toc,
         if (lost)
             madrip_log(drive->ctx, MADRIP_LOG_WARNING,
                        "%s: track %d: the Q sub-channel is unreadable "
-                       "around its pregap", drive->device, t->number);
+                       "around its pregap",
+                       drive->device, t->number);
         else
             t->pregap = hi;
     }

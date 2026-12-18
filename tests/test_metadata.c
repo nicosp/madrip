@@ -17,23 +17,23 @@
 static int failures;
 static madrip_ctx *ctx;
 
-#define CHECK(cond)                                                          \
-    do {                                                                     \
-        if (!(cond)) {                                                       \
-            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
-                    #cond);                                                  \
-            failures++;                                                      \
-        }                                                                    \
+#define CHECK(cond)                                                            \
+    do {                                                                       \
+        if (!(cond)) {                                                         \
+            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__,   \
+                    #cond);                                                    \
+            failures++;                                                        \
+        }                                                                      \
     } while (0)
 
-#define CHECK_OK(call, err)                                                  \
-    do {                                                                     \
-        madrip_status st_ = (call);                                          \
-        if (st_ != MADRIP_OK) {                                              \
-            fprintf(stderr, "%s:%d: %s: %s (%s)\n", __FILE__, __LINE__,      \
-                    #call, madrip_status_string(st_), (err).message);        \
-            failures++;                                                      \
-        }                                                                    \
+#define CHECK_OK(call, err)                                                    \
+    do {                                                                       \
+        madrip_status st_ = (call);                                            \
+        if (st_ != MADRIP_OK) {                                                \
+            fprintf(stderr, "%s:%d: %s: %s (%s)\n", __FILE__, __LINE__, #call, \
+                    madrip_status_string(st_), (err).message);                 \
+            failures++;                                                        \
+        }                                                                      \
     } while (0)
 
 /* A constructor's call: what it makes, set in @var, NULL a failure. */
@@ -267,13 +267,15 @@ static void check_exact(const madrip_releases *found)
     CHECK(is(a, "TRACKTOTAL", "3"));
 
     const madrip_tags *t1 = madrip_release_track_tags(r, 1);
-    CHECK(is(t1, "TITLE", "First Track")); /* the track's, not the recording's */
+    CHECK(
+        is(t1, "TITLE", "First Track")); /* the track's, not the recording's */
     CHECK(is(t1, "ARTIST", "A. Singer feat. Ms. Guest"));
     CHECK(is(t1, "ARTISTSORT", "Singer, A. feat. Guest, Ms"));
     CHECK(is(t1, "ARTISTS", "A. Singer"));
     CHECK(values(t1, "ARTISTS") == 2);
     CHECK(values(t1, "MUSICBRAINZ_ARTISTID") == 2);
-    CHECK(is(t1, "MUSICBRAINZ_TRACKID", "44444444-0000-4000-8000-000000000001"));
+    CHECK(
+        is(t1, "MUSICBRAINZ_TRACKID", "44444444-0000-4000-8000-000000000001"));
     CHECK(is(t1, "MUSICBRAINZ_RELEASETRACKID",
              "33333333-0000-4000-8000-000000000001"));
     CHECK(is(t1, "ISRC", "GBAYE2600099"));
@@ -341,7 +343,6 @@ static void test_drive_offsets(const char *server)
     CHECK(madrip_offset_lookup(ctx, &info, &small, &found, &offset, NULL,
                                &err) == MADRIP_ERR_INVALID_ARGUMENT);
 }
-
 
 static void test_musicbrainz(const madrip_toc *toc, const char *server)
 {
@@ -482,8 +483,8 @@ static void test_ctdb(const madrip_toc *toc, const char *server)
         CHECK(madrip_release_exact(r));
         CHECK(is(madrip_release_album_tags(r), "MUSICBRAINZ_ALBUMID",
                  "ca4b1392-c58f-43e2-996b-6f9fcbc6c1a5"));
-        CHECK(is(madrip_release_track_tags(r, 1), "TITLE",
-                 "One (MusicBrainz)"));
+        CHECK(
+            is(madrip_release_track_tags(r, 1), "TITLE", "One (MusicBrainz)"));
     }
     madrip_releases_free(found);
     madrip_provider_free(mb);
@@ -520,7 +521,6 @@ int main(int argc, char **argv)
         fprintf(stderr, "usage: test_metadata DISC.cue LATIN1.cue SERVER\n");
         return 2;
     }
-
 
     madrip_error err;
     if (!(ctx = madrip_ctx_new(&err))) {

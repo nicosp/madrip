@@ -37,8 +37,8 @@ void ctdbfix_feed(ctdbfix *f, const int16_t *samples, size_t frames);
 bool ctdbfix_crc(const ctdbfix *f, int32_t offset, uint32_t *crc);
 
 /* The syndromes 0..@npar - 1 of @column of the audio moved by @offset. */
-void ctdbfix_syndromes(const ctdbfix *f, int32_t offset, int column,
-                       int npar, uint16_t *out);
+void ctdbfix_syndromes(const ctdbfix *f, int32_t offset, int column, int npar,
+                       uint16_t *out);
 
 /* Where an entry's audio is against the rip's, from its column 0
  * syndromes (@npar of them) and its CRC, as CUETools finds it: the
@@ -46,9 +46,8 @@ void ctdbfix_syndromes(const ctdbfix *f, int32_t offset, int column,
  * fewest errors, fewer than @npar / 2.  *offset is in samples: the
  * entry's word w is the rip's w - 2 offset.  *exact: the entry's CRC is
  * the rip's there (nothing to repair).  False if there is none. */
-bool ctdbfix_find_offset(const ctdbfix *f, const uint16_t *syndromes0,
-                         int npar, uint32_t crc, int32_t *offset,
-                         bool *exact);
+bool ctdbfix_find_offset(const ctdbfix *f, const uint16_t *syndromes0, int npar,
+                         uint32_t crc, int32_t *offset, bool *exact);
 
 /* A word to change: the rip's word @word (from the first audio track's
  * start) XOR @mask. */

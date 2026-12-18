@@ -22,25 +22,62 @@
 
 namespace {
 
-enum { KeyColumn, ValueColumn };
+enum { KeyColumn,
+       ValueColumn };
 
 /* The tags people set most, as Picard names them: to complete a key. */
 const char *const commonKeys[] = {
-    "ALBUM", "ALBUMARTIST", "ALBUMARTISTSORT", "ALBUMSORT", "ARRANGER",
-    "ARTIST", "ARTISTS", "ARTISTSORT", "ASIN", "BARCODE", "BPM",
-    "CATALOGNUMBER", "COMMENT", "COMPILATION", "COMPOSER", "COMPOSERSORT",
-    "CONDUCTOR", "COPYRIGHT", "DATE", "DISCNUMBER", "DISCSUBTITLE",
-    "DISCTOTAL", "ENGINEER", "GENRE", "GROUPING", "ISRC", "LABEL",
-    "LANGUAGE", "LYRICIST", "MEDIA", "MIXER", "MOOD", "ORIGINALDATE",
-    "ORIGINALYEAR", "PERFORMER", "PRODUCER", "RELEASECOUNTRY",
-    "RELEASESTATUS", "RELEASETYPE", "REMIXER", "SCRIPT", "TITLE",
-    "TITLESORT", "TRACKNUMBER", "TRACKTOTAL",
+    "ALBUM",
+    "ALBUMARTIST",
+    "ALBUMARTISTSORT",
+    "ALBUMSORT",
+    "ARRANGER",
+    "ARTIST",
+    "ARTISTS",
+    "ARTISTSORT",
+    "ASIN",
+    "BARCODE",
+    "BPM",
+    "CATALOGNUMBER",
+    "COMMENT",
+    "COMPILATION",
+    "COMPOSER",
+    "COMPOSERSORT",
+    "CONDUCTOR",
+    "COPYRIGHT",
+    "DATE",
+    "DISCNUMBER",
+    "DISCSUBTITLE",
+    "DISCTOTAL",
+    "ENGINEER",
+    "GENRE",
+    "GROUPING",
+    "ISRC",
+    "LABEL",
+    "LANGUAGE",
+    "LYRICIST",
+    "MEDIA",
+    "MIXER",
+    "MOOD",
+    "ORIGINALDATE",
+    "ORIGINALYEAR",
+    "PERFORMER",
+    "PRODUCER",
+    "RELEASECOUNTRY",
+    "RELEASESTATUS",
+    "RELEASETYPE",
+    "REMIXER",
+    "SCRIPT",
+    "TITLE",
+    "TITLESORT",
+    "TRACKNUMBER",
+    "TRACKTOTAL",
 };
 
 /* Keys completed from those above and the pages' own; values, for a key
  * with a vocabulary (GENRE, RELEASECOUNTRY...), from it. */
 class TagDelegate : public QStyledItemDelegate {
-public:
+  public:
     TagDelegate(const QStringList &keys, QObject *parent)
         : QStyledItemDelegate(parent), keys_(keys)
     {
@@ -74,7 +111,7 @@ public:
         return edit;
     }
 
-private:
+  private:
     QStringList keys_;
 };
 

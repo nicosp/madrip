@@ -72,8 +72,8 @@ madrip_status madrip_deemphasis_sink(void *opaque, const int16_t *samples,
             for (int c = 0; c < MADRIP_CHANNELS; c++) {
                 double x = samples[i * MADRIP_CHANNELS + (size_t)c];
                 double *xs = d->x[c], *ys = d->y[c];
-                double y = b0 * x + b1 * xs[0] + b2 * xs[1] - a1 * ys[0] -
-                           a2 * ys[1];
+                double y =
+                    b0 * x + b1 * xs[0] + b2 * xs[1] - a1 * ys[0] - a2 * ys[1];
                 xs[1] = xs[0];
                 xs[0] = x;
                 ys[1] = ys[0];

@@ -74,14 +74,16 @@ static madrip_status mp3_set_option(void *settings, const char *name,
                 }
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "mp3: bitrate is an MP3 bitrate from 32 to "
-                                "320 kbit/s, not \"%s\"", value);
+                                "320 kbit/s, not \"%s\"",
+                                value);
     }
     if (strcmp(name, "padding") == 0) {
         if (madrip_parse_int(value, 0, 1 << 20, &s->padding))
             return MADRIP_OK;
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "mp3: padding is 0 to 1048576 bytes, not "
-                                "\"%s\"", value);
+                                "\"%s\"",
+                                value);
     }
     return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                             "mp3 has no option \"%s\"", name);
@@ -249,9 +251,9 @@ static madrip_status mp3_update_tags(const void *settings, const char *path,
 
     size_t size;
     unsigned char *tag = madrip_id3_build(tags, picture, old, &size);
-    madrip_status st = tag ? MADRIP_OK
-                           : madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                              "out of memory");
+    madrip_status st =
+        tag ? MADRIP_OK
+            : madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     if (st == MADRIP_OK && old && size == old) {
         /* It fits the old tag's room: rewrite it in place. */
         if (madrip_fseek64(f, 0, SEEK_SET) != 0 ||

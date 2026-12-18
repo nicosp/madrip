@@ -32,11 +32,10 @@
 #include <madrip/core.h>
 #include <madrip/metadata.h>
 
-
 static MADRIP_THREAD_LOCAL madrip_ctx *current_ctx;
 
-void madrip_log(const madrip_ctx *ctx, madrip_log_level level,
-                const char *fmt, ...)
+void madrip_log(const madrip_ctx *ctx, madrip_log_level level, const char *fmt,
+                ...)
 {
     if (!ctx || !ctx->log_handler)
         return;
@@ -151,8 +150,7 @@ madrip_status madrip_ctx_set_user_agent(madrip_ctx *ctx, const char *agent,
                                         madrip_error *err)
 {
     if (!ctx)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no context");
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no context");
     char *copy = NULL;
     if (agent && *agent && !(copy = madrip_strdup(agent)))
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");

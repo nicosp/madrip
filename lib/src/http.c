@@ -82,8 +82,8 @@ struct madrip_http {
     madrip_mutex locks[CURL_LOCK_DATA_LAST];
 };
 
-static void lock_cb(CURL *handle, curl_lock_data data,
-                    curl_lock_access access, void *user)
+static void lock_cb(CURL *handle, curl_lock_data data, curl_lock_access access,
+                    void *user)
 {
     (void)handle;
     (void)access;
@@ -275,6 +275,5 @@ madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
     curl_easy_cleanup(curl);
     return st;
 }
-
 
 #endif

@@ -104,15 +104,10 @@ MADRIP_API madrip_status madrip_cue_write(const char *path,
  * @param comment as for madrip_cue_write().
  * @param err where an error is reported, or NULL.
  */
-MADRIP_API madrip_status madrip_cue_write_image(const char *path,
-                                                const madrip_toc *toc,
-                                                const madrip_tags *album,
-                                                const char *file,
-                                                int32_t start,
-                                                const madrip_cue_file *tracks,
-                                                size_t count,
-                                                const char *comment,
-                                                madrip_error *err);
+MADRIP_API madrip_status madrip_cue_write_image(
+    const char *path, const madrip_toc *toc, const madrip_tags *album,
+    const char *file, int32_t start, const madrip_cue_file *tracks,
+    size_t count, const char *comment, madrip_error *err);
 
 /* ------------------------------------------------------------------ */
 /* Log checksums                                                       */
@@ -128,9 +123,9 @@ MADRIP_API madrip_status madrip_cue_write_image(const char *path,
  * as madrip is open source there is no secret in it, so it cannot prove
  * that a log was not forged on purpose.
  */
-MADRIP_API madrip_status madrip_log_checksum(
-    const char *text, size_t size, char line[MADRIP_LOG_CHECKSUM_SIZE],
-    madrip_error *err);
+MADRIP_API madrip_status
+madrip_log_checksum(const char *text, size_t size,
+                    char line[MADRIP_LOG_CHECKSUM_SIZE], madrip_error *err);
 
 /** What madrip_log_verify() found. */
 typedef enum madrip_log_check {

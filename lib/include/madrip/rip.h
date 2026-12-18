@@ -227,7 +227,7 @@ typedef struct madrip_rip_track {
     /** Of the reads that count (not plain ones C2 flagged), how many give
      * the kept read's CRC32; and whether any gave another. */
     int agreeing;
-    bool reads_differed;     /**< a read that counts gave another CRC32 */
+    bool reads_differed; /**< a read that counts gave another CRC32 */
     /** Plain reads did not agree as often as asked (or C2 flagged a
      * sector): read with paranoia, whose read was kept. */
     bool secure_fallback;
@@ -389,11 +389,11 @@ typedef struct madrip_rip_options {
     size_t size;
 
     /* The drive. */
-    const char *device;  /**< NULL or "": the default drive */
+    const char *device; /**< NULL or "": the default drive */
     /** The drive's own offset (drive_options), else AccurateRip's list
      * of drives, else found from the disc, else 0; 0 for images. */
     bool offset_auto;
-    int32_t offset;      /**< samples, without offset_auto */
+    int32_t offset; /**< samples, without offset_auto */
     /** Drives' own settings, a line each, "NAME.KEY=VALUE", NAME as
      * madrip_drive_info_name() gives it: offset, the read offset taken
      * with offset_auto, before AccurateRip's list is asked; max-read, the
@@ -404,7 +404,7 @@ typedef struct madrip_rip_options {
     /** MADRIP_PARANOIA_AUTO (the default): full for drives, off for
      * images. */
     madrip_paranoia paranoia;
-    int max_retries;     /**< 0: 20 */
+    int max_retries; /**< 0: 20 */
     /** Read a track a database asked (verify) knows without paranoia
      * first, which is fast: its rips check it.  Only if they do not vouch
      * for it is it read again with paranoia, whose read is kept.  True by
@@ -461,8 +461,8 @@ typedef struct madrip_rip_options {
     /** Tags over the release's for every track (the command line's), or
      * NULL. */
     const madrip_tags *tags;
-    bool replaygain;     /**< measure ReplayGain and tag it */
-    bool true_peak;      /**< tag the true peak, not the sample peak */
+    bool replaygain; /**< measure ReplayGain and tag it */
+    bool true_peak; /**< tag the true peak, not the sample peak */
     /** Pre-emphasis.  The checksums, and so AccurateRip, are of the
      * audio as read; ReplayGain of the audio as written. */
     madrip_deemphasis_mode deemphasis;
@@ -488,15 +488,15 @@ typedef struct madrip_rip_options {
      * vouches for it; one is enough.  The databases are asked only if
      * listed; with none, nothing is verified. */
     madrip_verify_method verify[MADRIP_VERIFY_METHODS];
-    int verify_count;    /**< how many of verify are used */
+    int verify_count; /**< how many of verify are used */
     const char *accuraterip_server; /**< NULL: the real one */
-    const char *ctdb_server;        /**< NULL: the real one */
+    const char *ctdb_server; /**< NULL: the real one */
 
     /** Cover art: the release's front cover, from the Cover Art Archive
      * (madrip_cover_art_fetch()), if it has one. */
     bool cover_art;
-    int cover_size;           /**< 250, 500, 1200, or 0 as it is */
-    bool cover_embed;         /**< in each file that can have one */
+    int cover_size; /**< 250, 500, 1200, or 0 as it is */
+    bool cover_embed; /**< in each file that can have one */
     /** Saved beside the cue sheet and log as NAME.jpg or NAME.png; NULL
      * or "": not saved. */
     const char *cover_file;
@@ -508,7 +508,7 @@ typedef struct madrip_rip_options {
      * CRC32 (0: 1 for paranoia, 2 for re-read; at most MADRIP_PASSES_MAX).  The
      * first pass's read counts. */
     madrip_secure_read secure_read;
-    int passes;          /**< reads that must agree; 0 for the default */
+    int passes; /**< reads that must agree; 0 for the default */
     /** Read and check only, writing nothing: no audio file, cue sheet,
      * log or cover; the tracks are read as for a rip (secure reads
      * included) and checked against the databases, and the callbacks
@@ -596,8 +596,7 @@ MADRIP_API const madrip_toc *madrip_rip_toc(const madrip_rip *rip);
  * wrong, MADRIP_ERR_UNSUPPORTED for a provider this build lacks,
  * MADRIP_ERR_CANCELLED.
  */
-MADRIP_API madrip_status madrip_rip_lookup(madrip_rip *rip,
-                                           madrip_error *err);
+MADRIP_API madrip_status madrip_rip_lookup(madrip_rip *rip, madrip_error *err);
 /**
  * Search the providers that can (MusicBrainz) for releases of the disc by
  * @p artist and @p title (either may be NULL or "", not both): for when
@@ -608,8 +607,7 @@ MADRIP_API madrip_status madrip_rip_lookup(madrip_rip *rip,
  * Errors: MADRIP_ERR_UNSUPPORTED when no provider in the list can search,
  * MADRIP_ERR_NETWORK, MADRIP_ERR_CANCELLED.
  */
-MADRIP_API madrip_status madrip_rip_search(madrip_rip *rip,
-                                           const char *artist,
+MADRIP_API madrip_status madrip_rip_search(madrip_rip *rip, const char *artist,
                                            const char *title, size_t *found,
                                            madrip_error *err);
 /** How many releases were found, from every provider. */
@@ -646,8 +644,7 @@ MADRIP_API madrip_status madrip_rip_set_album_tags(madrip_rip *rip,
                                                    madrip_error *err);
 /** The same for the track numbered @p number, from 0 to
  * MADRIP_MAX_TRACKS. */
-MADRIP_API madrip_status madrip_rip_set_track_tags(madrip_rip *rip,
-                                                   int number,
+MADRIP_API madrip_status madrip_rip_set_track_tags(madrip_rip *rip, int number,
                                                    const madrip_tags *tags,
                                                    madrip_error *err);
 
@@ -700,27 +697,27 @@ typedef struct madrip_rip_summary {
      * madrip_rip_summary_get() sets: a later libmadrip, with fields
      * added, fills only what it covers. */
     size_t size;
-    int tracks;             /**< ripped */
-    int exact;              /**< of them, read without sectors skipped */
-    int checked;            /**< by AccurateRip */
-    int accurate;           /**< of those, accurate */
-    int silent;             /**< digital silence, which it does not check */
-    int ctdb_checked;       /**< by the CUETools database */
-    int ctdb_accurate;      /**< of those, accurate */
-    int32_t offset;         /**< the read offset used */
-    bool album_gain;        /**< the album's ReplayGain was measured */
-    madrip_gain album;      /**< if album_gain */
-    bool cue_sheet;         /**< cue sheets were written */
-    bool cover_art;         /**< cover art was embedded or saved */
-    int verified;           /**< vouched for by some method */
-    int unverified;         /**< with methods asked, by none of them (no
-                                 database knows them: paranoia's reads) */
-    int contradicted;       /**< of those, which a database knows otherwise */
+    int tracks; /**< ripped */
+    int exact; /**< of them, read without sectors skipped */
+    int checked; /**< by AccurateRip */
+    int accurate; /**< of those, accurate */
+    int silent; /**< digital silence, which it does not check */
+    int ctdb_checked; /**< by the CUETools database */
+    int ctdb_accurate; /**< of those, accurate */
+    int32_t offset; /**< the read offset used */
+    bool album_gain; /**< the album's ReplayGain was measured */
+    madrip_gain album; /**< if album_gain */
+    bool cue_sheet; /**< cue sheets were written */
+    bool cover_art; /**< cover art was embedded or saved */
+    int verified; /**< vouched for by some method */
+    int unverified; /**< with methods asked, by none of them (no
+                         database knows them: paranoia's reads) */
+    int contradicted; /**< of those, which a database knows otherwise */
     int verified_by[MADRIP_VERIFY_METHODS]; /**< by each */
-    int data_tracks;        /**< kept (madrip_rip_track_at() has them
-                                 after the audio tracks) */
-    int data_misread;       /**< of those, with sectors not as their EDC
-                                 says: not exact */
+    int data_tracks; /**< kept (madrip_rip_track_at() has them
+                          after the audio tracks) */
+    int data_misread; /**< of those, with sectors not as their EDC
+                           says: not exact */
     /** The first format's log, or NULL if none was written; the
      * session's, valid until it runs again or is freed. */
     const char *log_path;

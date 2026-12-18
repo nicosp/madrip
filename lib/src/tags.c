@@ -176,8 +176,8 @@ const char *madrip_tags_get(const madrip_tags *tags, const char *key)
         return NULL;
     for (size_t i = 0; i < tags->count; i++) {
         const char *a = tags->entries[i].key, *b = key;
-        while (*a && (*a == *b || (*b >= 'a' && *b <= 'z' &&
-                                   *a == *b - 'a' + 'A'))) {
+        while (*a &&
+               (*a == *b || (*b >= 'a' && *b <= 'z' && *a == *b - 'a' + 'A'))) {
             a++;
             b++;
         }

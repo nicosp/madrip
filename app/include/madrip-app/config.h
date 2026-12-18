@@ -108,34 +108,34 @@ madrip_config_load(const char *path, bool missing_ok, madrip_error *err);
  * failure leaves the old file whole.
  */
 MADRIP_APP_API madrip_status madrip_config_save(const madrip_config *config,
-                                            const char *path,
-                                            madrip_error *err);
+                                                const char *path,
+                                                madrip_error *err);
 
 /** Free @p config; NULL does nothing. */
 MADRIP_APP_API void madrip_config_free(madrip_config *config);
 
 /** The value of @p key in @p section, its last; NULL if it is not set. */
 MADRIP_APP_API const char *madrip_config_get(const madrip_config *config,
-                                         const char *section,
-                                         const char *key);
+                                             const char *section,
+                                             const char *key);
 
 /** @p key's value as true or false (yes/no, on/off and 1/0 too, in any
  * case); false, leaving @p value as it was, if it is not set or not
  * one. */
 MADRIP_APP_API bool madrip_config_get_bool(const madrip_config *config,
-                                       const char *section, const char *key,
-                                       bool *value);
+                                           const char *section, const char *key,
+                                           bool *value);
 
 /** @p key's value as a whole number; false, leaving @p value as it was,
  * if it is not set or not one. */
 MADRIP_APP_API bool madrip_config_get_int(const madrip_config *config,
-                                      const char *section, const char *key,
-                                      long *value);
+                                          const char *section, const char *key,
+                                          long *value);
 
 /** The line @p key's value is on, for messages; 0 if it is not set or
  * was set since the file was read. */
 MADRIP_APP_API int madrip_config_line(const madrip_config *config,
-                                  const char *section, const char *key);
+                                      const char *section, const char *key);
 
 /** How many entries @p section has, in every place it appears. */
 MADRIP_APP_API size_t madrip_config_entry_count(const madrip_config *config,
@@ -165,18 +165,18 @@ MADRIP_APP_API const char *madrip_config_section_at(const madrip_config *config,
  * the value against the schema: madrip_config_check_value() does.
  */
 MADRIP_APP_API madrip_status madrip_config_set(madrip_config *config,
-                                           const char *section,
-                                           const char *key,
-                                           const char *value,
-                                           madrip_error *err);
+                                               const char *section,
+                                               const char *key,
+                                               const char *value,
+                                               madrip_error *err);
 
 /** Add a value to @p key, after the ones it has: for the tags, which may
  * have several. */
 MADRIP_APP_API madrip_status madrip_config_add(madrip_config *config,
-                                           const char *section,
-                                           const char *key,
-                                           const char *value,
-                                           madrip_error *err);
+                                               const char *section,
+                                               const char *key,
+                                               const char *value,
+                                               madrip_error *err);
 
 /* ------------------------------------------------------------------ */
 /* The schema                                                          */
@@ -229,8 +229,8 @@ typedef struct madrip_config_key {
 MADRIP_APP_API const madrip_config_key *madrip_config_schema_get(size_t index);
 
 /** The key of the schema for @p section and @p key, or NULL. */
-MADRIP_APP_API const madrip_config_key *madrip_config_schema_find(
-    const char *section, const char *key);
+MADRIP_APP_API const madrip_config_key *
+madrip_config_schema_find(const char *section, const char *key);
 
 /** A message about something the configuration holds that is not used:
  * an unknown key, section, format or provider (from a newer madrip,
@@ -245,10 +245,10 @@ typedef void (*madrip_config_warning_fn)(void *callback_data,
  * metadata providers; without it they are taken as they are.
  */
 MADRIP_APP_API madrip_status madrip_config_check_value(madrip_ctx *ctx,
-                                                   const char *section,
-                                                   const char *key,
-                                                   const char *value,
-                                                   madrip_error *err);
+                                                       const char *section,
+                                                       const char *key,
+                                                       const char *value,
+                                                       madrip_error *err);
 
 /**
  * Check every value: the schema's keys against their types, formats'
@@ -291,10 +291,9 @@ typedef enum madrip_config_place {
  *    /usr/local/etc, say).
  * @p place, if not NULL, says which kind it is.
  */
-MADRIP_APP_API madrip_status madrip_config_search_path(const char *program_dir,
-                                                   size_t index, char **path,
-                                                   madrip_config_place *place,
-                                                   madrip_error *err);
+MADRIP_APP_API madrip_status
+madrip_config_search_path(const char *program_dir, size_t index, char **path,
+                          madrip_config_place *place, madrip_error *err);
 
 /**
  * The first file of madrip_config_search_path() that is there: the one
@@ -303,9 +302,9 @@ MADRIP_APP_API madrip_status madrip_config_search_path(const char *program_dir,
  * holds the whole configuration.
  */
 MADRIP_APP_API madrip_status madrip_config_find(const char *program_dir,
-                                            char **path,
-                                            madrip_config_place *place,
-                                            madrip_error *err);
+                                                char **path,
+                                                madrip_config_place *place,
+                                                madrip_error *err);
 
 /**
  * Where a user's own configuration file goes, which need not exist yet
@@ -318,7 +317,7 @@ MADRIP_APP_API madrip_status madrip_config_find(const char *program_dir,
  * Errors: MADRIP_ERR_UNSUPPORTED when there is no home directory.
  */
 MADRIP_APP_API madrip_status madrip_config_user_path(char **path,
-                                                 madrip_error *err);
+                                                     madrip_error *err);
 
 /**
  * The directory of the running program's executable, links resolved
@@ -331,8 +330,8 @@ MADRIP_APP_API madrip_status madrip_app_program_dir(char **dir,
 /** @p value with a "~/" at its start made the home directory
  * (madrip_app_free() frees it). */
 MADRIP_APP_API madrip_status madrip_config_expand_path(const char *value,
-                                                   char **out,
-                                                   madrip_error *err);
+                                                       char **out,
+                                                       madrip_error *err);
 
 #ifdef __cplusplus
 }

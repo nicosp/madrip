@@ -25,7 +25,7 @@ static unsigned long be32(const unsigned char *p)
 /* PNG: the signature, then IHDR: width, height, bit depth, colour type. */
 static bool probe_png(const unsigned char *d, size_t n, madrip_picture *p)
 {
-    static const unsigned char sig[8] = {0x89, 'P', 'N', 'G',
+    static const unsigned char sig[8] = {0x89, 'P',  'N',  'G',
                                          '\r', '\n', 0x1A, '\n'};
     if (n < 33 || memcmp(d, sig, 8) != 0 || memcmp(d + 12, "IHDR", 4) != 0)
         return false;

@@ -42,17 +42,17 @@
 #define MADRIP_EXPORT_H
 
 #if defined(_WIN32) || defined(__CYGWIN__)
-#  if defined(MADRIP_STATIC)
-#    define MADRIP_API
-#  elif defined(MADRIP_BUILDING)
-#    define MADRIP_API __declspec(dllexport)
-#  else
-#    define MADRIP_API __declspec(dllimport)
-#  endif
-#elif defined(__GNUC__) && __GNUC__ >= 4
-#  define MADRIP_API __attribute__((visibility("default")))
+#if defined(MADRIP_STATIC)
+#define MADRIP_API
+#elif defined(MADRIP_BUILDING)
+#define MADRIP_API __declspec(dllexport)
 #else
-#  define MADRIP_API
+#define MADRIP_API __declspec(dllimport)
+#endif
+#elif defined(__GNUC__) && __GNUC__ >= 4
+#define MADRIP_API __attribute__((visibility("default")))
+#else
+#define MADRIP_API
 #endif
 
 #include <madrip/version.h>

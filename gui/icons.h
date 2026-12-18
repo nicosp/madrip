@@ -9,7 +9,14 @@
 #include <QIcon>
 
 /* The window's icons. */
-enum class Glyph { Refresh, Open, Stop, Eject, Play, PlaybackStop, Menu, Rip };
+enum class Glyph { Refresh,
+                   Open,
+                   Stop,
+                   Eject,
+                   Play,
+                   PlaybackStop,
+                   Menu,
+                   Rip };
 
 /*
  * The desktop's icon for @glyph where it has one (Qt 6.7 and later have

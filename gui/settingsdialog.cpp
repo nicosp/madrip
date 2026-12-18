@@ -517,7 +517,7 @@ QWidget *SettingsDialog::schemaTab(const QStringList &sections,
             QMap<QString, QPair<QString, QString>> shown; /* label, tip */
             bool ordered = k->type != MADRIP_CONFIG_FORMATS;
             f.none = k->type == MADRIP_CONFIG_FORMATS ? QString()
-                                                       : QStringLiteral("none");
+                                                      : QStringLiteral("none");
             if (k->type == MADRIP_CONFIG_PROVIDERS) {
                 for (size_t p = 0; madrip_provider_get(p); p++) {
                     const madrip_provider_info *info = madrip_provider_get(p);
@@ -535,8 +535,7 @@ QWidget *SettingsDialog::schemaTab(const QStringList &sections,
                         continue;
                     words << str(info->name);
                     shown[str(info->name)] = {
-                        QStringLiteral("%1 (.%2)").arg(str(info->name).toUpper(),
-                                                       str(info->extension)),
+                        QStringLiteral("%1 (.%2)").arg(str(info->name).toUpper(), str(info->extension)),
                         str(info->description)};
                 }
             } else if (f.section == QLatin1String("gui") &&
@@ -755,8 +754,7 @@ QWidget *SettingsDialog::schemaTab(const QStringList &sections,
                 browse->setText(tr("…"));
                 QLineEdit *line = f.line;
                 bool directory = f.key == QLatin1String("directory");
-                connect(browse, &QToolButton::clicked, this, [this, line,
-                                                              directory] {
+                connect(browse, &QToolButton::clicked, this, [this, line, directory] {
                     QString p = directory
                                     ? QFileDialog::getExistingDirectory(
                                           this, tr("Directory"), line->text())

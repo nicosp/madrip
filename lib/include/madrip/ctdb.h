@@ -47,9 +47,8 @@ extern "C" {
  * from the disc's (no 150 added), a data track's after a "-", then the
  * lead-out, all separated by ":".
  */
-MADRIP_API madrip_status madrip_ctdb_toc(const madrip_toc *toc,
-                                         char *buf, size_t size,
-                                         madrip_error *err);
+MADRIP_API madrip_status madrip_ctdb_toc(const madrip_toc *toc, char *buf,
+                                         size_t size, madrip_error *err);
 
 /**
  * The frames (of 588 a sector) the CTDB leaves out of the disc's

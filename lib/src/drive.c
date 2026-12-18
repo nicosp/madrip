@@ -234,8 +234,7 @@ madrip_status madrip_drive_eject(madrip_ctx *ctx, const char *device,
     madrip_status st;
     if (d->is_image) {
         st = madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                              "%s is a disc image: it has no tray",
-                              d->device);
+                              "%s is a disc image: it has no tray", d->device);
         madrip_drive_close(d);
         return st;
     }
@@ -268,20 +267,17 @@ static madrip_status drive_set_speed_in(madrip_drive *drive, int speed,
                                 "no drive, or a speed below 0");
     if (drive->is_image)
         return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                "%s: a disc image has no speed",
-                                drive->device);
+                                "%s: a disc image has no speed", drive->device);
     /* 0 is the fastest to Linux's CDROM_SELECT_SPEED, and to libcdio's
      * MMC SET CD SPEED (0xFFFF). */
     driver_return_code_t rc = cdio_set_speed(drive->cdio, speed);
     if (rc == DRIVER_OP_UNSUPPORTED || rc == DRIVER_OP_NOT_PERMITTED)
         return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                "%s: cannot set the read speed",
-                                drive->device);
+                                "%s: cannot set the read speed", drive->device);
     if (rc != DRIVER_OP_SUCCESS)
         return madrip_set_error(err, MADRIP_ERR_READ,
                                 "%s: the drive refused the read speed %s%d",
-                                drive->device, speed ? "" : "max ",
-                                speed);
+                                drive->device, speed ? "" : "max ", speed);
     madrip_clear_error(err);
     return MADRIP_OK;
 }
@@ -334,7 +330,8 @@ int madrip_drive_chunk(const madrip_drive *drive, int chunk, int sector_bytes)
     int n = chunk;
     if (drive && drive->max_read > 0) /* as many bytes as that much audio */
         n = (int)((long)drive->max_read * MADRIP_SECTOR_BYTES / sector_bytes);
-    if (drive && drive->system_max && (long)n * sector_bytes > drive->system_max)
+    if (drive && drive->system_max &&
+        (long)n * sector_bytes > drive->system_max)
         n = (int)(drive->system_max / sector_bytes);
     if (drive && drive->fallback &&
         (long)n * sector_bytes > (long)drive->fallback * MADRIP_SECTOR_BYTES)

@@ -101,8 +101,7 @@ static madrip_status add_dbar(madrip_accuraterip *db, const unsigned char *p,
         }
         ar_entry *e = calloc((size_t)tracks, sizeof(*e));
         if (!e)
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                    "out of memory");
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
         const unsigned char *t = p + pos + 13;
         for (int i = 0; i < tracks; i++, t += 9) {
             e[i].confidence = t[0];
@@ -138,10 +137,10 @@ madrip_accuraterip *madrip_accuraterip_parse(const void *data, size_t size,
 }
 
 static madrip_status fetch_one(madrip_ctx *ctx, madrip_accuraterip *db,
-                               const char *server,
-                               int tracks, uint32_t id1, uint32_t id2,
-                               uint32_t cddb, madrip_cancel_cb cancel,
-                               void *opaque, madrip_error *err)
+                               const char *server, int tracks, uint32_t id1,
+                               uint32_t id2, uint32_t cddb,
+                               madrip_cancel_cb cancel, void *opaque,
+                               madrip_error *err)
 {
     char url[512];
     snprintf(url, sizeof(url),
@@ -150,8 +149,8 @@ static madrip_status fetch_one(madrip_ctx *ctx, madrip_accuraterip *db,
              (unsigned)(id1 >> 8 & 0xF), tracks, (unsigned)id1, (unsigned)id2,
              (unsigned)cddb);
     madrip_http_response res;
-    madrip_status st = madrip_http_get(ctx, url, NULL, cancel, opaque, &res,
-                                       err);
+    madrip_status st =
+        madrip_http_get(ctx, url, NULL, cancel, opaque, &res, err);
     if (st != MADRIP_OK)
         return st;
     if (res.status == 200)
@@ -342,7 +341,8 @@ madrip_status madrip_offset_lookup(madrip_ctx *ctx,
     if (st == MADRIP_OK && res.status != 200)
         st = madrip_set_error(err, MADRIP_ERR_NETWORK,
                               "AccurateRip: %s answered %ld for the drive "
-                              "offsets", server, res.status);
+                              "offsets",
+                              server, res.status);
     char *copy = st == MADRIP_OK ? madrip_strdup(server) : NULL;
     if (st == MADRIP_OK && !copy)
         st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
@@ -411,8 +411,7 @@ static madrip_status add_candidate(madrip_offset_candidate **list,
         size_t n = *cap ? *cap * 2 : 16;
         madrip_offset_candidate *l = realloc(*list, n * sizeof(*l));
         if (!l)
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                    "out of memory");
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
         *list = l;
         *cap = n;
     }
@@ -434,13 +433,11 @@ static int by_strength(const void *a, const void *b)
            (y->offset > 0 ? y->offset : -y->offset);
 }
 
-madrip_status madrip_offset_detect(madrip_drive *drive,
-                                   const madrip_toc *toc,
+madrip_status madrip_offset_detect(madrip_drive *drive, const madrip_toc *toc,
                                    const madrip_accuraterip *db,
                                    const madrip_read_options *options,
                                    madrip_offset_candidate *candidates,
-                                   size_t max, size_t *count,
-                                   madrip_error *err)
+                                   size_t max, size_t *count, madrip_error *err)
 {
     if (!drive || !toc || !db || !count || (max && !candidates))
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
@@ -459,8 +456,8 @@ madrip_status madrip_offset_detect(madrip_drive *drive,
     madrip_status st = MADRIP_OK;
     int ar_number = 0, used = 0;
 
-    for (int i = 0; i < toc->track_count && used < DETECT_TRACKS &&
-                    st == MADRIP_OK; i++) {
+    for (int i = 0;
+         i < toc->track_count && used < DETECT_TRACKS && st == MADRIP_OK; i++) {
         const madrip_track *t = &toc->tracks[i];
         if (!t->audio)
             continue;
@@ -504,8 +501,8 @@ madrip_status madrip_offset_detect(madrip_drive *drive,
             sum += w[k];
         }
         bool counted_at[2 * MADRIP_MAX_OFFSET + 1] = {false};
-        for (int32_t off = -MADRIP_MAX_OFFSET; off <= MADRIP_MAX_OFFSET &&
-                                               st == MADRIP_OK; off++) {
+        for (int32_t off = -MADRIP_MAX_OFFSET;
+             off <= MADRIP_MAX_OFFSET && st == MADRIP_OK; off++) {
             size_t at = (size_t)(off + MADRIP_MAX_OFFSET);
             for (size_t p = 0; p < db->count && st == MADRIP_OK; p++) {
                 const ar_pressing *pr = &db->pressings[p];

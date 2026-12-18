@@ -30,11 +30,10 @@ class QTableWidget;
 
 class Player;
 
-class MainWindow : public QMainWindow
-{
+class MainWindow : public QMainWindow {
     Q_OBJECT
 
-public:
+  public:
     /* @configPath: the configuration file to use in place of the one
      * found (next to madrip, the user's, the system's); @noConfig: none. */
     explicit MainWindow(const QString &configPath = QString(),
@@ -50,12 +49,11 @@ public:
      * another drive is chosen (the default); the tests say not. */
     static void setReadsByItself(bool reads);
 
-protected:
+  protected:
     /* The track list's placeholder, kept the size of the list. */
     bool eventFilter(QObject *watched, QEvent *event) override;
 
-public:
-
+  public:
     /* A message for the log, from any thread. */
     void post(int level, const QString &text);
 
@@ -102,7 +100,7 @@ public:
     void requestVerify(const QString &cue);
     void requestRepair(const QString &cue, const QString &dir);
 
-private slots:
+  private slots:
     void refreshDrives();
     void openImage();
     void readDisc();
@@ -147,7 +145,7 @@ private slots:
   protected:
     void closeEvent(QCloseEvent *event) override;
 
-private:
+  private:
     /* Where the window was, and the drive: window.ini, beside the
      * settings read (madrip.conf's place), or none with --no-config. */
     QString windowStatePath() const;

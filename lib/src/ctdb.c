@@ -76,8 +76,8 @@ madrip_status madrip_ctdb_toc(const madrip_toc *toc, char *buf, size_t size,
     for (int i = 0; i <= toc->track_count; i++) {
         int w;
         if (i < toc->track_count)
-            w = snprintf(buf + n, size - n, "%s%ld:",
-                         toc->tracks[i].audio ? "" : "-",
+            w = snprintf(buf + n, size - n,
+                         "%s%ld:", toc->tracks[i].audio ? "" : "-",
                          (long)toc->tracks[i].start);
         else
             w = snprintf(buf + n, size - n, "%ld", (long)toc->leadout);
@@ -123,13 +123,12 @@ void madrip_ctdb_track_window(const madrip_toc *toc, int number,
 
 /* The value of attribute @name in the element from @p to @end (its
  * opening tag), or NULL; its length in *len. */
-const char *ctdb_attribute(const char *p, const char *end,
-                           const char *name, size_t *len)
+const char *ctdb_attribute(const char *p, const char *end, const char *name,
+                           size_t *len)
 {
     size_t nl = strlen(name);
     while (p < end) {
-        while (p < end && (*p == ' ' || *p == '\t' || *p == '\r' ||
-                           *p == '\n'))
+        while (p < end && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n'))
             p++;
         const char *key = p;
         while (p < end && *p != '=' && *p != ' ' && *p != '>' && *p != '/')
@@ -160,8 +159,7 @@ const char *ctdb_attribute(const char *p, const char *end,
 
 /* Base64 to bytes, up to @size of them: how many, or -1 if it is not
  * base64. */
-static long base64(const char *v, size_t len, unsigned char *out,
-                   size_t size)
+static long base64(const char *v, size_t len, unsigned char *out, size_t size)
 {
     size_t n = 0;
     unsigned acc = 0;
@@ -236,9 +234,8 @@ static int32_t toc_audio_sectors(const char *s)
         }
     if (first < 0)
         return 0;
-    long end = last + 1 < tracks && data[last + 1]
-                   ? start[last + 1] - 11400
-                   : start[last + 1];
+    long end = last + 1 < tracks && data[last + 1] ? start[last + 1] - 11400
+                                                   : start[last + 1];
     return end > start[first] ? (int32_t)(end - start[first]) : 0;
 }
 
@@ -350,8 +347,8 @@ madrip_ctdb *madrip_ctdb_parse(const char *xml, size_t size, madrip_error *err)
         if (!tag)
             break;
         p = tag + 6;
-        if (p >= end || (*p != ' ' && *p != '\t' && *p != '\r' &&
-                         *p != '\n' && *p != '/' && *p != '>'))
+        if (p >= end || (*p != ' ' && *p != '\t' && *p != '\r' && *p != '\n' &&
+                         *p != '/' && *p != '>'))
             continue;
         const char *close = memchr(p, '>', (size_t)(end - p));
         if (!close)
@@ -361,8 +358,8 @@ madrip_ctdb *madrip_ctdb_parse(const char *xml, size_t size, madrip_error *err)
         p = close + 1;
         if (!ok)
             continue; /* one we cannot read: as if it were not there */
-        ctdb_entry *grown = realloc(d->entries,
-                                    (d->count + 1) * sizeof(*grown));
+        ctdb_entry *grown =
+            realloc(d->entries, (d->count + 1) * sizeof(*grown));
         if (!grown) {
             madrip_ctdb_free(d);
             madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
@@ -428,8 +425,8 @@ madrip_status ctdb_fetch_parity(madrip_ctx *ctx, const ctdb_entry *e,
                                 (unsigned long)e->id);
     char url[sizeof(e->parity_url) + 512];
     if (e->parity_url[0] == '/')
-        snprintf(url, sizeof(url), "%s%s",
-                 server ? server : MADRIP_CTDB_SERVER, e->parity_url);
+        snprintf(url, sizeof(url), "%s%s", server ? server : MADRIP_CTDB_SERVER,
+                 e->parity_url);
     else if (strncmp(e->parity_url, "http://", 7) == 0 ||
              strncmp(e->parity_url, "https://", 8) == 0)
         snprintf(url, sizeof(url), "%s", e->parity_url);
@@ -445,13 +442,13 @@ madrip_status ctdb_fetch_parity(madrip_ctx *ctx, const ctdb_entry *e,
     /* npar syndromes a column, syndrome-major, little-endian. */
     size_t words = (size_t)e->npar * CTDB_STRIDE_SAMPLES * 2;
     if (res.status != 200)
-        st = madrip_set_error(err, MADRIP_ERR_NETWORK,
-                              "CTDB: %s answered %ld", url, res.status);
+        st = madrip_set_error(err, MADRIP_ERR_NETWORK, "CTDB: %s answered %ld",
+                              url, res.status);
     else if (res.size != words * 2)
         st = madrip_set_error(err, MADRIP_ERR_PARSE,
                               "CTDB: entry %lu's parity is %zu bytes, not "
-                              "%zu", (unsigned long)e->id, res.size,
-                              words * 2);
+                              "%zu",
+                              (unsigned long)e->id, res.size, words * 2);
     uint16_t *s = st == MADRIP_OK ? malloc(words * sizeof(*s)) : NULL;
     if (st == MADRIP_OK && !s)
         st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
@@ -464,7 +461,8 @@ madrip_status ctdb_fetch_parity(madrip_ctx *ctx, const ctdb_entry *e,
             if (s[(size_t)x * CTDB_STRIDE_SAMPLES * 2] != e->syndrome[x]) {
                 st = madrip_set_error(err, MADRIP_ERR_PARSE,
                                       "CTDB: entry %lu's parity is not its "
-                                      "own", (unsigned long)e->id);
+                                      "own",
+                                      (unsigned long)e->id);
                 free(s);
                 s = NULL;
                 break;

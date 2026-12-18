@@ -52,12 +52,12 @@ struct madrip_drive {
     cdrom_drive_t *cdda;
     madrip_subchannel subchannel; /* found out on first use */
     int c2;                       /* -1 no C2 pointers, 1 yes, 0 not known */
-    int max_read;                 /* audio sectors a command; 0 each read's own */
-    long system_max;              /* bytes the system passes a command; 0 unknown */
+    int max_read; /* audio sectors a command; 0 each read's own */
+    long system_max; /* bytes the system passes a command; 0 unknown */
     /* Reads of fallback_from sectors failed where fallback's did not:
      * reads are no larger from then on; 0 none. */
     int fallback, fallback_from;
-    int cdda_nsectors;            /* paranoia's own, as it opened */
+    int cdda_nsectors; /* paranoia's own, as it opened */
     /* Plain reads with C2 pointers mark the sectors flagged here:
      * c2_map[lsn - c2_map_first] for lsn in [c2_map_first,
      * c2_map_first + c2_map_count); NULL, none marked. */
@@ -104,8 +104,7 @@ int madrip_drive_chunk(const madrip_drive *drive, int chunk, int sector_bytes);
  * Microsoft's instead (no %zu) unless told gnu_printf, which is what
  * __USE_MINGW_ANSI_STDIO (meson.build) gives at run time. */
 #if defined(__MINGW32__) && !defined(__clang__)
-#define MADRIP_PRINTF(fmt, args) \
-    __attribute__((format(gnu_printf, fmt, args)))
+#define MADRIP_PRINTF(fmt, args) __attribute__((format(gnu_printf, fmt, args)))
 #elif defined(__GNUC__)
 #define MADRIP_PRINTF(fmt, args) __attribute__((format(printf, fmt, args)))
 #else
@@ -120,8 +119,8 @@ madrip_ctx *madrip_use_ctx(madrip_ctx *ctx);
 /* Put back the context madrip_use_ctx() returned. */
 void madrip_restore_ctx(madrip_ctx *saved);
 
-void madrip_log(const madrip_ctx *ctx, madrip_log_level level,
-                const char *fmt, ...) MADRIP_PRINTF(3, 4);
+void madrip_log(const madrip_ctx *ctx, madrip_log_level level, const char *fmt,
+                ...) MADRIP_PRINTF(3, 4);
 
 /* The HTTP state of a context (http.c). */
 madrip_status madrip_http_new(madrip_http **http, madrip_error *err);
@@ -265,7 +264,7 @@ typedef struct shift_capture {
     uint64_t ar_from, ar_to, ctdb_from, ctdb_to; /* the windows, from 1 */
     uint32_t ar_sum, crc; /* AccurateRip's plain sum; the CTDB's CRC */
     uint32_t *head, *tail; /* the first and last @edge frames */
-    uint32_t *q;          /* CRC(x[from..j]) for the last positions j */
+    uint32_t *q; /* CRC(x[from..j]) for the last positions j */
     uint32_t *s450; /* SHIFT_450_FRAMES from SHIFT_450_FROM, or NULL
                        for a track too short to have them */
     /* The neighbours': the SHIFT_RANGE + 1 frames before and after. */
@@ -275,21 +274,19 @@ typedef struct shift_capture {
 
 typedef struct shift_result {
     bool found;
-    int32_t shift;        /* samples: the rip's x[i + shift] matched */
+    int32_t shift; /* samples: the rip's x[i + shift] matched */
     int32_t confidence, total;
 } shift_result;
 
-madrip_status shift_capture_init(shift_capture *c, uint64_t frames,
-                                 bool first, bool last,
-                                 uint64_t ctdb_skip_start,
+madrip_status shift_capture_init(shift_capture *c, uint64_t frames, bool first,
+                                 bool last, uint64_t ctdb_skip_start,
                                  uint64_t ctdb_skip_end);
 madrip_status shift_capture_sink(void *c, const int16_t *samples, size_t frames,
                                  madrip_error *err);
 void shift_capture_free(shift_capture *c);
 /* AccurateRip's best match, by confidence, of the shifts but 0. */
 void shift_search_ar(const shift_capture *c, uint32_t v1,
-                     const madrip_accuraterip *db, int nth,
-                     shift_result *best);
+                     const madrip_accuraterip *db, int nth, shift_result *best);
 /* What the CTDB says of the track whose CRC is @crc: as
  * madrip_ctdb_verify_into(), each entry counted that matches it shifted
  * too, as CUETools counts them (@c NULL: unshifted alone). */

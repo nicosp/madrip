@@ -199,10 +199,10 @@ static bool overridden_wide(const wchar_t *entry, char *const *over)
 {
     int len = WideCharToMultiByte(CP_UTF8, 0, entry, -1, NULL, 0, NULL, NULL);
     char *u = len > 0 ? malloc((size_t)len) : NULL;
-    bool r = u &&
-             WideCharToMultiByte(CP_UTF8, 0, entry, -1, u, len, NULL, NULL) ==
-                 len &&
-             overridden(u, over);
+    bool r =
+        u &&
+        WideCharToMultiByte(CP_UTF8, 0, entry, -1, u, len, NULL, NULL) == len &&
+        overridden(u, over);
     free(u);
     return r;
 }
@@ -283,9 +283,9 @@ int madrip_after_run(const char *command, char *const *environment,
     PROCESS_INFORMATION pi;
     memset(&si, 0, sizeof(si));
     si.cb = sizeof(si);
-    BOOL started = CreateProcessW(NULL, line, NULL, NULL, TRUE,
-                                  CREATE_UNICODE_ENVIRONMENT, block, NULL,
-                                  &si, &pi);
+    BOOL started =
+        CreateProcessW(NULL, line, NULL, NULL, TRUE, CREATE_UNICODE_ENVIRONMENT,
+                       block, NULL, &si, &pi);
     DWORD error = GetLastError();
     free(block);
     free(line);
@@ -334,8 +334,8 @@ int madrip_after_run(const char *command, char *const *environment,
     char *line = app_strdup(command);
     char *argv[] = {sh, c, line, NULL};
     pid_t pid;
-    int rc = line ? posix_spawn(&pid, "/bin/sh", NULL, NULL, argv, env)
-                  : ENOMEM;
+    int rc =
+        line ? posix_spawn(&pid, "/bin/sh", NULL, NULL, argv, env) : ENOMEM;
     free(line);
     free(env);
     if (rc != 0) {

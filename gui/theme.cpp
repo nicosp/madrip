@@ -20,11 +20,10 @@
 #ifdef MADRIP_GUI_PORTAL
 /* The portal's SettingChanged signal, for Auto (at file scope: moc does
  * not take classes in an anonymous namespace). */
-class MadripPortalListener : public QObject
-{
+class MadripPortalListener : public QObject {
     Q_OBJECT
 
-public slots:
+  public slots:
     void settingChanged(const QString &space, const QString &key,
                         const QDBusVariant &value);
 };
@@ -122,7 +121,10 @@ bool systemIsDark()
 
 /* What the application looks like now: the platform's own look, or
  * Fusion with a light or a dark palette. */
-enum class Look { Unset, Native, FusionLight, FusionDark };
+enum class Look { Unset,
+                  Native,
+                  FusionLight,
+                  FusionDark };
 Look applied = Look::Unset;
 bool nativeDarkFails = false; /* the platform's look stayed light */
 
@@ -198,7 +200,7 @@ Theme themeFromName(const QString &name)
 
 #ifdef MADRIP_GUI_PORTAL
 void MadripPortalListener::settingChanged(const QString &space, const QString &key,
-                                    const QDBusVariant &value)
+                                          const QDBusVariant &value)
 {
     if (space == QLatin1String("org.freedesktop.appearance") &&
         key == QLatin1String("color-scheme")) {

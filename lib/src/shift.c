@@ -65,8 +65,7 @@ static void shifter_init(struct shifter *s)
 }
 
 /* @crc as if @bytes zero bytes followed: CRC(A) x^(8 bytes). */
-static uint32_t shift_crc(const struct shifter *s, uint32_t crc,
-                          uint64_t bytes)
+static uint32_t shift_crc(const struct shifter *s, uint32_t crc, uint64_t bytes)
 {
     uint32_t p = 1u << 31; /* x^0 */
     unsigned k = 3;        /* bytes to bits */
@@ -83,9 +82,8 @@ static uint32_t crc_word(uint32_t crc, uint32_t w)
     return madrip_crc32(crc, b, 4);
 }
 
-madrip_status shift_capture_init(shift_capture *c, uint64_t frames,
-                                 bool first, bool last,
-                                 uint64_t ctdb_skip_start,
+madrip_status shift_capture_init(shift_capture *c, uint64_t frames, bool first,
+                                 bool last, uint64_t ctdb_skip_start,
                                  uint64_t ctdb_skip_end)
 {
     memset(c, 0, sizeof(*c));
@@ -179,8 +177,7 @@ static void consider(shift_result *best, int32_t k, int32_t confidence,
     if (!confidence)
         return;
     if (!best->found || confidence > best->confidence ||
-        (confidence == best->confidence &&
-         abs(k) < abs(best->shift))) {
+        (confidence == best->confidence && abs(k) < abs(best->shift))) {
         best->found = true;
         best->shift = k;
         best->confidence = confidence;
@@ -201,8 +198,7 @@ static int32_t ar_confidence(const madrip_accuraterip *db, int nth, uint32_t v1,
 }
 
 void shift_search_ar(const shift_capture *c, uint32_t v1,
-                     const madrip_accuraterip *db, int nth,
-                     shift_result *best)
+                     const madrip_accuraterip *db, int nth, shift_result *best)
 {
     memset(best, 0, sizeof(*best));
     if (!db || c->ar_to <= c->ar_from)
@@ -279,8 +275,8 @@ static void ctdb_shifts(const shift_capture *c, ctdb_shift_fn fn, void *opaque)
         return; /* the samples before it are not all kept */
     uint32_t before = g[SHIFT_RANGE]; /* CRC(x[c-K .. c-1]) */
     for (int32_t m = 1; m <= SHIFT_RANGE; m++) {
-        uint32_t head = before ^ shift_crc(&sh, g[SHIFT_RANGE - m],
-                                           4 * (uint64_t)m);
+        uint32_t head =
+            before ^ shift_crc(&sh, g[SHIFT_RANGE - m], 4 * (uint64_t)m);
         uint32_t body = c->q[SHIFT_RANGE - m]; /* CRC(x[c .. d-m]) */
         uint32_t crc = shift_crc(&sh, head, 4 * (len - (uint64_t)m)) ^ body;
         if (!fn(opaque, -m, crc))

@@ -17,13 +17,13 @@
 
 static int failures;
 
-#define CHECK(cond)                                                          \
-    do {                                                                     \
-        if (!(cond)) {                                                       \
-            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
-                    #cond);                                                  \
-            failures++;                                                      \
-        }                                                                    \
+#define CHECK(cond)                                                            \
+    do {                                                                       \
+        if (!(cond)) {                                                         \
+            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__,   \
+                    #cond);                                                    \
+            failures++;                                                        \
+        }                                                                      \
     } while (0)
 
 static madrip_tags *tags;
@@ -138,14 +138,12 @@ int main(void)
     TEXT("$if($longer(%album%,%title%),album)", "album");
 
     /* Numbers. */
-    TEXT("$add(1,2,3) $sub(10,3) $mul(4,5) $div(20,6) $div(5,0)",
-         "6 7 20 3 5");
+    TEXT("$add(1,2,3) $sub(10,3) $mul(4,5) $div(20,6) $div(5,0)", "6 7 20 3 5");
     TEXT("$mod(10,3) $min(4,2,8) $max(4,2,8)", "1 2 8");
     TEXT("$num(%tracknumber%,3) $num(5,0) $num(-4,3)", "007 5 -04");
 
     /* Strings. */
-    TEXT("$left(%album%,3)|$cut(%album%,3)|$right(%album%,4)",
-         "Inv|Inv|ible");
+    TEXT("$left(%album%,3)|$cut(%album%,3)|$right(%album%,4)", "Inv|Inv|ible");
     TEXT("$substr(%album%,3,5) $len(%album%)", "vin 10");
     TEXT("|$pad(ab,5)|$pad_right(ab,5)|$pad(ab,4,-)|$padcut(abcdef,3)|",
          "|ab   |   ab|ab--|abc|");
@@ -156,7 +154,8 @@ int main(void)
          "|a b| invincible INVINCIBLE");
     TEXT("$caps(hELLO wORLD) $caps2(hELLO wORLD)", "Hello World HELLO WORLD");
     TEXT("$strchr(%album%,i) $strrchr(%album%,i) $strstr(%album%,ble) "
-         "$strchr(%album%,z)", "4 7 8 0");
+         "$strchr(%album%,z)",
+         "4 7 8 0");
     /* UTF-8 counts characters, not bytes. */
     TEXT("$len(Caf\xc3\xa9) $left(Caf\xc3\xa9,4) $right(Caf\xc3\xa9,1)",
          "4 Caf\xc3\xa9 \xc3\xa9");

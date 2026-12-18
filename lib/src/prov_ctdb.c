@@ -78,11 +78,11 @@ static madrip_status ctdb_set_option(void *settings, const char *name,
             strncmp(value, "https://", 8) != 0)
             return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                     "ctdb: server is an http:// or https:// "
-                                    "URL, not \"%s\"", value);
+                                    "URL, not \"%s\"",
+                                    value);
         char *copy = madrip_strdup(value);
         if (!copy)
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                    "out of memory");
+            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
         size_t n = strlen(copy);
         while (n > 0 && copy[n - 1] == '/')
             copy[--n] = '\0';
@@ -96,8 +96,8 @@ static madrip_status ctdb_set_option(void *settings, const char *name,
         if (madrip_parse_bool(value, &s->sources[i]))
             return MADRIP_OK;
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "ctdb: %s is true or false, not \"%s\"",
-                                name, value);
+                                "ctdb: %s is true or false, not \"%s\"", name,
+                                value);
     }
     return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                             "ctdb has no option \"%s\"", name);
@@ -134,8 +134,8 @@ static const char *next_element(const char *p, const char *end,
         if (!tag)
             return NULL;
         p = tag + n;
-        if (p < end && (*p == ' ' || *p == '\t' || *p == '\r' ||
-                        *p == '\n' || *p == '/' || *p == '>')) {
+        if (p < end && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n' ||
+                        *p == '/' || *p == '>')) {
             *attrs = p;
             return tag_end(p, end);
         }
@@ -176,8 +176,8 @@ static char *value(const char *attrs, const char *end, const char *name,
     static const struct {
         const char *name;
         char c;
-    } named[] = {{"amp", '&'}, {"lt", '<'}, {"gt", '>'},
-                 {"quot", '"'}, {"apos", '\''}};
+    } named[] = {
+        {"amp", '&'}, {"lt", '<'}, {"gt", '>'}, {"quot", '"'}, {"apos", '\''}};
     madrip_strbuf b = {0};
     madrip_strbuf_add(&b, "");
     for (size_t i = 0; i < len;) {
@@ -195,7 +195,7 @@ static char *value(const char *attrs, const char *end, const char *name,
             unsigned long c = 0;
             bool digits = d < semi;
             for (const char *q = d; q < semi && digits; q++) {
-                int x = *q >= '0' && *q <= '9'                  ? *q - '0'
+                int x = *q >= '0' && *q <= '9'                 ? *q - '0'
                         : base == 16 && *q >= 'a' && *q <= 'f' ? *q - 'a' + 10
                         : base == 16 && *q >= 'A' && *q <= 'F' ? *q - 'A' + 10
                                                                : -1;
@@ -246,8 +246,8 @@ static bool tag(madrip_tags *t, const char *key, const char *attrs,
 {
     bool failed = false;
     char *v = value(attrs, end, name, &failed);
-    bool ok = !failed && (!v || (several ? tags_add(t, key, v)
-                                         : tags_set(t, key, v)));
+    bool ok = !failed &&
+              (!v || (several ? tags_add(t, key, v) : tags_set(t, key, v)));
     free(v);
     return ok;
 }
@@ -304,12 +304,10 @@ static bool describe(madrip_release *r, const madrip_tags *t, int source)
     }
     const char *album = madrip_tags_get(t, "ALBUM");
     madrip_strbuf_add(&d, album ? album : "(untitled)");
-    const char *parts[] = {madrip_tags_get(t, "DATE"),
-                           madrip_tags_get(t, "RELEASECOUNTRY"),
-                           madrip_tags_get(t, "LABEL"),
-                           madrip_tags_get(t, "CATALOGNUMBER"),
-                           madrip_tags_get(t, "BARCODE"),
-                           madrip_tags_get(t, "GENRE")};
+    const char *parts[] = {
+        madrip_tags_get(t, "DATE"),    madrip_tags_get(t, "RELEASECOUNTRY"),
+        madrip_tags_get(t, "LABEL"),   madrip_tags_get(t, "CATALOGNUMBER"),
+        madrip_tags_get(t, "BARCODE"), madrip_tags_get(t, "GENRE")};
     bool first = true;
     for (size_t i = 0; i < sizeof(parts) / sizeof(parts[0]); i++) {
         if (!parts[i])
@@ -420,8 +418,8 @@ static bool same_tag(const madrip_tags *a, const madrip_tags *b,
  * disc under several genres. */
 static bool alike(const madrip_release *a, const madrip_release *b)
 {
-    if (strcmp(madrip_release_description(a),
-               madrip_release_description(b)) != 0)
+    if (strcmp(madrip_release_description(a), madrip_release_description(b)) !=
+        0)
         return false;
     for (int n = 1; n <= MADRIP_MAX_TRACKS; n++) {
         const madrip_tags *x = madrip_release_track_tags(a, n);
@@ -499,8 +497,8 @@ madrip_status ctdb_meta_parse(const char *xml, size_t size,
             m.tag_end = close - 1; /* <metadata .../>: no content */
             p = close + 1;
         } else {
-            const char *stop = ctdb_find(close + 1, (size_t)(end - close - 1),
-                                         "</metadata");
+            const char *stop =
+                ctdb_find(close + 1, (size_t)(end - close - 1), "</metadata");
             m.body_end = stop ? stop : end;
             p = m.body_end;
         }
@@ -561,8 +559,9 @@ static madrip_status ctdb_lookup(void *settings, const madrip_lookup *l,
     const char *server = s->server ? s->server : MADRIP_CTDB_SERVER;
     madrip_strbuf url = {0};
     /* The TOC is digits, '-' and ':' alone: nothing to escape. */
-    madrip_strbuf_addf(&url, "%s/lookup2.php?version=3&ctdb=0&fuzzy=0"
-                             "&metadata=extensive&toc=%s",
+    madrip_strbuf_addf(&url,
+                       "%s/lookup2.php?version=3&ctdb=0&fuzzy=0"
+                       "&metadata=extensive&toc=%s",
                        server, toc);
     if (url.failed) {
         madrip_strbuf_free(&url);
@@ -577,11 +576,9 @@ static madrip_status ctdb_lookup(void *settings, const madrip_lookup *l,
             /* A disc it knows nothing of. */
         } else if (res.status != 200) {
             st = madrip_set_error(err, MADRIP_ERR_NETWORK,
-                                  "ctdb: %s answered %ld", server,
-                                  res.status);
+                                  "ctdb: %s answered %ld", server, res.status);
         } else {
-            st = ctdb_meta_parse(res.body, res.size, s->sources, l, out,
-                                 err);
+            st = ctdb_meta_parse(res.body, res.size, s->sources, l, out, err);
         }
     }
     madrip_http_response_free(&res);
@@ -589,22 +586,23 @@ static madrip_status ctdb_lookup(void *settings, const madrip_lookup *l,
 }
 
 const madrip_provider_class madrip_provider_ctdb = {
-    .info = {
-        .name = "ctdb",
-        .description = "The CUETools database (db.cuetools.net): the "
-                       "Discogs and freedb releases it has for the TOC",
-        .network = true,
-        .options =
-            "server=http://db.cuetools.net: the CTDB server (by default "
-            "the one the rip verifies with)\n"
-            "discogs=true: Discogs's releases\n"
-            "freedb=true: freedb's\n"
-            "musicbrainz=false: MusicBrainz's too, which the musicbrainz "
-            "provider has\n",
+    .info =
+        {
+            .name = "ctdb",
+            .description = "The CUETools database (db.cuetools.net): the "
+                           "Discogs and freedb releases it has for the TOC",
+            .network = true,
+            .options =
+                "server=http://db.cuetools.net: the CTDB server (by default "
+                "the one the rip verifies with)\n"
+                "discogs=true: Discogs's releases\n"
+                "freedb=true: freedb's\n"
+                "musicbrainz=false: MusicBrainz's too, which the musicbrainz "
+                "provider has\n",
 #ifdef MADRIP_HAVE_CURL
-        .available = true,
+            .available = true,
 #endif
-    },
+        },
     .settings_size = sizeof(ctdb_settings),
     .init = ctdb_init,
     .uninit = ctdb_uninit,

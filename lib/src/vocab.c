@@ -13,15 +13,15 @@
 
 /* doc/Release#Status, as Picard writes them: lower case. */
 static const char *const statuses[] = {
-    "bootleg",   "cancelled", "expunged", "official",
+    "bootleg",   "cancelled",      "expunged",  "official",
     "promotion", "pseudo-release", "withdrawn",
 };
 /* doc/Release_Group/Type: primary, then secondary types. */
 static const char *const types[] = {
-    "album",       "audio drama", "audiobook",      "broadcast",
-    "compilation", "demo",        "dj-mix",         "ep",
-    "field recording", "interview", "live",         "mixtape/street",
-    "other",       "remix",       "single",         "soundtrack",
+    "album",           "audio drama", "audiobook", "broadcast",
+    "compilation",     "demo",        "dj-mix",    "ep",
+    "field recording", "interview",   "live",      "mixtape/street",
+    "other",           "remix",       "single",    "soundtrack",
     "spokenword",
 };
 
@@ -43,11 +43,11 @@ static const struct vocabulary vocabularies[] = {
      "one of MusicBrainz's countries (ISO 3166-1, XW, XE)"},
     {"RELEASESTATUS", statuses, N(statuses), LOWER,
      "one of MusicBrainz's release statuses"},
-    {"RELEASETYPE", types, N(types), LOWER, "one of MusicBrainz's release types"},
+    {"RELEASETYPE", types, N(types), LOWER,
+     "one of MusicBrainz's release types"},
     {"LANGUAGE", iso_languages, ISO_LANGUAGES_COUNT, LOWER,
      "an ISO 639-3 language"},
-    {"SCRIPT", iso_scripts, ISO_SCRIPTS_COUNT, TITLE,
-     "an ISO 15924 script"},
+    {"SCRIPT", iso_scripts, ISO_SCRIPTS_COUNT, TITLE, "an ISO 15924 script"},
 };
 
 static char lower(char c)
@@ -120,8 +120,8 @@ static bool in_vocabulary(const struct vocabulary *v, const char *value,
                 return true;
         return false;
     }
-    return bsearch(&key, v->values, v->count, sizeof(*v->values),
-                   compare) != NULL;
+    return bsearch(&key, v->values, v->count, sizeof(*v->values), compare) !=
+           NULL;
 }
 
 static bool leap(int y)
@@ -171,8 +171,9 @@ static bool isrc(const char *s, char *buf)
             continue;
         if (k == 12)
             return false;
-        bool ok = k < 2 ? alnum(s[i]) && !digit(s[i]) : k < 5 ? alnum(s[i])
-                                                              : digit(s[i]);
+        bool ok = k < 2   ? alnum(s[i]) && !digit(s[i])
+                  : k < 5 ? alnum(s[i])
+                          : digit(s[i]);
         if (!ok)
             return false;
         buf[k++] = upper(s[i]);
@@ -188,8 +189,8 @@ static bool mbid(const char *s, char *buf)
     for (; s[i]; i++) {
         char c = lower(s[i]);
         bool dash = i == 8 || i == 13 || i == 18 || i == 23;
-        if (i == 36 || (dash ? c != '-'
-                             : !(digit(c) || (c >= 'a' && c <= 'f'))))
+        if (i == 36 ||
+            (dash ? c != '-' : !(digit(c) || (c >= 'a' && c <= 'f'))))
             return false;
         buf[i] = c;
     }
@@ -230,8 +231,7 @@ madrip_status madrip_vocab_check(const char *key, const char *value, char *out,
     } else if (casecmp(key, "ISRC", SIZE_MAX) == 0) {
         if (!isrc(value, buf))
             why = "an ISRC: CC-XXX-YY-NNNNN";
-    } else if (casecmp(key, "MUSICBRAINZ_", 12) == 0 &&
-               n && strlen(key) > 14 &&
+    } else if (casecmp(key, "MUSICBRAINZ_", 12) == 0 && n && strlen(key) > 14 &&
                casecmp(key + strlen(key) - 2, "ID", SIZE_MAX) == 0) {
         if (!mbid(value, buf))
             why = "a MusicBrainz ID (a UUID)";
@@ -239,8 +239,7 @@ madrip_status madrip_vocab_check(const char *key, const char *value, char *out,
     if (why) {
         free(buf);
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "%s: \"%s\" is not %s", key, value,
-                                why);
+                                "%s: \"%s\" is not %s", key, value, why);
     }
     if (out)
         memcpy(out, buf, strlen(buf) + 1);

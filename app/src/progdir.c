@@ -113,13 +113,13 @@ madrip_status madrip_app_program_dir(char **dir, madrip_error *err)
 {
     if (!dir)
         return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "nowhere to put the directory");
+                         "nowhere to put the directory");
     *dir = NULL;
     char *path = program_path();
     if (!path)
         return app_error(err, MADRIP_ERR_UNSUPPORTED,
-                                "this system does not say where the "
-                                "program is");
+                         "this system does not say where the "
+                         "program is");
     char *slash = strrchr(path, '/');
 #ifdef _WIN32
     char *back = strrchr(path, '\\');
@@ -129,7 +129,7 @@ madrip_status madrip_app_program_dir(char **dir, madrip_error *err)
     if (!slash) {
         free(path);
         return app_error(err, MADRIP_ERR_UNSUPPORTED,
-                                "the program's path has no directory");
+                         "the program's path has no directory");
     }
     /* "/madrip" is in "/". */
     slash[slash == path ? 1 : 0] = '\0';

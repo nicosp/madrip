@@ -14,7 +14,7 @@
 #include <madrip/core.h>
 
 /* As MusicBrainz asks: the application, its version, and a contact. */
-#define MADRIP_DEFAULT_USER_AGENT \
+#define MADRIP_DEFAULT_USER_AGENT                                              \
     "madrip/" MADRIP_VERSION_STRING " ( https://github.com/nicosp/madrip )"
 
 typedef struct madrip_http_response {
@@ -27,9 +27,8 @@ typedef struct madrip_http_response {
  * Fails with MADRIP_ERR_NETWORK if no answer came, MADRIP_ERR_CANCELLED if
  * @cancel asked to stop, and MADRIP_ERR_UNSUPPORTED without libcurl. */
 madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
-                              const char *accept,
-                              madrip_cancel_cb cancel, void *opaque,
-                              madrip_http_response *response,
+                              const char *accept, madrip_cancel_cb cancel,
+                              void *opaque, madrip_http_response *response,
                               madrip_error *err);
 
 void madrip_http_response_free(madrip_http_response *response);

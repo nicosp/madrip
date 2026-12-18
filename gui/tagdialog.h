@@ -24,7 +24,7 @@ using TagList = QList<QPair<QString, QString>>; /* a key once a value */
 class TagDialog : public QDialog {
     Q_OBJECT
 
-public:
+  public:
     struct Page {
         QString title; /* "Album (every track)", "Track 3: Title" */
         TagList tags;
@@ -39,7 +39,7 @@ public:
 
     void accept() override;
 
-private:
+  private:
     void showPage(int page);
     void keepPage();
     void addRow(const QString &key, const QString &value);

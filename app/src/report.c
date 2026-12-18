@@ -208,9 +208,8 @@ char *madrip_app_report_track(const madrip_rip_track *t, bool replaygain)
         else
             add(&b, "          CTDB: not in the database\n");
     }
-    const char *by = t->verified_by == MADRIP_VERIFY_ACCURATERIP
-                         ? "AccurateRip"
-                         : "the CTDB";
+    const char *by = t->verified_by == MADRIP_VERIFY_ACCURATERIP ? "AccurateRip"
+                                                                 : "the CTDB";
     if (t->verified && t->shifted)
         add(&b,
             "          Verified by %s, by another pressing's rips (%d of "

@@ -129,9 +129,9 @@ madrip_release_track_tags(const madrip_release *release, int number);
 
 /** A provider built in, as madrip_provider_get() lists them. */
 typedef struct madrip_provider_info {
-    const char *name;        /**< "musicbrainz" */
+    const char *name; /**< "musicbrainz" */
     const char *description; /**< one line: what it asks, and for what */
-    bool network;            /**< It asks a server. */
+    bool network; /**< It asks a server. */
     /** Its options, one per line, as "name=default: description", or
      * with what it takes after the default: "name=default (MIN to MAX):
      * ..." for a number, "name=default (a|b|c): ..." for one of words

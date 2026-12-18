@@ -35,7 +35,7 @@
 /* ------------------------------------------------------------------ */
 
 madrip_status ripfiles_read_whole(const char *path, char **out, size_t *size,
-                                madrip_error *err)
+                                  madrip_error *err)
 {
     FILE *f = madrip_fopen(path, "rb");
     if (!f)
@@ -144,8 +144,8 @@ static int track_heading(const char *line)
 /* Rip logs                                                            */
 /* ------------------------------------------------------------------ */
 
-static bool toc_add(madrip_toc *toc, int number, int32_t start,
-                    int32_t length, bool audio, int32_t pregap)
+static bool toc_add(madrip_toc *toc, int number, int32_t start, int32_t length,
+                    bool audio, int32_t pregap)
 {
     if (toc->track_count == MADRIP_MAX_TRACKS || start < 0 || length < 0 ||
         (toc->track_count &&
@@ -225,17 +225,15 @@ static void parse_madrip_log(char *text, madrip_rip_log *log)
             if (strncmp(line, "Lead-out", 8) == 0) {
                 in_toc = false;
                 log->toc.leadout = (int32_t)atol(line + 8);
-                log->has_toc = log->toc.track_count > 0 &&
-                               log->toc.leadout > 0;
+                log->has_toc = log->toc.track_count > 0 && log->toc.leadout > 0;
                 continue;
             }
-            if (sscanf(line, "%d %d %d %15s %15s %7s", &n, &start, &length,
-                       dur, pre, type) == 6) {
+            if (sscanf(line, "%d %d %d %15s %15s %7s", &n, &start, &length, dur,
+                       pre, type) == 6) {
                 int32_t gap = duration(pre);
                 /* The first track's counts the two seconds before sector
                  * 0 (logs before that did not: less than them is one). */
-                if (log->toc.track_count == 0 &&
-                    gap >= MADRIP_LEAD_IN_SECTORS)
+                if (log->toc.track_count == 0 && gap >= MADRIP_LEAD_IN_SECTORS)
                     gap -= MADRIP_LEAD_IN_SECTORS;
                 if (!toc_add(&log->toc, n, start, length,
                              strcmp(type, "audio") == 0,
@@ -268,8 +266,7 @@ static void parse_madrip_log(char *text, madrip_rip_log *log)
             else if (strncmp(line, "  Files:", 8) == 0)
                 log->data[data].extracted = true;
             else if (strncmp(line, "  CRC32:", 8) == 0 &&
-                     parse_hex32(skip_space(line + 8),
-                                 &log->data[data].crc32))
+                     parse_hex32(skip_space(line + 8), &log->data[data].crc32))
                 log->data[data].has_crc = true;
             else if (line[0] && line[0] != ' ')
                 data = 0;
@@ -403,7 +400,8 @@ static madrip_status cue_parse(const char *path, char *text, struct cue *c,
                 !cue_word(&p, kind, sizeof(kind)))
                 return madrip_set_error(err, MADRIP_ERR_PARSE,
                                         "%s, line %d: FILE without a name "
-                                        "or type", path, line_no);
+                                        "or type",
+                                        path, line_no);
             if (c->file_count == MADRIP_MAX_TRACKS + 1)
                 return madrip_set_error(err, MADRIP_ERR_PARSE,
                                         "%s: too many FILEs", path);
@@ -419,20 +417,23 @@ static madrip_status cue_parse(const char *path, char *text, struct cue *c,
             if (!c->file_count)
                 return madrip_set_error(err, MADRIP_ERR_PARSE,
                                         "%s, line %d: TRACK before any "
-                                        "FILE", path, line_no);
+                                        "FILE",
+                                        path, line_no);
             if (!cue_word(&p, arg, sizeof(arg)) ||
                 !cue_word(&p, kind, sizeof(kind)) ||
                 c->track_count == MADRIP_MAX_TRACKS + 1)
                 return madrip_set_error(err, MADRIP_ERR_PARSE,
                                         "%s, line %d: a TRACK without a "
-                                        "number or type", path, line_no);
+                                        "number or type",
+                                        path, line_no);
             int n = atoi(arg);
             if (n < 1 || n > MADRIP_MAX_TRACKS ||
                 (c->track_count &&
                  n != c->tracks[c->track_count - 1].number + 1))
                 return madrip_set_error(err, MADRIP_ERR_PARSE,
                                         "%s, line %d: track %s out of "
-                                        "order", path, line_no, arg);
+                                        "order",
+                                        path, line_no, arg);
             t = &c->tracks[c->track_count++];
             memset(t, 0, sizeof(*t));
             t->number = n;
@@ -446,7 +447,8 @@ static madrip_status cue_parse(const char *path, char *text, struct cue *c,
             if (t->sector_bytes != 2352 && t->sector_bytes != 2048)
                 return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
                                         "%s, line %d: tracks of %s are not "
-                                        "read", path, line_no, kind);
+                                        "read",
+                                        path, line_no, kind);
             struct cue_file *f = &c->files[c->file_count - 1];
             if (t->audio)
                 f->has_audio = true;
@@ -466,7 +468,8 @@ static madrip_status cue_parse(const char *path, char *text, struct cue *c,
                 if (!cue_word(&p, arg, sizeof(arg)))
                     return madrip_set_error(err, MADRIP_ERR_PARSE,
                                             "%s, line %d: INDEX without a "
-                                            "number", path, line_no);
+                                            "number",
+                                            path, line_no);
                 which = atoi(arg);
             }
             if (!cue_word(&p, arg, sizeof(arg)) || !cue_msf(arg, &at))
@@ -479,8 +482,8 @@ static madrip_status cue_parse(const char *path, char *text, struct cue *c,
                 if (f->has_index)
                     return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
                                             "%s, line %d: a PREGAP in the "
-                                            "middle of a FILE", path,
-                                            line_no);
+                                            "middle of a FILE",
+                                            path, line_no);
                 f->lead += at;
             } else if (which == 0 || which == 1) {
                 f->has_index = true;
@@ -496,8 +499,7 @@ static madrip_status cue_parse(const char *path, char *text, struct cue *c,
         /* The rest (REM, TITLE, FLAGS, ISRC...): not needed here. */
     }
     if (!c->track_count)
-        return madrip_set_error(err, MADRIP_ERR_PARSE, "%s: no tracks",
-                                path);
+        return madrip_set_error(err, MADRIP_ERR_PARSE, "%s: no tracks", path);
     for (int i = 0; i < c->track_count; i++)
         if (c->tracks[i].file1 < 0)
             return madrip_set_error(err, MADRIP_ERR_PARSE,
@@ -533,8 +535,7 @@ static madrip_status file_size(FILE *f, const char *path, uint64_t *size,
     return MADRIP_OK;
 }
 
-static madrip_status wav_probe(FILE *f, struct cue_file *cf,
-                               madrip_error *err)
+static madrip_status wav_probe(FILE *f, struct cue_file *cf, madrip_error *err)
 {
     unsigned char h[12];
     uint64_t size;
@@ -560,16 +561,18 @@ static madrip_status wav_probe(FILE *f, struct cue_file *cf,
             if (len < 16 || fread(b, 1, want, f) != want)
                 return madrip_set_error(err, MADRIP_ERR_PARSE,
                                         "%s: a WAV file's format is cut "
-                                        "short", cf->path);
+                                        "short",
+                                        cf->path);
             unsigned format = le16(b);
             if (format == 0xFFFE && len >= 40)
                 format = le16(b + 24); /* WAVE_FORMAT_EXTENSIBLE's */
-            fmt_ok = format == 1 && le16(b + 2) == 2 &&
-                     le32(b + 4) == 44100 && le16(b + 14) == 16;
+            fmt_ok = format == 1 && le16(b + 2) == 2 && le32(b + 4) == 44100 &&
+                     le16(b + 14) == 16;
             if (!fmt_ok)
                 return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
                                         "%s: not CD audio (16-bit stereo "
-                                        "PCM at 44100 Hz)", cf->path);
+                                        "PCM at 44100 Hz)",
+                                        cf->path);
             if (fseek(f, (long)(pos + len + (len & 1)), SEEK_SET) != 0)
                 return madrip_set_error(err, MADRIP_ERR_READ, "%s: cannot seek",
                                         cf->path);
@@ -676,8 +679,8 @@ static madrip_status flac_run(struct cue_file *cf, struct flac_client *c,
                                        flac_error, c) !=
         FLAC__STREAM_DECODER_INIT_STATUS_OK) {
         FLAC__stream_decoder_delete(d);
-        return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                "%s: not a FLAC file", cf->path);
+        return madrip_set_error(err, MADRIP_ERR_PARSE, "%s: not a FLAC file",
+                                cf->path);
     }
     madrip_status st = MADRIP_OK;
     bool ok = c->sink ? FLAC__stream_decoder_process_until_end_of_stream(d)
@@ -685,17 +688,18 @@ static madrip_status flac_run(struct cue_file *cf, struct flac_client *c,
     if (c->stopped)
         st = madrip_error_forward(err, &c->error);
     else if (!ok || c->not_cd)
-        st = madrip_set_error(err, c->not_cd ? MADRIP_ERR_UNSUPPORTED
-                                             : MADRIP_ERR_PARSE,
-                              c->not_cd ? "%s: not CD audio (16-bit "
-                                          "stereo at 44100 Hz)"
-                                        : "%s: cannot be decoded",
-                              cf->path);
+        st = madrip_set_error(
+            err, c->not_cd ? MADRIP_ERR_UNSUPPORTED : MADRIP_ERR_PARSE,
+            c->not_cd ? "%s: not CD audio (16-bit "
+                        "stereo at 44100 Hz)"
+                      : "%s: cannot be decoded",
+            cf->path);
     bool md5_ok = FLAC__stream_decoder_finish(d);
     if (st == MADRIP_OK && c->sink && !md5_ok)
         st = madrip_set_error(err, MADRIP_ERR_PARSE,
                               "%s: its audio is not what its MD5 says: the "
-                              "file is damaged", cf->path);
+                              "file is damaged",
+                              cf->path);
     FLAC__stream_decoder_delete(d);
     return st;
 }
@@ -792,7 +796,8 @@ static madrip_status file_probe(struct cue_file *cf, madrip_error *err)
     if (cf->has_data && cf->data_sector_bytes != 2352)
         return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
                                 "%s: audio and data of 2048-byte sectors "
-                                "in one file", cf->path);
+                                "in one file",
+                                cf->path);
     FILE *f = madrip_fopen(cf->path, "rb");
     if (!f)
         return madrip_file_error(err, MADRIP_ERR_OPEN, cf->path, "cannot open");
@@ -834,7 +839,8 @@ static madrip_status file_probe(struct cue_file *cf, madrip_error *err)
         if (!c.total)
             return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
                                     "%s: a FLAC file that does not say how "
-                                    "long it is", cf->path);
+                                    "long it is",
+                                    cf->path);
         cf->kind = FILE_FLAC;
         cf->frames = c.total;
         return MADRIP_OK;
@@ -927,11 +933,10 @@ madrip_status ripfiles_read_file(struct cue_file *cf, madrip_pcm_sink sink,
             break;
         }
         for (size_t i = 0; i < got * 2; i++) {
-            unsigned v = cf->kind == FILE_RAW_BE
-                             ? (unsigned)raw[2 * i + 1] |
-                                   (unsigned)raw[2 * i] << 8
-                             : (unsigned)raw[2 * i] |
-                                   (unsigned)raw[2 * i + 1] << 8;
+            unsigned v =
+                cf->kind == FILE_RAW_BE
+                    ? (unsigned)raw[2 * i + 1] | (unsigned)raw[2 * i] << 8
+                    : (unsigned)raw[2 * i] | (unsigned)raw[2 * i + 1] << 8;
             samples[i] = (int16_t)(v >= 0x8000 ? (int)v - 0x10000 : (int)v);
         }
         st = madrip_pcm_feed(sink, opaque, samples, got, err);
@@ -947,8 +952,7 @@ madrip_status ripfiles_read_file(struct cue_file *cf, madrip_pcm_sink sink,
 
 /* The audio track numbered @n in @toc, its position among the audio
  * tracks (from 1) in *nth. */
-const madrip_track *ripfiles_audio_track(const madrip_toc *toc, int n,
-                                       int *nth)
+const madrip_track *ripfiles_audio_track(const madrip_toc *toc, int n, int *nth)
 {
     int count = 0;
     for (int i = 0; i < toc->track_count; i++) {
@@ -973,8 +977,8 @@ static void toc_from_cue(const struct cue *c, madrip_toc *toc)
                            ? c->files[c->tracks[i + 1].file1].base +
                                  c->tracks[i + 1].index1
                            : c->end;
-        int32_t pregap = t->file0 >= 0 ? c->files[t->file0].base + t->index0
-                                       : start;
+        int32_t pregap =
+            t->file0 >= 0 ? c->files[t->file0].base + t->index0 : start;
         toc_add(toc, t->number, start, next - start, t->audio, pregap);
     }
     toc->leadout = c->end;
@@ -1003,8 +1007,9 @@ madrip_status ripfiles_load(const char *cue, const char *log_path,
         rf->log_path = madrip_strdup(log_path);
     } else if (find_log) {
         size_t n = strlen(cue);
-        if (n > 4 && (strcmp(cue + n - 4, ".cue") == 0 ||
-                      strcmp(cue + n - 4, ".CUE") == 0) &&
+        if (n > 4 &&
+            (strcmp(cue + n - 4, ".cue") == 0 ||
+             strcmp(cue + n - 4, ".CUE") == 0) &&
             (rf->log_path = malloc(n + 1))) {
             memcpy(rf->log_path, cue, n - 4);
             memcpy(rf->log_path + n - 4, ".log", 5);
@@ -1055,9 +1060,8 @@ madrip_status ripfiles_load(const char *cue, const char *log_path,
         if ((st = file_probe(f, err)) != MADRIP_OK)
             goto fail;
         f->base = pos + f->lead;
-        pos = f->base +
-              (int32_t)((f->frames + MADRIP_FRAMES_PER_SECTOR - 1) /
-                        MADRIP_FRAMES_PER_SECTOR);
+        pos = f->base + (int32_t)((f->frames + MADRIP_FRAMES_PER_SECTOR - 1) /
+                                  MADRIP_FRAMES_PER_SECTOR);
     }
     c->end = pos;
 
@@ -1072,13 +1076,15 @@ madrip_status ripfiles_load(const char *cue, const char *log_path,
             const struct cue_track *t = &c->tracks[i];
             int32_t at = c->files[t->file1].base + t->index1;
             int nth;
-            const madrip_track *k = ripfiles_audio_track(&rf->toc, t->number, &nth);
+            const madrip_track *k =
+                ripfiles_audio_track(&rf->toc, t->number, &nth);
             if (!t->audio)
                 continue;
             if (!k) {
                 st = madrip_set_error(err, MADRIP_ERR_PARSE,
                                       "track %d is audio in the cue sheet, "
-                                      "not in the log's TOC", t->number);
+                                      "not in the log's TOC",
+                                      t->number);
                 goto fail;
             }
             if (first)

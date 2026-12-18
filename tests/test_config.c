@@ -25,22 +25,22 @@
 
 static int failures;
 
-#define CHECK(cond)                                                          \
-    do {                                                                     \
-        if (!(cond)) {                                                       \
-            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, \
-                    #cond);                                                  \
-            failures++;                                                      \
-        }                                                                    \
+#define CHECK(cond)                                                            \
+    do {                                                                       \
+        if (!(cond)) {                                                         \
+            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__,   \
+                    #cond);                                                    \
+            failures++;                                                        \
+        }                                                                      \
     } while (0)
 
-#define CHECK_OK(call, err)                                                  \
-    do {                                                                     \
-        if ((call) != MADRIP_OK) {                                           \
-            fprintf(stderr, "%s:%d: %s: %s\n", __FILE__, __LINE__, #call,    \
-                    (err).message);                                          \
-            failures++;                                                      \
-        }                                                                    \
+#define CHECK_OK(call, err)                                                    \
+    do {                                                                       \
+        if ((call) != MADRIP_OK) {                                             \
+            fprintf(stderr, "%s:%d: %s: %s\n", __FILE__, __LINE__, #call,      \
+                    (err).message);                                            \
+            failures++;                                                        \
+        }                                                                      \
     } while (0)
 
 /* A constructor's call: what it makes, set in @var, NULL a failure. */
@@ -215,10 +215,8 @@ static void test_changing(void)
 
     /* A value changed in place; a new key after its section's last; a new
      * section at the end, after a blank line. */
-    CHECK_OK(madrip_config_set(c, "output", "format", "flac,mp3", &err),
-             err);
-    CHECK_OK(madrip_config_set(c, "Output", "directory", "~/Music", &err),
-             err);
+    CHECK_OK(madrip_config_set(c, "output", "format", "flac,mp3", &err), err);
+    CHECK_OK(madrip_config_set(c, "Output", "directory", "~/Music", &err), err);
     CHECK_OK(madrip_config_set(c, "drive", "retries", "5", &err), err);
     CHECK(madrip_config_line(c, "output", "format") == 0);
     CHECK(saves_as(c, "# My settings\n"
@@ -243,8 +241,7 @@ static void test_changing(void)
     CHECK_OK(madrip_config_set(c, "output", "naming", NULL, &err), err);
     CHECK_OK(madrip_config_set(c, "output", "absent", NULL, &err), err);
     /* Values that need quotes get them. */
-    CHECK_OK(madrip_config_set(c, "drive", "device", " a \"b\" ", &err),
-             err);
+    CHECK_OK(madrip_config_set(c, "drive", "device", " a \"b\" ", &err), err);
     CHECK_OK(madrip_config_set(c, "drive", "offset", "\"x\\y", &err), err);
     CHECK_OK(madrip_config_set(c, "drive", "paranoia", "", &err), err);
     CHECK(saves_as(c, "# My settings\n"
@@ -267,8 +264,8 @@ static void test_changing(void)
     madrip_config *back = NULL;
     CHECK_NEW(back, madrip_config_load(FILE_NAME, false, &err), err);
     if (back) {
-        CHECK(strcmp(madrip_config_get(back, "drive", "device"),
-                     " a \"b\" ") == 0);
+        CHECK(strcmp(madrip_config_get(back, "drive", "device"), " a \"b\" ") ==
+              0);
         CHECK(strcmp(madrip_config_get(back, "drive", "offset"), "\"x\\y") ==
               0);
         CHECK(madrip_config_entry_count(back, "tags") == 3);
@@ -406,27 +403,24 @@ static void test_schema(madrip_ctx *ctx)
             failures++;
         }
     }
-    CHECK(madrip_config_check_value(ctx, "drive", "paranoia", "most",
-                                    &err) == MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_config_check_value(ctx, "drive", "paranoia", "most", &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
     CHECK(strstr(err.message, "off, overlap or full") != NULL);
 
     /* Formats' and providers' own options, where this build has them. */
     const madrip_encoder_info *flac = madrip_encoder_find("flac");
     if (flac && flac->available) {
-        CHECK(madrip_config_check_value(ctx, "format.flac",
-                                        "compression-level", "5",
-                                        &err) == MADRIP_OK);
-        CHECK(madrip_config_check_value(ctx, "format.flac",
-                                        "compression-level", "99",
-                                        &err) != MADRIP_OK);
+        CHECK(madrip_config_check_value(ctx, "format.flac", "compression-level",
+                                        "5", &err) == MADRIP_OK);
+        CHECK(madrip_config_check_value(ctx, "format.flac", "compression-level",
+                                        "99", &err) != MADRIP_OK);
     }
     const madrip_provider_info *mb = madrip_provider_find("musicbrainz");
     if (mb && mb->available) {
-        CHECK(madrip_config_check_value(ctx, "metadata.musicbrainz",
-                                        "interval", "2000",
-                                        &err) == MADRIP_OK);
-        CHECK(madrip_config_check_value(ctx, "metadata.musicbrainz",
-                                        "interval", "-1", &err) != MADRIP_OK);
+        CHECK(madrip_config_check_value(ctx, "metadata.musicbrainz", "interval",
+                                        "2000", &err) == MADRIP_OK);
+        CHECK(madrip_config_check_value(ctx, "metadata.musicbrainz", "interval",
+                                        "-1", &err) != MADRIP_OK);
         /* Without a context, they are taken as they are. */
         CHECK(madrip_config_check_value(NULL, "metadata.musicbrainz",
                                         "interval", "-1", &err) == MADRIP_OK);
@@ -556,8 +550,8 @@ static void finds(const char *program_dir, const char *want,
     madrip_config_place place = MADRIP_CONFIG_SYSTEM;
     CHECK_OK(madrip_config_find(program_dir, &path, &place, &err), err);
     if (!path || strcmp(path, want) != 0 || place != kind) {
-        fprintf(stderr, "%s:%d: found %s (%d), not %s (%d)\n", __FILE__,
-                line, path ? path : "nothing", (int)place, want, (int)kind);
+        fprintf(stderr, "%s:%d: found %s (%d), not %s (%d)\n", __FILE__, line,
+                path ? path : "nothing", (int)place, want, (int)kind);
         failures++;
     }
     madrip_app_free(path);
@@ -607,8 +601,7 @@ static void test_search(const char *program)
     for (size_t i = 0;; i++) {
         char *path = NULL;
         madrip_config_place place;
-        CHECK_OK(madrip_config_search_path(prog, i, &path, &place, &err),
-                 err);
+        CHECK_OK(madrip_config_search_path(prog, i, &path, &place, &err), err);
         if (!path) {
             /* The build's SYSCONFDIR may follow; nothing is left out. */
             CHECK(i >= n && i <= n + 1);
@@ -617,8 +610,8 @@ static void test_search(const char *program)
         if (i < n) {
             if (strcmp(path, want[i]) != 0 || place != kinds[i]) {
                 fprintf(stderr, "place %lu: %s (%d), not %s (%d)\n",
-                        (unsigned long)i,
-                        path, (int)place, want[i], (int)kinds[i]);
+                        (unsigned long)i, path, (int)place, want[i],
+                        (int)kinds[i]);
                 failures++;
             }
         } else {

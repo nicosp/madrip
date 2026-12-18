@@ -36,40 +36,39 @@ class QWidget;
  * Saving goes through madrip_config, so the file keeps its comments and
  * order.
  */
-class SettingsDialog : public QDialog
-{
+class SettingsDialog : public QDialog {
     Q_OBJECT
 
-public:
-  /* Read @readPath (empty or missing: nothing yet) and save to
-   * @writePath.  @drive, if given, is the drive chosen (@device): its
-   * own settings, [drive.MODEL], are on the Drive tab too. */
-  SettingsDialog(madrip_ctx *ctx, const QString &readPath,
-                 const QString &writePath, QWidget *parent = nullptr,
-                 const madrip_drive_info *drive = nullptr,
-                 const QString &device = QString());
+  public:
+    /* Read @readPath (empty or missing: nothing yet) and save to
+     * @writePath.  @drive, if given, is the drive chosen (@device): its
+     * own settings, [drive.MODEL], are on the Drive tab too. */
+    SettingsDialog(madrip_ctx *ctx, const QString &readPath,
+                   const QString &writePath, QWidget *parent = nullptr,
+                   const madrip_drive_info *drive = nullptr,
+                   const QString &device = QString());
 
-  /* What Find from the disc found: an offset, and how; or why not. */
-  struct FoundOffset {
-      bool found = false;
-      int offset = 0;
-      QString how;
-  };
+    /* What Find from the disc found: an offset, and how; or why not. */
+    struct FoundOffset {
+        bool found = false;
+        int offset = 0;
+        QString how;
+    };
     ~SettingsDialog() override;
 
-protected:
+  protected:
     /* An empty field, focused, gets its default to edit; left unchanged,
      * it is empty again. */
     bool eventFilter(QObject *watched, QEvent *event) override;
 
-private slots:
+  private slots:
     void save();
     /* The drive's read offset, found on a thread of its own, the disc
      * read: into its field, not saved till Save is. */
     void findOffset();
     void showFound(const SettingsDialog::FoundOffset &found);
 
-private:
+  private:
     struct Field {
         QString section, key;
         QComboBox *combo = nullptr; /* CHOICE: item data is the value */

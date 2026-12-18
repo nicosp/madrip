@@ -65,7 +65,8 @@ static wchar_t *widen(const char *s)
     if (n <= 0)
         return NULL;
     wchar_t *w = malloc((size_t)n * sizeof(*w));
-    if (w && MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s, -1, w, n) <= 0) {
+    if (w &&
+        MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s, -1, w, n) <= 0) {
         free(w);
         w = NULL;
     }
@@ -103,7 +104,8 @@ int madrip_rmdir(const char *path)
 int madrip_rename(const char *from, const char *to)
 {
     wchar_t *wf = widen(from), *wt = widen(to);
-    int ret = wf && wt && MoveFileExW(wf, wt, MOVEFILE_REPLACE_EXISTING) ? 0 : -1;
+    int ret =
+        wf && wt && MoveFileExW(wf, wt, MOVEFILE_REPLACE_EXISTING) ? 0 : -1;
     int error = wf && wt ? errno_of(GetLastError()) : EINVAL;
     free(wf);
     free(wt);

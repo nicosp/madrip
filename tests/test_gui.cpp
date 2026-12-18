@@ -51,11 +51,10 @@
 
 static QString image;
 
-class TestGui : public QObject
-{
+class TestGui : public QObject {
     Q_OBJECT
 
-private slots:
+  private slots:
     void initTestCase();
     void readAndRip();
     void testDisc();
@@ -126,9 +125,8 @@ void TestGui::readAndRip()
         QVERIFY(where);
         QVERIFY2(where->text().contains(QStringLiteral("rips")),
                  qPrintable(where->text()));
-        QVERIFY(where->toolTip().contains(
-            QDir::toNativeSeparators(QDir(QStringLiteral("gui-work/rips"))
-                                         .absolutePath())));
+        QVERIFY(where->toolTip().contains(QDir::toNativeSeparators(
+            QDir(QStringLiteral("gui-work/rips")).absolutePath())));
     }
     QVERIFY(!rip->isEnabled());
 
@@ -176,14 +174,17 @@ void TestGui::readAndRip()
             return n;
         };
         QCOMPARE(ticked(), 3);
-        QCOMPARE(table->horizontalHeaderItem(0)->text(), QStringLiteral("\u2611"));
+        QCOMPARE(table->horizontalHeaderItem(0)->text(),
+                 QStringLiteral("\u2611"));
         emit header->sectionClicked(0);
         QCOMPARE(ticked(), 0);
-        QCOMPARE(table->horizontalHeaderItem(0)->text(), QStringLiteral("\u2610"));
+        QCOMPARE(table->horizontalHeaderItem(0)->text(),
+                 QStringLiteral("\u2610"));
         emit header->sectionClicked(0);
         QCOMPARE(ticked(), 3);
         table->item(1, 0)->setCheckState(Qt::Unchecked);
-        QCOMPARE(table->horizontalHeaderItem(0)->text(), QStringLiteral("\u229f"));
+        QCOMPARE(table->horizontalHeaderItem(0)->text(),
+                 QStringLiteral("\u229f"));
         emit header->sectionClicked(0); /* some: all */
         QCOMPARE(ticked(), 3);
     }
@@ -213,8 +214,8 @@ void TestGui::readAndRip()
     /* While it rips, the list scrolls, but nothing in it changes. */
     QVERIFY(table->isEnabled());
     QVERIFY(!(table->item(0, 0)->flags() & Qt::ItemIsUserCheckable));
-    QCOMPARE(table->editTriggers(),
-             QAbstractItemView::EditTriggers(QAbstractItemView::NoEditTriggers));
+    QCOMPARE(table->editTriggers(), QAbstractItemView::EditTriggers(
+                                        QAbstractItemView::NoEditTriggers));
     QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
     watch.stop();
     /* The panel went with the rip, its last word of the last track: what
@@ -368,7 +369,8 @@ void TestGui::settingsKeepTheFile()
      * "Default"; with words beside them where they take words. */
     {
         SettingsDialog d(ctx, conf, conf);
-        auto *retries = d.findChild<QSpinBox *>(QStringLiteral("drive/retries"));
+        auto *retries =
+            d.findChild<QSpinBox *>(QStringLiteral("drive/retries"));
         QVERIFY(retries);
         QCOMPARE(retries->value(), retries->minimum());
         QCOMPARE(retries->specialValueText(), QStringLiteral("Default (20)"));
@@ -404,9 +406,11 @@ void TestGui::settingsKeepTheFile()
     /* The language: those the window speaks, by their own names. */
     {
         SettingsDialog d(ctx, conf, conf);
-        auto *language = d.findChild<QComboBox *>(QStringLiteral("gui/language"));
+        auto *language =
+            d.findChild<QComboBox *>(QStringLiteral("gui/language"));
         QVERIFY(language);
-        QCOMPARE(language->currentData().toString(), QString()); /* the system's */
+        QCOMPARE(language->currentData().toString(),
+                 QString()); /* the system's */
         QVERIFY(language->findData(QStringLiteral("en")) > 0);
 #ifdef MADRIP_GUI_TRANSLATIONS
         int el = language->findData(QStringLiteral("el"));
@@ -460,8 +464,8 @@ void TestGui::settingsKeepTheFile()
      * AccurateRip moved first, the CTDB left out, saved. */
     {
         SettingsDialog d(ctx, conf, conf);
-        auto *list = d.findChild<QListWidget *>(
-            QStringLiteral("verify/methods"));
+        auto *list =
+            d.findChild<QListWidget *>(QStringLiteral("verify/methods"));
         QVERIFY(list);
         QCOMPARE(list->count(), 2);
         QStringList order;
@@ -519,10 +523,10 @@ void TestGui::settingsKeepTheFile()
      * no order to keep, so no buttons. */
     {
         SettingsDialog d(ctx, conf, conf);
-        auto *providers = d.findChild<QListWidget *>(
-            QStringLiteral("metadata/providers"));
-        auto *formats = d.findChild<QListWidget *>(
-            QStringLiteral("output/format"));
+        auto *providers =
+            d.findChild<QListWidget *>(QStringLiteral("metadata/providers"));
+        auto *formats =
+            d.findChild<QListWidget *>(QStringLiteral("output/format"));
         QVERIFY(providers && formats);
         QStringList on;
         for (int i = 0; i < providers->count(); i++)
@@ -642,8 +646,9 @@ void TestGui::icons()
      * read SVG at all. */
     if (!drawnIconsAvailable())
         QSKIP("no SVG plugin");
-    for (Glyph g : {Glyph::Refresh, Glyph::Open, Glyph::Stop, Glyph::Eject,
-                    Glyph::Play, Glyph::PlaybackStop, Glyph::Menu, Glyph::Rip}) {
+    for (Glyph g :
+         {Glyph::Refresh, Glyph::Open, Glyph::Stop, Glyph::Eject, Glyph::Play,
+          Glyph::PlaybackStop, Glyph::Menu, Glyph::Rip}) {
         QImage drawn = drawnIcon(g).pixmap(QSize(24, 24)).toImage();
         QVERIFY(!drawn.isNull());
         bool inked = false;
@@ -688,11 +693,13 @@ void TestGui::about()
     QVERIFY(text.startsWith(QStringLiteral("madrip ") +
                             QString::fromUtf8(madrip_version())));
     QVERIFY(text.contains(QStringLiteral("libcdio ")));
-    QVERIFY(text.contains(QStringLiteral("Copyright \u00a9 " MADRIP_COPYRIGHT_YEARS
-                                         " " MADRIP_COPYRIGHT_HOLDER)));
+    QVERIFY(
+        text.contains(QStringLiteral("Copyright \u00a9 " MADRIP_COPYRIGHT_YEARS
+                                     " " MADRIP_COPYRIGHT_HOLDER)));
     MainWindow::setUpApplication(); /* the icon and texts it shows */
     /* The tabs: AUTHORS and COPYING from the program's resources. */
-    QCOMPARE(AboutDialog::authors(), QStringList{QStringLiteral("Nicos Panayides")});
+    QCOMPARE(AboutDialog::authors(),
+             QStringList{QStringLiteral("Nicos Panayides")});
     {
         AboutDialog tabbed;
         auto *tabs = tabbed.findChild<QTabWidget *>(QStringLiteral("tabs"));
@@ -704,8 +711,8 @@ void TestGui::about()
                                       QStringLiteral("Authors"),
                                       QStringLiteral("Libraries"),
                                       QStringLiteral("License")}));
-        auto *license = tabbed.findChild<QPlainTextEdit *>(
-            QStringLiteral("license"));
+        auto *license =
+            tabbed.findChild<QPlainTextEdit *>(QStringLiteral("license"));
         QVERIFY(license && license->toPlainText().contains(
                                QStringLiteral("GNU GENERAL PUBLIC LICENSE")));
         auto *authors =
@@ -732,8 +739,8 @@ void TestGui::hiddenTrack()
     } discs[] = {{"htoa.cue", "Not verified", true},
                  {"htoa-silent.cue", "Silence: the cue sheet's PREGAP", false}};
     for (const auto &d : discs) {
-        QString out = QStringLiteral("gui-work/hidden-") +
-                      QString::fromLatin1(d.cue);
+        QString out =
+            QStringLiteral("gui-work/hidden-") + QString::fromLatin1(d.cue);
         QString conf = out + QStringLiteral(".conf");
         writeFile(conf, QByteArray("[output]\nformat = pcm\ndirectory = ") +
                             out.toUtf8() +
@@ -826,17 +833,16 @@ void TestGui::editMetadata()
     QTimer settle;
     settle.setInterval(50);
     connect(&settle, &QTimer::timeout, &w, [&saved] {
-        auto *d = qobject_cast<SettingsDialog *>(
-            QApplication::activeModalWidget());
+        auto *d =
+            qobject_cast<SettingsDialog *>(QApplication::activeModalWidget());
         if (saved || !d)
             return;
-        auto *formats = d->findChild<QListWidget *>(
-            QStringLiteral("output/format"));
+        auto *formats =
+            d->findChild<QListWidget *>(QStringLiteral("output/format"));
         for (int i = 0; formats && i < formats->count(); i++) {
             QString f = formats->item(i)->data(Qt::UserRole).toString();
-            formats->item(i)->setCheckState(f == QLatin1String("wav")
-                                                ? Qt::Checked
-                                                : Qt::Unchecked);
+            formats->item(i)->setCheckState(
+                f == QLatin1String("wav") ? Qt::Checked : Qt::Unchecked);
         }
         saved = formats != nullptr;
         d->findChild<QDialogButtonBox *>()
@@ -851,12 +857,15 @@ void TestGui::editMetadata()
     QTRY_VERIFY(rip->isEnabled());
     QCOMPARE(album->text(), QStringLiteral("Edited Album"));
     QCOMPARE(table->item(1, 3)->text(), QStringLiteral("Edited Two"));
-    QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("Settings saved."));
+    QCOMPARE(w.statusBar()->currentMessage(),
+             QStringLiteral("Settings saved."));
 
     rip->trigger(); /* the whole disc, for its cue sheet */
     QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
-    QVERIFY(QFile::exists(QStringLiteral("gui-work/edited/02 - Edited Two.wav")));
-    QVERIFY(!QFile::exists(QStringLiteral("gui-work/edited/02 - Edited Two.pcm")));
+    QVERIFY(
+        QFile::exists(QStringLiteral("gui-work/edited/02 - Edited Two.wav")));
+    QVERIFY(
+        !QFile::exists(QStringLiteral("gui-work/edited/02 - Edited Two.pcm")));
     QVERIFY(QFile::exists(
         QStringLiteral("gui-work/edited/The Testers - Edited Album.log")));
     QFile cue(QStringLiteral("gui-work/edited/The Testers - Edited Album.cue"));
@@ -913,8 +922,8 @@ void TestGui::tagDialog()
     };
     auto inDialog = [](const std::function<void(TagDialog *)> &f) {
         QTimer::singleShot(0, qApp, [f] {
-            auto *d = qobject_cast<TagDialog *>(
-                QApplication::activeModalWidget());
+            auto *d =
+                qobject_cast<TagDialog *>(QApplication::activeModalWidget());
             QVERIFY(d);
             f(d);
         });
@@ -925,8 +934,8 @@ void TestGui::tagDialog()
         auto *page = d->findChild<QComboBox *>(QStringLiteral("tagPage"));
         auto *t = d->findChild<QTableWidget *>(QStringLiteral("tagTable"));
         auto *problem = d->findChild<QLabel *>(QStringLiteral("tagProblem"));
-        auto *ok = d->findChild<QDialogButtonBox *>()->button(
-            QDialogButtonBox::Ok);
+        auto *ok =
+            d->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok);
         /* The album and the three tracks; the album's first. */
         QCOMPARE(page->count(), 4);
         QCOMPARE(page->currentIndex(), 0);
@@ -967,8 +976,9 @@ void TestGui::tagDialog()
         QVERIFY(rows(t).contains(QStringLiteral("LABEL=Test Label")));
         page->setCurrentIndex(1);
         QVERIFY(rows(t).contains(QStringLiteral("TITLE=Dialog One")));
-        QVERIFY(!rows(t).join(QLatin1Char('\n')).contains(
-            QStringLiteral("LYRICIST")));
+        QVERIFY(!rows(t)
+                     .join(QLatin1Char('\n'))
+                     .contains(QStringLiteral("LYRICIST")));
         page->setCurrentIndex(2);
         QVERIFY(rows(t).contains(QStringLiteral("COMMENT=hello")));
         d->reject();
@@ -1017,8 +1027,8 @@ void TestGui::askRipDirectory()
     int asked = 0;
     auto answer = [&asked](const QString &dir) {
         QTimer::singleShot(0, qApp, [&asked, dir] {
-            auto *d = qobject_cast<QFileDialog *>(
-                QApplication::activeModalWidget());
+            auto *d =
+                qobject_cast<QFileDialog *>(QApplication::activeModalWidget());
             QVERIFY(d);
             QCOMPARE(d->objectName(), QStringLiteral("ripDirectoryDialog"));
             asked++;
@@ -1118,8 +1128,8 @@ void TestGui::windowState()
     QString ini = QStringLiteral("gui-work/state/window.ini");
     QFile::remove(ini);
     writeFile(conf, "[metadata]\nproviders = none\n");
-    QString disc = QFileInfo(image).absolutePath() +
-                   QStringLiteral("/enhanced.cue");
+    QString disc =
+        QFileInfo(image).absolutePath() + QStringLiteral("/enhanced.cue");
     {
         MainWindow w(conf);
         auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
@@ -1205,9 +1215,12 @@ void TestGui::coverPreview()
     QString conf = QStringLiteral("gui-work/cover.conf");
     writeFile(conf, "[metadata]\nproviders = musicbrainz\n"
                     "[metadata.musicbrainz]\nserver = " +
-                        server + "/exact\ninterval = 0\n"
-                    "[cover]\nserver = " + server + "/caa\n"
-                    "[verify]\nmethods = none\n");
+                        server +
+                        "/exact\ninterval = 0\n"
+                        "[cover]\nserver = " +
+                        server +
+                        "/caa\n"
+                        "[verify]\nmethods = none\n");
     MainWindow w(conf);
     auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
     auto *release = w.findChild<QComboBox *>(QStringLiteral("release"));
@@ -1241,9 +1254,10 @@ void TestGui::searchRelease()
     QString conf = QStringLiteral("gui-work/search.conf");
     writeFile(conf, "[metadata]\nproviders = musicbrainz\n"
                     "[metadata.musicbrainz]\nserver = " +
-                        server + "/search\ninterval = 0\n"
-                    "[cover]\nenabled = false\n"
-                    "[verify]\nmethods = none\n");
+                        server +
+                        "/search\ninterval = 0\n"
+                        "[cover]\nenabled = false\n"
+                        "[verify]\nmethods = none\n");
     MainWindow w(conf);
     auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
     auto *release = w.findChild<QComboBox *>(QStringLiteral("release"));
@@ -1260,9 +1274,9 @@ void TestGui::searchRelease()
     /* MusicBrainz's page adding it is offered (not opened here). */
     auto *add = w.findChild<QToolButton *>(QStringLiteral("addToMusicBrainz"));
     QVERIFY(add && !add->isHidden());
-    QVERIFY(QMetaObject::invokeMethod(&w, "startSearch",
-                                      Q_ARG(QString, QStringLiteral("The Testers")),
-                                      Q_ARG(QString, QStringLiteral("Noise Café"))));
+    QVERIFY(QMetaObject::invokeMethod(
+        &w, "startSearch", Q_ARG(QString, QStringLiteral("The Testers")),
+        Q_ARG(QString, QStringLiteral("Noise Café"))));
     QTRY_COMPARE_WITH_TIMEOUT(release->count(), 3, 20000);
     QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
     QCOMPARE(release->currentIndex(), 1);
@@ -1486,9 +1500,9 @@ void TestGui::replaceFiles()
     QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
     QVERIFY(QFileInfo::exists(QStringLiteral("gui-work/replace/01.pcm")));
     /* [output] after: run once the rip is done, its output in the log. */
-    QTRY_VERIFY_WITH_TIMEOUT(log->toPlainText().contains(
-                                 QStringLiteral("echo after-ran: done.")),
-                             20000);
+    QTRY_VERIFY_WITH_TIMEOUT(
+        log->toPlainText().contains(QStringLiteral("echo after-ran: done.")),
+        20000);
     /* "Running echo after-ran", its output, and "...: done." */
     QCOMPARE(log->toPlainText().count(QStringLiteral("after-ran")), 3);
 
@@ -1649,15 +1663,14 @@ void TestGui::driveOffsetSetting()
                         "offset = 48\nmax-read = 40\n"));
     {
         SettingsDialog d(ctx, conf, conf, nullptr, &info);
-        QCOMPARE(d.findChild<QSpinBox *>(QStringLiteral(
-                                             "drive.Optiarc_DVD_RW_AD-7740H/"
-                                             "max-read-number"))
+        QCOMPARE(d.findChild<QSpinBox *>(
+                      QStringLiteral("drive.Optiarc_DVD_RW_AD-7740H/"
+                                     "max-read-number"))
                      ->value(),
                  40);
         d.findChild<QComboBox *>(id)->setCurrentIndex(0); /* not set */
-        d.findChild<QComboBox *>(QStringLiteral(
-                                     "drive.Optiarc_DVD_RW_AD-7740H/"
-                                     "max-read"))
+        d.findChild<QComboBox *>(QStringLiteral("drive.Optiarc_DVD_RW_AD-7740H/"
+                                                "max-read"))
             ->setCurrentIndex(0); /* madrip's own */
         d.findChild<QDialogButtonBox *>()
             ->button(QDialogButtonBox::Save)

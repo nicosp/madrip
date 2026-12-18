@@ -657,7 +657,8 @@ void RipWorker::verifyRip(const QString &cue)
                  r->toc_from_log
                      ? tr("Verifying %1, the TOC from its log").arg(cue)
                      : tr("Verifying %1, the TOC from its cue sheet (no log): "
-                          "an audio-only disc is assumed").arg(cue));
+                          "an audio-only disc is assumed")
+                           .arg(cue));
     for (int i = 0; i < r->count; i++) {
         const madrip_verify_track *t = &r->tracks[i];
         QString line = tr("Track %1: ").arg(t->number, 2, 10, QLatin1Char('0'));
@@ -680,8 +681,7 @@ void RipWorker::verifyRip(const QString &cue)
     }
     for (int i = 0; i < r->data_count; i++) {
         const madrip_verify_data_track *d = &r->data[i];
-        QString line = tr("Track %1: data, ").arg(d->number, 2, 10,
-                                                  QLatin1Char('0'));
+        QString line = tr("Track %1: data, ").arg(d->number, 2, 10, QLatin1Char('0'));
         bool bad = false;
         if (d->extracted) {
             line += tr("kept as its files, which are not checked");

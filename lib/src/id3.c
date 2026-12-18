@@ -154,8 +154,7 @@ static void count_frame(bytes *b, const char *id, const char *n,
     end_frame(b, at);
 }
 
-static bool seen_before(const madrip_tags *tags, size_t index,
-                        const char *key)
+static bool seen_before(const madrip_tags *tags, size_t index, const char *key)
 {
     const char *k;
     for (size_t i = 0; i < index && madrip_tags_at(tags, i, &k, NULL); i++)
@@ -165,8 +164,8 @@ static bool seen_before(const madrip_tags *tags, size_t index,
 }
 
 unsigned char *madrip_id3_build(const madrip_tags *tags,
-                                const madrip_picture *picture,
-                                size_t min_size, size_t *size)
+                                const madrip_picture *picture, size_t min_size,
+                                size_t *size)
 {
     bytes b = {0};
     put(&b, "ID3\x04\x00\x00\0\0\0\0", 10); /* v2.4.0, no flags */
@@ -188,7 +187,10 @@ unsigned char *madrip_id3_build(const madrip_tags *tags,
             continue;
         if (strcmp(key, "COMMENT") == 0) {
             size_t at = begin_frame(&b, "COMM");
-            put(&b, "\x03" "eng", 4);
+            put(&b,
+                "\x03"
+                "eng",
+                4);
             put_byte(&b, 0); /* empty description */
             put_values(&b, tags, key);
             end_frame(&b, at);
@@ -258,8 +260,8 @@ size_t madrip_id3_size(const unsigned char h[10])
     if (memcmp(h, "ID3", 3) != 0 || h[3] == 0xFF || h[4] == 0xFF ||
         (h[6] | h[7] | h[8] | h[9]) & 0x80)
         return 0;
-    size_t body = (size_t)h[6] << 21 | (size_t)h[7] << 14 |
-                  (size_t)h[8] << 7 | h[9];
+    size_t body =
+        (size_t)h[6] << 21 | (size_t)h[7] << 14 | (size_t)h[8] << 7 | h[9];
     /* A v2.4 footer, flagged in the header, is 10 bytes more. */
     return 10 + body + (h[3] == 4 && (h[5] & 0x10) ? 10 : 0);
 }

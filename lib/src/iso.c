@@ -96,8 +96,8 @@ static bool add(struct walk *w, long offset, bool big_endian)
 {
     if (w->n == w->cap) {
         size_t cap = w->cap ? w->cap * 2 : 256;
-        struct patch *p = cap <= MAX_PATCHES ? realloc(w->p, cap * sizeof(*p))
-                                             : NULL;
+        struct patch *p =
+            cap <= MAX_PATCHES ? realloc(w->p, cap * sizeof(*p)) : NULL;
         if (!p)
             return fail(w, "too many addresses, or out of memory");
         w->p = p;
@@ -127,8 +127,8 @@ static bool address(struct walk *w, long offset, uint32_t v, bool both,
 }
 
 /* A SUSP system use area: CE entries' continuation areas. */
-static bool susp(struct walk *w, long offset, const unsigned char *b,
-                 size_t n, int depth)
+static bool susp(struct walk *w, long offset, const unsigned char *b, size_t n,
+                 int depth)
 {
     if (depth > MAX_CE_DEPTH)
         return fail(w, "Rock Ridge continuation areas too deep");
@@ -144,8 +144,10 @@ static bool susp(struct walk *w, long offset, const unsigned char *b,
             if (address(w, offset + (long)i + 4, block, true, false, &rel) &&
                 !seen(&w->ces, rel * BLOCK + off)) {
                 if (off >= BLOCK || size > BLOCK - off || !size)
-                    return fail(w, "a Rock Ridge CE entry at byte %ld makes "
-                                   "no sense", offset + (long)i);
+                    return fail(w,
+                                "a Rock Ridge CE entry at byte %ld makes "
+                                "no sense",
+                                offset + (long)i);
                 unsigned char area[BLOCK];
                 long at = (long)rel * BLOCK + (long)off;
                 if (!get(w, at, area, size) ||
@@ -188,15 +190,17 @@ static bool tree(struct walk *w, uint32_t root, uint32_t length, bool primary)
             long base = ((long)d.extent + (long)s) * BLOCK;
             if (!(ok = get(w, base, b, BLOCK)))
                 break;
-            for (unsigned pos = 0; ok && pos + 34 <= BLOCK &&
-                                   s * BLOCK + pos < d.length;) {
+            for (unsigned pos = 0;
+                 ok && pos + 34 <= BLOCK && s * BLOCK + pos < d.length;) {
                 unsigned len = b[pos];
                 if (len == 0)
                     break; /* the rest of the sector is unused */
                 unsigned name = b[pos + 32];
                 if (len < 34 || pos + len > BLOCK || 33 + name > len) {
-                    ok = fail(w, "a directory record at byte %ld makes no "
-                                 "sense", base + (long)pos);
+                    ok = fail(w,
+                              "a directory record at byte %ld makes no "
+                              "sense",
+                              base + (long)pos);
                     break;
                 }
                 const unsigned char *r = b + pos;
@@ -223,8 +227,8 @@ static bool tree(struct walk *w, uint32_t root, uint32_t length, bool primary)
                     if (su + 14 <= len && r[su + 6] == 'X' && r[su + 7] == 'A')
                         su += 14;
                     if (su < len)
-                        ok = susp(w, base + (long)pos + (long)su, r + su, len - su,
-                                  0);
+                        ok = susp(w, base + (long)pos + (long)su, r + su,
+                                  len - su, 0);
                 }
                 ok = ok && !w->why[0];
                 pos += len;
@@ -379,8 +383,8 @@ madrip_status madrip_iso_relocate_into(const char *path, int32_t start,
                  path_table(&w, at + 144, le32(vd + 144), size, false) &&
                  path_table(&w, at + 148, be32(vd + 148), size, true) &&
                  path_table(&w, at + 152, be32(vd + 152), size, true);
-            if (ok && address(&w, at + 156 + 2, le32(vd + 156 + 2), true,
-                              false, &rel))
+            if (ok && address(&w, at + 156 + 2, le32(vd + 156 + 2), true, false,
+                              &rel))
                 ok = tree(&w, rel, le32(vd + 156 + 10), vd[0] == 1);
             ok = ok && !w.why[0];
         }
@@ -555,8 +559,8 @@ static madrip_status copy_dir(struct extract *x, const char *iso_path,
         if (strcmp(s->filename, ".") == 0 || strcmp(s->filename, "..") == 0)
             continue;
         if (++x->entries > MAX_ENTRIES) {
-            st = madrip_set_error(err, MADRIP_ERR_PARSE,
-                                  "more than %u files", MAX_ENTRIES);
+            st = madrip_set_error(err, MADRIP_ERR_PARSE, "more than %u files",
+                                  MAX_ENTRIES);
             break;
         }
         if (s->rr.b3_rock == yep && (s->rr.st_mode & 0170000) == 0120000) {
@@ -644,8 +648,8 @@ madrip_status madrip_iso_extract_into(const char *iso_path,
     if (iso && !rock_ridge(iso)) {
         iso9660_close(iso);
         iso = iso9660_open_ext(iso_path, ISO_EXTENSION_ALL);
-        res.names = iso && iso9660_ifs_get_joliet_level(iso) ? "Joliet"
-                                                             : "ISO 9660";
+        res.names =
+            iso && iso9660_ifs_get_joliet_level(iso) ? "Joliet" : "ISO 9660";
     }
     if (!iso)
         return madrip_set_error(err, MADRIP_ERR_PARSE,

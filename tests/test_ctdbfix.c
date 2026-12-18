@@ -25,13 +25,13 @@
 
 static int failures;
 
-#define CHECK(cond)                                                          \
-    do {                                                                     \
-        if (!(cond)) {                                                       \
-            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__,           \
-                    __LINE__, #cond);                                        \
-            failures++;                                                      \
-        }                                                                    \
+#define CHECK(cond)                                                            \
+    do {                                                                       \
+        if (!(cond)) {                                                         \
+            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__,   \
+                    #cond);                                                    \
+            failures++;                                                        \
+        }                                                                      \
     } while (0)
 
 /* .NET's System.Random(seed), the legacy subtractive generator. */
@@ -140,8 +140,7 @@ static ctdbfix *read_disc(const unsigned char *b, size_t samples)
         size_t n = samples - at < CHUNK ? samples - at : CHUNK;
         for (size_t i = 0; i < n * 2; i++) {
             unsigned v = (unsigned)b[(at + i / 2) * 4 + (i % 2) * 2] |
-                         (unsigned)b[(at + i / 2) * 4 + (i % 2) * 2 + 1]
-                             << 8;
+                         (unsigned)b[(at + i / 2) * 4 + (i % 2) * 2 + 1] << 8;
             buf[i] = (int16_t)(v >= 0x8000 ? (int)v - 0x10000 : (int)v);
         }
         ctdbfix_feed(f, buf, n);
@@ -220,8 +219,7 @@ static void column0(const uint16_t *file, int npar, uint16_t *s0)
 
 /* A rip of the reference, @shift samples off, with errors: repaired? */
 static void check_repair(const ctdbfix *ref, const unsigned char *good,
-                         uint32_t ref_crc, int32_t shift, int npar,
-                         int want_ok)
+                         uint32_t ref_crc, int32_t shift, int npar, int want_ok)
 {
     unsigned char *bad = noise(SEED, START + shift, SAMPLES, ERRORS);
     ctdbfix *f = bad ? read_disc(bad, SAMPLES) : NULL;
@@ -253,14 +251,14 @@ static void check_repair(const ctdbfix *ref, const unsigned char *good,
                              ctdbfix_words(f) % CTDBFIX_STRIDE) *
                     2;
         /* rip[w] = ref[w + 2 shift] */
-        CHECK(memcmp(bad + from - (size_t)(4 * shift),
-                     good + from, to - from) == 0);
+        CHECK(memcmp(bad + from - (size_t)(4 * shift), good + from,
+                     to - from) == 0);
         ctdbfix *fixed = read_disc(bad, SAMPLES);
         uint32_t crc = 0;
         CHECK(fixed && ctdbfix_crc(fixed, -offset, &crc) && crc == ref_crc);
         ctdbfix_free(fixed);
-        fprintf(stderr, "shift %d npar %d: %zu words fixed\n", (int)shift,
-                npar, count);
+        fprintf(stderr, "shift %d npar %d: %zu words fixed\n", (int)shift, npar,
+                count);
         CHECK(count > 5000 && count <= ERRORS * 2);
     }
     free(fixes);
@@ -346,15 +344,18 @@ int main(int argc, char **argv)
     uint32_t crc = 0;
     CHECK(ctdbfix_crc(ref, 0, &crc) && crc == 377539636u);
 
-    check_syndromes(ref, 0,
+    check_syndromes(
+        ref, 0,
         "DP5e7sS+kHjtAEb/o599As2tA3puoW+wuWA5hT1cZxCBRs0bU7Ow3jyLb97/pW1Y"
         "jt6H3pph7zKa+hFsT6Wct1r7IciaQ8QUhvzxCof3sJEnJZERL/LnLGrfbjkmdw6w"
         "Z0PJjSD5cmwGKFvLpslT/OYwc5M3fbmmFmVDJWRvQdE=");
-    check_syndromes(ref, 48,
+    check_syndromes(
+        ref, 48,
         "x5gK5qlKM0HjrEEWOVHQX5VRqD0FtDWGqO/JP2ArcdR0yxE04pdR6B06J3iXbKv9"
         "CghrqvNiq+AlMAVWr/pm7bp5s3s+v5Bo3oYpQymmtd0FDKaZ4GQhi9yDu0Vm22j0"
         "Cllf5fLPFixhRMCBN/3S3t8IeHtVfmo5Vw0icN7OTHo=");
-    check_syndromes(ref, -48,
+    check_syndromes(
+        ref, -48,
         "wDLTEG5XPVhGlH8fuucGl8St2G/jGLyN3dByVGzOWeZ0CzI1M9jJq4DLj8A3XsMh"
         "8u80yvCq36SHXU+iO5cpVcfyiu08pqO1PjPUynqQa/aOcjbFhwjaEZePD42rQCBV"
         "dhViBeBEYzMhCTKroorw/Tt0AFC+NlRCMOsUmzSlsRU=");
