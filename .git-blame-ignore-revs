@@ -1,0 +1,6 @@
+# Layout-only commits, for git blame --ignore-revs-file (GitHub's blame
+# reads this file itself).
+# Format the C and C++ sources with clang-format
+a8397f67dd8c9806db156825bb5c71ea6a042f45
+# make_vocab.py: write vocab_data.h as clang-format lays it out
+aa7042d6cf3431dd9a6a2ed21947d39ba1a51cc0

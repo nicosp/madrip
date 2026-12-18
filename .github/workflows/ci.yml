@@ -199,7 +199,7 @@ jobs:
           meson compile -C build api-docs || { cat build/docs/api/warnings.txt; exit 1; }
 
   # Pull requests: the lines they change are formatted as .clang-format
-  # says (the rest of the code is left as it was written).
+  # says.
   format:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest

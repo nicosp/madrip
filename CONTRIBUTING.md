@@ -92,9 +92,10 @@ The tests follow a few rules, and new tests must too:
   with GCC, Clang and MSVC, and without a warning on any of them.
 - **Layout:** as `.editorconfig` and `.clang-format` say: four spaces, no
   tabs, and C within 80 columns. `git clang-format` formats the lines you
-  changed, and CI checks them on pull requests. The code written before
-  `.clang-format` was added is not reformatted, so don't reformat the
-  lines around a change.
+  changed, and CI checks them on pull requests. The whole tree was
+  formatted once, in one commit that `.git-blame-ignore-revs` lists:
+  `git config blame.ignoreRevsFile .git-blame-ignore-revs` makes
+  `git blame` look past it.
 - **Every source file** starts with its license:
 
   ```c
