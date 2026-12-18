@@ -202,10 +202,11 @@ MADRIP_APP_API const madrip_tags *
 madrip_settings_tags(const madrip_settings *settings);
 
 /**
- * Fill the first @p size bytes of @p options from the settings, and its
- * size with @p size: what madrip_settings_rip_options() calls, with the
- * size the caller's header gives.  MADRIP_ERR_INVALID_ARGUMENT for a
- * size smaller than the first version's.
+ * Fill @p options, @p size bytes of it, from the settings, and its size
+ * with @p size: what madrip_settings_rip_options() calls, with the size
+ * the caller's header gives.  Fields newer than this libmadrip-app take
+ * libmadrip's defaults (madrip_rip_options_init_sized()).
+ * MADRIP_ERR_INVALID_ARGUMENT for a size smaller than the first version's.
  */
 MADRIP_APP_API madrip_status madrip_settings_rip_options_sized(
     const madrip_settings *settings, madrip_rip_options *options, size_t size,

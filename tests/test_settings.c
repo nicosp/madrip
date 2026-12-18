@@ -167,6 +167,21 @@ int main(void)
               ro.verify[1] == MADRIP_VERIFY_ACCURATERIP);
         CHECK(ro.speed == 8 && ro.paranoia_speed == MADRIP_SPEED_MAX);
         CHECK(ro.device && strstr(ro.device, "/disc.cue"));
+        /* A caller built with a newer header: what this build does not
+         * know of its struct is the running libmadrip's defaults, zero
+         * here, not what was there. */
+        union {
+            madrip_rip_options o;
+            unsigned char bytes[sizeof(madrip_rip_options) + 64];
+        } big;
+        memset(&big, 0xa5, sizeof big);
+        CHECK_OK(madrip_settings_rip_options_sized(s, &big.o, sizeof big, &err),
+                 err);
+        CHECK(big.o.size == sizeof big && big.o.speed == 8);
+        bool zero = true;
+        for (size_t i = sizeof(madrip_rip_options); i < sizeof big; i++)
+            zero = zero && big.bytes[i] == 0;
+        CHECK(zero);
     }
     /* Paths: "~/" expanded, for as long as the settings last. */
     const char *path = NULL, *again = NULL;

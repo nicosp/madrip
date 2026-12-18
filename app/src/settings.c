@@ -759,7 +759,11 @@ madrip_status madrip_settings_rip_options_sized(const madrip_settings *s,
     madrip_status st = rip_options(s, &full, err);
     if (st != MADRIP_OK)
         return st;
-    /* What fits of them, and the caller's size. */
+    /* A caller's struct larger than ours: what this build does not know
+     * of it takes the running libmadrip's defaults; then what fits of
+     * ours over them, and the caller's size. */
+    if (size > sizeof(full))
+        madrip_rip_options_init_sized(o, size);
     full.size = size;
     memcpy(o, &full, size < sizeof(full) ? size : sizeof(full));
     app_clear_error(err);
