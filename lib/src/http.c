@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "bytes.h"
 #include "compat.h"
 #include "http.h"
 
@@ -143,8 +144,7 @@ void madrip_http_free(madrip_http *http)
 #define MAX_BODY (32u << 20)
 
 struct body {
-    char *data;
-    size_t size, capacity;
+    madrip_bytes bytes; /* NUL-terminated once the transfer is done */
     bool too_big;
 };
 
@@ -152,24 +152,12 @@ static size_t write_cb(char *ptr, size_t size, size_t n, void *opaque)
 {
     struct body *b = opaque;
     size_t bytes = size * n;
-    if (b->size + bytes + 1 > MAX_BODY) {
+    if (b->bytes.len + bytes + 1 > MAX_BODY) {
         b->too_big = true;
         return 0;
     }
-    if (b->size + bytes + 1 > b->capacity) {
-        size_t cap = b->capacity ? b->capacity : 16384;
-        while (cap < b->size + bytes + 1)
-            cap *= 2;
-        char *d = realloc(b->data, cap);
-        if (!d)
-            return 0;
-        b->data = d;
-        b->capacity = cap;
-    }
-    memcpy(b->data + b->size, ptr, bytes);
-    b->size += bytes;
-    b->data[b->size] = '\0';
-    return bytes;
+    madrip_bytes_put(&b->bytes, ptr, bytes);
+    return b->bytes.failed ? 0 : bytes;
 }
 
 struct cancel {
@@ -253,23 +241,26 @@ madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
         st = madrip_set_error(err, MADRIP_ERR_NETWORK,
                               "%s: the answer is over %u MiB", url,
                               MAX_BODY >> 20);
+    } else if (body.bytes.failed) {
+        st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     } else if (rc != CURLE_OK) {
         st = madrip_set_error(err, MADRIP_ERR_NETWORK, "%s: %s", url,
                               errbuf[0] ? errbuf : curl_easy_strerror(rc));
     } else {
         curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &response->status);
-        if (!body.data && !(body.data = calloc(1, 1)))
+        madrip_bytes_put(&body.bytes, "", 1);
+        if (body.bytes.failed)
             st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     }
 
     if (st == MADRIP_OK) {
-        response->body = body.data;
-        response->size = body.size;
+        response->body = (char *)body.bytes.data;
+        response->size = body.bytes.len - 1; /* the NUL left out */
         madrip_log(ctx, MADRIP_LOG_DEBUG, "%ld, %lu bytes", response->status,
-                   (unsigned long)body.size);
+                   (unsigned long)response->size);
         madrip_clear_error(err);
     } else {
-        free(body.data);
+        free(body.bytes.data);
     }
     curl_slist_free_all(headers);
     curl_easy_cleanup(curl);

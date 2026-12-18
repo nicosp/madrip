@@ -22,6 +22,7 @@
 
 #include <opusenc.h>
 
+#include "bytes.h"
 #include "encoder.h"
 #include <madrip/core.h>
 #include <madrip/tags.h>
@@ -297,41 +298,15 @@ static void set_crc(unsigned char *page, size_t size)
     put32(page + 22, ogg_crc(page, size));
 }
 
-typedef struct bytes {
-    unsigned char *p;
-    size_t len, cap;
-    bool failed;
-} bytes;
-
-static void put(bytes *b, const void *p, size_t n)
-{
-    if (b->failed)
-        return;
-    if (b->len + n > b->cap) {
-        size_t cap = b->cap ? b->cap : 4096;
-        while (cap < b->len + n)
-            cap *= 2;
-        unsigned char *q = realloc(b->p, cap);
-        if (!q) {
-            b->failed = true;
-            return;
-        }
-        b->p = q;
-        b->cap = cap;
-    }
-    memcpy(b->p + b->len, p, n);
-    b->len += n;
-}
-
-static void put_le32(bytes *b, uint32_t v)
+static void put_le32(madrip_bytes *b, uint32_t v)
 {
     unsigned char q[4];
     put32(q, v);
-    put(b, q, 4);
+    madrip_bytes_put(b, q, 4);
 }
 
 struct packet_build {
-    bytes *b;
+    madrip_bytes *b;
     uint32_t count;
 };
 
@@ -342,9 +317,9 @@ static bool add_to_packet(void *opaque, const char *key, const char *value)
     if (kl + vl + 1 > 0xFFFFFFFFu)
         return false;
     put_le32(pb->b, (uint32_t)(kl + 1 + vl));
-    put(pb->b, key, kl);
-    put(pb->b, "=", 1);
-    put(pb->b, value, vl);
+    madrip_bytes_put(pb->b, key, kl);
+    madrip_bytes_put(pb->b, "=", 1);
+    madrip_bytes_put(pb->b, value, vl);
     pb->count++;
     return !pb->b->failed;
 }
@@ -352,14 +327,15 @@ static bool add_to_packet(void *opaque, const char *key, const char *value)
 /* A comment header: @old's vendor and pictures (cover art is not in the
  * tags), @tags' comments, then zeros to @size if it is more. */
 static bool build_comments(const unsigned char *old, size_t old_size,
-                           const madrip_tags *tags, size_t size, bytes *out)
+                           const madrip_tags *tags, size_t size,
+                           madrip_bytes *out)
 {
     if (old_size < 16 || memcmp(old, "OpusTags", 8) != 0)
         return false;
     uint32_t vendor = get32(old + 8);
     if (vendor > old_size - 16)
         return false;
-    put(out, old, 12 + vendor); /* the magic and the vendor */
+    madrip_bytes_put(out, old, 12 + vendor); /* the magic and the vendor */
     size_t count_at = out->len;
     put_le32(out, 0);
 
@@ -386,7 +362,7 @@ static bool build_comments(const unsigned char *old, size_t old_size,
             }
             if (is_picture) {
                 put_le32(out, len);
-                put(out, c, len);
+                madrip_bytes_put(out, c, len);
                 pb.count++;
             }
         }
@@ -394,17 +370,18 @@ static bool build_comments(const unsigned char *old, size_t old_size,
     }
     if (!each_comment(tags, add_to_packet, &pb) || out->failed)
         return false;
-    put32(out->p + count_at, pb.count);
+    put32(out->data + count_at, pb.count);
     static const unsigned char zeros[512] = {0};
     while (out->len < size && !out->failed)
-        put(out, zeros,
-            size - out->len < sizeof(zeros) ? size - out->len : sizeof(zeros));
+        madrip_bytes_put(out, zeros,
+                         size - out->len < sizeof(zeros) ? size - out->len
+                                                         : sizeof(zeros));
     return !out->failed;
 }
 
 /* Pages for a packet of @size bytes from @data, numbered from @seq. */
 static void paginate(const unsigned char *data, size_t size, uint32_t serial,
-                     uint32_t seq, bytes *out, uint32_t *pages)
+                     uint32_t seq, madrip_bytes *out, uint32_t *pages)
 {
     size_t segments = size / 255 + 1, done = 0;
     bool first = true;
@@ -432,10 +409,10 @@ static void paginate(const unsigned char *data, size_t size, uint32_t serial,
             body += lace;
         }
         size_t page_at = out->len;
-        put(out, header, 27 + here);
-        put(out, data + done, body);
+        madrip_bytes_put(out, header, 27 + here);
+        madrip_bytes_put(out, data + done, body);
         if (!out->failed)
-            set_crc(out->p + page_at, 27 + here + body);
+            set_crc(out->data + page_at, 27 + here + body);
         done += body;
         segments -= here;
         first = false;
@@ -449,20 +426,20 @@ static madrip_status read_file(const char *path, unsigned char **data,
     FILE *f = madrip_fopen(path, "rb");
     if (!f)
         return madrip_file_error(err, MADRIP_ERR_OPEN, path, "cannot open");
-    bytes b = {0};
+    madrip_bytes b = {0};
     unsigned char buf[65536];
     size_t n;
     while ((n = fread(buf, 1, sizeof(buf), f)) > 0)
-        put(&b, buf, n);
+        madrip_bytes_put(&b, buf, n);
     bool bad = ferror(f) != 0;
     fclose(f);
     if (bad || b.failed) {
-        free(b.p);
+        free(b.data);
         return madrip_set_error(
             err, bad ? MADRIP_ERR_READ : MADRIP_ERR_NO_MEMORY,
             bad ? "%s: cannot read" : "out of memory", path);
     }
-    *data = b.p;
+    *data = b.data;
     *size = b.len;
     return MADRIP_OK;
 }
@@ -512,11 +489,11 @@ static madrip_status opus_update_tags(const void *settings, const char *path,
     }
 
     /* As it fits: the same size, in place. */
-    bytes packet = {0};
+    madrip_bytes packet = {0};
     if (!build_comments(old, packet_size, tags, packet_size, &packet)) {
         free(d);
         free(old);
-        free(packet.p);
+        free(packet.data);
         return madrip_set_error(err, MADRIP_ERR_PARSE,
                                 "%s: its comment header cannot be read, or "
                                 "out of memory",
@@ -530,7 +507,7 @@ static madrip_status opus_update_tags(const void *settings, const char *path,
         for (size_t i = 0; i < count && st == MADRIP_OK; i++) {
             unsigned char *page = d + pages[i].at;
             size_t size = pages[i].header_size + pages[i].body_size;
-            memcpy(page + pages[i].header_size, packet.p + o,
+            memcpy(page + pages[i].header_size, packet.data + o,
                    pages[i].body_size);
             o += pages[i].body_size;
             set_crc(page, size);
@@ -543,45 +520,45 @@ static madrip_status opus_update_tags(const void *settings, const char *path,
             st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
         free(d);
         free(old);
-        free(packet.p);
+        free(packet.data);
         return st;
     }
 
     /* It does not: the header with fresh room on new pages, and every page
      * after numbered on from them. */
-    free(packet.p);
-    packet = (bytes){0};
+    free(packet.data);
+    packet = (madrip_bytes){0};
     if (!build_comments(old, packet_size, tags, 0, &packet)) {
         free(d);
         free(old);
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     }
     size_t room = packet.len + (size_t)cfg->padding;
-    free(packet.p);
-    packet = (bytes){0};
+    free(packet.data);
+    packet = (madrip_bytes){0};
     build_comments(old, packet_size, tags, room, &packet);
     free(old);
 
-    bytes file = {0};
-    put(&file, d, first.header_size + first.body_size);
+    madrip_bytes file = {0};
+    madrip_bytes_put(&file, d, first.header_size + first.body_size);
     uint32_t serial = get32(d + 14), made = 0;
-    paginate(packet.p, packet.len, serial, 1, &file, &made);
-    free(packet.p);
+    paginate(packet.data, packet.len, serial, 1, &file, &made);
+    free(packet.data);
     uint32_t shift = made - (uint32_t)count;
     for (ogg_page p; !file.failed && at < n && read_page(d, n, at, &p);
          at += p.header_size + p.body_size) {
         size_t page_at = file.len;
-        put(&file, d + at, p.header_size + p.body_size);
+        madrip_bytes_put(&file, d + at, p.header_size + p.body_size);
         if (file.failed)
             break;
-        unsigned char *q = file.p + page_at;
+        unsigned char *q = file.data + page_at;
         put32(q + 18, get32(q + 18) + shift);
         set_crc(q, p.header_size + p.body_size);
     }
     bool whole = at == n;
     free(d);
     if (file.failed || !whole) {
-        free(file.p);
+        free(file.data);
         return madrip_set_error(
             err, file.failed ? MADRIP_ERR_NO_MEMORY : MADRIP_ERR_PARSE,
             file.failed ? "out of memory" : "%s: a page is cut short", path);
@@ -590,7 +567,7 @@ static madrip_status opus_update_tags(const void *settings, const char *path,
     size_t pl = strlen(path);
     char *tmp = malloc(pl + 5);
     if (!tmp) {
-        free(file.p);
+        free(file.data);
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     }
     memcpy(tmp, path, pl);
@@ -598,7 +575,7 @@ static madrip_status opus_update_tags(const void *settings, const char *path,
     FILE *f = madrip_fopen(tmp, "wb");
     if (!f)
         st = madrip_file_error(err, MADRIP_ERR_WRITE, tmp, "cannot create");
-    else if (fwrite(file.p, 1, file.len, f) != file.len)
+    else if (fwrite(file.data, 1, file.len, f) != file.len)
         st = madrip_file_error(err, MADRIP_ERR_WRITE, tmp, "cannot write");
     if (f && fclose(f) != 0 && st == MADRIP_OK)
         st = madrip_file_error(err, MADRIP_ERR_WRITE, tmp, "cannot write");
@@ -608,7 +585,7 @@ static madrip_status opus_update_tags(const void *settings, const char *path,
     if (st != MADRIP_OK)
         madrip_remove(tmp);
     free(tmp);
-    free(file.p);
+    free(file.data);
     return st;
 }
 
