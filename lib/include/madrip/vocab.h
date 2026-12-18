@@ -1,5 +1,8 @@
-/* This file is part of madrip.
- * SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 #ifndef MADRIP_VOCAB_H
 #define MADRIP_VOCAB_H
 

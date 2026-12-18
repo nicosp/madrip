@@ -410,9 +410,10 @@ typedef struct madrip_rip_options {
      * formats' lines are let be.  NULL: the defaults. */
     const char *format_options;
     /** The directory the files go in, made if need be, with a directory
-     * per format when there are several and @p naming does not tell them
-     * apart (with %codec%); "-" is standard output, one format, and no
-     * cue sheet or log.  NULL: ".". */
+     * per format when there are several and @p naming's directories do
+     * not tell them apart (%codec% or %format% before its last '/'), each
+     * with its own cue sheet and log; "-" is standard output, one format,
+     * and no cue sheet or log.  NULL: ".". */
     const char *directory;
     /** The files' names (template.h); NULL: MADRIP_TEMPLATE_DEFAULT.
      * %codec% and %format% are the format's name, "FLAC". */

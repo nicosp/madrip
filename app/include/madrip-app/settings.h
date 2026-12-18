@@ -111,7 +111,8 @@ MADRIP_APP_API const char *madrip_settings_path(const madrip_settings *settings,
 
 /**
  * The section of @p drive's own settings, in @p section: "drive." and its
- * vendor and model, what a section's name may not hold made one '_':
+ * vendor and model, what is not a letter, digit or '-' made one '_'
+ * between words:
  * "drive.Optiarc_DVD_RW_AD-7740H".  [drive.MODEL] offset is the drive's
  * read offset, over AccurateRip's list; [drive.MODEL] max-read is the
  * most sectors it is asked for in one read.  madrip_settings_rip_options()

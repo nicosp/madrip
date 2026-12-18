@@ -168,7 +168,9 @@ MADRIP_APP_API madrip_status madrip_config_add(madrip_config *config,
 /* The schema                                                          */
 /* ------------------------------------------------------------------ */
 
-/** What a key's value is, and how it is checked. */
+/** What a key's value is, and how it is checked.  A later version may add
+ * types: a caller takes one it does not know as
+ * MADRIP_CONFIG_TYPE_STRING. */
 typedef enum madrip_config_type {
     MADRIP_CONFIG_TYPE_STRING,   /**< any text */
     /** A file or directory; "~/" at its start is the home directory

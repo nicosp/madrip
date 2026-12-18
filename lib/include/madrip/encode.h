@@ -113,7 +113,8 @@ MADRIP_API bool madrip_picture_probe(const unsigned char *data, size_t size,
  * Embed @p picture, as the front cover, in each file this output writes
  * from now on, and keep it when their tags are rewritten: FLAC (a
  * PICTURE block), Opus (METADATA_BLOCK_PICTURE), MP3 and WAV with
- * tags=true (APIC), ALAC (covr); PCM has none.  It is copied.  NULL
+ * tags=true (APIC), ALAC (covr), WavPack (its APEv2 tag's Cover Art
+ * (Front)); PCM has none.  It is copied.  NULL
  * embeds none.
  */
 MADRIP_API madrip_status madrip_output_set_picture(

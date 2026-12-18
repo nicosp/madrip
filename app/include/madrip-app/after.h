@@ -10,8 +10,9 @@
  * environment, never in the command's text, so that no tag can change
  * what the command does:
  *
- * - MADRIP_EXIT: 0, every track read exactly and none contradicted by a
- *   database; 3 otherwise (madrip rip's exit status);
+ * - MADRIP_EXIT: 0, every track read exactly, none contradicted by a
+ *   database and every data track read without errors
+ *   (madrip_rip_summary.ok); 3 otherwise (madrip rip's exit status);
  * - MADRIP_DIR: the directory of the rip's log (with several formats,
  *   the first's), MADRIP_LOG the log, MADRIP_CUE the cue sheet, if one
  *   was written;
