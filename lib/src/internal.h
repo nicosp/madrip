@@ -501,4 +501,19 @@ static inline bool tags_merge(madrip_tags *tags, const madrip_tags *src)
  * log shows it, as EAC, XLD, CUERipper and cyanrip do. */
 #define MADRIP_LEAD_IN_SECTORS 150
 
+/* Room for madrip_ctdb_toc()'s string, its NUL included. */
+#define MADRIP_CTDB_TOC_SIZE 1024
+
+/* The disc's TOC as the CTDB knows it: each track's start in sectors
+ * from the disc's (no 150 added), a data track's after a "-", then the
+ * lead-out, all separated by ":". */
+madrip_status madrip_ctdb_toc(const madrip_toc *toc, char *buf, size_t size,
+                              madrip_error *err);
+
+/* madrip_offset_lookup() in a DriveOffsets.bin file's contents: whether
+ * it lists the drive, and if so its offset and how many submitted it. */
+bool madrip_offset_find(const void *data, size_t size,
+                        const madrip_drive_info *info, int32_t *offset,
+                        uint32_t *submissions);
+
 #endif

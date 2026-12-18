@@ -39,17 +39,6 @@ extern "C" {
 /** The CTDB server, when NULL is passed for one. */
 #define MADRIP_CTDB_SERVER "http://db.cuetools.net"
 
-/** Room for madrip_ctdb_toc()'s string, its NUL included. */
-#define MADRIP_CTDB_TOC_SIZE 1024
-
-/**
- * The disc's TOC as the CTDB knows it: each track's start in sectors
- * from the disc's (no 150 added), a data track's after a "-", then the
- * lead-out, all separated by ":".
- */
-MADRIP_API madrip_status madrip_ctdb_toc(const madrip_toc *toc, char *buf,
-                                         size_t size, madrip_error *err);
-
 /**
  * The frames (of 588 a sector) the CTDB leaves out of the disc's
  * @p number th audio track (counting from 1, data tracks left out): 10

@@ -181,9 +181,14 @@ test_settings = executable('test_settings', 'test_settings.c',
   dependencies: madrip_app_internal)
 test('settings', test_settings, workdir: meson.current_build_dir())
 
+# With the library's objects, for the CTDB's TOC and the offset list's
+# parser, which are its own.
 test_accuraterip = executable('test_accuraterip', 'test_accuraterip.c',
-  override_options: strict_options,
-  dependencies: madrip_dep)
+  objects: libmadrip.extract_all_objects(recursive: true),
+  include_directories: [madrip_inc, include_directories('../lib/src')],
+  c_args: lib_args,
+  dependencies: deps,
+  override_options: strict_options)
 test('accuraterip', test_accuraterip, args: [image[0], image[1]])
 
 # What the library writes and reads of its own, not in its API (rip

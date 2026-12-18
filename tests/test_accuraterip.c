@@ -12,6 +12,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "internal.h"
+
 #include <madrip/madrip.h>
 
 static int failures;

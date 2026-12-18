@@ -122,11 +122,6 @@ madrip_offset_lookup(madrip_ctx *ctx, const madrip_drive_info *info,
                      const madrip_fetch_options *options, bool *found,
                      int32_t *offset, uint32_t *submissions, madrip_error *err);
 
-/** The same, in a DriveOffsets.bin file's contents. */
-MADRIP_API bool madrip_offset_find(const void *data, size_t size,
-                                   const madrip_drive_info *info,
-                                   int32_t *offset, uint32_t *submissions);
-
 /** A read offset madrip_offset_detect() found. */
 typedef struct madrip_offset_candidate {
     int32_t offset;          /**< in samples */

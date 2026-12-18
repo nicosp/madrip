@@ -35,6 +35,7 @@
 #include <string.h>
 
 #include "ctdb_private.h"
+#include "internal.h"
 #include "http.h"
 #include "provider.h"
 #include <madrip/core.h>
