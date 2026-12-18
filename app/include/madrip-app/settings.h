@@ -44,11 +44,11 @@ extern "C" {
 typedef struct madrip_settings madrip_settings;
 
 /** Where a setting's value came from. */
-typedef enum madrip_setting_source {
-    MADRIP_SETTING_DEFAULT,  /**< the schema's (or there is none) */
-    MADRIP_SETTING_FILE,     /**< the configuration file */
-    MADRIP_SETTING_OVERRIDE, /**< madrip_settings_options.overrides */
-} madrip_setting_source;
+typedef enum madrip_settings_source {
+    MADRIP_SETTINGS_SOURCE_DEFAULT,  /**< the schema's (or there is none) */
+    MADRIP_SETTINGS_SOURCE_FILE,     /**< the configuration file */
+    MADRIP_SETTINGS_SOURCE_OVERRIDE, /**< madrip_settings_options.overrides */
+} madrip_settings_source;
 
 /** What settings are made of: madrip_settings_new()'s. */
 typedef struct madrip_settings_options {
@@ -77,7 +77,7 @@ typedef struct madrip_settings_options {
     const madrip_tags *tags;
     /** What is unknown in the file, which is let be: NULL (the default)
      * to say nothing. */
-    madrip_config_warning_fn warn;
+    madrip_config_warning_cb warn;
     void *warn_data; /**< What @c warn is called with. */
 } madrip_settings_options;
 
@@ -105,7 +105,7 @@ madrip_settings_new(madrip_ctx *ctx, const madrip_settings_options *options,
 MADRIP_APP_API void madrip_settings_free(madrip_settings *settings);
 
 /** The file read, or NULL; @p place, if not NULL and there is one, says
- * where it was found (MADRIP_CONFIG_USER for one given by path). */
+ * where it was found (MADRIP_CONFIG_PLACE_GIVEN for one given by path). */
 MADRIP_APP_API const char *madrip_settings_path(const madrip_settings *settings,
                                                 madrip_config_place *place);
 
@@ -162,12 +162,14 @@ madrip_settings_file(const madrip_settings *settings);
 MADRIP_APP_API const char *madrip_settings_get(const madrip_settings *settings,
                                                const char *section,
                                                const char *key,
-                                               madrip_setting_source *source);
+                                               madrip_settings_source *source);
 
-/** The value as true or false; false where there is none. */
+/** The value as true or false in *@p value, as madrip_config_get_bool()
+ * gives it: false, *@p value as it was, where there is none or it is not
+ * one. */
 MADRIP_APP_API bool madrip_settings_get_bool(const madrip_settings *settings,
                                              const char *section,
-                                             const char *key);
+                                             const char *key, bool *value);
 
 /** The value as a whole number in *@p value, as madrip_config_get_int()
  * gives it: false, *@p value as it was, where there is none or it is a
@@ -179,7 +181,7 @@ MADRIP_APP_API bool madrip_settings_get_int(const madrip_settings *settings,
 /** A path's value, "~/" made the home directory, in *@p path; NULL
  * where there is none, an empty value ("device =") included.  Errors:
  * MADRIP_ERR_INVALID_ARGUMENT for a key that is not a path's in the
- * schema (MADRIP_CONFIG_PATH), MADRIP_ERR_UNSUPPORTED for "~/" without
+ * schema (MADRIP_CONFIG_TYPE_PATH), MADRIP_ERR_UNSUPPORTED for "~/" without
  * a home directory. */
 MADRIP_APP_API madrip_status
 madrip_settings_get_path(const madrip_settings *settings, const char *section,

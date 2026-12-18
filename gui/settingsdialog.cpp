@@ -502,9 +502,9 @@ QWidget *SettingsDialog::schemaTab(const QStringList &sections,
         QString fallback = k->fallback ? str(k->fallback) : tr("not set");
         QWidget *field;
 
-        if (k->type == MADRIP_CONFIG_LIST ||
-            k->type == MADRIP_CONFIG_PROVIDERS ||
-            k->type == MADRIP_CONFIG_FORMATS) {
+        if (k->type == MADRIP_CONFIG_TYPE_LIST ||
+            k->type == MADRIP_CONFIG_TYPE_PROVIDERS ||
+            k->type == MADRIP_CONFIG_TYPE_FORMATS) {
             /* A box to tick for each word: the words listed, checked, in
              * their order; the others after, not.  Where the order counts
              * (not the formats, all written at once), dragged, or moved
@@ -515,10 +515,10 @@ QWidget *SettingsDialog::schemaTab(const QStringList &sections,
             f.list->setObjectName(f.section + QLatin1Char('/') + f.key);
             QStringList words;
             QMap<QString, QPair<QString, QString>> shown; /* label, tip */
-            bool ordered = k->type != MADRIP_CONFIG_FORMATS;
-            f.none = k->type == MADRIP_CONFIG_FORMATS ? QString()
-                                                      : QStringLiteral("none");
-            if (k->type == MADRIP_CONFIG_PROVIDERS) {
+            bool ordered = k->type != MADRIP_CONFIG_TYPE_FORMATS;
+            f.none = k->type == MADRIP_CONFIG_TYPE_FORMATS ? QString()
+                                                           : QStringLiteral("none");
+            if (k->type == MADRIP_CONFIG_TYPE_PROVIDERS) {
                 for (size_t p = 0; madrip_provider_get(p); p++) {
                     const madrip_provider_info *info = madrip_provider_get(p);
                     if (!info->available)
@@ -528,7 +528,7 @@ QWidget *SettingsDialog::schemaTab(const QStringList &sections,
                     shown[str(info->name)] = {d.section(QLatin1Char(':'), 0, 0),
                                               d};
                 }
-            } else if (k->type == MADRIP_CONFIG_FORMATS) {
+            } else if (k->type == MADRIP_CONFIG_TYPE_FORMATS) {
                 for (size_t e = 0; madrip_encoder_get(e); e++) {
                     const madrip_encoder_info *info = madrip_encoder_get(e);
                     if (!info->available)
@@ -638,7 +638,7 @@ QWidget *SettingsDialog::schemaTab(const QStringList &sections,
             buttons->addStretch();
             h->addLayout(buttons);
             field = row;
-        } else if (k->type == MADRIP_CONFIG_BOOL) {
+        } else if (k->type == MADRIP_CONFIG_TYPE_BOOL) {
             /* Ticked as it is now: the file's, else the default. */
             f.fallback = k->fallback ? str(k->fallback) : QStringLiteral("false");
             f.check = new QCheckBox;
@@ -674,11 +674,11 @@ QWidget *SettingsDialog::schemaTab(const QStringList &sections,
                                              Qt::MatchFixedString);
             f.combo->setCurrentIndex(at < 0 ? 0 : at);
             field = f.combo;
-        } else if (k->type == MADRIP_CONFIG_INT && !k->values) {
+        } else if (k->type == MADRIP_CONFIG_TYPE_INT && !k->values) {
             f.fallback = k->fallback ? str(k->fallback) : QString();
             f.spin = numberBox(k->min, k->max, fallback, current);
             field = f.spin;
-        } else if (k->type == MADRIP_CONFIG_INT) {
+        } else if (k->type == MADRIP_CONFIG_TYPE_INT) {
             /* Its words (auto, max), or a number in its range. */
             f.fallback = k->fallback ? str(k->fallback) : QString();
             f.combo = new QComboBox;
@@ -713,7 +713,7 @@ QWidget *SettingsDialog::schemaTab(const QStringList &sections,
             h->addWidget(f.combo, 1);
             h->addWidget(f.spin);
             field = row;
-        } else if (k->type == MADRIP_CONFIG_CHOICE) {
+        } else if (k->type == MADRIP_CONFIG_TYPE_CHOICE) {
             f.combo = new QComboBox;
             f.combo->addItem(tr("Default (%1)").arg(word(fallback)), QString());
             for (const QString &w : str(k->values).split(QLatin1Char('|')))
@@ -723,7 +723,7 @@ QWidget *SettingsDialog::schemaTab(const QStringList &sections,
                          : f.combo->findData(current.toLower());
             f.combo->setCurrentIndex(at < 0 ? 0 : at);
             field = f.combo;
-        } else if (k->type == MADRIP_CONFIG_TEMPLATE) {
+        } else if (k->type == MADRIP_CONFIG_TYPE_TEMPLATE) {
             /* Templates run long: a few lines, wrapped; the line breaks
              * typed are left out. */
             f.fallback = k->fallback ? str(k->fallback) : QString();
@@ -745,7 +745,7 @@ QWidget *SettingsDialog::schemaTab(const QStringList &sections,
             f.line->setProperty("fallback", f.fallback);
             f.line->installEventFilter(this);
             field = f.line;
-            if (k->type == MADRIP_CONFIG_PATH) {
+            if (k->type == MADRIP_CONFIG_TYPE_PATH) {
                 auto *row = new QWidget;
                 auto *h = new QHBoxLayout(row);
                 h->setContentsMargins(0, 0, 0, 0);

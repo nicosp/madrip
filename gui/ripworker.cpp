@@ -544,10 +544,10 @@ void RipWorker::rip(const QVector<int> &tracks, const TagEdits &edits)
                         : QString::fromUtf8(madrip_settings_get(settings_.get(), "output", "after", nullptr));
     QStringList afterEnv;
     if (!after.trimmed().isEmpty()) {
-        if (char **env = madrip_after_environment(rip_)) {
+        if (char **env = madrip_app_after_environment(rip_, nullptr)) {
             for (char **v = env; *v; v++)
                 afterEnv << QString::fromUtf8(*v);
-            madrip_after_environment_free(env);
+            madrip_app_after_environment_free(env);
         }
     }
     /* A test leaves the session to rip, the options as they were. */

@@ -772,7 +772,7 @@ madrip_status madrip_config_save(const madrip_config *c, const char *path,
 /* What a drive's own section, [drive.MODEL], has besides [drive]'s
  * offset. */
 static const madrip_config_key drive_own[] = {
-    {"drive.MODEL", "max-read", MADRIP_CONFIG_INT, "default",
+    {"drive.MODEL", "max-read", MADRIP_CONFIG_TYPE_INT, "default",
      MADRIP_MIN_READ_SECTORS, MADRIP_MAX_READ_SECTORS, "default", NULL,
      "The sectors (2,352 bytes of audio each) the drive is asked for in "
      "one read, from 8 to 52; default reads 26 (61,152 bytes), under the "
@@ -781,160 +781,166 @@ static const madrip_config_key drive_own[] = {
 };
 
 static const madrip_config_key schema[] = {
-    {"drive", "device", MADRIP_CONFIG_PATH, NULL, 0, 0, NULL, "--device",
+    {"drive", "device", MADRIP_CONFIG_TYPE_PATH, NULL, 0, 0, NULL, "--device",
      "The drive or disc image (.cue, .bin, .toc, .nrg) to read; the "
      "system's default drive, as libcdio finds it, if empty or not set."},
-    {"drive", "offset", MADRIP_CONFIG_INT, "auto", -MADRIP_MAX_OFFSET,
+    {"drive", "offset", MADRIP_CONFIG_TYPE_INT, "auto", -MADRIP_MAX_OFFSET,
      MADRIP_MAX_OFFSET, "auto", "--offset",
      "The drive's read offset in samples; auto takes it from AccurateRip's "
      "list of drives, or finds it from the disc (0 for images)."},
-    {"drive", "paranoia", MADRIP_CONFIG_CHOICE, "off|overlap|full", 0, 0, NULL,
-     "--paranoia",
+    {"drive", "paranoia", MADRIP_CONFIG_TYPE_CHOICE, "off|overlap|full", 0, 0,
+     NULL, "--paranoia",
      "How hard to check what is read: full for drives and off for images "
      "if not set."},
-    {"drive", "retries", MADRIP_CONFIG_INT, NULL, 1, 1000, "20", "--retries",
-     "Retries of a sector that does not read back the same."},
-    {"drive", "speed", MADRIP_CONFIG_INT, "auto|max", 1, 99, "auto", "--speed",
+    {"drive", "retries", MADRIP_CONFIG_TYPE_INT, NULL, 1, 1000, "20",
+     "--retries", "Retries of a sector that does not read back the same."},
+    {"drive", "speed", MADRIP_CONFIG_TYPE_INT, "auto|max", 1, 99, "auto",
+     "--speed",
      "How fast the drive reads, in times a CD's speed: auto leaves it as "
      "it is.  Drives round to a speed of their own; the log says how fast "
      "each track went."},
-    {"drive", "paranoia-speed", MADRIP_CONFIG_INT, "same|max", 1, 99, "same",
-     "--paranoia-speed",
+    {"drive", "paranoia-speed", MADRIP_CONFIG_TYPE_INT, "same|max", 1, 99,
+     "same", "--paranoia-speed",
      "How fast paranoia reads (tracks no database knows, and the plain "
      "read's fallback): slower reads can recover sectors faster ones "
      "miss."},
-    {"drive", "plain-first", MADRIP_CONFIG_BOOL, NULL, 0, 0, "true",
+    {"drive", "plain-first", MADRIP_CONFIG_TYPE_BOOL, NULL, 0, 0, "true",
      "--plain-first, --no-plain-first",
      "Read a track AccurateRip or the CTDB knows without paranoia first, "
      "which is fast: their rips check it.  Only if they do not vouch for "
      "it is it read again (secure-read), after the disc's first pass.  "
      "With secure-read re-read every track is read plainly first, so "
      "this only matters with paranoia."},
-    {"drive", "secure-read", MADRIP_CONFIG_CHOICE, "paranoia|re-read", 0, 0,
-     "re-read", "--secure-read",
+    {"drive", "secure-read", MADRIP_CONFIG_TYPE_CHOICE, "paranoia|re-read", 0,
+     0, "re-read", "--secure-read",
      "How a track no database vouches for is read again, after the whole "
      "disc's first pass: with paranoia, or plainly again and compared "
      "sector by sector (re-read, EAC's Test & Copy), then only the sectors "
      "that differ, or that the drive's C2 pointers flag, read again until "
      "they agree; paranoia for those that never do.  Agreeing reads are "
      "consistent, not verified."},
-    {"drive", "passes", MADRIP_CONFIG_INT, "auto", 1, MADRIP_PASSES_MAX, "auto",
-     "--passes",
+    {"drive", "passes", MADRIP_CONFIG_TYPE_INT, "auto", 1, MADRIP_PASSES_MAX,
+     "auto", "--passes",
      "How many of a track's reads must give the same CRC32 (re-read: of "
      "each sector), the first pass's counted: auto is 1 for paranoia (its "
      "read kept) and 2 for re-read.  A read that differs means more reads, up "
      "to twice this "
      "many."},
 
-    {"output", "directory", MADRIP_CONFIG_PATH, NULL, 0, 0, NULL, "--output",
+    {"output", "directory", MADRIP_CONFIG_TYPE_PATH, NULL, 0, 0, NULL,
+     "--output",
      "Where the files go, with a directory per format when there are "
      "several; - is standard output.  None by default: madrip rip asks for "
      "it, the window asks where."},
-    {"output", "format", MADRIP_CONFIG_FORMATS, NULL, 0, 0, "flac", "--format",
+    {"output", "format", MADRIP_CONFIG_TYPE_FORMATS, NULL, 0, 0, "flac",
+     "--format",
      "The formats to write, all at once (flac when this build has it, else "
      "wav)."},
-    {"output", "naming", MADRIP_CONFIG_TEMPLATE, NULL, 0, 0,
+    {"output", "naming", MADRIP_CONFIG_TYPE_TEMPLATE, NULL, 0, 0,
      MADRIP_TEMPLATE_DEFAULT, "--naming",
      "The files' names, in foobar2000's title formatting, '/' between "
      "directories."},
-    {"output", "deemphasis", MADRIP_CONFIG_CHOICE, "auto|never|force", 0, 0,
-     "auto", "--deemphasis",
+    {"output", "deemphasis", MADRIP_CONFIG_TYPE_CHOICE, "auto|never|force", 0,
+     0, "auto", "--deemphasis",
      "Audio mastered with pre-emphasis: de-emphasised where the disc flags "
      "it (auto), so that it plays right; kept as read (never), the cue "
      "sheet's FLAGS PRE saying so; or every track (force), for discs not "
      "flagged."},
-    {"output", "data-tracks", MADRIP_CONFIG_CHOICE, "none|raw|iso|directory", 0,
-     0, "none", "--data-tracks",
+    {"output", "data-tracks", MADRIP_CONFIG_TYPE_CHOICE,
+     "none|raw|iso|directory", 0, 0, "none", "--data-tracks",
      "Data tracks (an Enhanced CD's, a mixed-mode disc's): not kept "
      "(none); every 2352-byte sector as on the disc (raw, a .bin); the "
      "file system, made to mount (iso, an .iso); or its files, copied "
      "into a directory (directory).  Beside the log."},
-    {"output", "single-file", MADRIP_CONFIG_BOOL, NULL, 0, 0, "false",
+    {"output", "single-file", MADRIP_CONFIG_TYPE_BOOL, NULL, 0, 0, "false",
      "--single-file, --no-single-file",
      "One file per format for the whole disc, named as the cue sheet and "
      "log beside it, instead of one per track."},
-    {"output", "overwrite", MADRIP_CONFIG_BOOL, NULL, 0, 0, "false",
+    {"output", "overwrite", MADRIP_CONFIG_TYPE_BOOL, NULL, 0, 0, "false",
      "--overwrite, --no-overwrite",
      "Write over a rip's files already there.  Otherwise a disc whose "
      "tracks' files, or whose log, are there already is not ripped, and "
      "the files are left as they were: two discs no database knows are "
      "named alike."},
-    {"output", "after", MADRIP_CONFIG_STRING, NULL, 0, 0, "", "--after",
+    {"output", "after", MADRIP_CONFIG_TYPE_STRING, NULL, 0, 0, "", "--after",
      "A command run after each rip, through the shell (sh, or cmd on "
      "Windows): what the rip made is in its environment, MADRIP_DIR, "
      "MADRIP_LOG, MADRIP_CUE, MADRIP_FILES, MADRIP_EXIT and more, never in "
      "the command's text.  None if empty."},
-    {"output", "resume", MADRIP_CONFIG_BOOL, NULL, 0, 0, "false",
+    {"output", "resume", MADRIP_CONFIG_TYPE_BOOL, NULL, 0, 0, "false",
      "--resume, --no-resume",
      "Go on with a rip that was stopped: a track whose files are there "
      "already is kept if one of them is lossless (FLAC, WAV, PCM) and "
      "AccurateRip or the CTDB vouches for its audio; the rest is ripped "
      "again, written over."},
-    {"output", "album-naming", MADRIP_CONFIG_TEMPLATE, NULL, 0, 0,
+    {"output", "album-naming", MADRIP_CONFIG_TYPE_TEMPLATE, NULL, 0, 0,
      MADRIP_TEMPLATE_ALBUM_DEFAULT, "--album-naming",
      "The cue sheet's and log's names, next to the first track."},
 
-    {"metadata", "providers", MADRIP_CONFIG_PROVIDERS, NULL, 0, 0,
+    {"metadata", "providers", MADRIP_CONFIG_TYPE_PROVIDERS, NULL, 0, 0,
      "musicbrainz,cdtext,ctdb", "--metadata",
      "Where to look the disc up, in order, or none."},
 
-    {"verify", "methods", MADRIP_CONFIG_LIST, "accuraterip|ctdb", 0, 0,
+    {"verify", "methods", MADRIP_CONFIG_TYPE_LIST, "accuraterip|ctdb", 0, 0,
      "accuraterip,ctdb", "--verify",
      "The databases to verify each track by, in order, until one vouches "
      "for it: AccurateRip and the CUETools database (CTDB); or none."},
-    {"verify", "repair", MADRIP_CONFIG_BOOL, NULL, 0, 0, "true", "--repair",
+    {"verify", "repair", MADRIP_CONFIG_TYPE_BOOL, NULL, 0, 0, "true",
+     "--repair",
      "When the CTDB contradicts tracks of a whole rip and has parity data "
      "for the disc, repair them from it as the rip ends, the files "
      "written over and the log rewritten.  Only lossless rips that are "
      "not de-emphasised."},
 
-    {"accuraterip", "server", MADRIP_CONFIG_STRING, NULL, 0, 0, NULL,
+    {"accuraterip", "server", MADRIP_CONFIG_TYPE_STRING, NULL, 0, 0, NULL,
      "--accuraterip-server",
      "Another AccurateRip server than the real one, as http://host:port."},
 
-    {"ctdb", "server", MADRIP_CONFIG_STRING, NULL, 0, 0, NULL, "--ctdb-server",
+    {"ctdb", "server", MADRIP_CONFIG_TYPE_STRING, NULL, 0, 0, NULL,
+     "--ctdb-server",
      "Another CTDB server than the real one, as http://host:port."},
 
-    {"cover", "enabled", MADRIP_CONFIG_BOOL, NULL, 0, 0, "true",
+    {"cover", "enabled", MADRIP_CONFIG_TYPE_BOOL, NULL, 0, 0, "true",
      "--cover-art, --no-cover-art",
      "Fetch the release's front cover from the Cover Art Archive."},
-    {"cover", "size", MADRIP_CONFIG_CHOICE, "250|500|1200|original", 0, 0,
+    {"cover", "size", MADRIP_CONFIG_TYPE_CHOICE, "250|500|1200|original", 0, 0,
      "500", "--cover-size",
      "How wide at most, in pixels, or as it was put there (original)."},
-    {"cover", "embed", MADRIP_CONFIG_BOOL, NULL, 0, 0, "true",
+    {"cover", "embed", MADRIP_CONFIG_TYPE_BOOL, NULL, 0, 0, "true",
      "--cover-embed, --no-cover-embed",
      "Embed it in each file that can have one (FLAC, Opus, MP3)."},
-    {"cover", "file", MADRIP_CONFIG_STRING, NULL, 0, 0, "cover", "--cover-file",
+    {"cover", "file", MADRIP_CONFIG_TYPE_STRING, NULL, 0, 0, "cover",
+     "--cover-file",
      "Save it beside the cue sheet and log as NAME.jpg or NAME.png; empty "
      "saves none."},
-    {"cover", "server", MADRIP_CONFIG_STRING, NULL, 0, 0, NULL,
+    {"cover", "server", MADRIP_CONFIG_TYPE_STRING, NULL, 0, 0, NULL,
      "--cover-art-server",
      "Another Cover Art Archive than the real one, as http://host:port."},
 
-    {"replaygain", "enabled", MADRIP_CONFIG_BOOL, NULL, 0, 0, "true",
+    {"replaygain", "enabled", MADRIP_CONFIG_TYPE_BOOL, NULL, 0, 0, "true",
      "--replaygain, --no-replaygain", "Measure and tag ReplayGain."},
-    {"replaygain", "peak", MADRIP_CONFIG_CHOICE, "true|sample", 0, 0, "true",
-     "--peak",
+    {"replaygain", "peak", MADRIP_CONFIG_TYPE_CHOICE, "true|sample", 0, 0,
+     "true", "--peak",
      "The ReplayGain peak to tag: the true peak or the sample "
      "peak."},
 
-    {"gui", "theme", MADRIP_CONFIG_CHOICE, "auto|light|dark", 0, 0, "auto",
+    {"gui", "theme", MADRIP_CONFIG_TYPE_CHOICE, "auto|light|dark", 0, 0, "auto",
      NULL,
      "The window's colours: the system's (auto, following it as it "
      "changes), light or dark."},
-    {"gui", "language", MADRIP_CONFIG_STRING, NULL, 0, 0, "auto", NULL,
+    {"gui", "language", MADRIP_CONFIG_TYPE_STRING, NULL, 0, 0, "auto", NULL,
      "The window's language: the system's (auto), or one such as en or el; "
      "English where there is no translation."},
-    {"gui", "notice-discs", MADRIP_CONFIG_LIST,
+    {"gui", "notice-discs", MADRIP_CONFIG_TYPE_LIST,
      "udev|kernel|diskarbitration|windows", 0, 0, NOTICE_DISCS, NULL,
      "How to notice discs put in and taken out, and drives plugged in, in "
      "order, the first that can be had used; or none.  Each system has "
      "its own: udev's events and the kernel's (Linux), DiskArbitration "
      "(macOS), Windows'."},
 
-    {"cli", "quiet", MADRIP_CONFIG_BOOL, NULL, 0, 0, "false",
+    {"cli", "quiet", MADRIP_CONFIG_TYPE_BOOL, NULL, 0, 0, "false",
      "--quiet, --no-quiet", "No progress."},
-    {"cli", "verbose", MADRIP_CONFIG_INT, NULL, 0, 2, "0", "--verbose",
+    {"cli", "verbose", MADRIP_CONFIG_TYPE_INT, NULL, 0, 2, "0", "--verbose",
      "More messages: 1, or 2 for debugging; each -v adds one."},
 };
 
@@ -1001,7 +1007,7 @@ static void list_words(const char *words, char *out, size_t size)
 }
 
 /* Each name of a comma-separated list: a format or a provider, once. */
-/* MADRIP_CONFIG_LIST: words of k->values, each once, or none. */
+/* MADRIP_CONFIG_TYPE_LIST: words of k->values, each once, or none. */
 static madrip_status check_word_list(const madrip_config_key *k,
                                      const char *value, madrip_error *err)
 {
@@ -1071,21 +1077,21 @@ static madrip_status check_schema_value(const madrip_config_key *k,
     char words[128];
     /* Empty, for all but text and paths (where it means none): not set,
      * the default. */
-    if (!value[0] && k->type != MADRIP_CONFIG_STRING &&
-        k->type != MADRIP_CONFIG_PATH)
+    if (!value[0] && k->type != MADRIP_CONFIG_TYPE_STRING &&
+        k->type != MADRIP_CONFIG_TYPE_PATH)
         return MADRIP_OK;
     switch (k->type) {
-    case MADRIP_CONFIG_STRING:
-    case MADRIP_CONFIG_PATH:
+    case MADRIP_CONFIG_TYPE_STRING:
+    case MADRIP_CONFIG_TYPE_PATH:
         return MADRIP_OK;
-    case MADRIP_CONFIG_BOOL: {
+    case MADRIP_CONFIG_TYPE_BOOL: {
         bool b;
         if (parse_bool(value, &b))
             return MADRIP_OK;
         return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                          "\"%s\" is not true or false", value);
     }
-    case MADRIP_CONFIG_INT: {
+    case MADRIP_CONFIG_TYPE_INT: {
         long n;
         if (one_of(value, k->values) ||
             app_parse_int(value, k->min, k->max, &n))
@@ -1101,13 +1107,13 @@ static madrip_status check_schema_value(const madrip_config_key *k,
                          "\"%s\" is not a number from %ld to %ld", value,
                          k->min, k->max);
     }
-    case MADRIP_CONFIG_CHOICE:
+    case MADRIP_CONFIG_TYPE_CHOICE:
         if (one_of(value, k->values))
             return MADRIP_OK;
         list_words(k->values, words, sizeof(words));
         return app_error(err, MADRIP_ERR_INVALID_ARGUMENT, "\"%s\" is not %s",
                          value, words);
-    case MADRIP_CONFIG_TEMPLATE: {
+    case MADRIP_CONFIG_TYPE_TEMPLATE: {
         madrip_error e;
         madrip_template *t = madrip_template_parse(value, &e);
         if (!t)
@@ -1115,11 +1121,11 @@ static madrip_status check_schema_value(const madrip_config_key *k,
         madrip_template_free(t);
         return MADRIP_OK;
     }
-    case MADRIP_CONFIG_FORMATS:
+    case MADRIP_CONFIG_TYPE_FORMATS:
         return check_list(value, true, err);
-    case MADRIP_CONFIG_PROVIDERS:
+    case MADRIP_CONFIG_TYPE_PROVIDERS:
         return check_list(value, false, err);
-    case MADRIP_CONFIG_LIST:
+    case MADRIP_CONFIG_TYPE_LIST:
         return check_word_list(k, value, err);
     }
     return MADRIP_OK;
@@ -1206,10 +1212,10 @@ madrip_status madrip_config_check_value(madrip_ctx *ctx, const char *section,
     return st;
 }
 
-static void warnf(madrip_config_warning_fn warn, void *opaque, const char *fmt,
+static void warnf(madrip_config_warning_cb warn, void *opaque, const char *fmt,
                   ...) APP_PRINTF(3, 4);
 
-static void warnf(madrip_config_warning_fn warn, void *opaque, const char *fmt,
+static void warnf(madrip_config_warning_cb warn, void *opaque, const char *fmt,
                   ...)
 {
     if (!warn)
@@ -1223,7 +1229,7 @@ static void warnf(madrip_config_warning_fn warn, void *opaque, const char *fmt,
 }
 
 madrip_status madrip_config_validate(const madrip_config *c, madrip_ctx *ctx,
-                                     madrip_config_warning_fn warn,
+                                     madrip_config_warning_cb warn,
                                      void *warn_data, madrip_error *err)
 {
     if (!c)
@@ -1417,16 +1423,17 @@ static void list_places(const char *program_dir, struct places *p)
 {
     memset(p, 0, sizeof(*p));
     if (program_dir)
-        add_place(p, join(program_dir, "/madrip.conf"), MADRIP_CONFIG_PROGRAM);
+        add_place(p, join(program_dir, "/madrip.conf"),
+                  MADRIP_CONFIG_PLACE_PROGRAM);
 
     char *user = NULL;
     if (madrip_config_user_path(&user, NULL) == MADRIP_OK)
-        add_place(p, user, MADRIP_CONFIG_USER);
+        add_place(p, user, MADRIP_CONFIG_PLACE_USER);
 
 #if defined(_WIN32)
     char *data = env("PROGRAMDATA");
     if (data)
-        add_place(p, join(data, FILE_IN_DIR), MADRIP_CONFIG_SYSTEM);
+        add_place(p, join(data, FILE_IN_DIR), MADRIP_CONFIG_PLACE_SYSTEM);
     free(data);
 #else
     /* $XDG_CONFIG_DIRS, ':' between them; only absolute ones count.  On
@@ -1443,7 +1450,7 @@ static void list_places(const char *program_dir, struct places *p)
         if (n && d[0] == '/') {
             char *dir = copy_n(d, n);
             add_place(p, dir ? join(dir, FILE_IN_DIR) : NULL,
-                      MADRIP_CONFIG_SYSTEM);
+                      MADRIP_CONFIG_PLACE_SYSTEM);
             free(dir);
         }
         d += n + (d[n] == ':');
@@ -1451,7 +1458,8 @@ static void list_places(const char *program_dir, struct places *p)
     free(dirs);
 #endif
 #if defined(MADRIP_APP_SYSCONFDIR) && !defined(_WIN32)
-    add_place(p, copy(MADRIP_APP_SYSCONFDIR FILE_IN_DIR), MADRIP_CONFIG_SYSTEM);
+    add_place(p, copy(MADRIP_APP_SYSCONFDIR FILE_IN_DIR),
+              MADRIP_CONFIG_PLACE_SYSTEM);
 #endif
 }
 

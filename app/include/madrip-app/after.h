@@ -36,26 +36,30 @@ extern "C" {
 #endif
 
 /**
- * The variables of @p rip, which has run (its summary is had), as
- * "NAME=VALUE" strings, ending in NULL; madrip_after_environment_free()
- * frees them.  NULL when out of memory.
+ * The variables of @p rip, which has run, as "NAME=VALUE" strings, ending
+ * in NULL; madrip_app_after_environment_free() frees them.
+ * @return them, or NULL: why in @p err (no rip, or out of memory).
  */
-MADRIP_APP_API char **madrip_after_environment(const madrip_rip *rip);
+MADRIP_APP_API char **madrip_app_after_environment(const madrip_rip *rip,
+                                                   madrip_error *err);
 
-/** Free what madrip_after_environment() gave; NULL does nothing. */
-MADRIP_APP_API void madrip_after_environment_free(char **environment);
+/** Free what madrip_app_after_environment() gave; NULL does nothing. */
+MADRIP_APP_API void madrip_app_after_environment_free(char **environment);
 
 /**
  * Run @p command through the system's shell (sh -c, or cmd /c on
  * Windows), with this process's environment and @p environment's
  * variables over it, its standard input, output and error this
- * process's; wait for it to end.
- * @return its exit status (128 and the signal's number, if one ended
- *   it), or -1 if it could not be run: why in @p err.
+ * process's; wait for it to end.  Its exit status, if @p exit_status is
+ * not NULL, in *@p exit_status: 128 and the signal's number if one ended
+ * it; -1 if it could not be run.
+ * @return MADRIP_OK if it ran, whatever its exit status; else why it
+ *   could not, in @p err too.
  */
-MADRIP_APP_API int madrip_after_run(const char *command,
-                                    char *const *environment,
-                                    madrip_error *err);
+MADRIP_APP_API madrip_status madrip_app_after_run(const char *command,
+                                                  char *const *environment,
+                                                  int *exit_status,
+                                                  madrip_error *err);
 
 #ifdef __cplusplus
 }

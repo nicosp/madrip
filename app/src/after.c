@@ -86,11 +86,13 @@ static char *dir_of(const char *path)
     return d;
 }
 
-char **madrip_after_environment(const madrip_rip *rip)
+char **madrip_app_after_environment(const madrip_rip *rip, madrip_error *err)
 {
     const madrip_rip_summary *sum = madrip_rip_summary_get(rip);
-    if (!sum)
+    if (!sum) {
+        app_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no rip");
         return NULL;
+    }
     struct env e = {NULL, 0, 0, false};
     env_int(&e, "MADRIP_EXIT", sum->ok ? 0 : 3);
 
@@ -155,13 +157,15 @@ char **madrip_after_environment(const madrip_rip *rip)
     env_add(&e, "MADRIP_DEVICE", drive ? madrip_drive_device(drive) : "");
 
     if (e.failed) {
-        madrip_after_environment_free(e.v);
+        madrip_app_after_environment_free(e.v);
+        app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
         return NULL;
     }
+    app_clear_error(err);
     return e.v;
 }
 
-void madrip_after_environment_free(char **environment)
+void madrip_app_after_environment_free(char **environment)
 {
     for (size_t i = 0; environment && environment[i]; i++)
         free(environment[i]);
@@ -204,12 +208,14 @@ static bool overridden_wide(const wchar_t *entry, char *const *over)
     return r;
 }
 
-int madrip_after_run(const char *command, char *const *environment,
-                     madrip_error *err)
+madrip_status madrip_app_after_run(const char *command,
+                                   char *const *environment, int *exit_status,
+                                   madrip_error *err)
 {
+    if (exit_status)
+        *exit_status = -1;
     if (!command || !*command) {
-        app_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no command");
-        return -1;
+        return app_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no command");
     }
     /* The environment block: the process's (as Windows has it, whatever
      * the C runtime has made of it), less what @environment sets, then
@@ -272,8 +278,7 @@ int madrip_after_run(const char *command, char *const *environment,
     if (!block || !line) {
         free(block);
         free(line);
-        app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
-        return -1;
+        return app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     }
 
     STARTUPINFOW si;
@@ -287,28 +292,31 @@ int madrip_after_run(const char *command, char *const *environment,
     free(block);
     free(line);
     if (!started) {
-        app_error(err, MADRIP_ERR_UNSUPPORTED,
-                  "cannot run \"%s\": Windows error %lu", command,
-                  (unsigned long)error);
-        return -1;
+        return app_error(err, MADRIP_ERR_UNSUPPORTED,
+                         "cannot run \"%s\": Windows error %lu", command,
+                         (unsigned long)error);
     }
     WaitForSingleObject(pi.hProcess, INFINITE);
     DWORD code = 0;
     GetExitCodeProcess(pi.hProcess, &code);
     CloseHandle(pi.hProcess);
     CloseHandle(pi.hThread);
+    if (exit_status)
+        *exit_status = (int)code;
     app_clear_error(err);
-    return (int)code;
+    return MADRIP_OK;
 }
 
 #else
 
-int madrip_after_run(const char *command, char *const *environment,
-                     madrip_error *err)
+madrip_status madrip_app_after_run(const char *command,
+                                   char *const *environment, int *exit_status,
+                                   madrip_error *err)
 {
+    if (exit_status)
+        *exit_status = -1;
     if (!command || !*command) {
-        app_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no command");
-        return -1;
+        return app_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no command");
     }
     size_t have = 0, add = 0;
     while (environ && environ[have])
@@ -317,8 +325,7 @@ int madrip_after_run(const char *command, char *const *environment,
         add++;
     char **env = calloc(have + add + 1, sizeof(*env));
     if (!env) {
-        app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
-        return -1;
+        return app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     }
     size_t n = 0;
     for (size_t i = 0; i < have; i++)
@@ -336,21 +343,23 @@ int madrip_after_run(const char *command, char *const *environment,
     free(line);
     free(env);
     if (rc != 0) {
-        app_error(err, app_errno_status(rc, MADRIP_ERR_UNSUPPORTED),
-                  "cannot run \"%s\": %s", command, APP_STRERROR(rc));
-        return -1;
+        return app_error(err, app_errno_status(rc, MADRIP_ERR_UNSUPPORTED),
+                         "cannot run \"%s\": %s", command, APP_STRERROR(rc));
     }
     int status;
     while (waitpid(pid, &status, 0) < 0)
         if (errno != EINTR) {
-            app_error(err, MADRIP_ERR_UNSUPPORTED, "\"%s\": %s", command,
-                      APP_STRERROR(errno));
-            return -1;
+            return app_error(err, MADRIP_ERR_UNSUPPORTED, "\"%s\": %s", command,
+                             APP_STRERROR(errno));
         }
+    if (!WIFEXITED(status) && !WIFSIGNALED(status))
+        return app_error(err, MADRIP_ERR_UNSUPPORTED, "\"%s\" did not end",
+                         command);
+    if (exit_status)
+        *exit_status =
+            WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
     app_clear_error(err);
-    if (WIFEXITED(status))
-        return WEXITSTATUS(status);
-    return WIFSIGNALED(status) ? 128 + WTERMSIG(status) : -1;
+    return MADRIP_OK;
 }
 
 #endif

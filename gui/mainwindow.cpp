@@ -62,6 +62,15 @@
 
 namespace {
 
+/* [output] single-file: one file for the whole disc. */
+bool singleFile(const madrip_settings *settings)
+{
+    bool single = false;
+    return madrip_settings_get_bool(settings, "output", "single-file",
+                                    &single) &&
+           single;
+}
+
 enum Column { Rip,
               Play,
               Number,
@@ -916,10 +925,10 @@ QString MainWindow::windowStatePath() const
         return QString();
     /* Beside the settings read (next to the program, or the user's), or
      * where the user's would be; not the system's. */
-    madrip_config_place place = MADRIP_CONFIG_USER;
+    madrip_config_place place = MADRIP_CONFIG_PLACE_USER;
     const char *path = madrip_settings_path(settings_.get(), &place);
     QString dir;
-    if (path && place != MADRIP_CONFIG_SYSTEM) {
+    if (path && place != MADRIP_CONFIG_PLACE_SYSTEM) {
         dir = QFileInfo(QString::fromUtf8(path)).absolutePath();
     } else {
         char *user = nullptr;
@@ -1766,7 +1775,7 @@ bool MainWindow::startRip(bool test)
     if (!test && !askRipDirectory())
         return false;
     /* One file holds the whole disc: every track goes in it. */
-    if (madrip_settings_get_bool(settings_.get(), "output", "single-file")) {
+    if (singleFile(settings_.get())) {
         bool all = true;
         for (int row = 0; row < table_->rowCount(); row++) {
             QTableWidgetItem *tick = table_->item(row, Rip);
@@ -1830,12 +1839,12 @@ void MainWindow::stop()
 
 bool MainWindow::settingsPaths(QString *read, QString *write)
 {
-    madrip_config_place place = MADRIP_CONFIG_USER;
+    madrip_config_place place = MADRIP_CONFIG_PLACE_USER;
     const char *found = madrip_settings_path(settings_.get(), &place);
     *read = found ? QString::fromUtf8(found) : configPath_;
     *write = *read;
     if (configPath_.isEmpty() &&
-        (read->isEmpty() || place == MADRIP_CONFIG_SYSTEM)) {
+        (read->isEmpty() || place == MADRIP_CONFIG_PLACE_SYSTEM)) {
         char *user = nullptr;
         madrip_error err;
         if (madrip_config_user_path(&user, &err) != MADRIP_OK) {
@@ -2133,7 +2142,7 @@ void MainWindow::onRipped(const QString &summary, bool exact)
     int hidden = rowOf(0);
     QTableWidgetItem *s = hidden >= 0 ? table_->item(hidden, Status) : nullptr;
     if (s && !s->data(Qt::UserRole).toBool())
-        s->setText(madrip_settings_get_bool(settings_.get(), "output", "single-file")
+        s->setText(singleFile(settings_.get())
                        ? tr("In the file, as track 1's pregap")
                        : tr("Silence: the cue sheet's PREGAP"));
     progress_->setValue(progress_->maximum());

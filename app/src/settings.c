@@ -22,7 +22,7 @@
 
 /* A path's value, "~/" expanded once, as the settings are made. */
 struct expanded {
-    const madrip_config_key *key; /* the schema's, MADRIP_CONFIG_PATH */
+    const madrip_config_key *key; /* the schema's, MADRIP_CONFIG_TYPE_PATH */
     char *value;                  /* NULL: none, or it could not be */
     madrip_error error;           /* why not, if it could not be */
 };
@@ -113,12 +113,12 @@ static bool expand_paths(madrip_settings *s)
 {
     size_t n = 0;
     for (size_t i = 0; madrip_config_schema_get(i); i++)
-        n += madrip_config_schema_get(i)->type == MADRIP_CONFIG_PATH;
+        n += madrip_config_schema_get(i)->type == MADRIP_CONFIG_TYPE_PATH;
     if (n && !(s->paths = calloc(n, sizeof(*s->paths))))
         return false;
     const madrip_config_key *k;
     for (size_t i = 0; (k = madrip_config_schema_get(i)) != NULL; i++) {
-        if (k->type != MADRIP_CONFIG_PATH)
+        if (k->type != MADRIP_CONFIG_TYPE_PATH)
             continue;
         struct expanded *e = &s->paths[s->path_count++];
         e->key = k;
@@ -156,11 +156,11 @@ static madrip_status check_overrides(madrip_ctx *ctx, const madrip_config *c,
 /* The configuration file @path, or the first madrip_config_find() finds,
  * read and checked into @s. */
 static madrip_status read_file(madrip_settings *s, const char *path,
-                               madrip_ctx *ctx, madrip_config_warning_fn warn,
+                               madrip_ctx *ctx, madrip_config_warning_cb warn,
                                void *warn_data, madrip_error *err)
 {
     madrip_status st;
-    s->place = MADRIP_CONFIG_USER;
+    s->place = path ? MADRIP_CONFIG_PLACE_GIVEN : MADRIP_CONFIG_PLACE_USER;
     if (path) {
         if (!(s->path = app_strdup(path)))
             return app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
@@ -261,8 +261,9 @@ madrip_settings *madrip_settings_save(const madrip_settings *s,
     }
     n->ctx = s->ctx;
     n->has_file = true;
-    n->place = s->place == MADRIP_CONFIG_SYSTEM ? MADRIP_CONFIG_USER : s->place;
-    if (s->path && s->place != MADRIP_CONFIG_SYSTEM) {
+    n->place = s->place == MADRIP_CONFIG_PLACE_SYSTEM ? MADRIP_CONFIG_PLACE_USER
+                                                      : s->place;
+    if (s->path && s->place != MADRIP_CONFIG_PLACE_SYSTEM) {
         if (!(n->path = app_strdup(s->path)))
             return out_of_memory(n, err);
     } else if (madrip_config_user_path(&n->path, err) != MADRIP_OK) {
@@ -308,26 +309,26 @@ const madrip_config *madrip_settings_file(const madrip_settings *s)
 }
 
 const char *madrip_settings_get(const madrip_settings *s, const char *section,
-                                const char *key, madrip_setting_source *source)
+                                const char *key, madrip_settings_source *source)
 {
     if (source)
-        *source = MADRIP_SETTING_DEFAULT;
+        *source = MADRIP_SETTINGS_SOURCE_DEFAULT;
     if (!s || !section || !key)
         return NULL;
     const madrip_config_key *k = madrip_config_schema_find(section, key);
     /* Empty, for all but text and paths (where it means none): not set. */
-    bool empty_is_unset =
-        k && k->type != MADRIP_CONFIG_STRING && k->type != MADRIP_CONFIG_PATH;
+    bool empty_is_unset = k && k->type != MADRIP_CONFIG_TYPE_STRING &&
+                          k->type != MADRIP_CONFIG_TYPE_PATH;
     const char *v = madrip_config_get(s->overrides, section, key);
     if (v && !(empty_is_unset && !v[0])) {
         if (source)
-            *source = MADRIP_SETTING_OVERRIDE;
+            *source = MADRIP_SETTINGS_SOURCE_OVERRIDE;
         return v;
     }
     if ((v = madrip_config_get(s->file, section, key)) &&
         !(empty_is_unset && !v[0])) {
         if (source)
-            *source = MADRIP_SETTING_FILE;
+            *source = MADRIP_SETTINGS_SOURCE_FILE;
         return v;
     }
     if (k && k == madrip_config_schema_find("output", "format")) {
@@ -339,17 +340,24 @@ const char *madrip_settings_get(const madrip_settings *s, const char *section,
 }
 
 bool madrip_settings_get_bool(const madrip_settings *s, const char *section,
-                              const char *key)
+                              const char *key, bool *value)
 {
     const char *v = madrip_settings_get(s, section, key, NULL);
     char low[8];
     size_t n = v ? strlen(v) : sizeof(low);
-    if (n >= sizeof(low))
+    if (!value || n >= sizeof(low))
         return false;
     for (size_t i = 0; i <= n; i++)
         low[i] = v[i] >= 'A' && v[i] <= 'Z' ? (char)(v[i] - 'A' + 'a') : v[i];
+    return app_parse_bool(low, value);
+}
+
+/* The value as true or false; false where there is none. */
+static bool setting_bool(const madrip_settings *s, const char *section,
+                         const char *key)
+{
     bool b = false;
-    return app_parse_bool(low, &b) && b;
+    return madrip_settings_get_bool(s, section, key, &b) && b;
 }
 
 bool madrip_settings_get_int(const madrip_settings *s, const char *section,
@@ -656,8 +664,8 @@ static madrip_status rip_options(const madrip_settings *s,
     long retries = 20;
     madrip_settings_get_int(s, "drive", "retries", &retries);
     o->max_retries = (int)retries;
-    o->plain_first = madrip_settings_get_bool(s, "drive", "plain-first");
-    o->repair = madrip_settings_get_bool(s, "verify", "repair");
+    o->plain_first = setting_bool(s, "drive", "plain-first");
+    o->repair = setting_bool(s, "verify", "repair");
     v = madrip_settings_get(s, "drive", "secure-read", NULL);
     o->secure_read = v && same_word(v, "paranoia") ? MADRIP_SECURE_PARANOIA
                                                    : MADRIP_SECURE_REREAD;
@@ -696,9 +704,9 @@ static madrip_status rip_options(const madrip_settings *s,
     o->drive_options = s->drive_options;
     o->naming = madrip_settings_get(s, "output", "naming", NULL);
     o->album_naming = madrip_settings_get(s, "output", "album-naming", NULL);
-    o->single_file = madrip_settings_get_bool(s, "output", "single-file");
-    o->overwrite = madrip_settings_get_bool(s, "output", "overwrite");
-    o->resume = madrip_settings_get_bool(s, "output", "resume");
+    o->single_file = setting_bool(s, "output", "single-file");
+    o->overwrite = setting_bool(s, "output", "overwrite");
+    o->resume = setting_bool(s, "output", "resume");
     v = madrip_settings_get(s, "output", "deemphasis", NULL);
     o->deemphasis = v && same_word(v, "never")   ? MADRIP_DEEMPHASIS_NEVER
                     : v && same_word(v, "force") ? MADRIP_DEEMPHASIS_FORCE
@@ -709,13 +717,13 @@ static madrip_status rip_options(const madrip_settings *s,
                      : v && same_word(v, "directory") ? MADRIP_DATA_DIRECTORY
                                                       : MADRIP_DATA_NONE;
     o->tags = s->tags;
-    o->replaygain = madrip_settings_get_bool(s, "replaygain", "enabled");
+    o->replaygain = setting_bool(s, "replaygain", "enabled");
     v = madrip_settings_get(s, "replaygain", "peak", NULL);
     o->true_peak = !v || !same_word(v, "sample");
 
-    madrip_setting_source source;
+    madrip_settings_source source;
     o->providers = madrip_settings_get(s, "metadata", "providers", &source);
-    o->skip_unbuilt_providers = source == MADRIP_SETTING_DEFAULT;
+    o->skip_unbuilt_providers = source == MADRIP_SETTINGS_SOURCE_DEFAULT;
     v = madrip_settings_get(s, "verify", "methods", NULL);
     char methods[64];
     size_t mi = 0;
@@ -732,12 +740,12 @@ static madrip_status rip_options(const madrip_settings *s,
     v = madrip_settings_get(s, "ctdb", "server", NULL);
     o->ctdb_server = v && *v ? v : NULL;
 
-    o->cover_art = madrip_settings_get_bool(s, "cover", "enabled");
+    o->cover_art = setting_bool(s, "cover", "enabled");
     v = madrip_settings_get(s, "cover", "size", NULL);
     o->cover_size = !v || same_word(v, "original")    ? 0
                     : app_parse_int(v, 250, 1200, &n) ? (int)n
                                                       : 500;
-    o->cover_embed = madrip_settings_get_bool(s, "cover", "embed");
+    o->cover_embed = setting_bool(s, "cover", "embed");
     o->cover_file = madrip_settings_get(s, "cover", "file", NULL);
     v = madrip_settings_get(s, "cover", "server", NULL);
     o->cover_art_server = v && *v ? v : NULL;

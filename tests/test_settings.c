@@ -104,13 +104,13 @@ int main(void)
         fprintf(stderr, "%s\n", err.message);
         return 1;
     }
-    madrip_setting_source src;
+    madrip_settings_source src;
 
     /* The defaults alone. */
     CHECK(madrip_settings_path(s, NULL) == NULL);
     CHECK(madrip_settings_file(s) == NULL);
     CHECK(is(madrip_settings_get(s, "drive", "retries", &src), "20"));
-    CHECK(src == MADRIP_SETTING_DEFAULT);
+    CHECK(src == MADRIP_SETTINGS_SOURCE_DEFAULT);
     CHECK(madrip_settings_get(s, "drive", "device", &src) == NULL);
     CHECK(madrip_settings_get(s, "drive", "nothing", NULL) == NULL);
     const madrip_encoder_info *flac = madrip_encoder_find("flac");
@@ -118,7 +118,10 @@ int main(void)
              flac && flac->available ? "flac" : "wav"));
     CHECK(is(madrip_settings_get(s, "verify", "methods", &src),
              MADRIP_VERIFY_DEFAULT));
-    CHECK(!madrip_settings_get_bool(s, "cli", "quiet"));
+    bool quiet = true;
+    CHECK(madrip_settings_get_bool(s, "cli", "quiet", &quiet) && !quiet);
+    bool unset = true;
+    CHECK(!madrip_settings_get_bool(s, "cli", "no-such-key", &unset) && unset);
     long n = -1;
     CHECK(!madrip_settings_get_int(s, "drive", "offset", &n) &&
           n == -1); /* auto */
@@ -155,10 +158,12 @@ int main(void)
     warnings = 0;
     CHECK_NEW(s, make(ctx, FILE_NAME, NULL, NULL, &err), err);
     CHECK(warnings == 1); /* [elsewhere] */
-    CHECK(is(madrip_settings_path(s, NULL), FILE_NAME));
+    madrip_config_place place = MADRIP_CONFIG_PLACE_USER;
+    CHECK(is(madrip_settings_path(s, &place), FILE_NAME) &&
+          place == MADRIP_CONFIG_PLACE_GIVEN);
     CHECK(madrip_settings_file(s) != NULL);
     CHECK(is(madrip_settings_get(s, "drive", "retries", &src), "5"));
-    CHECK(src == MADRIP_SETTING_FILE);
+    CHECK(src == MADRIP_SETTINGS_SOURCE_FILE);
     CHECK(madrip_settings_get_int(s, "drive", "retries", &n) && n == 5);
     {
         madrip_rip_options ro;
@@ -219,7 +224,7 @@ int main(void)
     madrip_tags_free(added);
     if (o) {
         CHECK(is(madrip_settings_get(o, "drive", "retries", &src), "7"));
-        CHECK(src == MADRIP_SETTING_OVERRIDE);
+        CHECK(src == MADRIP_SETTINGS_SOURCE_OVERRIDE);
         /* Empty is not set: the default drive. */
         CHECK_OK(madrip_settings_get_path(o, "drive", "device", &path, &err),
                  err);
@@ -277,9 +282,9 @@ int main(void)
                    "[gui]\nnotice-discs =\n[cover]\nfile =\n");
         madrip_settings *e = NULL;
         CHECK_NEW(e, make(ctx, FILE_NAME, NULL, NULL, &err), err);
-        madrip_setting_source source;
+        madrip_settings_source source;
         CHECK(is(madrip_settings_get(e, "drive", "retries", &source), "20") &&
-              source == MADRIP_SETTING_DEFAULT);
+              source == MADRIP_SETTINGS_SOURCE_DEFAULT);
         long r = 0;
         CHECK(madrip_settings_get_int(e, "drive", "retries", &r) && r == 20);
         CHECK(is(madrip_settings_get(e, "verify", "methods", NULL),
@@ -287,7 +292,7 @@ int main(void)
         CHECK(is(madrip_settings_get(e, "gui", "notice-discs", NULL),
                  madrip_config_schema_find("gui", "notice-discs")->fallback));
         CHECK(is(madrip_settings_get(e, "cover", "file", &source), "") &&
-              source == MADRIP_SETTING_FILE);
+              source == MADRIP_SETTINGS_SOURCE_FILE);
         madrip_settings_free(e);
     }
 

@@ -547,7 +547,7 @@ static void finds(const char *program_dir, const char *want,
 {
     madrip_error err;
     char *path = NULL;
-    madrip_config_place place = MADRIP_CONFIG_SYSTEM;
+    madrip_config_place place = MADRIP_CONFIG_PLACE_SYSTEM;
     CHECK_OK(madrip_config_find(program_dir, &path, &place, &err), err);
     if (!path || strcmp(path, want) != 0 || place != kind) {
         fprintf(stderr, "%s:%d: found %s (%d), not %s (%d)\n", __FILE__, line,
@@ -590,13 +590,13 @@ static void test_search(const char *program)
     madrip_config_place kinds[6];
     size_t n = 0;
     snprintf(want[n], sizeof(want[n]), "%s/madrip.conf", prog);
-    kinds[n++] = MADRIP_CONFIG_PROGRAM;
+    kinds[n++] = MADRIP_CONFIG_PLACE_PROGRAM;
     snprintf(want[n], sizeof(want[n]), "%s/madrip/madrip.conf", user);
-    kinds[n++] = MADRIP_CONFIG_USER;
+    kinds[n++] = MADRIP_CONFIG_PLACE_USER;
     for (size_t i = 0; i < system_count; i++) {
         snprintf(want[n], sizeof(want[n]), "%s/madrip/madrip.conf",
                  system_dirs[i]);
-        kinds[n++] = MADRIP_CONFIG_SYSTEM;
+        kinds[n++] = MADRIP_CONFIG_PLACE_SYSTEM;
     }
     for (size_t i = 0;; i++) {
         char *path = NULL;
@@ -615,7 +615,7 @@ static void test_search(const char *program)
                 failures++;
             }
         } else {
-            CHECK(place == MADRIP_CONFIG_SYSTEM);
+            CHECK(place == MADRIP_CONFIG_PLACE_SYSTEM);
             CHECK(strstr(path, "/madrip/madrip.conf") != NULL);
         }
         madrip_app_free(path);
@@ -631,14 +631,14 @@ static void test_search(const char *program)
     madrip_config_place place;
     CHECK_OK(madrip_config_find(prog, &none, &place, &err), err);
     /* Only the build's own SYSCONFDIR may already hold one. */
-    CHECK(!none || place == MADRIP_CONFIG_SYSTEM);
+    CHECK(!none || place == MADRIP_CONFIG_PLACE_SYSTEM);
     madrip_app_free(none);
     for (size_t i = n; i-- > 0;) {
         make_file(want[i]);
         finds(prog, want[i], kinds[i], __LINE__);
     }
     /* The program's directory is skipped when not given. */
-    finds(NULL, want[1], MADRIP_CONFIG_USER, __LINE__);
+    finds(NULL, want[1], MADRIP_CONFIG_PLACE_USER, __LINE__);
     for (size_t i = 0; i < n; i++)
         CHECK(remove(want[i]) == 0);
 #ifndef _WIN32

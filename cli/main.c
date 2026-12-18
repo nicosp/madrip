@@ -1549,19 +1549,20 @@ static void run_after(const struct options *o, const madrip_rip *rip)
 {
     if (!o->after || !*o->after)
         return;
-    char **env = madrip_after_environment(rip);
+    madrip_error err;
+    char **env = madrip_app_after_environment(rip, &err);
     if (!env) {
-        fprintf(stderr, "madrip: --after: out of memory\n");
+        fprintf(stderr, "madrip: --after: %s\n", err.message);
         return;
     }
     if (!o->quiet)
         fprintf(stderr, "madrip: running %s\n", o->after);
     fflush(stdout);
     fflush(stderr);
-    madrip_error err;
-    int status = madrip_after_run(o->after, env, &err);
-    madrip_after_environment_free(env);
-    if (status < 0)
+    int status;
+    madrip_status st = madrip_app_after_run(o->after, env, &status, &err);
+    madrip_app_after_environment_free(env);
+    if (st != MADRIP_OK)
         fprintf(stderr, "madrip: --after: %s\n", err.message);
     else if (status)
         fprintf(stderr, "madrip: %s exited with %d\n", o->after, status);
@@ -1956,6 +1957,14 @@ static char *copy_string(const char *s)
 /* Which configuration file to read: --config's, else the first there of
  * the one next to the program, the user's and the system's
  * (malloc'd; NULL if there is none). */
+/* A setting as true or false; false where there is none. */
+static bool setting_bool(const madrip_settings *s, const char *section,
+                         const char *key)
+{
+    bool b = false;
+    return madrip_settings_get_bool(s, section, key, &b) && b;
+}
+
 static char *config_to_read(const struct options *o, madrip_config_place *place,
                             bool *given)
 {
@@ -2137,7 +2146,7 @@ static int given_settings(struct options *o, madrip_config *overrides)
 static int read_settings(struct options *o)
 {
     const madrip_settings *st = o->rip_settings;
-    madrip_setting_source source;
+    madrip_settings_source source;
     char word[16];
     o->device = setting_path(o, "drive", "device");
     o->offset = madrip_settings_get(st, "drive", "offset", NULL);
@@ -2156,13 +2165,13 @@ static int read_settings(struct options *o)
     o->album_naming = madrip_settings_get(st, "output", "album-naming", NULL);
     o->after = madrip_settings_get(st, "output", "after", NULL);
     o->metadata = madrip_settings_get(st, "metadata", "providers", &source);
-    o->metadata_by_default = source == MADRIP_SETTING_DEFAULT;
+    o->metadata_by_default = source == MADRIP_SETTINGS_SOURCE_DEFAULT;
     o->accuraterip_server =
         madrip_settings_get(st, "accuraterip", "server", NULL);
-    o->replaygain = madrip_settings_get_bool(st, "replaygain", "enabled");
+    o->replaygain = setting_bool(st, "replaygain", "enabled");
     const char *peak = madrip_settings_get(st, "replaygain", "peak", NULL);
     o->true_peak = strcmp(lowered(peak, word, sizeof(word)), "sample") != 0;
-    o->quiet = madrip_settings_get_bool(st, "cli", "quiet");
+    o->quiet = setting_bool(st, "cli", "quiet");
     /* The file's, each -v adding one. */
     long v = 0;
     madrip_settings_get_int(st, "cli", "verbose", &v);
@@ -2271,10 +2280,10 @@ static int cmd_config(struct options *o, int argc, char **argv)
      * which is not the user's to change: then the user's, starting from
      * it.  With none, the user's, which saving makes. */
     bool given;
-    madrip_config_place place = MADRIP_CONFIG_USER;
+    madrip_config_place place = MADRIP_CONFIG_PLACE_USER;
     char *found = config_to_read(o, &place, &given);
     char *default_path = NULL;
-    if (!found || (!given && place == MADRIP_CONFIG_SYSTEM)) {
+    if (!found || (!given && place == MADRIP_CONFIG_PLACE_SYSTEM)) {
         if (madrip_config_user_path(&default_path, &err) != MADRIP_OK) {
             fprintf(stderr, "madrip: %s\n", err.message);
             free(found);
@@ -2283,11 +2292,12 @@ static int cmd_config(struct options *o, int argc, char **argv)
     }
     const char *read_path = found ? found : default_path;
     const char *path = default_path ? default_path : found;
-    const char *where = given                            ? "given"
-                        : !found                         ? "not there yet"
-                        : place == MADRIP_CONFIG_PROGRAM ? "next to madrip"
-                        : place == MADRIP_CONFIG_USER    ? "yours"
-                                                         : "the system's";
+    const char *where = given    ? "given"
+                        : !found ? "not there yet"
+                        : place == MADRIP_CONFIG_PLACE_PROGRAM
+                            ? "next to madrip"
+                        : place == MADRIP_CONFIG_PLACE_USER ? "yours"
+                                                            : "the system's";
 
     const char *verb = argc ? argv[0] : "list";
     int args = strcmp(verb, "get") == 0 || strcmp(verb, "unset") == 0 ? 1

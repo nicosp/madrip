@@ -184,25 +184,25 @@ MADRIP_APP_API madrip_status madrip_config_add(madrip_config *config,
 
 /** What a key's value is, and how it is checked. */
 typedef enum madrip_config_type {
-    MADRIP_CONFIG_STRING,   /**< any text */
+    MADRIP_CONFIG_TYPE_STRING,   /**< any text */
     /** A file or directory; "~/" at its start is the home directory
      * (madrip_config_expand_path()). */
-    MADRIP_CONFIG_PATH,
+    MADRIP_CONFIG_TYPE_PATH,
     /** true or false (yes/no, on/off and 1/0 are taken as well). */
-    MADRIP_CONFIG_BOOL,
+    MADRIP_CONFIG_TYPE_BOOL,
     /** A whole number from min to max, or one of the words in values. */
-    MADRIP_CONFIG_INT,
+    MADRIP_CONFIG_TYPE_INT,
     /** One of the words in values. */
-    MADRIP_CONFIG_CHOICE,
+    MADRIP_CONFIG_TYPE_CHOICE,
     /** A template, in foobar2000's title formatting (template.h). */
-    MADRIP_CONFIG_TEMPLATE,
+    MADRIP_CONFIG_TYPE_TEMPLATE,
     /** Output formats, comma-separated: flac,mp3. */
-    MADRIP_CONFIG_FORMATS,
+    MADRIP_CONFIG_TYPE_FORMATS,
     /** Metadata providers, comma-separated, or none. */
-    MADRIP_CONFIG_PROVIDERS,
+    MADRIP_CONFIG_TYPE_PROVIDERS,
     /** Some of the words in values, comma-separated, in an order that
      * matters, each once; or none. */
-    MADRIP_CONFIG_LIST,
+    MADRIP_CONFIG_TYPE_LIST,
 } madrip_config_type;
 
 /** A key of the schema. */
@@ -235,7 +235,7 @@ madrip_config_schema_find(const char *section, const char *key);
 /** A message about something the configuration holds that is not used:
  * an unknown key, section, format or provider (from a newer madrip,
  * perhaps), or one this build lacks. */
-typedef void (*madrip_config_warning_fn)(void *callback_data,
+typedef void (*madrip_config_warning_cb)(void *callback_data,
                                          const char *message);
 
 /**
@@ -258,7 +258,7 @@ MADRIP_APP_API madrip_status madrip_config_check_value(madrip_ctx *ctx,
  * @p warn_data, and is left as it is.
  */
 MADRIP_APP_API madrip_status madrip_config_validate(
-    const madrip_config *config, madrip_ctx *ctx, madrip_config_warning_fn warn,
+    const madrip_config *config, madrip_ctx *ctx, madrip_config_warning_cb warn,
     void *warn_data, madrip_error *err);
 
 /* ------------------------------------------------------------------ */
@@ -269,9 +269,12 @@ MADRIP_APP_API madrip_status madrip_config_validate(
 typedef enum madrip_config_place {
     /** madrip.conf in the program's own directory: an install that keeps
      * everything together (portable). */
-    MADRIP_CONFIG_PROGRAM,
-    MADRIP_CONFIG_USER,   /**< the user's own */
-    MADRIP_CONFIG_SYSTEM, /**< for every user of the system */
+    MADRIP_CONFIG_PLACE_PROGRAM,
+    MADRIP_CONFIG_PLACE_USER, /**< the user's own */
+    MADRIP_CONFIG_PLACE_SYSTEM, /**< for every user of the system */
+    /** Given by its path (madrip_settings_options.path): none of the
+     * places it is looked for in. */
+    MADRIP_CONFIG_PLACE_GIVEN,
 } madrip_config_place;
 
 /**
