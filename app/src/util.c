@@ -15,7 +15,7 @@
 
 #include "app_internal.h"
 #include <madrip/core.h>
-#include <madrip-app/config.h>
+#include <madrip-app/app.h>
 
 madrip_status app_error(madrip_error *err, madrip_status status,
                         const char *fmt, ...)

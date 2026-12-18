@@ -18,7 +18,7 @@
 #include "app_internal.h"
 
 #include <madrip/core.h>
-#include <madrip-app/config.h>
+#include <madrip-app/app.h>
 
 #if defined(_WIN32)
 /* windows.h, from app_internal.h */

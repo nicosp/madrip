@@ -47,19 +47,12 @@
 #include <stddef.h>
 
 #include <madrip/core.h>
+#include <madrip-app/app.h>
 #include <madrip-app/export.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-/**
- * Free memory a libmadrip-app call gave the caller to own (a path, a
- * report: its documentation says so); NULL does nothing.  Not free(),
- * nor madrip_free(): each library may have its own C runtime, as a
- * Windows DLL may.
- */
-MADRIP_APP_API void madrip_app_free(void *ptr);
 
 /** A configuration, as read from its file and changed since. */
 typedef struct madrip_config madrip_config;
@@ -309,14 +302,6 @@ MADRIP_APP_API madrip_status madrip_config_find(const char *program_dir,
  */
 MADRIP_APP_API madrip_status madrip_config_user_path(char **path,
                                                      madrip_error *err);
-
-/**
- * The directory of the running program's executable, links resolved
- * (madrip_app_free() frees it).  Errors: MADRIP_ERR_UNSUPPORTED where the
- * system does not say (OpenBSD, say).
- */
-MADRIP_APP_API madrip_status madrip_app_program_dir(char **dir,
-                                                    madrip_error *err);
 
 /** @p value with a "~/" at its start made the home directory
  * (madrip_app_free() frees it). */
