@@ -160,20 +160,56 @@ static size_t write_cb(char *ptr, size_t size, size_t n, void *opaque)
     return b->bytes.failed ? 0 : bytes;
 }
 
-struct cancel {
-    madrip_cancel_cb cb;
-    void *opaque;
-};
+/* How often a request polls its cancel callback, in milliseconds. */
+#define CANCEL_POLL_MS 100
 
-static int progress_cb(void *opaque, curl_off_t dltotal, curl_off_t dlnow,
-                       curl_off_t ultotal, curl_off_t ulnow)
+/* curl_easy_perform(), but polling @cancel every CANCEL_POLL_MS as it goes:
+ * through the name's lookup and the connection too, which libcurl's
+ * progress callback is not called in.  *cancelled is set if it was. */
+static CURLcode perform(CURL *curl, madrip_cancel_cb cancel, void *opaque,
+                        bool *cancelled)
 {
-    (void)dltotal;
-    (void)dlnow;
-    (void)ultotal;
-    (void)ulnow;
-    struct cancel *c = opaque;
-    return c->cb(c->opaque) ? 1 : 0;
+    *cancelled = false;
+    if (!cancel)
+        return curl_easy_perform(curl);
+    if (cancel(opaque)) {
+        *cancelled = true;
+        return CURLE_ABORTED_BY_CALLBACK;
+    }
+    CURLM *multi = curl_multi_init();
+    if (!multi)
+        return CURLE_OUT_OF_MEMORY;
+    if (curl_multi_add_handle(multi, curl) != CURLM_OK) {
+        curl_multi_cleanup(multi);
+        return CURLE_OUT_OF_MEMORY;
+    }
+    CURLcode rc = CURLE_OK;
+    for (;;) {
+        int running = 0;
+        CURLMcode mc = curl_multi_perform(multi, &running);
+        if (mc == CURLM_OK && running)
+            mc = curl_multi_poll(multi, NULL, 0, CANCEL_POLL_MS, NULL);
+        if (mc != CURLM_OK) {
+            rc = mc == CURLM_OUT_OF_MEMORY ? CURLE_OUT_OF_MEMORY
+                                           : CURLE_FAILED_INIT;
+            break;
+        }
+        if (!running) {
+            int left;
+            for (CURLMsg *m; (m = curl_multi_info_read(multi, &left));)
+                if (m->msg == CURLMSG_DONE && m->easy_handle == curl)
+                    rc = m->data.result;
+            break;
+        }
+        if (cancel(opaque)) {
+            *cancelled = true;
+            rc = CURLE_ABORTED_BY_CALLBACK;
+            break;
+        }
+    }
+    curl_multi_remove_handle(multi, curl);
+    curl_multi_cleanup(multi);
+    return rc;
 }
 
 madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
@@ -202,7 +238,6 @@ madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
     }
 
     struct body body = {0};
-    struct cancel c = {cancel, opaque};
     char errbuf[CURL_ERROR_SIZE] = "";
 
     curl_easy_setopt(curl, CURLOPT_URL, url);
@@ -226,16 +261,12 @@ madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
     if (headers)
         curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
-    if (cancel) {
-        curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, progress_cb);
-        curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &c);
-        curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
-    }
 
     madrip_log(ctx, MADRIP_LOG_DEBUG, "GET %s", url);
-    CURLcode rc = curl_easy_perform(curl);
+    bool cancelled;
+    CURLcode rc = perform(curl, cancel, opaque, &cancelled);
     madrip_status st = MADRIP_OK;
-    if (rc == CURLE_ABORTED_BY_CALLBACK) {
+    if (cancelled) {
         st = madrip_set_error(err, MADRIP_ERR_CANCELLED, "cancelled");
     } else if (body.too_big) {
         st = madrip_set_error(err, MADRIP_ERR_NETWORK,

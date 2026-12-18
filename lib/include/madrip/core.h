@@ -451,6 +451,12 @@ typedef void (*madrip_progress_cb)(void *callback_data, int64_t done,
  * libmadrip's that can stop an operation is one of these, and true always
  * means stop.  It runs on the thread making the call: it may read a flag
  * another thread sets.
+ *
+ * A network request polls it about every 100 ms from start to end: as the
+ * server's name is looked up and while it connects, not only once data
+ * flows.  Without it, a request gives up by itself on a server not
+ * connected to in 20 s, or one sending less than a byte a second for a
+ * minute (MADRIP_ERR_NETWORK).
  */
 typedef bool (*madrip_cancel_cb)(void *callback_data);
 

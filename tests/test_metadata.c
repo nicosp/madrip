@@ -8,9 +8,20 @@
  * skip the network part).
  */
 
+#define _POSIX_C_SOURCE 200809L /* clock_gettime */
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#ifdef __linux__
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <time.h>
+#include <unistd.h>
+#endif
 
 #include <madrip/madrip.h>
 
@@ -355,6 +366,74 @@ static void test_drive_offsets(const char *server)
                                &err) == MADRIP_ERR_INVALID_ARGUMENT);
 }
 
+#ifdef __linux__
+static double now_s(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
+}
+
+static double cancel_at;
+
+static bool cancel_later(void *opaque)
+{
+    (void)opaque;
+    return now_s() >= cancel_at;
+}
+
+/* Cancelled while it is still connecting, not 20 s later: to a socket
+ * whose queue of connections is full, so Linux drops what more come
+ * (their SYNs), never refusing them. */
+static void test_cancel_connecting(const madrip_toc *toc)
+{
+    int server = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in a;
+    memset(&a, 0, sizeof(a));
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    socklen_t len = sizeof(a);
+    int fill[4];
+    int filled = 0;
+    if (server < 0 || bind(server, (struct sockaddr *)&a, sizeof(a)) != 0 ||
+        listen(server, 0) != 0 ||
+        getsockname(server, (struct sockaddr *)&a, &len) != 0) {
+        fprintf(stderr, "test_cancel_connecting: no socket; skipped\n");
+        if (server >= 0)
+            close(server);
+        return;
+    }
+    /* What the queue holds, never accepted. */
+    for (; filled < 4; filled++) {
+        fill[filled] = socket(AF_INET, SOCK_STREAM, 0);
+        if (fill[filled] < 0)
+            break;
+        fcntl(fill[filled], F_SETFL, O_NONBLOCK);
+        connect(fill[filled], (struct sockaddr *)&a, sizeof(a));
+    }
+    char url[64];
+    snprintf(url, sizeof(url), "http://127.0.0.1:%u",
+             (unsigned)ntohs(a.sin_port));
+    madrip_fetch_options fo;
+    madrip_fetch_options_init(&fo);
+    fo.server = url;
+    fo.cancel = cancel_later;
+    madrip_error err;
+    double start = now_s();
+    cancel_at = start + 0.5;
+    madrip_accuraterip *ar = madrip_accuraterip_fetch(ctx, toc, &fo, &err);
+    double took = now_s() - start;
+    CHECK(!ar && err.status == MADRIP_ERR_CANCELLED);
+    CHECK(took < 3);
+    if (ar || err.status != MADRIP_ERR_CANCELLED || took >= 3)
+        fprintf(stderr, "  %.1f s: %s\n", took, err.message);
+    madrip_accuraterip_free(ar);
+    while (filled--)
+        close(fill[filled]);
+    close(server);
+}
+#endif
+
 static void test_musicbrainz(const madrip_toc *toc, const char *server)
 {
     madrip_error err;
@@ -607,6 +686,9 @@ int main(int argc, char **argv)
         test_ctdb_fetch(&toc, argv[3]);
         test_drive_offsets(argv[3]);
     }
+#ifdef __linux__
+    test_cancel_connecting(&toc);
+#endif
 
     /* A Latin-1 cue sheet gives the same text. */
     madrip_drive *latin1 = NULL;
