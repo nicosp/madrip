@@ -52,6 +52,24 @@ drives, the TOC and reading. See `lib/include/madrip/madrip.h`. In short:
   `lib/src/encoder.h`, and a metadata provider one implementing
   `lib/src/provider.h`.
 
+## Building a program against it
+
+`meson install` puts the headers under `include/madrip/` (and
+`include/madrip-app/`), the shared libraries in the library directory and
+a pkg-config file for each, `madrip.pc` and `madrip-app.pc`:
+
+```sh
+cc -o myripper myripper.c $(pkg-config --cflags --libs madrip)
+```
+
+A Meson project takes `dependency('madrip')` (or `'madrip-app'`), which
+is also how it builds madrip as a subproject. A static build's
+pkg-config file and Meson dependency define `MADRIP_STATIC` for the
+caller (see `madrip/export.h`). The installed libraries and programs
+carry no run path: they are found in the library directory, as any
+system library is. Use the installed files, not those in a build
+directory, whose run paths point into the build tree.
+
 ## libmadrip-app
 
 What madrip's own programs share, the command line and the window, is a second library over libmadrip, `libmadrip-app`
