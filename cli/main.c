@@ -939,7 +939,7 @@ static int cmd_verify(struct options *o)
     print_db("AccurateRip:", r->accuraterip, r->accuraterip_problem);
     print_db("CTDB:", r->ctdb, r->ctdb_problem);
     for (int i = 0; i < r->count; i++) {
-        const madrip_verify_track *t = &r->tracks[i];
+        const madrip_verify_track *t = madrip_verify_track_at(r, i);
         fprintf(stderr, "Track %02d: %s\n          CRC32 %08X", t->number,
                 t->path, t->sums.crc32);
         if (t->in_log && !t->deemphasized)
@@ -989,7 +989,7 @@ static int cmd_verify(struct options *o)
             fprintf(stderr, "          Not verified\n");
     }
     for (int i = 0; i < r->data_count; i++) {
-        const madrip_verify_data_track *d = &r->data[i];
+        const madrip_verify_data_track *d = madrip_verify_data_track_at(r, i);
         fprintf(stderr, "Track %02d: data%s, %s: %s\n", d->number,
                 d->mode == 1   ? ", Mode 1"
                 : d->mode == 2 ? ", Mode 2"
@@ -1119,10 +1119,12 @@ static int cmd_repair(struct options *o)
                 "Repaired from CTDB entry %" PRIu32 " (%s, %d syndromes a "
                 "column)%s: %" PRId64 " words changed\n",
                 r->entry_id, conf, r->npar, offset, r->words_fixed);
-        for (int i = 0; i < r->track_count; i++)
-            if (r->tracks[i].samples_fixed)
+        for (int i = 0; i < r->track_count; i++) {
+            const madrip_repair_track *t = madrip_repair_track_at(r, i);
+            if (t->samples_fixed)
                 fprintf(stderr, "Track %02d: %" PRId64 " samples repaired\n",
-                        r->tracks[i].number, r->tracks[i].samples_fixed);
+                        t->number, t->samples_fixed);
+        }
         fprintf(stderr, "Written:\n");
         for (size_t i = 0; i < r->written_count; i++)
             fprintf(stderr, "  %s\n", r->written[i]);

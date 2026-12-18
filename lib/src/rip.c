@@ -4931,7 +4931,7 @@ static madrip_status repair_rip(madrip_rip *r, bool whole, madrip_error *err)
                                        "cannot be replaced by its repaired "
                                        "file");
             for (int j = 0; j < rep->track_count && st == MADRIP_OK; j++) {
-                const madrip_repair_track *rt = &rep->tracks[j];
+                const madrip_repair_track *rt = madrip_repair_track_at(rep, j);
                 struct ripped *d = NULL;
                 for (int i = 0; i < r->ripped_count && !d; i++)
                     if (r->ripped[i].pub.number == rt->number)
@@ -5008,11 +5008,13 @@ static madrip_status repair_rip(madrip_rip *r, bool whole, madrip_error *err)
         madrip_rip_track *pub = &d->pub;
         if (!pub->repaired_samples)
             continue;
-        for (int j = 0; j < vr->count; j++)
-            if (vr->tracks[j].number == pub->number) {
-                d->sums = vr->tracks[j].sums;
+        for (int j = 0; j < vr->count; j++) {
+            const madrip_verify_track *vt = madrip_verify_track_at(vr, j);
+            if (vt->number == pub->number) {
+                d->sums = vt->sums;
                 break;
             }
+        }
         forget_verified(r, d);
         r->cap_track = -1; /* its samples as read are not the files' */
         verify_track(r, pub->number, madrip_toc_track(&r->toc, pub->number), d,

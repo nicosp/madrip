@@ -118,7 +118,7 @@ The tests follow a few rules, and new tests must too:
     (`madrip_ctdb_`, `madrip_offset_`, `madrip_vocab_`) or an object's
     (`madrip_writer_`, `madrip_release_`), and lives in one header;
   - types `madrip_<thing>`, opaque where they can be: `madrip_rip`,
-    `madrip_verify_report`; macros and enum values `MADRIP_<THING>`;
+    `madrip_drive`; macros and enum values `MADRIP_<THING>`;
   - `_new` and `_free` make and free an object (`_free` takes NULL);
     `_init` fills an options struct with the defaults, to change after
     (a macro: see the structs below);
@@ -163,11 +163,13 @@ The tests follow a few rules, and new tests must too:
     removed or moved;
   - a result the library makes, which may gain fields, is the library's
     to allocate, never the caller's: `madrip_data_result`,
-    `madrip_iso_relocation`, `madrip_iso_extraction`, `madrip_rip_log`,
-    `madrip_ar_result`, `madrip_ctdb_result` and `madrip_component`. A
+    `madrip_iso_relocation`, `madrip_iso_extraction`,
+    `madrip_ar_result`, `madrip_ctdb_result`, `madrip_component`,
+    `madrip_verify_report` and `madrip_repair_report`, and their tracks. A
     function returns it, or hands it out in a `**result` (NULL: not
-    wanted, and NULL if it fails), for `madrip_free()`; or it is part of
-    something that is freed (`madrip_verify_report`'s, the session's),
+    wanted, and NULL if it fails), for `madrip_free()` or its own `_free`;
+    or it is part of something that is freed (a report's tracks, the
+    session's),
     or the library's own for as long as it is loaded
     (`madrip_component_get()`'s). Its first field is `size_t size`, the
     library's `sizeof`: a caller built with a newer header checks a
@@ -176,7 +178,9 @@ The tests follow a few rules, and new tests must too:
     (`madrip_rip_track`) may gain fields at its end too: a caller never
     has a newer one than the library's. It points to a struct that can
     grow (`madrip_rip_track.stats`, `madrip_verify_track.ar`), never
-    holds one, which would move the fields after it;
+    holds one, which would move the fields after it; nor an array of
+    them: a list of what can grow is behind a `_count` and an `_at()`
+    (`madrip_rip_track_at()`, `madrip_verify_track_at()`);
   - the rest are frozen: what they hold is fixed by what they describe
     (`madrip_toc`, `madrip_track`, `madrip_drive_info`, `madrip_error`,
     `madrip_checksums` and the like). Something new for them is a new

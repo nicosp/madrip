@@ -86,15 +86,24 @@ typedef enum madrip_repair_outcome {
     MADRIP_REPAIR_FAILED
 } madrip_repair_outcome;
 
-/** An audio track of the rip, as repaired. */
+/** An audio track of the rip, as repaired: madrip_repair_track_at().
+ * The report's; later versions add fields only at its end. */
 typedef struct madrip_repair_track {
+    /** The library's sizeof: a field newer than the libmadrip running is
+     * there only if MADRIP_HAS_FIELD() says so. */
+    size_t size;
     int number;          /**< its number on the disc */
     /** Samples changed in it. */
     int64_t samples_fixed;
 } madrip_repair_track;
 
-/** What madrip_repair_files() found, and did. */
+/** What madrip_repair_files() found, and did.  libmadrip makes it, and
+ * later versions add fields only at its end; its tracks are behind
+ * madrip_repair_track_at(), so that they can grow too. */
 typedef struct madrip_repair_report {
+    /** The library's sizeof: a field newer than the libmadrip running is
+     * there only if MADRIP_HAS_FIELD() says so. */
+    size_t size;
     madrip_repair_outcome outcome; /**< what came of it */
     char why[256];             /**< for the outcomes but the first two */
     madrip_toc toc;            /**< the disc's, as read */
@@ -114,8 +123,7 @@ typedef struct madrip_repair_report {
      * the drive read at another offset). */
     int32_t offset;
     int64_t words_fixed; /**< 16-bit words: a sample is two */
-    madrip_repair_track tracks[MADRIP_MAX_TRACKS]; /**< @c track_count */
-    int track_count; /**< audio tracks */
+    int track_count; /**< audio tracks: madrip_repair_track_at() */
     /** What was written into out_dir: the cue sheet and its files. */
     char **written;
     size_t written_count;      /**< of @c written */
@@ -136,6 +144,12 @@ typedef struct madrip_repair_report {
 MADRIP_API madrip_repair_report *
 madrip_repair_files(madrip_ctx *ctx, const madrip_repair_options *options,
                     madrip_error *err);
+
+/** The report's @p index th audio track, from 0, of
+ * madrip_repair_report.track_count; NULL past them.  The report's, freed
+ * with it. */
+MADRIP_API const madrip_repair_track *
+madrip_repair_track_at(const madrip_repair_report *report, int index);
 
 /** Free a report of madrip_repair_files(); NULL does nothing. */
 MADRIP_API void madrip_repair_report_free(madrip_repair_report *report);

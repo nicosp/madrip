@@ -48,19 +48,39 @@ void madrip_verify_options_init_sized(madrip_verify_options *o, size_t size)
 /* The report, and what the databases said of its tracks, which its
  * tracks point to. */
 struct report {
-    madrip_verify_report pub;
+    madrip_verify_report pub; /* first: a report is its storage */
+    madrip_verify_track tracks[MADRIP_MAX_TRACKS];
+    madrip_verify_data_track data[MADRIP_MAX_TRACKS];
     madrip_ar_result ar[MADRIP_MAX_TRACKS];
     madrip_ctdb_result ctdb[MADRIP_MAX_TRACKS];
 };
+
+#define OWN(r) ((struct report *)(r))
+
+const madrip_verify_track *madrip_verify_track_at(const madrip_verify_report *r,
+                                                  int index)
+{
+    return r && index >= 0 && index < r->count
+               ? &((const struct report *)r)->tracks[index]
+               : NULL;
+}
+
+const madrip_verify_data_track *
+madrip_verify_data_track_at(const madrip_verify_report *r, int index)
+{
+    return r && index >= 0 && index < r->data_count
+               ? &((const struct report *)r)->data[index]
+               : NULL;
+}
 
 void madrip_verify_report_free(madrip_verify_report *r)
 {
     if (!r)
         return;
     for (int i = 0; i < r->count; i++)
-        free(r->tracks[i].path);
+        free(OWN(r)->tracks[i].path);
     for (int i = 0; i < r->data_count; i++)
-        free(r->data[i].path);
+        free(OWN(r)->data[i].path);
     free(r->log_path);
     free(r);
 }
@@ -137,7 +157,8 @@ static madrip_status check_data(const struct ripfiles *rf,
                 t = &c->tracks[i];
         if (!logged && !t)
             continue;
-        madrip_verify_data_track *d = &r->data[r->data_count++];
+        madrip_verify_data_track *d = &OWN(r)->data[r->data_count++];
+        d->size = sizeof(*d);
         d->number = n;
         if (logged) {
             d->mode = log->data[n].mode;
@@ -383,14 +404,14 @@ static void judge(const madrip_verify_options *o, const madrip_toc *toc,
         madrip_verify_method m = o->verify[i];
         if (m == MADRIP_VERIFY_ACCURATERIP && ar &&
             madrip_accuraterip_count(ar)) {
-            madrip_ar_result *a = &own->ar[t - r->tracks];
+            madrip_ar_result *a = &own->ar[t - own->tracks];
             madrip_ar_verify_into(ar, nth, &t->sums, a);
             t->ar = a;
             t->ar_checked = true;
             t->verified = a->accurate || (a->in_database && !a->silent &&
                                           other_pressing(s, ar, t));
         } else if (m == MADRIP_VERIFY_CTDB && ctdb && madrip_ctdb_count(ctdb)) {
-            madrip_ctdb_result *c = &own->ctdb[t - r->tracks];
+            madrip_ctdb_result *c = &own->ctdb[t - own->tracks];
             shift_ctdb_verify(&s->cap, ctdb, nth, t->sums.ctdb_crc32, c);
             t->ctdb = c;
             t->ctdb_checked = true;
@@ -420,6 +441,8 @@ madrip_verify_report *madrip_verify_files(madrip_ctx *ctx,
     madrip_verify_report *report = NULL;
     struct report *storage = calloc(1, sizeof(*storage));
     madrip_verify_report *r = storage ? &storage->pub : NULL;
+    if (r)
+        r->size = sizeof(*r);
     struct ripfiles rf = {0};
     struct cue *c = NULL;
     madrip_rip_log *log = NULL;
@@ -470,7 +493,8 @@ madrip_verify_report *madrip_verify_files(madrip_ctx *ctx,
                                   t->number);
             goto done;
         }
-        madrip_verify_track *ft = &r->tracks[count];
+        madrip_verify_track *ft = &OWN(r)->tracks[count];
+        ft->size = sizeof(*ft);
         ft->number = t->number;
         ft->path = madrip_strdup(c->files[t->file1].path);
         if (!ft->path) {

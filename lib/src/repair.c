@@ -48,6 +48,21 @@ void madrip_repair_options_init_sized(madrip_repair_options *o, size_t size)
 #define REPAIR_OPTIONS_FIRST                                                   \
     MADRIP_FIELD_END(madrip_repair_options, progress_data)
 
+/* The report, and its tracks, which madrip_repair_track_at() hands out. */
+struct report {
+    madrip_repair_report pub; /* first: a report is its storage */
+    madrip_repair_track tracks[MADRIP_MAX_TRACKS];
+};
+#define OWN(r) ((struct report *)(r))
+
+const madrip_repair_track *madrip_repair_track_at(const madrip_repair_report *r,
+                                                  int index)
+{
+    return r && index >= 0 && index < r->track_count
+               ? &((const struct report *)r)->tracks[index]
+               : NULL;
+}
+
 void madrip_repair_report_free(madrip_repair_report *r)
 {
     if (!r)
@@ -769,7 +784,10 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
         return NULL;
     }
     madrip_repair_report *report = NULL;
-    madrip_repair_report *r = calloc(1, sizeof(*r));
+    struct report *storage = calloc(1, sizeof(*storage));
+    madrip_repair_report *r = storage ? &storage->pub : NULL;
+    if (r)
+        r->size = sizeof(*r);
     struct ripfiles rf;
     memset(&rf, 0, sizeof(rf));
     struct disc *d = calloc(1, sizeof(*d));
@@ -799,7 +817,8 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
     if (!find_disc(&rf, d, r->why, sizeof(r->why)))
         goto report;
     for (int i = 0; i < d->count; i++)
-        r->tracks[r->track_count++].number = d->tracks[i].number;
+        OWN(r)->tracks[r->track_count++] = (madrip_repair_track){
+            .size = sizeof(madrip_repair_track), .number = d->tracks[i].number};
     uint64_t frames = d->to - d->from;
     if (!(fix = ctdbfix_new(2 * frames))) {
         snprintf(r->why, sizeof(r->why),
@@ -940,7 +959,7 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
             continue;
         for (int t = 0; t < d->count; t++)
             if (frame >= d->tracks[t].from && frame < d->tracks[t].to)
-                r->tracks[t].samples_fixed++;
+                OWN(r)->tracks[t].samples_fixed++;
     }
     if ((st = write_rip(o, &rf, d, fixes, count, fix, r->offset, entry_crc, r,
                         err)) != MADRIP_OK)

@@ -33,47 +33,6 @@ extern "C" {
 #endif
 
 /* ------------------------------------------------------------------ */
-/* Rip logs                                                            */
-/* ------------------------------------------------------------------ */
-
-/** What madrip_log_parse() finds in madrip's rip log; madrip_free()
- * frees it. */
-typedef struct madrip_rip_log {
-    /** sizeof the struct as this libmadrip has it: a field newer than
-     * the libmadrip running is there only if MADRIP_HAS_FIELD() says so. */
-    size_t size;
-    /** The disc's TOC, if the log has it. */
-    bool has_toc;
-    madrip_toc toc;      /**< if @c has_toc */
-    /** By track number: the CRC32 the ripper gave the track as it read it
-     * ("CRC32"), and whether it was written de-emphasised. */
-    struct {
-        bool has_crc;
-        uint32_t crc32;
-        bool deemphasized;
-    } tracks[MADRIP_MAX_TRACKS + 1];
-    /** By track number: a data track the rip kept ("Track NN (data,
-     * ...)"), its file as the log names it, and its CRC32 as written. */
-    struct {
-        bool kept;
-        int mode;            /**< 1 or 2; 0 not known */
-        bool raw;            /**< 2352-byte sectors, each with its EDC */
-        bool extracted;      /**< its files copied out: no file to check */
-        char file[512];
-        bool has_crc;
-        uint32_t crc32;
-    } data[MADRIP_MAX_TRACKS + 1];
-} madrip_rip_log;
-
-/**
- * Read one of madrip's rip logs.
- * @return what it says, which madrip_free() frees; or NULL: why in @p err,
- *   MADRIP_ERR_PARSE for anything else (another ripper's log).
- */
-MADRIP_API madrip_rip_log *madrip_log_parse(const void *data, size_t size,
-                                            madrip_error *err);
-
-/* ------------------------------------------------------------------ */
 /* Verifying files                                                     */
 /* ------------------------------------------------------------------ */
 
@@ -124,8 +83,12 @@ typedef enum madrip_db_state {
     MADRIP_DB_KNOWN        /**< it knows the disc */
 } madrip_db_state;
 
-/** An audio track, verified from its files. */
+/** An audio track, verified from its files: madrip_verify_track_at().
+ * The report's; later versions add fields only at its end. */
 typedef struct madrip_verify_track {
+    /** The library's sizeof: a field newer than the libmadrip running is
+     * there only if MADRIP_HAS_FIELD() says so. */
+    size_t size;
     int number;          /**< its number on the disc */
     char *path;          /**< the file its INDEX 01 is in */
     madrip_checksums sums; /**< the files' audio's */
@@ -154,8 +117,10 @@ typedef struct madrip_verify_track {
 } madrip_verify_track;
 
 /** A data track's file, checked: a raw one's every sector against its
- * EDC, and any against the log's CRC32. */
+ * EDC, and any against the log's CRC32.  madrip_verify_data_track_at();
+ * the report's; later versions add fields only at its end. */
 typedef struct madrip_verify_data_track {
+    size_t size; /**< the library's sizeof, as madrip_verify_track's */
     int number;          /**< its number on the disc */
     char *path;          /**< where it was looked for */
     int mode;            /**< 1 or 2; 0 not known */
@@ -174,8 +139,14 @@ typedef struct madrip_verify_data_track {
     uint32_t log_crc32;  /**< the log's */
 } madrip_verify_data_track;
 
-/** What madrip_verify_files() found. */
+/** What madrip_verify_files() found.  libmadrip makes it, and later
+ * versions add fields only at its end; its tracks are behind
+ * madrip_verify_track_at() and madrip_verify_data_track_at(), so that
+ * they can grow too. */
 typedef struct madrip_verify_report {
+    /** The library's sizeof: a field newer than the libmadrip running is
+     * there only if MADRIP_HAS_FIELD() says so. */
+    size_t size;
     madrip_toc toc;      /**< the disc's, as read */
     bool toc_from_log;   /**< else from the cue sheet */
     char *log_path;      /**< the log read, or NULL */
@@ -184,16 +155,15 @@ typedef struct madrip_verify_report {
     /** Why AccurateRip could not be asked (MADRIP_DB_UNREACHABLE). */
     char accuraterip_problem[1024];
     char ctdb_problem[1024]; /**< why the CTDB could not be */
-    /** The audio tracks found in the files, in order (not track 0). */
+    /** The audio tracks found in the files, in order (not track 0):
+     * madrip_verify_track_at(). */
     int count;
-    madrip_verify_track tracks[MADRIP_MAX_TRACKS]; /**< @c count of them */
     int verified;        /**< tracks a method vouched for */
     int deemphasized;    /**< not checked */
     int log_mismatches;  /**< tracks whose CRC32 is not the log's */
     /** The data tracks: the log's kept ones, and the cue sheet's raw ones
-     * (a mixed-mode disc's). */
+     * (a mixed-mode disc's): madrip_verify_data_track_at(). */
     int data_count;
-    madrip_verify_data_track data[MADRIP_MAX_TRACKS]; /**< @c data_count */
     /** Data tracks not found, not whole sectors, with sectors not as
      * their EDC says, or not the log's. */
     int data_problems;
@@ -212,6 +182,17 @@ typedef struct madrip_verify_report {
 MADRIP_API madrip_verify_report *
 madrip_verify_files(madrip_ctx *ctx, const madrip_verify_options *o,
                     madrip_error *err);
+
+/** The report's @p index th audio track, from 0, of madrip_verify_report.count;
+ * NULL past them.  The report's, freed with it. */
+MADRIP_API const madrip_verify_track *
+madrip_verify_track_at(const madrip_verify_report *report, int index);
+
+/** The report's @p index th data track, from 0, of
+ * madrip_verify_report.data_count; NULL past them.  The report's, freed
+ * with it. */
+MADRIP_API const madrip_verify_data_track *
+madrip_verify_data_track_at(const madrip_verify_report *report, int index);
 
 /** Free a report of madrip_verify_files(); NULL does nothing. */
 MADRIP_API void madrip_verify_report_free(madrip_verify_report *report);

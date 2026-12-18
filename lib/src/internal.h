@@ -193,6 +193,40 @@ bool madrip_fetch_options_in(const madrip_fetch_options *options,
  * @err, if there is no memory for it. */
 void *madrip_result_dup(const void *result, size_t size, madrip_error *err);
 
+/* What madrip_log_parse() finds in madrip's rip log, for madrip verify
+ * and madrip repair; free() frees it.  Not in the API: a format of
+ * madrip's own, which may change. */
+typedef struct madrip_rip_log {
+    /* The disc's TOC, if the log has it. */
+    bool has_toc;
+    madrip_toc toc; /* if has_toc */
+    /* By track number: the CRC32 the ripper gave the track as it read it
+     * ("CRC32"), and whether it was written de-emphasised. */
+    struct {
+        bool has_crc;
+        uint32_t crc32;
+        bool deemphasized;
+    } tracks[MADRIP_MAX_TRACKS + 1];
+    /* By track number: a data track the rip kept ("Track NN (data,
+     * ...)"), its file as the log names it, and its CRC32 as written. */
+    struct {
+        bool kept;
+        int mode; /* 1 or 2; 0 not known */
+        bool raw; /* 2352-byte sectors, each with its EDC */
+        bool extracted; /* its files copied out: no file to check */
+        char file[512];
+        bool has_crc;
+        uint32_t crc32;
+    } data[MADRIP_MAX_TRACKS + 1];
+} madrip_rip_log;
+
+/* Read one of madrip's rip logs: what it says, or NULL, why in err,
+ * MADRIP_ERR_PARSE for anything else (another ripper's log). */
+madrip_rip_log *madrip_log_parse(const void *data, size_t size,
+                                 madrip_error *err);
+madrip_status madrip_log_parse_into(const void *data, size_t size,
+                                    madrip_rip_log *log, madrip_error *err);
+
 /* The public functions that hand out a result the library allocates,
  * filling one of the library's own: its size set, as theirs is. */
 void madrip_ar_verify_into(const madrip_accuraterip *db, int number,
@@ -200,8 +234,6 @@ void madrip_ar_verify_into(const madrip_accuraterip *db, int number,
                            madrip_ar_result *result);
 void madrip_ctdb_verify_into(const madrip_ctdb *db, int number, uint32_t crc,
                              madrip_ctdb_result *result);
-madrip_status madrip_log_parse_into(const void *data, size_t size,
-                                    madrip_rip_log *log, madrip_error *err);
 madrip_status madrip_iso_relocate_into(const char *path, int32_t start,
                                        madrip_iso_relocation *result,
                                        madrip_error *err);

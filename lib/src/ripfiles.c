@@ -290,7 +290,6 @@ madrip_status madrip_log_parse_into(const void *data, size_t size,
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no log or no place for what it says");
     memset(log, 0, sizeof(*log));
-    log->size = sizeof(*log);
     char *text = ascii_text(data, size);
     if (!text)
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
