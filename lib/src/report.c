@@ -342,6 +342,36 @@ static void cue_track(madrip_strbuf *bp, const madrip_track *t,
                            t->channels == 4 ? " 4CH" : "", pre ? " PRE" : "");
 }
 
+/* A FILE line, for the audio file @path. */
+static void cue_file(madrip_strbuf *b, const char *path)
+{
+    madrip_strbuf_add(b, "FILE ");
+    quoted(b, path);
+    madrip_strbuf_addf(b, " %s\r\n", file_type(path));
+}
+
+/* Write the cue sheet @b to @path, and free it. */
+static madrip_status save_cue(const char *path, madrip_strbuf *b,
+                              madrip_error *err)
+{
+    if (b->failed) {
+        madrip_strbuf_free(b);
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    }
+    FILE *out = madrip_fopen(path, "wb");
+    madrip_status st = MADRIP_OK;
+    if (!out)
+        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot create");
+    if (st == MADRIP_OK && fwrite(b->s, 1, b->len, out) != b->len)
+        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
+    if (out && fclose(out) != 0 && st == MADRIP_OK)
+        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
+    madrip_strbuf_free(b);
+    if (st == MADRIP_OK)
+        madrip_clear_error(err);
+    return st;
+}
+
 madrip_status madrip_cue_write(const char *path, const madrip_toc *toc,
                                const madrip_tags *album,
                                const madrip_cue_file *files, size_t count,
@@ -403,9 +433,7 @@ madrip_status madrip_cue_write(const char *path, const madrip_toc *toc,
     f = htoa ? 1 : 0;
     if (htoa) {
         /* Track 1 begins in it: INDEX 00 at its start, as EAC writes it. */
-        madrip_strbuf_add(&b, "FILE ");
-        quoted(&b, files[0].path);
-        madrip_strbuf_addf(&b, " %s\r\n", file_type(files[0].path));
+        cue_file(&b, files[0].path);
     }
     /* The track whose file was the last written, if any. */
     const madrip_track *prev = NULL;
@@ -449,16 +477,13 @@ madrip_status madrip_cue_write(const char *path, const madrip_toc *toc,
                        t->pregap < t->start) ||
                       (!prev && htoa);
         if (!pregap) {
-            madrip_strbuf_add(&b, "FILE ");
-            quoted(&b, file->path);
-            madrip_strbuf_addf(&b, " %s\r\n", file_type(file->path));
+            cue_file(&b, file->path);
         }
         cue_track(&b, t, file->tags, file->deemphasized);
 
         if (!prev && htoa) {
-            madrip_strbuf_add(&b, "    INDEX 00 00:00:00\r\nFILE ");
-            quoted(&b, file->path);
-            madrip_strbuf_addf(&b, " %s\r\n", file_type(file->path));
+            madrip_strbuf_add(&b, "    INDEX 00 00:00:00\r\n");
+            cue_file(&b, file->path);
         } else if (after_data) {
             if (t->pregap >= 0 && t->pregap < t->start) {
                 madrip_strbuf_add(&b, "    PREGAP ");
@@ -476,32 +501,15 @@ madrip_status madrip_cue_write(const char *path, const madrip_toc *toc,
         } else if (pregap) {
             madrip_strbuf_add(&b, "    INDEX 00 ");
             msf(&b, t->pregap - prev->start);
-            madrip_strbuf_add(&b, "\r\nFILE ");
-            quoted(&b, file->path);
-            madrip_strbuf_addf(&b, " %s\r\n", file_type(file->path));
+            madrip_strbuf_add(&b, "\r\n");
+            cue_file(&b, file->path);
         }
         madrip_strbuf_add(&b, "    INDEX 01 00:00:00\r\n");
         index_points(&b, t, t->start);
         prev = t;
         f++;
     }
-    if (b.failed) {
-        madrip_strbuf_free(&b);
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
-    }
-
-    FILE *out = madrip_fopen(path, "wb");
-    st = MADRIP_OK;
-    if (!out)
-        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot create");
-    if (st == MADRIP_OK && fwrite(b.s, 1, b.len, out) != b.len)
-        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
-    if (out && fclose(out) != 0 && st == MADRIP_OK)
-        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
-    madrip_strbuf_free(&b);
-    if (st == MADRIP_OK)
-        madrip_clear_error(err);
-    return st;
+    return save_cue(path, &b, err);
 }
 
 madrip_status madrip_cue_write_image(const char *path, const madrip_toc *toc,
@@ -518,9 +526,7 @@ madrip_status madrip_cue_write_image(const char *path, const madrip_toc *toc,
     madrip_status st = cue_header(&b, toc, album, comment, err);
     if (st != MADRIP_OK)
         return st;
-    madrip_strbuf_add(&b, "FILE ");
-    quoted(&b, file);
-    madrip_strbuf_addf(&b, " %s\r\n", file_type(file));
+    cue_file(&b, file);
 
     size_t f = 0;
     bool first = true;
@@ -557,20 +563,5 @@ madrip_status madrip_cue_write_image(const char *path, const madrip_toc *toc,
         index_points(&b, t, start);
         first = false;
     }
-    if (b.failed) {
-        madrip_strbuf_free(&b);
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
-    }
-    FILE *out = madrip_fopen(path, "wb");
-    st = MADRIP_OK;
-    if (!out)
-        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot create");
-    if (st == MADRIP_OK && fwrite(b.s, 1, b.len, out) != b.len)
-        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
-    if (out && fclose(out) != 0 && st == MADRIP_OK)
-        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
-    madrip_strbuf_free(&b);
-    if (st == MADRIP_OK)
-        madrip_clear_error(err);
-    return st;
+    return save_cue(path, &b, err);
 }
