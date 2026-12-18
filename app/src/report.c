@@ -9,6 +9,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "app_internal.h"
+
 #include <madrip-app/report.h>
 #include <madrip/core.h>
 #include <madrip/accuraterip.h>
@@ -21,9 +23,7 @@ typedef struct {
     size_t len, cap;
 } text;
 
-#if defined(__GNUC__) || defined(__clang__)
-__attribute__((format(printf, 2, 3)))
-#endif
+APP_PRINTF(2, 3)
 static void add(text *t, const char *fmt, ...)
 {
     if (!t->s && t->cap)

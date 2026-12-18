@@ -706,7 +706,7 @@ void RipWorker::verifyRip(const QString &cue)
         }
         emit message(bad ? MADRIP_LOG_WARNING : MADRIP_LOG_INFO, line);
     }
-    int checkable = r->count - r->deemphasized;
+    int checkable = static_cast<int>(r->count) - r->deemphasized;
     bool ok = (!fo.verify_count || r->verified == checkable) &&
               !r->log_mismatches && !r->data_problems;
     QString summary =
