@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "bytes.h"
 #include "alac.h"
 #include "encoder.h"
 #include "mp4tags.h"
@@ -21,72 +22,33 @@
 /* --------------------------------------------------------------------- */
 /* Writing                                                               */
 
-typedef struct out {
-    unsigned char *data;
-    size_t len, cap;
-    bool failed;
-} out;
-
-static void put(out *o, const void *p, size_t n)
-{
-    if (o->failed || !n)
-        return;
-    if (o->len + n > o->cap) {
-        size_t cap = o->cap ? o->cap : 4096;
-        while (cap < o->len + n)
-            cap *= 2;
-        unsigned char *d = realloc(o->data, cap);
-        if (!d) {
-            o->failed = true;
-            return;
-        }
-        o->data = d;
-        o->cap = cap;
-    }
-    memcpy(o->data + o->len, p, n);
-    o->len += n;
-}
-
-static void put32(out *o, uint32_t v)
-{
-    unsigned char b[4] = {(unsigned char)(v >> 24), (unsigned char)(v >> 16),
-                          (unsigned char)(v >> 8), (unsigned char)v};
-    put(o, b, 4);
-}
-
-static void put16(out *o, unsigned v)
-{
-    unsigned char b[2] = {(unsigned char)(v >> 8), (unsigned char)v};
-    put(o, b, 2);
-}
-
-static void zeros(out *o, size_t n)
+static void zeros(madrip_bytes *o, size_t n)
 {
     static const unsigned char z[64] = {0};
     while (n) {
         size_t k = n < sizeof(z) ? n : sizeof(z);
-        put(o, z, k);
+        madrip_bytes_put(o, z, k);
         n -= k;
     }
 }
 
-static size_t begin(out *o, const char *type)
+static size_t begin(madrip_bytes *o, const char *type)
 {
     size_t at = o->len;
-    put32(o, 0);
-    put(o, type, 4);
+    madrip_bytes_put_be32(o, 0);
+    madrip_bytes_put(o, type, 4);
     return at;
 }
 
 /* A full atom: its version and flags too. */
-static size_t begin_full(out *o, const char *type, uint32_t flags)
+static size_t begin_full(madrip_bytes *o, const char *type, uint32_t flags)
 {
     size_t at = begin(o, type);
-    put32(o, flags);
+    madrip_bytes_put_be32(o, flags);
     return at;
 }
 
-static void end(out *o, size_t at)
+static void end(madrip_bytes *o, size_t at)
 {
     if (o->failed)
         return;
@@ -97,12 +59,12 @@ static void end(out *o, size_t at)
     o->data[at + 3] = (unsigned char)n;
 }
 
-static void matrix(out *o)
+static void matrix(madrip_bytes *o)
 {
     static const uint32_t m[9] = {0x10000, 0, 0, 0,         0x10000,
                                   0,       0, 0, 0x40000000};
     for (int i = 0; i < 9; i++)
-        put32(o, m[i]);
+        madrip_bytes_put_be32(o, m[i]);
 }
 
 /* The bytes before the audio: ftyp, and mdat's header. */
@@ -175,11 +137,11 @@ static madrip_status alac_open(void *stream, const void *settings, FILE *file,
         s->picture = *picture;
         s->picture.data = s->cover;
     }
-    out o = {0};
+    madrip_bytes o = {0};
     begin(&o, "ftyp");
-    put(&o, "M4A ", 4);
-    put32(&o, 0);
-    put(&o, "M4A mp42isom\0\0\0\0", 16);
+    madrip_bytes_put(&o, "M4A ", 4);
+    madrip_bytes_put_be32(&o, 0);
+    madrip_bytes_put(&o, "M4A mp42isom\0\0\0\0", 16);
     end(&o, 0);
     begin(&o, "mdat"); /* its size once it is known */
     bool ok = !o.failed && o.len == AUDIO_AT &&
@@ -220,64 +182,64 @@ static madrip_status alac_write(void *stream, const int16_t *samples,
 }
 
 /* moov, for the frames written: one track, one chunk. */
-static void build_moov(const alac_stream *s, out *o)
+static void build_moov(const alac_stream *s, madrip_bytes *o)
 {
     uint32_t duration = (uint32_t)s->frames;
     size_t moov = begin(o, "moov");
 
     size_t at = begin_full(o, "mvhd", 0);
-    put32(o, 0); /* created */
-    put32(o, 0); /* modified */
-    put32(o, MADRIP_SAMPLE_RATE);
-    put32(o, duration);
-    put32(o, 0x10000); /* rate */
-    put16(o, 0x100);   /* volume */
+    madrip_bytes_put_be32(o, 0); /* created */
+    madrip_bytes_put_be32(o, 0); /* modified */
+    madrip_bytes_put_be32(o, MADRIP_SAMPLE_RATE);
+    madrip_bytes_put_be32(o, duration);
+    madrip_bytes_put_be32(o, 0x10000); /* rate */
+    madrip_bytes_put_be16(o, 0x100);   /* volume */
     zeros(o, 10);
     matrix(o);
     zeros(o, 24);
-    put32(o, 2); /* the next track's ID */
+    madrip_bytes_put_be32(o, 2); /* the next track's ID */
     end(o, at);
 
     size_t trak = begin(o, "trak");
     at = begin_full(o, "tkhd", 1); /* enabled */
-    put32(o, 0);
-    put32(o, 0);
-    put32(o, 1); /* its ID */
-    put32(o, 0);
-    put32(o, duration);
+    madrip_bytes_put_be32(o, 0);
+    madrip_bytes_put_be32(o, 0);
+    madrip_bytes_put_be32(o, 1); /* its ID */
+    madrip_bytes_put_be32(o, 0);
+    madrip_bytes_put_be32(o, duration);
     zeros(o, 8);
-    put16(o, 0); /* layer */
-    put16(o, 0); /* alternate group */
-    put16(o, 0x100);
-    put16(o, 0);
+    madrip_bytes_put_be16(o, 0); /* layer */
+    madrip_bytes_put_be16(o, 0); /* alternate group */
+    madrip_bytes_put_be16(o, 0x100);
+    madrip_bytes_put_be16(o, 0);
     matrix(o);
-    put32(o, 0); /* width */
-    put32(o, 0); /* height */
+    madrip_bytes_put_be32(o, 0); /* width */
+    madrip_bytes_put_be32(o, 0); /* height */
     end(o, at);
 
     size_t mdia = begin(o, "mdia");
     at = begin_full(o, "mdhd", 0);
-    put32(o, 0);
-    put32(o, 0);
-    put32(o, MADRIP_SAMPLE_RATE);
-    put32(o, duration);
-    put16(o, 0x55c4); /* und */
-    put16(o, 0);
+    madrip_bytes_put_be32(o, 0);
+    madrip_bytes_put_be32(o, 0);
+    madrip_bytes_put_be32(o, MADRIP_SAMPLE_RATE);
+    madrip_bytes_put_be32(o, duration);
+    madrip_bytes_put_be16(o, 0x55c4); /* und */
+    madrip_bytes_put_be16(o, 0);
     end(o, at);
     at = begin_full(o, "hdlr", 0);
-    put32(o, 0);
-    put(o, "soun", 4);
+    madrip_bytes_put_be32(o, 0);
+    madrip_bytes_put(o, "soun", 4);
     zeros(o, 12);
-    put(o, "SoundHandler", 13);
+    madrip_bytes_put(o, "SoundHandler", 13);
     end(o, at);
 
     size_t minf = begin(o, "minf");
     at = begin_full(o, "smhd", 0);
-    put32(o, 0); /* balance, reserved */
+    madrip_bytes_put_be32(o, 0); /* balance, reserved */
     end(o, at);
     size_t dinf = begin(o, "dinf");
     at = begin_full(o, "dref", 0);
-    put32(o, 1);
+    madrip_bytes_put_be32(o, 1);
     size_t url = begin_full(o, "url ", 1); /* in this file */
     end(o, url);
     end(o, at);
@@ -285,21 +247,21 @@ static void build_moov(const alac_stream *s, out *o)
 
     size_t stbl = begin(o, "stbl");
     at = begin_full(o, "stsd", 0);
-    put32(o, 1);
+    madrip_bytes_put_be32(o, 1);
     size_t entry = begin(o, "alac");
     zeros(o, 6);
-    put16(o, 1); /* data reference */
+    madrip_bytes_put_be16(o, 1); /* data reference */
     zeros(o, 8); /* version, revision, vendor */
-    put16(o, MADRIP_CHANNELS);
-    put16(o, MADRIP_BITS_PER_SAMPLE);
-    put32(o, 0); /* compression ID, packet size */
-    put32(o, (uint32_t)MADRIP_SAMPLE_RATE << 16);
+    madrip_bytes_put_be16(o, MADRIP_CHANNELS);
+    madrip_bytes_put_be16(o, MADRIP_BITS_PER_SAMPLE);
+    madrip_bytes_put_be32(o, 0); /* compression ID, packet size */
+    madrip_bytes_put_be32(o, (uint32_t)MADRIP_SAMPLE_RATE << 16);
     size_t cookie = begin_full(o, "alac", 0);
     unsigned char c[ALAC_COOKIE_SIZE];
     uint64_t rate =
         s->frames ? s->bytes * 8 * MADRIP_SAMPLE_RATE / s->frames : 0;
     alac_cookie(c, s->largest, rate > UINT32_MAX ? UINT32_MAX : (uint32_t)rate);
-    put(o, c, sizeof(c));
+    madrip_bytes_put(o, c, sizeof(c));
     end(o, cookie);
     end(o, entry);
     end(o, at);
@@ -309,27 +271,27 @@ static void build_moov(const alac_stream *s, out *o)
         s->n_sizes ? s->frames - (uint64_t)(s->n_sizes - 1) * ALAC_FRAME : 0;
     at = begin_full(o, "stts", 0);
     if (!s->n_sizes) {
-        put32(o, 0);
+        madrip_bytes_put_be32(o, 0);
     } else if (last == ALAC_FRAME) {
-        put32(o, 1);
-        put32(o, (uint32_t)s->n_sizes);
-        put32(o, ALAC_FRAME);
+        madrip_bytes_put_be32(o, 1);
+        madrip_bytes_put_be32(o, (uint32_t)s->n_sizes);
+        madrip_bytes_put_be32(o, ALAC_FRAME);
     } else {
-        put32(o, s->n_sizes > 1 ? 2 : 1);
+        madrip_bytes_put_be32(o, s->n_sizes > 1 ? 2 : 1);
         if (s->n_sizes > 1) {
-            put32(o, (uint32_t)s->n_sizes - 1);
-            put32(o, ALAC_FRAME);
+            madrip_bytes_put_be32(o, (uint32_t)s->n_sizes - 1);
+            madrip_bytes_put_be32(o, ALAC_FRAME);
         }
-        put32(o, 1);
-        put32(o, (uint32_t)last);
+        madrip_bytes_put_be32(o, 1);
+        madrip_bytes_put_be32(o, (uint32_t)last);
     }
     end(o, at);
     at = begin_full(o, "stsc", 0);
-    put32(o, s->n_sizes ? 1 : 0);
+    madrip_bytes_put_be32(o, s->n_sizes ? 1 : 0);
     if (s->n_sizes) {
-        put32(o, 1); /* the first chunk */
-        put32(o, (uint32_t)s->n_sizes);
-        put32(o, 1);
+        madrip_bytes_put_be32(o, 1); /* the first chunk */
+        madrip_bytes_put_be32(o, (uint32_t)s->n_sizes);
+        madrip_bytes_put_be32(o, 1);
     }
     end(o, at);
     /* The frames' sizes; one size, if they are all of it (as FFmpeg
@@ -338,15 +300,15 @@ static void build_moov(const alac_stream *s, out *o)
     for (size_t i = 1; i < s->n_sizes && same; i++)
         same = s->sizes[i] == s->sizes[0];
     at = begin_full(o, "stsz", 0);
-    put32(o, same ? s->sizes[0] : 0);
-    put32(o, (uint32_t)s->n_sizes);
+    madrip_bytes_put_be32(o, same ? s->sizes[0] : 0);
+    madrip_bytes_put_be32(o, (uint32_t)s->n_sizes);
     for (size_t i = 0; i < s->n_sizes && !same; i++)
-        put32(o, s->sizes[i]);
+        madrip_bytes_put_be32(o, s->sizes[i]);
     end(o, at);
     at = begin_full(o, "stco", 0);
-    put32(o, s->n_sizes ? 1 : 0);
+    madrip_bytes_put_be32(o, s->n_sizes ? 1 : 0);
     if (s->n_sizes)
-        put32(o, AUDIO_AT);
+        madrip_bytes_put_be32(o, AUDIO_AT);
     end(o, at);
     end(o, stbl);
 
@@ -366,7 +328,7 @@ static madrip_status alac_finish(void *stream, madrip_error *err)
         if (st != MADRIP_OK)
             return st;
     }
-    out o = {0};
+    madrip_bytes o = {0};
     build_moov(s, &o);
     uint32_t mdat = (uint32_t)(s->bytes + 8);
     unsigned char size[4] = {(unsigned char)(mdat >> 24),

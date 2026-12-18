@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "bytes.h"
 #include "encoder.h"
 #include "id3.h"
 #include <madrip/core.h>
@@ -175,44 +176,18 @@ static const struct {
     {"ICMT", "COMMENT"},     {"ICOP", "COPYRIGHT"}, {"IENG", "ENGINEER"},
 };
 
-typedef struct chunks {
-    unsigned char *data;
-    size_t len, cap;
-    bool failed;
-} chunks;
-
-static void put(chunks *b, const void *p, size_t n)
-{
-    if (b->failed || n == 0)
-        return;
-    if (b->len + n > b->cap) {
-        size_t cap = b->cap ? b->cap : 1024;
-        while (cap < b->len + n)
-            cap *= 2;
-        unsigned char *d = realloc(b->data, cap);
-        if (!d) {
-            b->failed = true;
-            return;
-        }
-        b->data = d;
-        b->cap = cap;
-    }
-    memcpy(b->data + b->len, p, n);
-    b->len += n;
-}
-
 /* A chunk's header: its ID and a size end_chunk fills in. */
-static size_t begin_chunk(chunks *b, const char *id)
+static size_t begin_chunk(madrip_bytes *b, const char *id)
 {
     size_t at = b->len;
-    put(b, id, 4);
-    put(b, "\0\0\0\0", 4);
+    madrip_bytes_put(b, id, 4);
+    madrip_bytes_put(b, "\0\0\0\0", 4);
     return at;
 }
 
 /* Fill in the size (AIFF's big-endian); pad the chunk to an even length,
  * as RIFF's and AIFF's are. */
-static void end_chunk_in(chunks *b, size_t at, bool big)
+static void end_chunk_in(madrip_bytes *b, size_t at, bool big)
 {
     if (b->failed)
         return;
@@ -226,17 +201,18 @@ static void end_chunk_in(chunks *b, size_t at, bool big)
     else
         put_le32(b->data + at + 4, (uint32_t)n);
     if (n & 1)
-        put(b, "", 1);
+        madrip_bytes_put(b, "", 1);
 }
 
-static void end_chunk(chunks *b, size_t at)
+static void end_chunk(madrip_bytes *b, size_t at)
 {
     end_chunk_in(b, at, false);
 }
 
 /* Every value of @key, joined with "; ", ending in a NUL; false if it has
  * none. */
-static bool put_info_value(chunks *b, const madrip_tags *tags, const char *key)
+static bool put_info_value(madrip_bytes *b, const madrip_tags *tags,
+                           const char *key)
 {
     const char *k, *v;
     bool any = false;
@@ -244,19 +220,19 @@ static bool put_info_value(chunks *b, const madrip_tags *tags, const char *key)
         if (strcmp(k, key) != 0 || !*v)
             continue;
         if (any)
-            put(b, "; ", 2);
-        put(b, v, strlen(v));
+            madrip_bytes_put(b, "; ", 2);
+        madrip_bytes_put(b, v, strlen(v));
         any = true;
     }
     if (any)
-        put(b, "", 1);
+        madrip_bytes_put(b, "", 1);
     return any;
 }
 
-static void put_info(chunks *b, const madrip_tags *tags)
+static void put_info(madrip_bytes *b, const madrip_tags *tags)
 {
     size_t list = begin_chunk(b, "LIST");
-    put(b, "INFO", 4);
+    madrip_bytes_put(b, "INFO", 4);
     bool any = false;
     for (size_t i = 0; i < sizeof(info_fields) / sizeof(info_fields[0]); i++) {
         if (!madrip_tags_get(tags, info_fields[i].key))
@@ -277,8 +253,8 @@ static void put_info(chunks *b, const madrip_tags *tags)
 
 /* Add the INFO list (a WAV's) and the ID3 chunk of @tags and @picture to
  * @b; false when out of memory. */
-static bool put_tags(chunks *b, enum container kind, const madrip_tags *tags,
-                     const madrip_picture *picture)
+static bool put_tags(madrip_bytes *b, enum container kind,
+                     const madrip_tags *tags, const madrip_picture *picture)
 {
     if (tags && kind == WAV)
         put_info(b, tags);
@@ -291,7 +267,7 @@ static bool put_tags(chunks *b, enum container kind, const madrip_tags *tags,
     if (!id3)
         return false;
     size_t at = begin_chunk(b, kind == AIFF ? "ID3 " : "id3 ");
-    put(b, id3, n);
+    madrip_bytes_put(b, id3, n);
     end_chunk_in(b, at, kind == AIFF);
     free(id3);
     return !b->failed;
@@ -330,7 +306,7 @@ static madrip_status wav_open(void *stream, const void *settings, FILE *file,
     pcm_stream *s = stream;
     const wav_settings *cfg = settings;
     if (cfg->tags) {
-        chunks b = {0};
+        madrip_bytes b = {0};
         if (!put_tags(&b, WAV, tags, picture)) {
             free(b.data);
             return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
@@ -348,7 +324,7 @@ static madrip_status aiff_open(void *stream, const void *settings, FILE *file,
 {
     (void)settings;
     pcm_stream *s = stream;
-    chunks b = {0};
+    madrip_bytes b = {0};
     if (!put_tags(&b, AIFF, tags, picture)) {
         free(b.data);
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
@@ -443,7 +419,7 @@ static madrip_status update_tags(enum container kind, const char *path,
         return madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot open");
 
     madrip_status st = MADRIP_OK;
-    chunks keep = {0};
+    madrip_bytes keep = {0};
     int64_t size = -1;
     if (madrip_fseek64(f, 0, SEEK_END) != 0 || (size = madrip_ftell64(f)) < 0 ||
         madrip_fseek64(f, 0, SEEK_SET) != 0)
@@ -508,7 +484,7 @@ static madrip_status update_tags(enum container kind, const char *path,
                 fread(chunk, 1, n, f) != n)
                 st = wav_error(err, MADRIP_ERR_READ, path, "cannot read");
             else
-                put(&keep, chunk, n);
+                madrip_bytes_put(&keep, chunk, n);
             free(chunk);
         }
         pos = next;

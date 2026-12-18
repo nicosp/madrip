@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "bytes.h"
 #include "compat.h"
 #include "mp4tags.h"
 
@@ -77,45 +78,6 @@ static const struct {
 
 #define MAX_MOOV (256u << 20) /* covers included, far more than enough */
 
-typedef struct bytes {
-    unsigned char *data;
-    size_t len, cap;
-    bool failed;
-} bytes;
-
-static void put(bytes *b, const void *p, size_t n)
-{
-    if (b->failed || n == 0)
-        return;
-    if (b->len + n > b->cap) {
-        size_t cap = b->cap ? b->cap : 4096;
-        while (cap < b->len + n)
-            cap *= 2;
-        unsigned char *d = realloc(b->data, cap);
-        if (!d) {
-            b->failed = true;
-            return;
-        }
-        b->data = d;
-        b->cap = cap;
-    }
-    memcpy(b->data + b->len, p, n);
-    b->len += n;
-}
-
-static void put_be32(bytes *b, uint32_t v)
-{
-    unsigned char p[4] = {(unsigned char)(v >> 24), (unsigned char)(v >> 16),
-                          (unsigned char)(v >> 8), (unsigned char)v};
-    put(b, p, 4);
-}
-
-static void put_be16(bytes *b, unsigned v)
-{
-    unsigned char p[2] = {(unsigned char)(v >> 8), (unsigned char)v};
-    put(b, p, 2);
-}
-
 static uint32_t be32(const unsigned char *p)
 {
     return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 |
@@ -128,15 +90,15 @@ static uint64_t be64(const unsigned char *p)
 }
 
 /* An atom begun: its size, filled in by end_atom. */
-static size_t begin_atom(bytes *b, const char *type)
+static size_t begin_atom(madrip_bytes *b, const char *type)
 {
     size_t at = b->len;
-    put_be32(b, 0);
-    put(b, type, 4);
+    madrip_bytes_put_be32(b, 0);
+    madrip_bytes_put(b, type, 4);
     return at;
 }
 
-static void end_atom(bytes *b, size_t at)
+static void end_atom(madrip_bytes *b, size_t at)
 {
     if (b->failed)
         return;
@@ -152,17 +114,19 @@ static void end_atom(bytes *b, size_t at)
     p[3] = (unsigned char)n;
 }
 
-static void data_atom(bytes *b, uint32_t type, const void *value, size_t n)
+static void data_atom(madrip_bytes *b, uint32_t type, const void *value,
+                      size_t n)
 {
     size_t at = begin_atom(b, "data");
-    put_be32(b, type);
-    put_be32(b, 0); /* locale */
-    put(b, value, n);
+    madrip_bytes_put_be32(b, type);
+    madrip_bytes_put_be32(b, 0); /* locale */
+    madrip_bytes_put(b, value, n);
     end_atom(b, at);
 }
 
 /* Every value of @key, a data atom each. */
-static void text_values(bytes *b, const madrip_tags *tags, const char *key)
+static void text_values(madrip_bytes *b, const madrip_tags *tags,
+                        const char *key)
 {
     const char *k, *v;
     for (size_t i = 0; madrip_tags_at(tags, i, &k, &v); i++)
@@ -185,19 +149,20 @@ static long number(const char *s, long max)
 
 /* trkn and disk: two bytes of nothing, the number, the total, and for
  * trkn two more. */
-static void count_item(bytes *b, const char *atom, const madrip_tags *tags,
-                       const char *key, const char *total_key, bool trkn)
+static void count_item(madrip_bytes *b, const char *atom,
+                       const madrip_tags *tags, const char *key,
+                       const char *total_key, bool trkn)
 {
     long n = number(madrip_tags_get(tags, key), 65535);
     if (n < 0)
         return;
     long total = number(madrip_tags_get(tags, total_key), 65535);
-    bytes v = {0};
-    put_be16(&v, 0);
-    put_be16(&v, (unsigned)n);
-    put_be16(&v, total < 0 ? 0 : (unsigned)total);
+    madrip_bytes v = {0};
+    madrip_bytes_put_be16(&v, 0);
+    madrip_bytes_put_be16(&v, (unsigned)n);
+    madrip_bytes_put_be16(&v, total < 0 ? 0 : (unsigned)total);
     if (trkn)
-        put_be16(&v, 0);
+        madrip_bytes_put_be16(&v, 0);
     size_t at = begin_atom(b, atom);
     if (v.failed)
         b->failed = true;
@@ -216,7 +181,7 @@ static bool seen_before(const madrip_tags *tags, size_t index, const char *key)
     return false;
 }
 
-static void put_ilst(bytes *b, const madrip_tags *tags,
+static void put_ilst(madrip_bytes *b, const madrip_tags *tags,
                      const madrip_picture *picture)
 {
     size_t ilst = begin_atom(b, "ilst");
@@ -237,8 +202,8 @@ static void put_ilst(bytes *b, const madrip_tags *tags,
             continue;
         }
         if (strcmp(key, "BPM") == 0 && number(value, 32767) >= 0) {
-            bytes v = {0};
-            put_be16(&v, (unsigned)number(value, 32767));
+            madrip_bytes v = {0};
+            madrip_bytes_put_be16(&v, (unsigned)number(value, 32767));
             size_t at = begin_atom(b, "tmpo");
             if (!v.failed)
                 data_atom(b, 21, v.data, v.len);
@@ -264,12 +229,12 @@ static void put_ilst(bytes *b, const madrip_tags *tags,
                 name = freeform_names[m].name;
         size_t at = begin_atom(b, "----");
         size_t mean = begin_atom(b, "mean");
-        put_be32(b, 0);
-        put(b, "com.apple.iTunes", 16);
+        madrip_bytes_put_be32(b, 0);
+        madrip_bytes_put(b, "com.apple.iTunes", 16);
         end_atom(b, mean);
         size_t nm = begin_atom(b, "name");
-        put_be32(b, 0);
-        put(b, name, strlen(name));
+        madrip_bytes_put_be32(b, 0);
+        madrip_bytes_put(b, name, strlen(name));
         end_atom(b, nm);
         text_values(b, tags, key);
         end_atom(b, at);
@@ -283,18 +248,18 @@ static void put_ilst(bytes *b, const madrip_tags *tags,
     end_atom(b, ilst);
 }
 
-static void put_meta(bytes *b, const madrip_tags *tags,
+static void put_meta(madrip_bytes *b, const madrip_tags *tags,
                      const madrip_picture *picture)
 {
     size_t meta = begin_atom(b, "meta");
-    put_be32(b, 0); /* version and flags */
+    madrip_bytes_put_be32(b, 0); /* version and flags */
     size_t hdlr = begin_atom(b, "hdlr");
-    put_be32(b, 0);
-    put_be32(b, 0);
-    put(b, "mdirappl", 8);
-    put_be32(b, 0);
-    put_be32(b, 0);
-    put(b, "", 1);
+    madrip_bytes_put_be32(b, 0);
+    madrip_bytes_put_be32(b, 0);
+    madrip_bytes_put(b, "mdirappl", 8);
+    madrip_bytes_put_be32(b, 0);
+    madrip_bytes_put_be32(b, 0);
+    madrip_bytes_put(b, "", 1);
     end_atom(b, hdlr);
     put_ilst(b, tags, picture);
     end_atom(b, meta);
@@ -327,14 +292,15 @@ static bool atom_at(const unsigned char *p, size_t n, char type[4],
 /* @moov, its @n bytes, with udta's meta the @meta_len bytes at @meta (or
  * none, if NULL): the rest as it was, udta's other atoms kept. */
 static bool new_moov(const unsigned char *moov, size_t n,
-                     const unsigned char *meta, size_t meta_len, bytes *out)
+                     const unsigned char *meta, size_t meta_len,
+                     madrip_bytes *out)
 {
     char type[4];
     size_t header, size;
     if (!atom_at(moov, n, type, &header, &size) || size != n)
         return false;
     size_t at = begin_atom(out, "moov");
-    bytes udta = {0};
+    madrip_bytes udta = {0};
     for (size_t p = header; p < n;) {
         size_t h, s;
         if (!atom_at(moov + p, n - p, type, &h, &s)) {
@@ -342,7 +308,7 @@ static bool new_moov(const unsigned char *moov, size_t n,
             return false;
         }
         if (memcmp(type, "udta", 4) != 0) {
-            put(out, moov + p, s);
+            madrip_bytes_put(out, moov + p, s);
         } else {
             /* Its atoms but meta. */
             for (size_t q = p + h; q < p + s;) {
@@ -353,7 +319,7 @@ static bool new_moov(const unsigned char *moov, size_t n,
                     return false;
                 }
                 if (memcmp(t, "meta", 4) != 0)
-                    put(&udta, moov + q, s2);
+                    madrip_bytes_put(&udta, moov + q, s2);
                 q += s2;
             }
         }
@@ -361,8 +327,8 @@ static bool new_moov(const unsigned char *moov, size_t n,
     }
     if (udta.len || meta) {
         size_t u = begin_atom(out, "udta");
-        put(out, udta.data, udta.len);
-        put(out, meta, meta_len);
+        madrip_bytes_put(out, udta.data, udta.len);
+        madrip_bytes_put(out, meta, meta_len);
         end_atom(out, u);
     }
     out->failed |= udta.failed;
@@ -476,7 +442,7 @@ static madrip_status replace_meta(FILE *f, const char *path,
         read_moov(f, path, &old, &moov_at, &moov_size, &last, err);
     if (st != MADRIP_OK)
         return st;
-    bytes b = {0};
+    madrip_bytes b = {0};
     bool parsed = new_moov(old, (size_t)moov_size, meta, meta_len, &b);
     free(old);
     if (!parsed)
@@ -497,10 +463,10 @@ static madrip_status replace_meta(FILE *f, const char *path,
              madrip_ftruncate64(f, moov_at + n) == 0;
     } else if (n == moov_size || n + 8 <= moov_size) {
         /* Where it was, a free atom after it for what is left over. */
-        bytes gap = {0};
+        madrip_bytes gap = {0};
         if (n < moov_size) {
-            put_be32(&gap, (uint32_t)(moov_size - n));
-            put(&gap, "free", 4);
+            madrip_bytes_put_be32(&gap, (uint32_t)(moov_size - n));
+            madrip_bytes_put(&gap, "free", 4);
         }
         ok = !gap.failed && madrip_fseek64(f, moov_at, SEEK_SET) == 0 &&
              fwrite(b.data, 1, b.len, f) == b.len &&
@@ -526,7 +492,7 @@ madrip_status madrip_mp4_write_tags(FILE *f, const char *path,
                                     const madrip_picture *picture,
                                     madrip_error *err)
 {
-    bytes meta = {0};
+    madrip_bytes meta = {0};
     put_meta(&meta, tags, picture);
     madrip_status st =
         meta.failed

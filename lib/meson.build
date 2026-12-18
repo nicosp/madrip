@@ -23,6 +23,7 @@ sources = files(
   'src/ripfiles.c',
   'src/verify.c',
   'src/checksum.c',
+  'src/bytes.c',
   'src/compat.c',
   'src/cover.c',
   'src/deemphasis.c',

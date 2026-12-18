@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "bytes.h"
 #include "id3.h"
 #include <madrip/tags.h>
 #include <madrip/encode.h>
@@ -57,40 +58,14 @@ static const struct {
 
 #define MUSICBRAINZ_OWNER "http://musicbrainz.org"
 
-typedef struct bytes {
-    unsigned char *data;
-    size_t len, cap;
-    bool failed;
-} bytes;
-
-static void put(bytes *b, const void *p, size_t n)
+static void put_byte(madrip_bytes *b, unsigned char c)
 {
-    if (b->failed)
-        return;
-    if (b->len + n > b->cap) {
-        size_t cap = b->cap ? b->cap : 1024;
-        while (cap < b->len + n)
-            cap *= 2;
-        unsigned char *d = realloc(b->data, cap);
-        if (!d) {
-            b->failed = true;
-            return;
-        }
-        b->data = d;
-        b->cap = cap;
-    }
-    memcpy(b->data + b->len, p, n);
-    b->len += n;
+    madrip_bytes_put(b, &c, 1);
 }
 
-static void put_byte(bytes *b, unsigned char c)
+static void put_str(madrip_bytes *b, const char *s)
 {
-    put(b, &c, 1);
-}
-
-static void put_str(bytes *b, const char *s)
-{
-    put(b, s, strlen(s));
+    madrip_bytes_put(b, s, strlen(s));
 }
 
 static void syncsafe(unsigned char *p, size_t v)
@@ -102,22 +77,23 @@ static void syncsafe(unsigned char *p, size_t v)
 }
 
 /* Start a frame; end_frame fills in its size. */
-static size_t begin_frame(bytes *b, const char *id)
+static size_t begin_frame(madrip_bytes *b, const char *id)
 {
     size_t at = b->len;
-    put(b, id, 4);
-    put(b, "\0\0\0\0\0\0", 6); /* size, flags */
+    madrip_bytes_put(b, id, 4);
+    madrip_bytes_put(b, "\0\0\0\0\0\0", 6); /* size, flags */
     return at;
 }
 
-static void end_frame(bytes *b, size_t at)
+static void end_frame(madrip_bytes *b, size_t at)
 {
     if (!b->failed)
         syncsafe(b->data + at + 4, b->len - at - 10);
 }
 
 /* Every value of @key, NUL-separated. */
-static void put_values(bytes *b, const madrip_tags *tags, const char *key)
+static void put_values(madrip_bytes *b, const madrip_tags *tags,
+                       const char *key)
 {
     const char *k, *v;
     bool first = true;
@@ -131,7 +107,7 @@ static void put_values(bytes *b, const madrip_tags *tags, const char *key)
     }
 }
 
-static void text_frame(bytes *b, const char *id, const madrip_tags *tags,
+static void text_frame(madrip_bytes *b, const char *id, const madrip_tags *tags,
                        const char *key)
 {
     size_t at = begin_frame(b, id);
@@ -141,7 +117,7 @@ static void text_frame(bytes *b, const char *id, const madrip_tags *tags,
 }
 
 /* TRCK and TPOS: "3/12". */
-static void count_frame(bytes *b, const char *id, const char *n,
+static void count_frame(madrip_bytes *b, const char *id, const char *n,
                         const char *total)
 {
     size_t at = begin_frame(b, id);
@@ -167,8 +143,8 @@ unsigned char *madrip_id3_build(const madrip_tags *tags,
                                 const madrip_picture *picture, size_t min_size,
                                 size_t *size)
 {
-    bytes b = {0};
-    put(&b, "ID3\x04\x00\x00\0\0\0\0", 10); /* v2.4.0, no flags */
+    madrip_bytes b = {0};
+    madrip_bytes_put(&b, "ID3\x04\x00\x00\0\0\0\0", 10); /* v2.4.0, no flags */
 
     const char *track = madrip_tags_get(tags, "TRACKNUMBER");
     const char *disc = madrip_tags_get(tags, "DISCNUMBER");
@@ -187,10 +163,10 @@ unsigned char *madrip_id3_build(const madrip_tags *tags,
             continue;
         if (strcmp(key, "COMMENT") == 0) {
             size_t at = begin_frame(&b, "COMM");
-            put(&b,
-                "\x03"
-                "eng",
-                4);
+            madrip_bytes_put(&b,
+                             "\x03"
+                             "eng",
+                             4);
             put_byte(&b, 0); /* empty description */
             put_values(&b, tags, key);
             end_frame(&b, at);
@@ -203,7 +179,7 @@ unsigned char *madrip_id3_build(const madrip_tags *tags,
             put_str(&b, MUSICBRAINZ_OWNER);
             put_byte(&b, 0);
             size_t n = strlen(value);
-            put(&b, value, n > 64 ? 64 : n);
+            madrip_bytes_put(&b, value, n > 64 ? 64 : n);
             end_frame(&b, at);
             continue;
         }
@@ -236,7 +212,7 @@ unsigned char *madrip_id3_build(const madrip_tags *tags,
         put_byte(&b, 0);
         put_byte(&b, 3); /* front cover */
         put_byte(&b, 0); /* no description */
-        put(&b, picture->data, picture->size);
+        madrip_bytes_put(&b, picture->data, picture->size);
         end_frame(&b, at);
     }
 
@@ -244,7 +220,7 @@ unsigned char *madrip_id3_build(const madrip_tags *tags,
     static const unsigned char zeros[256] = {0};
     while (!b.failed && b.len < min_size) {
         size_t n = min_size - b.len;
-        put(&b, zeros, n < sizeof(zeros) ? n : sizeof(zeros));
+        madrip_bytes_put(&b, zeros, n < sizeof(zeros) ? n : sizeof(zeros));
     }
     if (b.failed) {
         free(b.data);
