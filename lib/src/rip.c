@@ -3551,6 +3551,14 @@ struct logged_options {
     int count;
 };
 
+/* Whether @d's kept read, its last, was a plain one, not paranoia's. */
+static bool last_read_plain(const madrip_rip_track *d)
+{
+    const madrip_rip_track_read *x =
+        d->read_count ? madrip_rip_track_read_at(d, d->read_count - 1) : NULL;
+    return x && !x->paranoia;
+}
+
 static madrip_status log_option(void *opaque, const char *key,
                                 const char *value, madrip_error *err)
 {
@@ -3946,10 +3954,7 @@ static void build_log(const madrip_rip *r, madrip_strbuf *t)
                               : "no: no database asked",
             pressing,
             !d->verified && !d->contradicted && d->number
-                ? paranoia_level(r) == MADRIP_PARANOIA_OFF ||
-                          (d->read_count &&
-                           !madrip_rip_track_read_at(d, d->read_count - 1)
-                                ->paranoia)
+                ? paranoia_level(r) == MADRIP_PARANOIA_OFF || last_read_plain(d)
                       ? " (read without paranoia)"
                       : " (paranoia's read: see Read above)"
                 : "");

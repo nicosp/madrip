@@ -787,10 +787,11 @@ static void test_log_checksum(void)
         err);
     CHECK(strncmp(line, "==== madrip log checksum (SHA-256) ", 35) == 0 &&
           strlen(line) == 35 + 64 + 5);
-    char small[40] = "x";
-    CHECK(madrip_rip_log_checksum(text, strlen(text), small, sizeof(small),
+    char short_line[40] = "x"; /* windows.h has a macro small */
+    CHECK(madrip_rip_log_checksum(text, strlen(text), short_line,
+                                  sizeof(short_line),
                                   &err) == MADRIP_ERR_INVALID_ARGUMENT &&
-          small[0] == '\0');
+          short_line[0] == '\0');
 
     char signed_log[256];
     snprintf(signed_log, sizeof(signed_log), "%s%s\n", text, line);
