@@ -74,8 +74,12 @@ typedef enum madrip_verify_method {
     MADRIP_VERIFY_ACCURATERIP,
     /** Its CRC matches the CUETools database's (madrip/ctdb.h). */
     MADRIP_VERIFY_CTDB,
-    MADRIP_VERIFY_METHODS /**< how many there are */
 } madrip_verify_method;
+
+/** Room for methods in the structs that list them
+ * (madrip_rip_options.verify): fixed, more than there are, so that a
+ * method added later moves nothing. */
+#define MADRIP_VERIFY_MAX 8
 
 /** How a track no database vouches for is read again
  * (madrip_rip_options.secure_read). */
@@ -113,12 +117,13 @@ MADRIP_API const char *madrip_verify_method_name(madrip_verify_method m);
 
 /**
  * Methods from a comma-separated list of their names, in order, each
- * once; "none" (or "") for none.  @p methods has room for
- * MADRIP_VERIFY_METHODS.
+ * once; "none" (or "") for none.  @p methods has room for @p max of
+ * them (MADRIP_VERIFY_MAX); more listed is MADRIP_ERR_INVALID_ARGUMENT.
  */
 MADRIP_API madrip_status madrip_verify_parse(const char *list,
                                              madrip_verify_method *methods,
-                                             int *count, madrip_error *err);
+                                             size_t max, int *count,
+                                             madrip_error *err);
 
 /** What a track's rip came to, all things considered
  * (madrip_rip_track.result): what a caller shows, and what decides
@@ -487,7 +492,7 @@ typedef struct madrip_rip_options {
     /** Verification: the methods, in order, tried on each track until one
      * vouches for it; one is enough.  The databases are asked only if
      * listed; with none, nothing is verified. */
-    madrip_verify_method verify[MADRIP_VERIFY_METHODS];
+    madrip_verify_method verify[MADRIP_VERIFY_MAX];
     int verify_count; /**< how many of verify are used */
     const char *accuraterip_server; /**< NULL: the real one */
     const char *ctdb_server; /**< NULL: the real one */
@@ -713,7 +718,8 @@ typedef struct madrip_rip_summary {
     int unverified; /**< with methods asked, by none of them (no
                          database knows them: paranoia's reads) */
     int contradicted; /**< of those, which a database knows otherwise */
-    int verified_by[MADRIP_VERIFY_METHODS]; /**< by each */
+    /** By each method, by its value; past the ones there are, 0. */
+    int verified_by[MADRIP_VERIFY_MAX];
     int data_tracks; /**< kept (madrip_rip_track_at() has them
                           after the audio tracks) */
     int data_misread; /**< of those, with sectors not as their EDC

@@ -36,6 +36,9 @@
 #include <madrip/vocab.h>
 
 #define MAX_PROVIDERS 8
+/* The verify methods there are (madrip_verify_method). */
+#define VERIFY_METHODS 2
+_Static_assert(VERIFY_METHODS <= MADRIP_VERIFY_MAX, "room for them all");
 
 static madrip_status checked_copy(const madrip_tags *tags, madrip_tags **out,
                                   madrip_error *err);
@@ -151,7 +154,7 @@ struct madrip_rip {
     int ripped_count;
     int accurate, checked, silent;
     int ctdb_accurate, ctdb_checked;
-    int verified, verified_by[MADRIP_VERIFY_METHODS];
+    int verified, verified_by[VERIFY_METHODS];
     int unverified, contradicted;
     int data_misread;
     /* The read speed set last: -1 none yet. */
@@ -261,17 +264,16 @@ void madrip_rip_cancel(madrip_rip *r)
 /* --------------------------------------------------------------------- */
 /* Setting up                                                             */
 
-static const char *const verify_names[MADRIP_VERIFY_METHODS] = {"accuraterip",
-                                                                "ctdb"};
+static const char *const verify_names[VERIFY_METHODS] = {"accuraterip", "ctdb"};
 
 const char *madrip_verify_method_name(madrip_verify_method m)
 {
-    return (unsigned)m < MADRIP_VERIFY_METHODS ? verify_names[m] : NULL;
+    return (unsigned)m < VERIFY_METHODS ? verify_names[m] : NULL;
 }
 
 madrip_status madrip_verify_parse(const char *list,
-                                  madrip_verify_method *methods, int *count,
-                                  madrip_error *err)
+                                  madrip_verify_method *methods, size_t max,
+                                  int *count, madrip_error *err)
 {
     if (!methods || !count)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
@@ -284,7 +286,7 @@ madrip_status madrip_verify_parse(const char *list,
     for (const char *p = list;;) {
         size_t n = strcspn(p, ",");
         int found = -1;
-        for (int m = 0; m < MADRIP_VERIFY_METHODS; m++)
+        for (int m = 0; m < VERIFY_METHODS; m++)
             if (strlen(verify_names[m]) == n &&
                 strncmp(p, verify_names[m], n) == 0)
                 found = m;
@@ -302,6 +304,11 @@ madrip_status madrip_verify_parse(const char *list,
                                         "%s is listed twice",
                                         verify_names[found]);
             }
+        if ((size_t)*count >= max) {
+            *count = 0;
+            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                    "more than %zu methods", max);
+        }
         methods[(*count)++] = (madrip_verify_method)found;
         if (!p[n])
             break;
@@ -5278,7 +5285,7 @@ madrip_status madrip_rip_summary_get_sized(const madrip_rip *r,
     s->data_tracks = r->data_count;
     s->data_misread = r->data_misread;
     s->verified = r->verified;
-    for (int i = 0; i < MADRIP_VERIFY_METHODS; i++)
+    for (int i = 0; i < VERIFY_METHODS; i++)
         s->verified_by[i] = r->verified_by[i];
     s->unverified = r->unverified;
     s->contradicted = r->contradicted;

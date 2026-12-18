@@ -723,8 +723,8 @@ static madrip_status rip_options(const madrip_settings *s,
         methods[mi] = (char)tolower((unsigned char)v[mi]);
     methods[mi] = '\0';
     madrip_error e;
-    if (v && madrip_verify_parse(methods, o->verify, &o->verify_count, &e) !=
-                 MADRIP_OK)
+    if (v && madrip_verify_parse(methods, o->verify, MADRIP_VERIFY_MAX,
+                                 &o->verify_count, &e) != MADRIP_OK)
         return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                          "[verify] methods: %s", e.message);
     v = madrip_settings_get(s, "accuraterip", "server", NULL);

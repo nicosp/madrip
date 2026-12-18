@@ -867,18 +867,25 @@ static void test_verify_methods(madrip_ctx *ctx)
     madrip_error err;
     madrip_rip_options o;
     struct seen s = {0};
-    madrip_verify_method m[MADRIP_VERIFY_METHODS];
+    madrip_verify_method m[MADRIP_VERIFY_MAX];
     int count = -1;
-    CHECK_OK(madrip_verify_parse(MADRIP_VERIFY_DEFAULT, m, &count, &err), err);
+    CHECK_OK(madrip_verify_parse(MADRIP_VERIFY_DEFAULT, m, MADRIP_VERIFY_MAX,
+                                 &count, &err),
+             err);
     CHECK(count == 2 && m[0] == MADRIP_VERIFY_ACCURATERIP &&
           m[1] == MADRIP_VERIFY_CTDB);
-    CHECK_OK(madrip_verify_parse("none", m, &count, &err), err);
+    CHECK_OK(madrip_verify_parse("none", m, MADRIP_VERIFY_MAX, &count, &err),
+             err);
     CHECK(count == 0);
-    CHECK(madrip_verify_parse("ctdb,ctdb", m, &count, &err) ==
+    CHECK(madrip_verify_parse("ctdb,ctdb", m, MADRIP_VERIFY_MAX, &count,
+                              &err) == MADRIP_ERR_INVALID_ARGUMENT &&
+          count == 0);
+    /* No more than there is room for. */
+    CHECK(madrip_verify_parse("accuraterip,ctdb", m, 1, &count, &err) ==
               MADRIP_ERR_INVALID_ARGUMENT &&
           count == 0);
-    CHECK(madrip_verify_parse("double-read", m, &count, &err) ==
-          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_verify_parse("double-read", m, MADRIP_VERIFY_MAX, &count,
+                              &err) == MADRIP_ERR_INVALID_ARGUMENT);
     CHECK(strcmp(madrip_verify_method_name(MADRIP_VERIFY_CTDB), "ctdb") == 0);
 
     options(&o, "rip-work/verify-none");

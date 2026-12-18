@@ -92,7 +92,7 @@ typedef struct madrip_verify_options {
     bool find_log;
     /** AccurateRip and the CTDB, in order, until one vouches for a
      * track. */
-    madrip_verify_method verify[MADRIP_VERIFY_METHODS];
+    madrip_verify_method verify[MADRIP_VERIFY_MAX];
     int verify_count;    /**< of @c verify; 0: none asked */
     const char *accuraterip_server; /**< NULL: the real one */
     const char *ctdb_server;        /**< NULL: the real one */

@@ -905,10 +905,10 @@ static int cmd_verify(struct options *o)
     const char *list = o->verify ? o->verify : o->verify_methods;
     if (list) {
         char word[64];
-        madrip_verify_method m[MADRIP_VERIFY_METHODS];
+        madrip_verify_method m[MADRIP_VERIFY_MAX];
         int count;
-        if (madrip_verify_parse(lowered(list, word, sizeof(word)), m, &count,
-                                &err) != MADRIP_OK) {
+        if (madrip_verify_parse(lowered(list, word, sizeof(word)), m,
+                                MADRIP_VERIFY_MAX, &count, &err) != MADRIP_OK) {
             fprintf(stderr, "madrip: --verify: %s\n", err.message);
             return EXIT_USAGE;
         }
