@@ -41,7 +41,7 @@ void madrip_verify_options_init_sized(madrip_verify_options *o, size_t size)
     MADRIP_SET_DEFAULT(o, find_log, true);
 }
 
-/* The first version's fields: up to progress_data. */
+/* The first version's fields, 0.1's: all of them. */
 #define VERIFY_OPTIONS_FIRST                                                   \
     MADRIP_FIELD_END(madrip_verify_options, progress_data)
 

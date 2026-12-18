@@ -465,8 +465,8 @@ static madrip_status count_sink(void *opaque, const int16_t *s, size_t frames,
 static void check_sizes(madrip_drive *drive, const madrip_toc *toc)
 {
     madrip_error err;
-    size_t first = offsetof(madrip_read_options, c2) + sizeof(bool);
-    CHECK(first < sizeof(madrip_read_options));
+    size_t first = offsetof(madrip_read_options, cancel_data) + sizeof(void *);
+    CHECK(first <= sizeof(madrip_read_options));
     /* Allocated as long as that version's, no more: the sanitizers say
      * if the library goes past it.  The compiler is not told how long, or
      * it would warn of it. */

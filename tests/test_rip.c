@@ -626,7 +626,7 @@ static void test_sizes(madrip_ctx *ctx)
     o.size = 0;
     CHECK(!madrip_rip_new(ctx, &o, &cb, &err) &&
           err.status == MADRIP_ERR_INVALID_ARGUMENT);
-    o.size = offsetof(madrip_rip_options, cover_art_server);
+    o.size = offsetof(madrip_rip_options, repair);
     CHECK(!madrip_rip_new(ctx, &o, &cb, &err) &&
           err.status == MADRIP_ERR_INVALID_ARGUMENT);
     o.size = sizeof(o);
@@ -637,8 +637,7 @@ static void test_sizes(madrip_ctx *ctx)
 
     /* The first version's, allocated as long as it is (the compiler not
      * told how long, or it would warn of it). */
-    size_t first = offsetof(madrip_rip_options, cover_art_server) +
-                   sizeof(o.cover_art_server);
+    size_t first = offsetof(madrip_rip_options, repair) + sizeof(o.repair);
     volatile size_t length = first;
     madrip_rip_options *old = malloc(length);
     madrip_rip *rip = NULL;
@@ -943,20 +942,12 @@ static void test_status(madrip_ctx *ctx)
         CHECK_OK(madrip_rip_open(rip, &err), err);
         CHECK_OK(madrip_rip_run(rip, NULL, 0, &err), err);
         if (!reread) {
-            /* The first version's callbacks: no status, which is past
-             * them, whatever is there. */
-            struct status_seen before = s;
-            madrip_rip *old = NULL;
+            /* Callbacks without status are no version's: 0.1's have it. */
             madrip_rip_callbacks cb2 = cb;
             cb2.size = offsetof(madrip_rip_callbacks, track_done) +
                        sizeof(cb2.track_done);
-            CHECK_NEW(old, madrip_rip_new(ctx, &o, &cb2, &err), err);
-            if (old) {
-                CHECK_OK(madrip_rip_open(old, &err), err);
-                CHECK_OK(madrip_rip_run(old, NULL, 0, &err), err);
-                CHECK(s.calls == before.calls);
-                madrip_rip_free(old);
-            }
+            CHECK(!madrip_rip_new(ctx, &o, &cb2, &err) &&
+                  err.status == MADRIP_ERR_INVALID_ARGUMENT);
         }
         int64_t sectors = lengths[1] + lengths[2] + lengths[3];
         CHECK(s.calls > 0 && s.bad == 0);

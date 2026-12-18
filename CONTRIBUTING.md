@@ -157,8 +157,9 @@ The tests follow a few rules, and new tests must too:
     `_sized` function. The
     library touches only that many bytes: a field the caller's struct
     does not have whole (`MADRIP_HAS_FIELD`, in `lib/src/internal.h`)
-    takes its default, and a size smaller than the first version's is
-    `MADRIP_ERR_INVALID_ARGUMENT`. A caller starts one with its `_init`,
+    takes its default, and a size smaller than the first version's, 0.1,
+    whose fields all are, is `MADRIP_ERR_INVALID_ARGUMENT` (each `.c`'s
+    `_FIRST` mark: the end of 0.1's last field). A caller starts one with its `_init`,
     never `= {...}` or `memset`;
   - a new field of one of them goes at the end, never between, and has
     a default for callers built without it: its `_init_sized` sets it

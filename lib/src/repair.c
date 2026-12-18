@@ -44,7 +44,7 @@ void madrip_repair_options_init_sized(madrip_repair_options *o, size_t size)
     MADRIP_SET_DEFAULT(o, find_log, true);
 }
 
-/* The first version's fields: up to progress_data. */
+/* The first version's fields, 0.1's: all of them. */
 #define REPAIR_OPTIONS_FIRST                                                   \
     MADRIP_FIELD_END(madrip_repair_options, progress_data)
 

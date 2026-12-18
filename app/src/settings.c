@@ -189,7 +189,7 @@ madrip_settings *madrip_settings_new(madrip_ctx *ctx,
     madrip_settings_options o;
     madrip_settings_options_init(&o);
     if (options) {
-        /* The first version's fields: up to warn_data. */
+        /* The first version's fields, 0.1's: all of them. */
         if (options->size < offsetof(madrip_settings_options, warn_data) +
                                 sizeof(options->warn_data)) {
             app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
@@ -756,10 +756,9 @@ madrip_status madrip_settings_rip_options_sized(const madrip_settings *s,
                                                 madrip_rip_options *o,
                                                 size_t size, madrip_error *err)
 {
-    /* The first version's fields: up to cover_art_server. */
+    /* The first version's fields, 0.1's: all of them. */
     if (!s || !o ||
-        size < offsetof(madrip_rip_options, cover_art_server) +
-                   sizeof(o->cover_art_server))
+        size < offsetof(madrip_rip_options, repair) + sizeof(o->repair))
         return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                          "no settings, or no options of a size madrip "
                          "knows");

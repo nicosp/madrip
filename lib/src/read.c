@@ -35,20 +35,14 @@ void madrip_read_stats_init(madrip_read_stats *stats)
     stats->size = sizeof(*stats);
 }
 
-/* The first version's fields: up to c2. */
-#define READ_OPTIONS_FIRST MADRIP_FIELD_END(madrip_read_options, c2)
+/* The first version's fields: all of them. */
+#define READ_OPTIONS_FIRST MADRIP_FIELD_END(madrip_read_options, cancel_data)
 
 bool madrip_read_options_in(const madrip_read_options *options,
                             madrip_read_options *out)
 {
     madrip_read_options_init(out);
-    if (!madrip_sized_in(out, sizeof(*out), options, READ_OPTIONS_FIRST))
-        return false;
-    if (MADRIP_HAS_FIELD(options, cancel_data)) {
-        out->cancel = options->cancel;
-        out->cancel_data = options->cancel_data;
-    }
-    return true;
+    return madrip_sized_in(out, sizeof(*out), options, READ_OPTIONS_FIRST);
 }
 
 static bool host_is_big_endian(void)

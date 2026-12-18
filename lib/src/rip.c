@@ -356,10 +356,9 @@ void madrip_rip_callbacks_init_sized(madrip_rip_callbacks *cb, size_t size)
     cb->size = size;
 }
 
-/* The first versions' fields: up to cover_art_server, track_done and
- * log_path. */
-#define RIP_OPTIONS_FIRST MADRIP_FIELD_END(madrip_rip_options, cover_art_server)
-#define RIP_CALLBACKS_FIRST MADRIP_FIELD_END(madrip_rip_callbacks, track_done)
+/* The first version's fields, 0.1's: all of them. */
+#define RIP_OPTIONS_FIRST MADRIP_FIELD_END(madrip_rip_options, repair)
+#define RIP_CALLBACKS_FIRST MADRIP_FIELD_END(madrip_rip_callbacks, status)
 
 /* Copy @o's strings into @store, and point @o at the copies; false, and
  * nothing kept, when memory runs out. */
@@ -402,18 +401,9 @@ static bool rip_options_in(const madrip_rip_options *in,
                            madrip_rip_options *out)
 {
     madrip_rip_options_init(out);
-    if (!madrip_sized_in(out, sizeof(*out), in, RIP_OPTIONS_FIRST))
-        return false;
-    /* Added since. */
-    if (MADRIP_HAS_FIELD(in, secure_read))
-        out->secure_read = in->secure_read;
-    if (MADRIP_HAS_FIELD(in, passes))
-        out->passes = in->passes;
-    if (MADRIP_HAS_FIELD(in, test))
-        out->test = in->test;
-    if (MADRIP_HAS_FIELD(in, repair))
-        out->repair = in->repair;
-    return true;
+    /* Fields added after 0.1 are copied here, if the caller has them
+     * (MADRIP_HAS_FIELD()). */
+    return madrip_sized_in(out, sizeof(*out), in, RIP_OPTIONS_FIRST);
 }
 
 /* The caller's callbacks as this library has them; false for callbacks
@@ -421,12 +411,7 @@ static bool rip_options_in(const madrip_rip_options *in,
 static bool rip_callbacks_in(const madrip_rip_callbacks *in,
                              madrip_rip_callbacks *out)
 {
-    if (!madrip_sized_in(out, sizeof(*out), in, RIP_CALLBACKS_FIRST))
-        return false;
-    /* Added since. */
-    if (MADRIP_HAS_FIELD(in, status))
-        out->status = in->status;
-    return true;
+    return madrip_sized_in(out, sizeof(*out), in, RIP_CALLBACKS_FIRST);
 }
 
 /* A test writes nothing: one file for the disc, and files kept from a

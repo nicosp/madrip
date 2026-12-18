@@ -18,7 +18,7 @@ void madrip_watch_options_init_sized(madrip_watch_options *options, size_t size)
     options->size = size;
 }
 
-/* The first version's fields: up to method_count. */
+/* The first version's fields, 0.1's: all of them. */
 #define WATCH_OPTIONS_FIRST MADRIP_FIELD_END(madrip_watch_options, method_count)
 
 /* Which this build has: fixed when it is built. */

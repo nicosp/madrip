@@ -400,7 +400,7 @@ void madrip_data_options_init_sized(madrip_data_options *options, size_t size)
     MADRIP_SET_DEFAULT(options, mode, MADRIP_DATA_RAW);
 }
 
-/* The first version's fields: all of them. */
+/* The first version's fields, 0.1's: all of them. */
 #define DATA_OPTIONS_FIRST MADRIP_FIELD_END(madrip_data_options, cancel_data)
 
 madrip_status madrip_read_data_track_into(madrip_drive *d,

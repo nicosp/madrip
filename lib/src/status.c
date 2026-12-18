@@ -185,7 +185,7 @@ void madrip_fetch_options_init_sized(madrip_fetch_options *options, size_t size)
     options->size = size;
 }
 
-/* The first version's fields: all of them. */
+/* The first version's fields, 0.1's: all of them. */
 #define FETCH_OPTIONS_FIRST MADRIP_FIELD_END(madrip_fetch_options, cancel_data)
 
 bool madrip_fetch_options_in(const madrip_fetch_options *options,
