@@ -141,16 +141,17 @@ The tests follow a few rules, and new tests must too:
     rest, `madrip_app_`;
   - `madrip_version()` alone stands outside a subsystem.
 - **Structs** in the libraries' API, once released:
-  - those a caller allocates and the library reads or fills, which may
-    gain fields, have their size: `madrip_read_options`,
+  - those a caller allocates and the library reads, which may gain
+    fields, have their size: `madrip_read_options`,
     `madrip_rip_options`, `madrip_verify_options`,
     `madrip_repair_options`, `madrip_fetch_options`,
     `madrip_data_options`, `madrip_watch_options`,
-    `madrip_settings_options`, `madrip_rip_callbacks`,
-    `madrip_rip_summary` and `madrip_read_stats`. `size_t size` is their
-    first field, the size
-    the caller was built with, which their `_init` macro (and
-    `madrip_rip_summary_get()`'s) passes to a `_sized` function. The
+    `madrip_settings_options` and `madrip_rip_callbacks`: what a caller
+    gives. What the library gives back is its own (below), never a
+    struct of the caller's it fills. `size_t size` is their first field,
+    the size
+    the caller was built with, which their `_init` macro passes to a
+    `_sized` function. The
     library touches only that many bytes: a field the caller's struct
     does not have whole (`MADRIP_HAS_FIELD`, in `lib/src/internal.h`)
     takes its default, and a size smaller than the first version's is
@@ -165,7 +166,8 @@ The tests follow a few rules, and new tests must too:
     to allocate, never the caller's: `madrip_data_result`,
     `madrip_iso_relocation`, `madrip_iso_extraction`,
     `madrip_ar_result`, `madrip_ctdb_result`, `madrip_component`,
-    `madrip_verify_report` and `madrip_repair_report`, and their tracks. A
+    `madrip_read_stats`, `madrip_rip_summary`, `madrip_verify_report`
+    and `madrip_repair_report`, and their tracks. A
     function returns it, or hands it out in a `**result` (NULL: not
     wanted, and NULL if it fails), for `madrip_free()` or its own `_free`;
     or it is part of something that is freed (a report's tracks, the

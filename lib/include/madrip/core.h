@@ -500,15 +500,15 @@ typedef enum madrip_paranoia {
 } madrip_paranoia;
 
 /**
- * What happened during a read: madrip_read_stats_init().  A rip with
- * skipped sectors is not exact, even though the read succeeds;
- * corrections alone are normal on worn discs and jittery drives.  It may
- * grow in later versions, which is why it has its size.
+ * What happened during a read: madrip_read_audio()'s and
+ * madrip_read_track()'s, and madrip_rip_track.stats.  A rip with skipped
+ * sectors is not exact, even though the read succeeds; corrections alone
+ * are normal on worn discs and jittery drives.  libmadrip makes it, and
+ * later versions add fields only at its end.
  */
 typedef struct madrip_read_stats {
-    /** Its size as the caller's header has it, which
-     * madrip_read_stats_init() sets: a later libmadrip, with fields
-     * added, fills only what it covers. */
+    /** The library's sizeof: a field newer than the libmadrip running is
+     * there only if MADRIP_HAS_FIELD() says so. */
     size_t size;
     int32_t sectors; /**< Sectors passed to the sink. */
     int32_t read_errors; /**< Reads the drive failed (and paranoia retried). */
@@ -531,17 +531,6 @@ typedef struct madrip_read_stats {
     int32_t c2_sectors; /**< Sectors the C2 pointers flagged. */
 } madrip_read_stats;
 
-/**
- * Zero the first @p size bytes of @p stats, and set its size to @p size:
- * what madrip_read_stats_init() calls, with the size the caller's header
- * gives.
- */
-MADRIP_API void madrip_read_stats_init_sized(madrip_read_stats *stats,
-                                             size_t size);
-/** Ready @p stats for madrip_read_options.stats. */
-#define madrip_read_stats_init(stats)                                          \
-    madrip_read_stats_init_sized((stats), sizeof *(stats))
-
 /** How to read audio, and where it goes: madrip_read_options_init().  It
  * may grow in later versions, which is why it has its size. */
 typedef struct madrip_read_options {
@@ -558,10 +547,6 @@ typedef struct madrip_read_options {
     void *sink_data; /**< What the sink is called with. */
     madrip_progress_cb progress; /**< Optional. */
     void *progress_data; /**< What progress is called with. */
-    /** Optional, started with madrip_read_stats_init(): filled in when
-     * the read ends, whether it succeeds or not.  One of a size no
-     * version has is MADRIP_ERR_INVALID_ARGUMENT. */
-    madrip_read_stats *stats;
     /**
      * The drive's read offset, in samples (stereo frames), as AccurateRip
      * and EAC give it: +48 means the drive returns audio 48 samples early,
@@ -572,7 +557,7 @@ typedef struct madrip_read_options {
     int32_t offset;
     /** Without paranoia: read with the drive's C2 error pointers, where
      * it gives them (madrip_drive_has_c2()), counting the sectors they
-     * flag in stats. */
+     * flag in the read's madrip_read_stats. */
     bool c2;
     /** Polled after each sector; true cancels the read.  NULL: never. */
     madrip_cancel_cb cancel;
@@ -596,11 +581,14 @@ MADRIP_API void madrip_read_options_init_sized(madrip_read_options *options,
 
 /**
  * Read the sectors [@p start, @p start + @p length) and pass their audio
- * to the sink.
+ * to the sink.  What happened during the read, whether it succeeds or
+ * not, goes in *@p stats, unless @p stats is NULL: the library's, for
+ * madrip_free(); NULL only if it could not be made (MADRIP_ERR_NO_MEMORY).
  */
 MADRIP_API madrip_status madrip_read_audio(madrip_drive *drive, int32_t start,
                                            int32_t length,
                                            const madrip_read_options *options,
+                                           madrip_read_stats **stats,
                                            madrip_error *err);
 
 /**
@@ -611,10 +599,12 @@ MADRIP_API madrip_status madrip_read_audio(madrip_drive *drive, int32_t start,
  */
 MADRIP_API bool madrip_drive_has_c2(madrip_drive *drive);
 
-/** Read the audio track numbered @p number of @p toc. */
+/** Read the audio track numbered @p number of @p toc; @p stats as
+ * madrip_read_audio()'s. */
 MADRIP_API madrip_status madrip_read_track(madrip_drive *drive,
                                            const madrip_toc *toc, int number,
                                            const madrip_read_options *options,
+                                           madrip_read_stats **stats,
                                            madrip_error *err);
 
 /** How a data track is kept. */

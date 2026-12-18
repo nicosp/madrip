@@ -93,7 +93,23 @@ bool madrip_drive_timed_read(madrip_drive *drive, int32_t lsn, int *ms);
 madrip_status madrip_read_track_part(madrip_drive *drive, const madrip_toc *toc,
                                      int number, int32_t first, int32_t length,
                                      const madrip_read_options *options,
+                                     madrip_read_stats *stats,
                                      madrip_error *err);
+/* madrip_read_audio() and madrip_read_track(), counting into @stats
+ * (NULL: not counted) as they read, which the rip session shows as it
+ * goes. */
+madrip_status madrip_read_audio_into(madrip_drive *drive, int32_t start,
+                                     int32_t length,
+                                     const madrip_read_options *options,
+                                     madrip_read_stats *stats,
+                                     madrip_error *err);
+madrip_status madrip_read_track_into(madrip_drive *drive, const madrip_toc *toc,
+                                     int number,
+                                     const madrip_read_options *options,
+                                     madrip_read_stats *stats,
+                                     madrip_error *err);
+/* Zero @stats, its size the library's. */
+void madrip_read_stats_init(madrip_read_stats *stats);
 
 /* The sectors of @sector_bytes each a read of @drive asks for: @chunk,
  * the read path's own, unless the drive's max_read sets as many bytes

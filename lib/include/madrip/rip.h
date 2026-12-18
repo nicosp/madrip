@@ -695,12 +695,11 @@ typedef enum madrip_offset_from {
     MADRIP_OFFSET_FROM_DISC_UNSURE,
 } madrip_offset_from;
 
-/** What a rip came to, for madrip_rip_summary_get().  It may grow in
- * later versions, which is why it has its size. */
+/** What a rip came to: madrip_rip_summary_get().  libmadrip makes it,
+ * and later versions add fields only at its end. */
 typedef struct madrip_rip_summary {
-    /** Its size as the caller's header has it, which
-     * madrip_rip_summary_get() sets: a later libmadrip, with fields
-     * added, fills only what it covers. */
+    /** The library's sizeof: a field newer than the libmadrip running is
+     * there only if MADRIP_HAS_FIELD() says so. */
     size_t size;
     int tracks; /**< ripped */
     int exact; /**< of them, read without sectors skipped */
@@ -743,17 +742,12 @@ typedef struct madrip_rip_summary {
 } madrip_rip_summary;
 
 /**
- * Fill the first @p size bytes of @p summary with what the rip came to,
- * and its size with @p size: what madrip_rip_summary_get() calls, with
- * the size the caller's header gives.  MADRIP_ERR_INVALID_ARGUMENT for no
- * rip, or a size smaller than the first version's.
+ * What the rip came to, after madrip_rip_run(); before one, nothing
+ * ripped.  The session's, valid until this is called again, the session
+ * runs again, or it is freed; NULL for no session.
  */
-MADRIP_API madrip_status
-madrip_rip_summary_get_sized(const madrip_rip *rip, madrip_rip_summary *summary,
-                             size_t size, madrip_error *err);
-/** What the rip came to, after madrip_rip_run(), in @p summary. */
-#define madrip_rip_summary_get(rip, summary, err)                              \
-    madrip_rip_summary_get_sized((rip), (summary), sizeof *(summary), (err))
+MADRIP_API const madrip_rip_summary *
+madrip_rip_summary_get(const madrip_rip *rip);
 /** How many tracks the last run ripped, the data tracks included. */
 MADRIP_API size_t madrip_rip_track_count(const madrip_rip *rip);
 

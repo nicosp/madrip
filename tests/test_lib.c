@@ -154,26 +154,28 @@ static void check_track(madrip_drive *drive, const madrip_toc *toc, int n,
 {
     madrip_error err;
     struct compare c = {0};
-    madrip_read_stats stats;
-    madrip_read_stats_init(&stats);
+    madrip_read_stats *stats = NULL;
     madrip_read_options o;
     madrip_read_options_init(&o);
     o.paranoia = paranoia;
     o.sink = compare_sink;
     o.sink_data = &c;
-    o.stats = &stats;
 
     const madrip_track *t = madrip_toc_track(toc, n);
     c.offset = (long)t->start * MADRIP_SECTOR_BYTES;
-    CHECK_OK(madrip_read_track(drive, toc, n, &o, &err), err);
+    CHECK_OK(madrip_read_track(drive, toc, n, &o, &stats, &err), err);
+    CHECK(stats && stats->size == sizeof(*stats));
+    if (!stats)
+        return;
     if (c.mismatches)
         fprintf(stderr, "track %d, paranoia %d: %ld samples differ\n", n,
                 paranoia, c.mismatches);
     CHECK(c.mismatches == 0);
     CHECK(c.calls == t->length);
     CHECK(c.short_calls == 0);
-    CHECK(stats.sectors == t->length);
-    CHECK(stats.skips == 0);
+    CHECK(stats->sectors == t->length);
+    CHECK(stats->skips == 0);
+    madrip_free(stats);
 }
 
 static bool cancel_after_10(void *opaque)
@@ -261,7 +263,7 @@ static void check_offsets(madrip_drive *drive, const madrip_toc *toc)
                 o.offset = offsets[k];
                 o.sink = shifted_sink;
                 o.sink_data = &c;
-                CHECK_OK(madrip_read_track(drive, toc, n, &o, &err), err);
+                CHECK_OK(madrip_read_track(drive, toc, n, &o, NULL, &err), err);
                 if (c.mismatches)
                     fprintf(stderr,
                             "track %d, offset %d, paranoia %d: %ld "
@@ -279,7 +281,7 @@ static void check_offsets(madrip_drive *drive, const madrip_toc *toc)
     o.sink = shifted_sink;
     o.sink_data = &c;
     o.offset = MADRIP_MAX_OFFSET + 1;
-    CHECK(madrip_read_track(drive, toc, 1, &o, &err) ==
+    CHECK(madrip_read_track(drive, toc, 1, &o, NULL, &err) ==
           MADRIP_ERR_INVALID_ARGUMENT);
 }
 
@@ -476,7 +478,7 @@ static void check_sizes(madrip_drive *drive, const madrip_toc *toc)
               !o->c2);
         o->sink = count_sink;
         o->sink_data = &frames;
-        CHECK_OK(madrip_read_track(drive, toc, 1, o, &err), err);
+        CHECK_OK(madrip_read_track(drive, toc, 1, o, NULL, &err), err);
         CHECK(frames ==
               (size_t)toc->tracks[0].length * MADRIP_FRAMES_PER_SECTOR);
         free(o);
@@ -503,10 +505,10 @@ static void check_sizes(madrip_drive *drive, const madrip_toc *toc)
     big.sink = count_sink;
     big.sink_data = &frames;
     big.size = first - 1;
-    CHECK(madrip_read_track(drive, toc, 1, &big, &err) ==
+    CHECK(madrip_read_track(drive, toc, 1, &big, NULL, &err) ==
           MADRIP_ERR_INVALID_ARGUMENT);
     big.size = 0;
-    CHECK(madrip_read_track(drive, toc, 1, &big, &err) ==
+    CHECK(madrip_read_track(drive, toc, 1, &big, NULL, &err) ==
           MADRIP_ERR_INVALID_ARGUMENT);
     madrip_toc copy = *toc;
     CHECK(madrip_read_pregaps(drive, &copy, &big, &err) ==
@@ -523,31 +525,32 @@ static void check_errors(madrip_drive *drive, const madrip_toc *toc)
     o.sink_data = &c;
 
     /* Cancelling: the statistics have what was read. */
-    madrip_read_stats stats;
-    madrip_read_stats_init(&stats);
-    o.stats = &stats;
+    madrip_read_stats *stats = NULL;
     o.cancel = cancel_after_10;
     o.cancel_data = &c;
-    CHECK(madrip_read_track(drive, toc, 1, &o, &err) == MADRIP_ERR_CANCELLED);
+    CHECK(madrip_read_track(drive, toc, 1, &o, &stats, &err) ==
+          MADRIP_ERR_CANCELLED);
     CHECK(err.status == MADRIP_ERR_CANCELLED);
     CHECK(c.calls == 10);
-    CHECK(stats.size == sizeof(stats));
-    CHECK(stats.sectors == 10);
+    CHECK(stats && stats->sectors == 10);
+    madrip_free(stats);
     o.cancel = NULL;
 
-    /* Statistics not started with madrip_read_stats_init(). */
-    memset(&stats, 0, sizeof(stats));
-    CHECK(madrip_read_track(drive, toc, 1, &o, &err) ==
-          MADRIP_ERR_INVALID_ARGUMENT);
-    o.stats = NULL;
+    /* Refused before reading: the statistics handed out all the same. */
+    stats = NULL;
+    CHECK(madrip_read_track(drive, toc, 99, &o, &stats, &err) ==
+              MADRIP_ERR_INVALID_ARGUMENT &&
+          stats && stats->sectors == 0);
+    madrip_free(stats);
 
     /* A failing sink. */
     o.sink = failing_sink;
-    CHECK(madrip_read_track(drive, toc, 1, &o, &err) == MADRIP_ERR_SINK &&
+    CHECK(madrip_read_track(drive, toc, 1, &o, NULL, &err) == MADRIP_ERR_SINK &&
           err.message[0] != '\0');
     /* Its own error, as it gave it. */
     o.sink = full_sink;
-    CHECK(madrip_read_track(drive, toc, 1, &o, &err) == MADRIP_ERR_WRITE &&
+    CHECK(madrip_read_track(drive, toc, 1, &o, NULL, &err) ==
+              MADRIP_ERR_WRITE &&
           strstr(err.message, "the disk is full") != NULL);
     o.sink = compare_sink;
 
@@ -569,24 +572,24 @@ static void check_errors(madrip_drive *drive, const madrip_toc *toc)
           MADRIP_ERR_INVALID_ARGUMENT);
 
     /* Out of range. */
-    CHECK(madrip_read_track(drive, toc, 4, &o, &err) ==
+    CHECK(madrip_read_track(drive, toc, 4, &o, NULL, &err) ==
           MADRIP_ERR_INVALID_ARGUMENT);
-    CHECK(madrip_read_audio(drive, 2100, 101, &o, &err) ==
+    CHECK(madrip_read_audio(drive, 2100, 101, &o, NULL, &err) ==
           MADRIP_ERR_INVALID_ARGUMENT);
-    CHECK(madrip_read_audio(drive, -1, 10, &o, &err) ==
+    CHECK(madrip_read_audio(drive, -1, 10, &o, NULL, &err) ==
           MADRIP_ERR_INVALID_ARGUMENT);
-    CHECK(madrip_read_audio(drive, 0, 0, &o, &err) ==
+    CHECK(madrip_read_audio(drive, 0, 0, &o, NULL, &err) ==
           MADRIP_ERR_INVALID_ARGUMENT);
 
     /* The very last sectors of the disc read. */
     c.offset = 2190L * MADRIP_SECTOR_BYTES;
     c.mismatches = 0;
-    CHECK_OK(madrip_read_audio(drive, 2190, 10, &o, &err), err);
+    CHECK_OK(madrip_read_audio(drive, 2190, 10, &o, NULL, &err), err);
     CHECK(c.mismatches == 0);
 
     /* No sink. */
     o.sink = NULL;
-    CHECK(madrip_read_track(drive, toc, 1, &o, &err) ==
+    CHECK(madrip_read_track(drive, toc, 1, &o, NULL, &err) ==
           MADRIP_ERR_INVALID_ARGUMENT);
 
     /* Opening something that is not there. */

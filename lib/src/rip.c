@@ -188,6 +188,10 @@ struct madrip_rip {
     int image_next; /* the ripped track it takes next */
     char *image_paths[MADRIP_RIP_MAX_FORMATS];
     madrip_tags *image_tags;
+    /* madrip_rip_summary_get()'s, made again each time, past what a run
+     * resets (up to image_tags): through a pointer, as the session it is
+     * asked of is const. */
+    madrip_rip_summary summary_storage, *summary;
     int32_t image_start;
     /* The caller's tags over everything, for the album and each track. */
     madrip_tags *album_edits;
@@ -357,7 +361,6 @@ void madrip_rip_callbacks_init_sized(madrip_rip_callbacks *cb, size_t size)
  * log_path. */
 #define RIP_OPTIONS_FIRST MADRIP_FIELD_END(madrip_rip_options, cover_art_server)
 #define RIP_CALLBACKS_FIRST MADRIP_FIELD_END(madrip_rip_callbacks, track_done)
-#define RIP_SUMMARY_FIRST MADRIP_FIELD_END(madrip_rip_summary, log_path)
 
 /* Copy @o's strings into @store, and point @o at the copies; false, and
  * nothing kept, when memory runs out. */
@@ -596,6 +599,7 @@ madrip_rip *madrip_rip_new(madrip_ctx *ctx, const madrip_rip_options *caller,
         madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
         return NULL;
     }
+    r->summary = &r->summary_storage;
     r->ctx = ctx;
     r->o = *options;
     test_options(&r->o);
@@ -1865,7 +1869,7 @@ static void read_neighbours(madrip_rip *r, const madrip_track *t)
         ro.sink = keep_frames;
         ro.sink_data = &k;
         c->has_before = madrip_read_audio(r->drive, t->start - AROUND, AROUND,
-                                          &ro, &e) == MADRIP_OK;
+                                          &ro, NULL, &e) == MADRIP_OK;
     }
     int32_t end = t->start + t->length;
     if (!c->has_after && next && next->audio &&
@@ -1873,8 +1877,8 @@ static void read_neighbours(madrip_rip *r, const madrip_track *t)
         struct frames_keep k = {c->after, SHIFT_RANGE + 1, 0, false};
         ro.sink = keep_frames;
         ro.sink_data = &k;
-        c->has_after =
-            madrip_read_audio(r->drive, end, AROUND, &ro, &e) == MADRIP_OK;
+        c->has_after = madrip_read_audio(r->drive, end, AROUND, &ro, NULL,
+                                         &e) == MADRIP_OK;
     }
 }
 
@@ -2353,7 +2357,6 @@ static madrip_status read_once(madrip_rip *r, int n, const madrip_track *t,
     ro.progress = on_progress;
     ro.progress_data = progress;
     madrip_read_stats_init(&tr->stats);
-    ro.stats = &tr->stats;
     ro.offset = r->offset;
     /* A plain read: with C2 pointers, where the drive gives them. */
     ro.c2 = level == MADRIP_PARANOIA_OFF;
@@ -2384,8 +2387,9 @@ static madrip_status read_once(madrip_rip *r, int n, const madrip_track *t,
                 before, level != MADRIP_PARANOIA_OFF, t->length,
                 !before && n > 0, &tr->stats);
     int64_t began = madrip_monotonic_ms();
-    st = n ? madrip_read_track(r->drive, &r->toc, n, &ro, &e)
-           : madrip_read_audio(r->drive, 0, t->length, &ro, &e);
+    st =
+        n ? madrip_read_track_into(r->drive, &r->toc, n, &ro, &tr->stats, &e)
+          : madrip_read_audio_into(r->drive, 0, t->length, &ro, &tr->stats, &e);
     tr->seconds = (double)(madrip_monotonic_ms() - began) / 1000.0;
     status_read_end(r);
     if (st != MADRIP_OK)
@@ -2751,7 +2755,7 @@ static void read_spacer(madrip_rip *r, int n, int32_t start, int32_t length)
     ro.offset = r->offset;
     ro.sink = discard;
     madrip_error e;
-    if (madrip_read_audio(r->drive, start, length, &ro, &e) == MADRIP_OK)
+    if (madrip_read_audio(r->drive, start, length, &ro, NULL, &e) == MADRIP_OK)
         r->clock += length;
     else
         say(r, MADRIP_LOG_WARNING,
@@ -2824,15 +2828,14 @@ static madrip_status read_part(madrip_rip *r, int n, int32_t first,
     ro.sink_data = opaque;
     ro.progress = on_progress;
     ro.progress_data = &progress;
-    ro.stats = stats;
     ro.c2 = level == MADRIP_PARANOIA_OFF;
     /* Re-read's rounds of sectors: after its second read, whole, round 1. */
     const struct ripped *d = ripped_of(r, n);
     status_read(r, n, MADRIP_RIP_REREADING, d ? d->pub.sector_rounds + 2 : 2,
                 level != MADRIP_PARANOIA_OFF, count, false, stats);
     madrip_error e;
-    madrip_status st =
-        madrip_read_track_part(r->drive, &r->toc, n, first, count, &ro, &e);
+    madrip_status st = madrip_read_track_part(r->drive, &r->toc, n, first,
+                                              count, &ro, stats, &e);
     status_read_end(r);
     if (st != MADRIP_OK)
         return madrip_set_error(err, st, "track %d: %s", n, e.message);
@@ -3465,7 +3468,7 @@ static madrip_status rip_image(madrip_rip *r, madrip_error *err)
         ro.progress = on_progress;
         ro.progress_data = &progress;
         ro.offset = r->offset;
-        st = madrip_read_audio(r->drive, 0, first->start, &ro, &e);
+        st = madrip_read_audio(r->drive, 0, first->start, &ro, NULL, &e);
         if (st != MADRIP_OK)
             return madrip_set_error(err, st, "before track 1: %s", e.message);
     }
@@ -5258,17 +5261,13 @@ madrip_status madrip_rip_run(madrip_rip *r, const int *tracks, size_t count,
     return leave(r, rip_run_in(r, tracks, count, err), err);
 }
 
-madrip_status madrip_rip_summary_get_sized(const madrip_rip *r,
-                                           madrip_rip_summary *summary,
-                                           size_t size, madrip_error *err)
+const madrip_rip_summary *madrip_rip_summary_get(const madrip_rip *r)
 {
-    if (!r || !summary || size < RIP_SUMMARY_FIRST)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no rip, or no summary of a size madrip "
-                                "knows");
-    madrip_rip_summary full;
-    madrip_rip_summary *s = &full;
+    if (!r)
+        return NULL;
+    madrip_rip_summary *s = r->summary;
     memset(s, 0, sizeof(*s));
+    s->size = sizeof(*s);
     s->tracks = r->ripped_count;
     for (int i = 0; i < r->ripped_count; i++)
         s->exact += track_exact(&r->ripped[i].pub);
@@ -5294,9 +5293,7 @@ madrip_status madrip_rip_summary_get_sized(const madrip_rip *r,
     s->repaired = r->repaired;
     s->ok = s->exact == s->tracks && !s->contradicted && !s->data_misread;
     s->accurate_shifted = ar_shifted(r, &s->accurate_shift);
-    madrip_sized_out(summary, size, s, sizeof(*s));
-    madrip_clear_error(err);
-    return MADRIP_OK;
+    return s;
 }
 
 size_t madrip_rip_track_count(const madrip_rip *r)

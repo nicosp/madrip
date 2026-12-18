@@ -29,16 +29,11 @@ void madrip_read_options_init_sized(madrip_read_options *options, size_t size)
     MADRIP_SET_DEFAULT(options, paranoia, MADRIP_PARANOIA_AUTO);
 }
 
-void madrip_read_stats_init_sized(madrip_read_stats *stats, size_t size)
+void madrip_read_stats_init(madrip_read_stats *stats)
 {
-    if (!stats)
-        return;
-    memset(stats, 0, size);
-    stats->size = size;
+    memset(stats, 0, sizeof(*stats));
+    stats->size = sizeof(*stats);
 }
-
-/* The first version's fields: up to c2_sectors. */
-#define READ_STATS_FIRST MADRIP_FIELD_END(madrip_read_stats, c2_sectors)
 
 /* The first version's fields: up to c2. */
 #define READ_OPTIONS_FIRST MADRIP_FIELD_END(madrip_read_options, c2)
@@ -80,6 +75,7 @@ static void le_to_host(int16_t *samples, size_t n)
  * silence, as EAC and the AccurateRip database have them. */
 typedef struct shaper {
     const madrip_read_options *o;
+    madrip_read_stats *stats; /* NULL: not counted */
     madrip_error *err;
     int32_t total; /* sectors to pass on */
     int32_t done;
@@ -102,8 +98,8 @@ static madrip_status deliver(shaper *sh, const int16_t *s)
     if (st != MADRIP_OK)
         return st;
     sh->done++;
-    if (o->stats)
-        o->stats->sectors++;
+    if (sh->stats)
+        sh->stats->sectors++;
     if (o->progress)
         o->progress(o->progress_data, sh->done, sh->total);
     if (o->cancel && o->cancel(o->cancel_data))
@@ -360,8 +356,8 @@ static madrip_status read_direct(madrip_drive *drive, int32_t start,
                     drive->c2 = -1;
                     break;
                 }
-                if (sh->o->stats)
-                    sh->o->stats->read_errors++;
+                if (sh->stats)
+                    sh->stats->read_errors++;
                 st = madrip_set_error(
                     err, MADRIP_ERR_READ, "%s: reading sectors %d to %d failed",
                     drive->device, start + done, start + done + n - 1);
@@ -375,9 +371,9 @@ static madrip_status read_direct(madrip_drive *drive, int32_t start,
         free(raw);
         free(samples);
         if (st != MADRIP_OK || done == length) {
-            if (sh->o->stats) {
-                sh->o->stats->c2 = true;
-                sh->o->stats->c2_sectors += flagged;
+            if (sh->stats) {
+                sh->stats->c2 = true;
+                sh->stats->c2_sectors += flagged;
             }
             return st;
         }
@@ -398,15 +394,15 @@ static madrip_status read_direct(madrip_drive *drive, int32_t start,
                                     (uint32_t)n) != DRIVER_OP_SUCCESS &&
             !read_again(drive, plain_reader, NULL, MADRIP_SECTOR_BYTES, buf,
                         start + done, n, &none)) {
-            if (sh->o->stats)
-                sh->o->stats->read_errors++;
+            if (sh->stats)
+                sh->stats->read_errors++;
             st = madrip_set_error(
                 err, MADRIP_ERR_READ, "%s: reading sectors %d to %d failed",
                 drive->device, start + done, start + done + n - 1);
             break;
         }
         le_to_host(buf, (size_t)n * SAMPLES_PER_SECTOR);
-        test_flaky(drive, buf, start + done, n, sh->o->stats);
+        test_flaky(drive, buf, start + done, n, sh->stats);
         for (int32_t i = 0; i < n && st == MADRIP_OK; i++, done++)
             st = feed(sh, buf + (size_t)i * SAMPLES_PER_SECTOR);
         size = madrip_drive_chunk(drive, DIRECT_CHUNK, MADRIP_SECTOR_BYTES);
@@ -508,7 +504,7 @@ static madrip_status read_paranoia(madrip_drive *drive, int32_t start,
     cdio_paranoia_seek(p, start, SEEK_SET);
 
     madrip_read_stats *saved = current_stats;
-    current_stats = sh->o->stats;
+    current_stats = sh->stats;
 
     for (int32_t done = 0; done < length && st == MADRIP_OK; done++) {
         int16_t *buf =
@@ -537,7 +533,7 @@ static madrip_status read_paranoia(madrip_drive *drive, int32_t start,
 static madrip_status read_range_in(madrip_drive *drive, int32_t start,
                                    int32_t length, int32_t readable_end,
                                    const madrip_read_options *caller,
-                                   madrip_error *err)
+                                   madrip_read_stats *stats, madrip_error *err)
 {
     madrip_read_options own;
     const madrip_read_options *options =
@@ -546,19 +542,6 @@ static madrip_status read_range_in(madrip_drive *drive, int32_t start,
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no drive, options (of a size madrip "
                                 "knows) or sink");
-    /* The read counts into this library's stats, and the caller's get
-     * what of them their struct holds, when it ends. */
-    madrip_read_stats *out = options->stats;
-    madrip_read_stats stats;
-    madrip_read_stats_init(&stats);
-    if (out) {
-        if (out->size < READ_STATS_FIRST)
-            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                    "read statistics of a size madrip does "
-                                    "not know");
-        madrip_sized_out(out, out->size, &stats, sizeof(stats));
-        own.stats = &stats;
-    }
     if (options->offset < -MADRIP_MAX_OFFSET ||
         options->offset > MADRIP_MAX_OFFSET)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
@@ -598,6 +581,7 @@ static madrip_status read_range_in(madrip_drive *drive, int32_t start,
     if (!sh)
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     sh->o = options;
+    sh->stats = stats;
     sh->err = err;
     sh->total = length;
     sh->shift = (size_t)(first_frame - first_sector * MADRIP_FRAMES_PER_SECTOR);
@@ -623,8 +607,6 @@ static madrip_status read_range_in(madrip_drive *drive, int32_t start,
         st = feed(sh, NULL);
     free(sh);
 
-    if (out)
-        madrip_sized_out(out, out->size, &stats, sizeof(stats));
     if (st == MADRIP_OK)
         madrip_clear_error(err);
     return st;
@@ -633,19 +615,20 @@ static madrip_status read_range_in(madrip_drive *drive, int32_t start,
 static madrip_status read_range(madrip_drive *drive, int32_t start,
                                 int32_t length, int32_t readable_end,
                                 const madrip_read_options *caller,
-                                madrip_error *err)
+                                madrip_read_stats *stats, madrip_error *err)
 {
     madrip_ctx *saved = madrip_use_ctx(drive ? drive->ctx : NULL);
     madrip_status ret =
-        read_range_in(drive, start, length, readable_end, caller, err);
+        read_range_in(drive, start, length, readable_end, caller, stats, err);
     madrip_restore_ctx(saved);
     return ret;
 }
 
-madrip_status madrip_read_audio(madrip_drive *drive, int32_t start,
-                                int32_t length,
-                                const madrip_read_options *options,
-                                madrip_error *err)
+madrip_status madrip_read_audio_into(madrip_drive *drive, int32_t start,
+                                     int32_t length,
+                                     const madrip_read_options *options,
+                                     madrip_read_stats *stats,
+                                     madrip_error *err)
 {
     if (!drive)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no drive");
@@ -658,12 +641,25 @@ madrip_status madrip_read_audio(madrip_drive *drive, int32_t start,
                                 "sectors %d to %d are outside the disc, "
                                 "which ends at %d",
                                 start, start + length - 1, leadout - 1);
-    return read_range(drive, start, length, leadout, options, err);
+    return read_range(drive, start, length, leadout, options, stats, err);
 }
 
-madrip_status madrip_read_track(madrip_drive *drive, const madrip_toc *toc,
-                                int number, const madrip_read_options *options,
-                                madrip_error *err)
+/* The end of the run of audio tracks track @number is in: a positive
+ * offset reads past the track up to it, before an Enhanced CD's gap and
+ * data session. */
+static int32_t audio_run_end(const madrip_toc *toc, int number)
+{
+    int i = number - toc->first_track;
+    while (i + 1 < toc->track_count && toc->tracks[i + 1].audio)
+        i++;
+    return toc->tracks[i].start + toc->tracks[i].length;
+}
+
+madrip_status madrip_read_track_into(madrip_drive *drive, const madrip_toc *toc,
+                                     int number,
+                                     const madrip_read_options *options,
+                                     madrip_read_stats *stats,
+                                     madrip_error *err)
 {
     const madrip_track *track = madrip_toc_track(toc, number);
     if (!track)
@@ -672,18 +668,14 @@ madrip_status madrip_read_track(madrip_drive *drive, const madrip_toc *toc,
     if (!track->audio)
         return madrip_set_error(err, MADRIP_ERR_NOT_AUDIO,
                                 "track %d holds data, not audio", number);
-    /* A positive offset reads past the track: up to the end of its run of
-     * audio tracks, before an Enhanced CD's gap and data session. */
-    int i = number - toc->first_track;
-    while (i + 1 < toc->track_count && toc->tracks[i + 1].audio)
-        i++;
-    int32_t end = toc->tracks[i].start + toc->tracks[i].length;
-    return read_range(drive, track->start, track->length, end, options, err);
+    return read_range(drive, track->start, track->length,
+                      audio_run_end(toc, number), options, stats, err);
 }
 
 madrip_status madrip_read_track_part(madrip_drive *drive, const madrip_toc *toc,
                                      int number, int32_t first, int32_t length,
                                      const madrip_read_options *options,
+                                     madrip_read_stats *stats,
                                      madrip_error *err)
 {
     const madrip_track *track = madrip_toc_track(toc, number);
@@ -692,9 +684,45 @@ madrip_status madrip_read_track_part(madrip_drive *drive, const madrip_toc *toc,
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no sectors %d to %d of track %d", first,
                                 first + length - 1, number);
-    int i = number - toc->first_track;
-    while (i + 1 < toc->track_count && toc->tracks[i + 1].audio)
-        i++;
-    int32_t end = toc->tracks[i].start + toc->tracks[i].length;
-    return read_range(drive, track->start + first, length, end, options, err);
+    return read_range(drive, track->start + first, length,
+                      audio_run_end(toc, number), options, stats, err);
+}
+
+/* The statistics a public read hands out, if wanted: NULL @out, none;
+ * else the library's, in *@out whatever the read comes to. */
+static madrip_status new_stats(madrip_read_stats **out,
+                               madrip_read_stats **stats, madrip_error *err)
+{
+    *stats = NULL;
+    if (!out)
+        return MADRIP_OK;
+    *out = NULL;
+    if (!(*stats = malloc(sizeof(**stats))))
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    madrip_read_stats_init(*stats);
+    *out = *stats;
+    return MADRIP_OK;
+}
+
+madrip_status madrip_read_audio(madrip_drive *drive, int32_t start,
+                                int32_t length,
+                                const madrip_read_options *options,
+                                madrip_read_stats **stats, madrip_error *err)
+{
+    madrip_read_stats *s;
+    madrip_status st = new_stats(stats, &s, err);
+    return st != MADRIP_OK
+               ? st
+               : madrip_read_audio_into(drive, start, length, options, s, err);
+}
+
+madrip_status madrip_read_track(madrip_drive *drive, const madrip_toc *toc,
+                                int number, const madrip_read_options *options,
+                                madrip_read_stats **stats, madrip_error *err)
+{
+    madrip_read_stats *s;
+    madrip_status st = new_stats(stats, &s, err);
+    return st != MADRIP_OK
+               ? st
+               : madrip_read_track_into(drive, toc, number, options, s, err);
 }

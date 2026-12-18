@@ -1664,10 +1664,10 @@ static int rip_disc(struct options *o, const char *device)
         clear_progress(&report);
     /* An offset found from this disc, the drive not in AccurateRip's
      * list: kept for it, for discs AccurateRip does not know. */
-    madrip_rip_summary found;
+    const madrip_rip_summary *found = madrip_rip_summary_get(rip);
+    int32_t found_offset = found ? found->offset : 0;
     madrip_drive_info found_drive;
-    bool keep = madrip_rip_summary_get(rip, &found, NULL) == MADRIP_OK &&
-                found.offset_from == MADRIP_OFFSET_FROM_DISC &&
+    bool keep = found && found->offset_from == MADRIP_OFFSET_FROM_DISC &&
                 madrip_drive_get_info(madrip_rip_drive(rip), &found_drive,
                                       NULL) == MADRIP_OK;
     if (st == MADRIP_ERR_EXISTS)
@@ -1682,55 +1682,55 @@ static int rip_disc(struct options *o, const char *device)
     if (st != MADRIP_OK) {
         madrip_rip_free(rip);
         if (keep)
-            save_drive_offset(o, &found_drive, found.offset);
+            save_drive_offset(o, &found_drive, found_offset);
         return exit_status(st);
     }
 
-    madrip_rip_summary sum;
-    madrip_rip_summary_get(rip, &sum, NULL);
-    if (!o->quiet && sum.album_gain && sum.album.valid)
+    const madrip_rip_summary *sum = madrip_rip_summary_get(rip);
+    if (!o->quiet && sum->album_gain && sum->album.valid)
         fprintf(stderr,
                 "Album: ReplayGain %+.2f dB, peak %.6f (true peak "
                 "%.6f), %.2f LUFS\n",
-                sum.album.gain, sum.album.peak, sum.album.true_peak,
-                sum.album.loudness);
-    if (!o->quiet && (sum.checked || sum.silent)) {
-        int shifted = sum.accurate_shifted;
+                sum->album.gain, sum->album.peak, sum->album.true_peak,
+                sum->album.loudness);
+    if (!o->quiet && (sum->checked || sum->silent)) {
+        int shifted = sum->accurate_shifted;
         fprintf(stderr, "AccurateRip: %d of %d tracks accurate",
-                sum.accurate + shifted, sum.checked);
+                sum->accurate + shifted, sum->checked);
         /* Those matched shifted: where. */
-        if (shifted && sum.accurate)
-            fprintf(stderr, ": %d at this offset, %d at ", sum.accurate,
+        if (shifted && sum->accurate)
+            fprintf(stderr, ": %d at this offset, %d at ", sum->accurate,
                     shifted);
         else if (shifted)
             fprintf(stderr, ", at ");
-        if (shifted && sum.accurate_shift)
-            fprintf(stderr, "%+d samples", sum.accurate_shift);
+        if (shifted && sum->accurate_shift)
+            fprintf(stderr, "%+d samples", sum->accurate_shift);
         else if (shifted)
             fprintf(stderr, "other offsets");
-        fprintf(stderr, "%s\n", silence_note(sum.silent));
+        fprintf(stderr, "%s\n", silence_note(sum->silent));
     }
-    if (!o->quiet && sum.ctdb_checked)
-        fprintf(stderr, "CTDB: %d of %d tracks accurate\n", sum.ctdb_accurate,
-                sum.ctdb_checked);
-    if (!o->quiet && sum.verified + sum.unverified)
-        fprintf(stderr, "Verified: %d of %d tracks%s\n", sum.verified,
-                sum.verified + sum.unverified,
-                sum.contradicted ? "; a database contradicts some" : "");
-    if (!o->quiet && sum.repaired)
+    if (!o->quiet && sum->ctdb_checked)
+        fprintf(stderr, "CTDB: %d of %d tracks accurate\n", sum->ctdb_accurate,
+                sum->ctdb_checked);
+    if (!o->quiet && sum->verified + sum->unverified)
+        fprintf(stderr, "Verified: %d of %d tracks%s\n", sum->verified,
+                sum->verified + sum->unverified,
+                sum->contradicted ? "; a database contradicts some" : "");
+    if (!o->quiet && sum->repaired)
         fprintf(stderr, "Repaired: %d track%s from the CTDB's parity data\n",
-                sum.repaired, sum.repaired == 1 ? "" : "s");
+                sum->repaired, sum->repaired == 1 ? "" : "s");
     if (o->test)
         fprintf(stderr,
                 "Test: %d of %d tracks read exactly; nothing was "
                 "written\n",
-                sum.exact, sum.tracks);
+                sum->exact, sum->tracks);
     else
         run_after(o, rip);
+    bool ok = sum->ok; /* the session's, gone with it */
     madrip_rip_free(rip);
     if (keep)
-        save_drive_offset(o, &found_drive, found.offset);
-    return sum.ok ? EXIT_SUCCESS : EXIT_INEXACT;
+        save_drive_offset(o, &found_drive, found_offset);
+    return ok ? EXIT_SUCCESS : EXIT_INEXACT;
 }
 
 /* A rip writes its files where -o or output.directory says, which has no

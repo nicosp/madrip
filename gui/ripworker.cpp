@@ -486,10 +486,10 @@ void RipWorker::rip(const QVector<int> &tracks, const TagEdits &edits)
                                       static_cast<size_t>(tracks.size()), &err);
     /* An offset found from the disc: for the window to keep, once the
      * session, which points into the settings, is let go. */
-    madrip_rip_summary found;
+    const madrip_rip_summary *found = madrip_rip_summary_get(rip_);
+    const int32_t foundOffset = found ? found->offset : 0;
     madrip_drive_info drive;
-    bool keep = madrip_rip_summary_get(rip_, &found, nullptr) == MADRIP_OK &&
-                found.offset_from == MADRIP_OFFSET_FROM_DISC &&
+    bool keep = found && found->offset_from == MADRIP_OFFSET_FROM_DISC &&
                 madrip_drive_get_info(madrip_rip_drive(rip_), &drive,
                                       nullptr) == MADRIP_OK;
     if (st == MADRIP_ERR_EXISTS) {
@@ -500,13 +500,12 @@ void RipWorker::rip(const QVector<int> &tracks, const TagEdits &edits)
     if (st != MADRIP_OK) {
         closeSession();
         if (keep)
-            emit offsetFound(drive, int(found.offset));
+            emit offsetFound(drive, int(foundOffset));
         emit failed(QString::fromUtf8(err.message),
                     st == MADRIP_ERR_CANCELLED);
         return;
     }
-    madrip_rip_summary s;
-    madrip_rip_summary_get(rip_, &s, nullptr);
+    const madrip_rip_summary &s = *madrip_rip_summary_get(rip_);
     /* Data tracks alone: kept, and whether their sectors are as their
      * EDC says. */
     QString summary =
@@ -560,7 +559,7 @@ void RipWorker::rip(const QVector<int> &tracks, const TagEdits &edits)
     if (!kept)
         closeSession();
     if (keep)
-        emit offsetFound(drive, int(found.offset));
+        emit offsetFound(drive, int(foundOffset));
     emit ripped(summary, exact);
     if (!after.trimmed().isEmpty() && !afterEnv.isEmpty())
         emit runAfter(after, afterEnv);

@@ -329,8 +329,7 @@ static void test_some(madrip_ctx *ctx)
               memcmp(pcm, disc + (size_t)starts[2] * SECTOR, size) == 0);
         free(pcm);
     }
-    madrip_rip_summary sum;
-    madrip_rip_summary_get(rip, &sum, NULL);
+    madrip_rip_summary sum = *madrip_rip_summary_get(rip);
     CHECK(sum.tracks == 1 && sum.exact == 1 && sum.checked == 0);
     CHECK(sum.offset == 0 && sum.offset_from == MADRIP_OFFSET_FROM_IMAGE);
     CHECK(sum.album_gain && !sum.cue_sheet);
@@ -341,7 +340,7 @@ static void test_some(madrip_ctx *ctx)
     free(log);
     /* Again: the last run's results go, not added to. */
     CHECK_OK(madrip_rip_run(rip, selected, 1, &err), err);
-    madrip_rip_summary_get(rip, &sum, NULL);
+    sum = *madrip_rip_summary_get(rip);
     CHECK(sum.tracks == 1 && sum.exact == 1 && sum.ok);
     CHECK(madrip_rip_track_at(rip, 1) == NULL);
     madrip_rip_free(rip);
@@ -388,8 +387,7 @@ static void test_whole(madrip_ctx *ctx)
         /* Twice, and out of order: tracks 1 and 2, once each. */
         const int twice[] = {2, 1, 2};
         CHECK_OK(madrip_rip_run(rip, twice, 3, &err), err);
-        madrip_rip_summary sum;
-        madrip_rip_summary_get(rip, &sum, NULL);
+        madrip_rip_summary sum = *madrip_rip_summary_get(rip);
         CHECK(sum.tracks == 2);
         madrip_rip_free(rip);
     }
@@ -397,8 +395,7 @@ static void test_whole(madrip_ctx *ctx)
     if (rip) {
         CHECK_OK(madrip_rip_open(rip, &err), err);
         CHECK_OK(madrip_rip_run(rip, NULL, 0, &err), err);
-        madrip_rip_summary sum;
-        madrip_rip_summary_get(rip, &sum, NULL);
+        madrip_rip_summary sum = *madrip_rip_summary_get(rip);
         CHECK(sum.tracks == 3 && sum.exact == 3);
         CHECK(sum.cue_sheet && !sum.album_gain);
         CHECK(sum.offset_from == MADRIP_OFFSET_FROM_GIVEN);
@@ -663,25 +660,11 @@ static void test_sizes(madrip_ctx *ctx)
     const int one[] = {1};
     CHECK_OK(madrip_rip_run(rip, one, 1, &err), err);
 
-    /* The summary: the first version's, as long as it is, and the
-     * whole. */
-    madrip_rip_summary whole;
-    CHECK_OK(madrip_rip_summary_get(rip, &whole, &err), err);
-    CHECK(whole.size == sizeof(whole) && whole.tracks == 1);
-    size_t sum_first =
-        offsetof(madrip_rip_summary, log_path) + sizeof(whole.log_path);
-    length = sum_first;
-    madrip_rip_summary *sum = malloc(length);
-    if (sum) {
-        CHECK_OK(madrip_rip_summary_get_sized(rip, sum, sum_first, &err), err);
-        CHECK(sum->size == sum_first && sum->tracks == 1 &&
-              sum->log_path == whole.log_path);
-        free(sum);
-    }
-    CHECK(madrip_rip_summary_get_sized(rip, &whole, 0, &err) ==
-          MADRIP_ERR_INVALID_ARGUMENT);
-    CHECK(madrip_rip_summary_get_sized(rip, &whole, sum_first - 1, &err) ==
-          MADRIP_ERR_INVALID_ARGUMENT);
+    /* The summary: the session's, of the library's size; none without
+     * a session. */
+    const madrip_rip_summary *whole = madrip_rip_summary_get(rip);
+    CHECK(whole && whole->size == sizeof(*whole) && whole->tracks == 1);
+    CHECK(madrip_rip_summary_get(NULL) == NULL);
     madrip_rip_free(rip);
 
     /* Verifying and repairing. */
@@ -772,8 +755,7 @@ static void test_edits(madrip_ctx *ctx)
     CHECK(exists("rip-work/edited/01 - First.pcm"));
     CHECK(exists("rip-work/edited/02 - Edited Two.pcm"));
     CHECK(exists("rip-work/edited/03.pcm"));
-    madrip_rip_summary sum;
-    madrip_rip_summary_get(rip, &sum, NULL);
+    madrip_rip_summary sum = *madrip_rip_summary_get(rip);
     CHECK(sum.log_path && strcmp(sum.log_path, "rip-work/edited/The Testers "
                                                "- Edited Album.log") == 0);
     char *sheet = slurp_text("rip-work/edited/The Testers - Edited Album.cue");
@@ -844,15 +826,14 @@ static void test_then_rip(madrip_ctx *ctx)
     CHECK_OK(madrip_rip_open(rip, &err), err);
     CHECK_OK(madrip_rip_lookup(rip, &err), err);
     CHECK_OK(madrip_rip_run(rip, NULL, 0, &err), err);
-    madrip_rip_summary sum;
-    madrip_rip_summary_get(rip, &sum, NULL);
+    madrip_rip_summary sum = *madrip_rip_summary_get(rip);
     CHECK(sum.tracks == 3 && sum.ok);
     CHECK(!exists("rip-work/tested/pcm/01.pcm"));
 
     o.test = false;
     CHECK_OK(madrip_rip_set_options(rip, &o, &err), err);
     CHECK_OK(madrip_rip_run(rip, NULL, 0, &err), err);
-    madrip_rip_summary_get(rip, &sum, NULL);
+    sum = *madrip_rip_summary_get(rip);
     CHECK(sum.tracks == 3 && sum.ok);
     CHECK(exists("rip-work/tested/pcm/01.pcm"));
     CHECK(exists("rip-work/tested/wav/03.wav"));
@@ -903,8 +884,7 @@ static void test_verify_methods(madrip_ctx *ctx)
         return;
     CHECK_OK(madrip_rip_open(rip, &err), err);
     CHECK_OK(madrip_rip_run(rip, NULL, 0, &err), err);
-    madrip_rip_summary sum;
-    madrip_rip_summary_get(rip, &sum, NULL);
+    madrip_rip_summary sum = *madrip_rip_summary_get(rip);
     CHECK(sum.tracks == 3 && sum.exact == 3 && sum.verified == 0 &&
           sum.unverified == 0 && sum.contradicted == 0 && sum.ok);
     CHECK(s.backwards == 0);

@@ -482,12 +482,11 @@ madrip_status madrip_offset_detect(madrip_drive *drive, const madrip_toc *toc,
             break;
         }
         o.offset = 0;
-        o.stats = NULL;
         o.sink = collect_sink;
         o.sink_data = &c;
         c.frames = 0;
         st = madrip_read_audio(drive, t->start + 450 - MARGIN_SECTORS,
-                               SPAN_SECTORS, &o, err);
+                               SPAN_SECTORS, &o, NULL, err);
         if (st != MADRIP_OK)
             break;
 

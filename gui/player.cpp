@@ -266,7 +266,7 @@ void Player::play(const QString &device, int track, int start, int sectors,
                 return static_cast<Ctx *>(opaque)->s->cancelled.load();
             };
             o.cancel_data = &ctx_read;
-            st = madrip_read_audio(drive, start, sectors, &o, &err);
+            st = madrip_read_audio(drive, start, sectors, &o, nullptr, &err);
             madrip_drive_close(drive);
             s->buffer.endOfData();
             /* A track shorter than the half second waited for. */

@@ -88,15 +88,14 @@ static char *dir_of(const char *path)
 
 char **madrip_after_environment(const madrip_rip *rip)
 {
-    madrip_rip_summary sum;
-    madrip_error err;
-    if (!rip || madrip_rip_summary_get(rip, &sum, &err) != MADRIP_OK)
+    const madrip_rip_summary *sum = madrip_rip_summary_get(rip);
+    if (!sum)
         return NULL;
     struct env e = {NULL, 0, 0, false};
-    env_int(&e, "MADRIP_EXIT", sum.ok ? 0 : 3);
+    env_int(&e, "MADRIP_EXIT", sum->ok ? 0 : 3);
 
-    const char *log = sum.log_path ? sum.log_path : "";
-    char *dir = sum.log_path ? dir_of(sum.log_path) : app_strdup("");
+    const char *log = sum->log_path ? sum->log_path : "";
+    char *dir = sum->log_path ? dir_of(sum->log_path) : app_strdup("");
     e.failed |= !dir;
     env_add(&e, "MADRIP_DIR", dir);
     free(dir);
@@ -104,7 +103,7 @@ char **madrip_after_environment(const madrip_rip *rip)
     /* The cue sheet: beside the log, named as it. */
     char *cue = NULL;
     size_t len = strlen(log);
-    if (sum.cue_sheet && len > 4 && strcmp(log + len - 4, ".log") == 0 &&
+    if (sum->cue_sheet && len > 4 && strcmp(log + len - 4, ".log") == 0 &&
         (cue = app_strdup(log)))
         memcpy(cue + len - 4, ".cue", 4);
     env_add(&e, "MADRIP_CUE", cue ? cue : "");
@@ -112,7 +111,7 @@ char **madrip_after_environment(const madrip_rip *rip)
 
     /* Every track's files, one a line. */
     size_t size = 1;
-    int count = sum.tracks + sum.data_tracks;
+    int count = sum->tracks + sum->data_tracks;
     for (int i = 0; i < count; i++) {
         const madrip_rip_track *t = madrip_rip_track_at(rip, (size_t)i);
         for (size_t k = 0; t && k < t->path_count; k++)
@@ -136,15 +135,15 @@ char **madrip_after_environment(const madrip_rip *rip)
     env_add(&e, "MADRIP_FILES", files);
     free(files);
 
-    env_int(&e, "MADRIP_TRACKS", sum.tracks);
-    env_int(&e, "MADRIP_VERIFIED", sum.verified);
-    env_int(&e, "MADRIP_UNVERIFIED", sum.unverified);
-    env_int(&e, "MADRIP_CONTRADICTED", sum.contradicted);
+    env_int(&e, "MADRIP_TRACKS", sum->tracks);
+    env_int(&e, "MADRIP_VERIFIED", sum->verified);
+    env_int(&e, "MADRIP_UNVERIFIED", sum->unverified);
+    env_int(&e, "MADRIP_CONTRADICTED", sum->contradicted);
 
     madrip_disc_ids ids;
     const madrip_toc *toc = madrip_rip_toc(rip);
     env_add(&e, "MADRIP_DISCID",
-            toc && madrip_disc_ids_compute(toc, &ids, &err) == MADRIP_OK
+            toc && madrip_disc_ids_compute(toc, &ids, NULL) == MADRIP_OK
                 ? ids.musicbrainz
                 : "");
     const madrip_release *rel = madrip_rip_chosen(rip);
