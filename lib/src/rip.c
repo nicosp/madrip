@@ -16,6 +16,7 @@
 
 #include "internal.h"
 #include "named.h"
+#include "provider.h" /* madrip_strbuf */
 #include "pcm_private.h"
 #include "ripfiles.h"
 #include "secure.h"
@@ -3461,47 +3462,11 @@ static madrip_status rip_image(madrip_rip *r, madrip_error *err)
 /* --------------------------------------------------------------------- */
 /* The cue sheet and the log                                              */
 
-typedef struct text {
-    char *s;
-    size_t len, cap;
-    bool failed;
-} text;
-
-static void textf(text *t, const char *fmt, ...) MADRIP_PRINTF(2, 3);
-
-static void textf(text *t, const char *fmt, ...)
-{
-    va_list ap;
-    va_start(ap, fmt);
-    int n = vsnprintf(NULL, 0, fmt, ap);
-    va_end(ap);
-    if (n < 0 || t->failed) {
-        t->failed = true;
-        return;
-    }
-    if (t->len + (size_t)n + 1 > t->cap) {
-        size_t cap = t->cap ? t->cap : 4096;
-        while (cap < t->len + (size_t)n + 1)
-            cap *= 2;
-        char *s = realloc(t->s, cap);
-        if (!s) {
-            t->failed = true;
-            return;
-        }
-        t->s = s;
-        t->cap = cap;
-    }
-    va_start(ap, fmt);
-    vsnprintf(t->s + t->len, (size_t)n + 1, fmt, ap);
-    va_end(ap);
-    t->len += (size_t)n;
-}
-
-static void text_duration(text *t, int32_t sectors)
+static void text_duration(madrip_strbuf *t, int32_t sectors)
 {
     int32_t s = sectors / MADRIP_SECTORS_PER_SECOND;
-    textf(t, "%02d:%02d.%02d", s / 60, s % 60,
-          sectors % MADRIP_SECTORS_PER_SECOND);
+    madrip_strbuf_addf(t, "%02d:%02d.%02d", s / 60, s % 60,
+                       sectors % MADRIP_SECTORS_PER_SECOND);
 }
 
 static const char *paranoia_name(int level, bool image)
@@ -3548,7 +3513,7 @@ static void silence_note(int silent, char *note, size_t size)
 /* The log: what was done, in order, and what came of it. */
 /* A format's options, for the log: " (flac:compression-level=8, ...". */
 struct logged_options {
-    text *t;
+    madrip_strbuf *t;
     const char *name;
     int count;
 };
@@ -3557,63 +3522,71 @@ static madrip_status log_option(void *opaque, const char *key,
                                 const char *value, madrip_error *err)
 {
     struct logged_options *l = opaque;
-    textf(l->t, "%s%s:%s=%s", l->count++ ? ", " : " (", l->name, key, value);
+    madrip_strbuf_addf(l->t, "%s%s:%s=%s", l->count++ ? ", " : " (", l->name,
+                       key, value);
     (void)err;
     return MADRIP_OK;
 }
 
-static void build_log(const madrip_rip *r, text *t)
+static void build_log(const madrip_rip *r, madrip_strbuf *t)
 {
     const madrip_rip_options *o = &r->o;
     char when[64] = "";
     struct tm utc;
     if (madrip_gmtime(time(NULL), &utc))
         strftime(when, sizeof(when), "%Y-%m-%d %H:%M:%S UTC", &utc);
-    textf(t, "madrip %s, rip log, %s\n\n", madrip_version(), when);
+    madrip_strbuf_addf(t, "madrip %s, rip log, %s\n\n", madrip_version(), when);
 
     madrip_drive_info info;
     madrip_error err;
     bool image = madrip_drive_is_image(r->drive);
-    textf(t, "%-16s%s",
-          image ? "Image:" : "Drive:", madrip_drive_device(r->drive));
+    madrip_strbuf_addf(t, "%-16s%s", image ? "Image:" : "Drive:",
+                       madrip_drive_device(r->drive));
     if (madrip_drive_get_info(r->drive, &info, &err) == MADRIP_OK &&
         info.vendor[0])
-        textf(t, " (%s %s %s)", info.vendor, info.model, info.revision);
-    textf(t, "\n%-16s%+d samples (%s)\n", "Read offset:", r->offset,
-          r->offset_source);
+        madrip_strbuf_addf(t, " (%s %s %s)", info.vendor, info.model,
+                           info.revision);
+    madrip_strbuf_addf(t, "\n%-16s%+d samples (%s)\n",
+                       "Read offset:", r->offset, r->offset_source);
     if (r->drive->fallback)
-        textf(t,
-              "%-16s%d sectors at a time: reads of %d failed, smaller "
-              "ones did not\n",
-              "Reads:", madrip_drive_get_max_read(r->drive),
-              r->drive->fallback_from);
+        madrip_strbuf_addf(
+            t,
+            "%-16s%d sectors at a time: reads of %d failed, smaller "
+            "ones did not\n",
+            "Reads:", madrip_drive_get_max_read(r->drive),
+            r->drive->fallback_from);
     else if (r->drive->max_read > 0)
-        textf(t, "%-16s%d sectors at a time (this drive's own setting)\n",
-              "Reads:", madrip_drive_get_max_read(r->drive));
-    textf(t, "%-16s%s", "Paranoia:", paranoia_name(o->paranoia, image));
+        madrip_strbuf_addf(
+            t, "%-16s%d sectors at a time (this drive's own setting)\n",
+            "Reads:", madrip_drive_get_max_read(r->drive));
+    madrip_strbuf_addf(t, "%-16s%s",
+                       "Paranoia:", paranoia_name(o->paranoia, image));
     if (strcmp(paranoia_name(o->paranoia, image), "off") != 0)
-        textf(t, ", %d retries", o->max_retries > 0 ? o->max_retries : 20);
+        madrip_strbuf_addf(t, ", %d retries",
+                           o->max_retries > 0 ? o->max_retries : 20);
     {
         int passes = secure_passes(o->secure_read, o->passes);
         if (passes == 1)
-            textf(t,
-                  "\n%-16sparanoia, one read (a plain first read the "
-                  "databases do not vouch for: one paranoia read after "
-                  "the disc's first pass)",
-                  "Secure reads:");
+            madrip_strbuf_addf(
+                t,
+                "\n%-16sparanoia, one read (a plain first read the "
+                "databases do not vouch for: one paranoia read after "
+                "the disc's first pass)",
+                "Secure reads:");
         else
-            textf(t,
-                  "\n%-16s%s, after the disc's first pass, until %d reads "
-                  "agree",
-                  "Secure reads:",
-                  o->secure_read == MADRIP_SECURE_REREAD
-                      ? "re-read plainly, sector by sector (paranoia for "
-                        "sectors that never agree)"
-                      : "paranoia",
-                  passes);
+            madrip_strbuf_addf(
+                t,
+                "\n%-16s%s, after the disc's first pass, until %d reads "
+                "agree",
+                "Secure reads:",
+                o->secure_read == MADRIP_SECURE_REREAD
+                    ? "re-read plainly, sector by sector (paranoia for "
+                      "sectors that never agree)"
+                    : "paranoia",
+                passes);
     }
     if (r->repair_note[0])
-        textf(t, "\n%-16s%s", "Repair:", r->repair_note);
+        madrip_strbuf_addf(t, "\n%-16s%s", "Repair:", r->repair_note);
     {
         char asked[32], paranoia[48] = "";
         speed_name(o->speed, "as the drive is", asked, sizeof(asked));
@@ -3622,48 +3595,52 @@ static void build_log(const madrip_rip *r, text *t)
             speed_name(o->paranoia_speed, "", p, sizeof(p));
             snprintf(paranoia, sizeof(paranoia), "; paranoia's reads: %s", p);
         }
-        textf(t, "\n%-16s%s%s",
-              "Read speed:", image ? "none: a disc image" : asked,
-              image ? "" : paranoia);
+        madrip_strbuf_addf(t, "\n%-16s%s%s",
+                           "Read speed:", image ? "none: a disc image" : asked,
+                           image ? "" : paranoia);
     }
     madrip_subchannel sub = madrip_drive_subchannel(r->drive);
-    textf(t, "\n%-16s%s\n", "C2 pointers:",
-          image ? "none: a disc image"
-          : madrip_drive_has_c2(r->drive)
-              ? "the drive gives them: read with plain reads, a sector "
-                "flagged sends its track to paranoia (no flag proves "
-                "nothing)"
-              : "the drive does not give them");
-    textf(t, "%-16s%s\n", "Pregaps:",
-          image                          ? "from the image"
-          : sub == MADRIP_SUBCHANNEL_RAW ? "Q sub-channel, raw P-W"
-          : sub == MADRIP_SUBCHANNEL_Q   ? "Q sub-channel, formatted"
-                                         : "unknown (no Q sub-channel)");
+    madrip_strbuf_addf(
+        t, "\n%-16s%s\n", "C2 pointers:",
+        image ? "none: a disc image"
+        : madrip_drive_has_c2(r->drive)
+            ? "the drive gives them: read with plain reads, a sector "
+              "flagged sends its track to paranoia (no flag proves "
+              "nothing)"
+            : "the drive does not give them");
+    madrip_strbuf_addf(t, "%-16s%s\n", "Pregaps:",
+                       image                          ? "from the image"
+                       : sub == MADRIP_SUBCHANNEL_RAW ? "Q sub-channel, raw P-W"
+                       : sub == MADRIP_SUBCHANNEL_Q
+                           ? "Q sub-channel, formatted"
+                           : "unknown (no Q sub-channel)");
 
     madrip_disc_ids ids;
     if (madrip_disc_ids_compute(&r->toc, &ids, &err) == MADRIP_OK) {
-        textf(t, "%-16s%s\n", "MusicBrainz ID:", ids.musicbrainz);
+        madrip_strbuf_addf(t, "%-16s%s\n", "MusicBrainz ID:", ids.musicbrainz);
         if (r->musicbrainz_url[0])
-            textf(t, "%-16snot in MusicBrainz; to add it: %s\n", "",
-                  r->musicbrainz_url);
-        textf(t, "%-16s%s\n", "freedb ID:", ids.freedb);
-        textf(t, "%-16s%03d-%08x-%08x-%08x\n",
-              "AccurateRip ID:", ids.audio_tracks, ids.accuraterip_id1,
-              ids.accuraterip_id2, ids.accuraterip_cddb);
+            madrip_strbuf_addf(t, "%-16snot in MusicBrainz; to add it: %s\n",
+                               "", r->musicbrainz_url);
+        madrip_strbuf_addf(t, "%-16s%s\n", "freedb ID:", ids.freedb);
+        madrip_strbuf_addf(t, "%-16s%03d-%08x-%08x-%08x\n",
+                           "AccurateRip ID:", ids.audio_tracks,
+                           ids.accuraterip_id1, ids.accuraterip_id2,
+                           ids.accuraterip_cddb);
     }
     if (r->toc.mcn[0])
-        textf(t, "%-16s%s\n", "MCN:", r->toc.mcn);
+        madrip_strbuf_addf(t, "%-16s%s\n", "MCN:", r->toc.mcn);
     if (r->release)
-        textf(t, "%-16s%s [%s, %s]\n",
-              "Release:", madrip_release_description(r->release),
-              madrip_release_provider(r->release),
-              madrip_release_exact(r->release) ? "by disc ID" : "picked");
+        madrip_strbuf_addf(t, "%-16s%s [%s, %s]\n",
+                           "Release:", madrip_release_description(r->release),
+                           madrip_release_provider(r->release),
+                           madrip_release_exact(r->release) ? "by disc ID"
+                                                            : "picked");
     else
-        textf(t, "%-16s%s\n", "Release:", "none");
-    textf(t, "%-16s", "Formats:");
+        madrip_strbuf_addf(t, "%-16s%s\n", "Release:", "none");
+    madrip_strbuf_addf(t, "%-16s", "Formats:");
     for (size_t i = 0; i < r->output_count; i++)
-        textf(t, "%s%s", i ? ", " : "",
-              madrip_output_encoder(r->outputs[i])->name);
+        madrip_strbuf_addf(t, "%s%s", i ? ", " : "",
+                           madrip_output_encoder(r->outputs[i])->name);
     /* How they were set. */
     struct logged_options logged = {t, NULL, 0};
     for (size_t i = 0; i < r->output_count; i++) {
@@ -3671,59 +3648,68 @@ static void build_log(const madrip_rip *r, text *t)
         named_apply(o->format_options, logged.name, log_option, &logged,
                     "format_options", NULL);
     }
-    textf(t, "%s\n", logged.count ? ")" : "");
-    textf(t, "%-16s%s\n", "ReplayGain:",
-          !o->replaygain ? "off"
-          : o->true_peak ? "2.0 (EBU R 128, -18 LUFS), true peak"
-                         : "2.0 (EBU R 128, -18 LUFS), sample peak");
-    textf(t, "%-16s%s\n", "De-emphasis:",
-          o->deemphasis == MADRIP_DEEMPHASIS_NEVER   ? "never: kept as read"
-          : o->deemphasis == MADRIP_DEEMPHASIS_FORCE ? "every track (forced)"
-                                                     : "where flagged");
-    textf(t, "%-16s%s\n", "Layout:",
-          o->single_file ? "one file for the disc" : "one file per track");
-    textf(t, "%-16s%s\n", "Before track 1:", r->htoa_note);
-    textf(t, "%-16s%s\n", "Data tracks:",
-          o->data_tracks == MADRIP_DATA_RAW ? "raw: every 2352-byte sector"
-          : o->data_tracks == MADRIP_DATA_ISO
-              ? "ISO: the 2048 bytes of user data of each sector, its "
-                "addresses counted from the track"
-          : o->data_tracks == MADRIP_DATA_DIRECTORY
-              ? "directory: the ISO's files, copied out"
-              : "not kept");
-    textf(t, "%-16s%s\n", "Cover art:", r->cover_note);
-    textf(t, "%-16s", "Verification:");
+    madrip_strbuf_addf(t, "%s\n", logged.count ? ")" : "");
+    madrip_strbuf_addf(t, "%-16s%s\n", "ReplayGain:",
+                       !o->replaygain ? "off"
+                       : o->true_peak
+                           ? "2.0 (EBU R 128, -18 LUFS), true peak"
+                           : "2.0 (EBU R 128, -18 LUFS), sample peak");
+    madrip_strbuf_addf(
+        t, "%-16s%s\n", "De-emphasis:",
+        o->deemphasis == MADRIP_DEEMPHASIS_NEVER   ? "never: kept as read"
+        : o->deemphasis == MADRIP_DEEMPHASIS_FORCE ? "every track (forced)"
+                                                   : "where flagged");
+    madrip_strbuf_addf(t, "%-16s%s\n", "Layout:",
+                       o->single_file ? "one file for the disc"
+                                      : "one file per track");
+    madrip_strbuf_addf(t, "%-16s%s\n", "Before track 1:", r->htoa_note);
+    madrip_strbuf_addf(
+        t, "%-16s%s\n", "Data tracks:",
+        o->data_tracks == MADRIP_DATA_RAW ? "raw: every 2352-byte sector"
+        : o->data_tracks == MADRIP_DATA_ISO
+            ? "ISO: the 2048 bytes of user data of each sector, its "
+              "addresses counted from the track"
+        : o->data_tracks == MADRIP_DATA_DIRECTORY
+            ? "directory: the ISO's files, copied out"
+            : "not kept");
+    madrip_strbuf_addf(t, "%-16s%s\n", "Cover art:", r->cover_note);
+    madrip_strbuf_addf(t, "%-16s", "Verification:");
     for (int i = 0; i < o->verify_count; i++)
-        textf(t, "%s%s", i ? ", then " : "",
-              madrip_verify_method_name(o->verify[i]));
-    textf(t, "%s\n",
-          o->verify_count ? ", until one vouches for a track" : "none");
-    textf(t, "%-16s%s\n", "AccurateRip:",
-          !verifies_by(r, MADRIP_VERIFY_ACCURATERIP) ? "not asked"
-          : !r->ar                                   ? "could not be asked"
-          : madrip_accuraterip_count(r->ar)
-              ? "the disc is in the database"
-              : "the disc is not in the database");
-    textf(t, "%-16s%s\n", "CTDB:",
-          !verifies_by(r, MADRIP_VERIFY_CTDB) ? "not asked"
-          : !r->ctdb                          ? "could not be asked"
-          : madrip_ctdb_count(r->ctdb) ? "the disc is in the database"
-                                       : "the disc is not in the database");
+        madrip_strbuf_addf(t, "%s%s", i ? ", then " : "",
+                           madrip_verify_method_name(o->verify[i]));
+    madrip_strbuf_addf(t, "%s\n",
+                       o->verify_count ? ", until one vouches for a track"
+                                       : "none");
+    madrip_strbuf_addf(t, "%-16s%s\n", "AccurateRip:",
+                       !verifies_by(r, MADRIP_VERIFY_ACCURATERIP) ? "not asked"
+                       : !r->ar ? "could not be asked"
+                       : madrip_accuraterip_count(r->ar)
+                           ? "the disc is in the database"
+                           : "the disc is not in the database");
+    madrip_strbuf_addf(t, "%-16s%s\n", "CTDB:",
+                       !verifies_by(r, MADRIP_VERIFY_CTDB) ? "not asked"
+                       : !r->ctdb ? "could not be asked"
+                       : madrip_ctdb_count(r->ctdb)
+                           ? "the disc is in the database"
+                           : "the disc is not in the database");
 
-    textf(t, "\nTrack   Start  Length  Duration  Pregap    Type   ISRC\n");
+    madrip_strbuf_addf(
+        t, "\nTrack   Start  Length  Duration  Pregap    Type   ISRC\n");
     for (int i = 0; i < r->toc.track_count; i++) {
         const madrip_track *k = &r->toc.tracks[i];
-        textf(t, "%5d  %6d  %6d  ", k->number, k->start, k->length);
+        madrip_strbuf_addf(t, "%5d  %6d  %6d  ", k->number, k->start,
+                           k->length);
         text_duration(t, k->length);
-        textf(t, "  ");
+        madrip_strbuf_addf(t, "  ");
         if (k->pregap < 0)
-            textf(t, "%-8s", "?");
+            madrip_strbuf_addf(t, "%-8s", "?");
         else
             text_duration(t, k->start - k->pregap +
                                  (i == 0 ? MADRIP_LEAD_IN_SECTORS : 0));
-        textf(t, "  %-5s  %s\n", k->audio ? "audio" : "data", k->isrc);
+        madrip_strbuf_addf(t, "  %-5s  %s\n", k->audio ? "audio" : "data",
+                           k->isrc);
     }
-    textf(t, "Lead-out %6d\n", r->toc.leadout);
+    madrip_strbuf_addf(t, "Lead-out %6d\n", r->toc.leadout);
     /* Index points after INDEX 01, where tracks have them: each one's
      * sector, and how far into its track. */
     bool indexes = false;
@@ -3731,163 +3717,184 @@ static void build_log(const madrip_rip *r, text *t)
         const madrip_track *k = &r->toc.tracks[i];
         for (int x = 0; x < k->index_count; x++) {
             if (!indexes)
-                textf(t, "\nIndex points after INDEX 01:\n");
+                madrip_strbuf_addf(t, "\nIndex points after INDEX 01:\n");
             indexes = true;
-            textf(t, "  Track %2d, INDEX %02d: sector %6d, ", k->number, x + 2,
-                  (int)k->index_starts[x]);
+            madrip_strbuf_addf(t, "  Track %2d, INDEX %02d: sector %6d, ",
+                               k->number, x + 2, (int)k->index_starts[x]);
             text_duration(t, k->index_starts[x] - k->start);
-            textf(t, " into it\n");
+            madrip_strbuf_addf(t, " into it\n");
         }
     }
 
     int exact = 0;
     for (int i = 0; i < r->ripped_count; i++) {
         const madrip_rip_track *d = &r->ripped[i].pub;
-        textf(t, "\nTrack %02d\n", d->number);
+        madrip_strbuf_addf(t, "\nTrack %02d\n", d->number);
         for (size_t k = 0; k < d->path_count; k++)
-            textf(t, "  File:         %s\n", d->paths[k]);
-        textf(t,
-              "  Read:         %d sectors, %d read errors, %d fixups, "
-              "%d drift, %d skipped\n",
-              d->stats->sectors, d->stats->read_errors, d->stats->fixups,
-              d->stats->drift, d->stats->skips);
+            madrip_strbuf_addf(t, "  File:         %s\n", d->paths[k]);
+        madrip_strbuf_addf(
+            t,
+            "  Read:         %d sectors, %d read errors, %d fixups, "
+            "%d drift, %d skipped\n",
+            d->stats->sectors, d->stats->read_errors, d->stats->fixups,
+            d->stats->drift, d->stats->skips);
         if (d->speed > 0)
-            textf(t, "  Speed:        %.1fx\n", (double)d->speed);
+            madrip_strbuf_addf(t, "  Speed:        %.1fx\n", (double)d->speed);
         if (d->stats->cache_errors)
-            textf(t,
-                  "  Cache:        paranoia found the drive answering "
-                  "from its cache (%d times): some of its checks were "
-                  "not of the disc\n",
-                  d->stats->cache_errors);
+            madrip_strbuf_addf(
+                t,
+                "  Cache:        paranoia found the drive answering "
+                "from its cache (%d times): some of its checks were "
+                "not of the disc\n",
+                d->stats->cache_errors);
         exact += track_exact(d);
-        textf(t, "  CRC32:        %08X\n", d->sums->crc32);
+        madrip_strbuf_addf(t, "  CRC32:        %08X\n", d->sums->crc32);
         if (d->number == 0)
-            textf(t, "  AccurateRip:  has none of what is before track 1");
+            madrip_strbuf_addf(
+                t, "  AccurateRip:  has none of what is before track 1");
         else
-            textf(t, "  AccurateRip:  v1 %08X, v2 %08X",
-                  d->sums->accuraterip_v1, d->sums->accuraterip_v2);
+            madrip_strbuf_addf(t, "  AccurateRip:  v1 %08X, v2 %08X",
+                               d->sums->accuraterip_v1,
+                               d->sums->accuraterip_v2);
         if (!d->ar_checked)
-            textf(t, "\n");
+            madrip_strbuf_addf(t, "\n");
         else if (d->ar->accurate)
-            textf(t, ": accurate, confidence %d (v2) + %d (v1) of %d\n",
-                  d->ar->confidence_v2, d->ar->confidence_v1, d->ar->total);
+            madrip_strbuf_addf(
+                t, ": accurate, confidence %d (v2) + %d (v1) of %d\n",
+                d->ar->confidence_v2, d->ar->confidence_v1, d->ar->total);
         else if (d->ar->silent)
-            textf(t, ": digital silence, which it does not check\n");
+            madrip_strbuf_addf(t,
+                               ": digital silence, which it does not check\n");
         else if (d->ar->in_database)
-            textf(t, ": no match among %d rips\n", d->ar->total);
+            madrip_strbuf_addf(t, ": no match among %d rips\n", d->ar->total);
         else
-            textf(t, ": not in the database\n");
+            madrip_strbuf_addf(t, ": not in the database\n");
         if (d->number == 0)
-            textf(t, "  CTDB:         has none of what is before track 1\n");
+            madrip_strbuf_addf(
+                t, "  CTDB:         has none of what is before track 1\n");
         else {
-            textf(t, "  CTDB:         CRC %08X", d->sums->ctdb_crc32);
+            madrip_strbuf_addf(t, "  CTDB:         CRC %08X",
+                               d->sums->ctdb_crc32);
             if (!d->ctdb_checked)
-                textf(t, "\n");
+                madrip_strbuf_addf(t, "\n");
             else if (d->ctdb->accurate &&
                      d->ctdb->confidence_unshifted != d->ctdb->confidence) {
                 const madrip_ctdb_result *c = d->ctdb;
-                textf(t, ": accurate, confidence %d of %d (%d at this offset",
-                      c->confidence, c->total, c->confidence_unshifted);
+                madrip_strbuf_addf(
+                    t, ": accurate, confidence %d of %d (%d at this offset",
+                    c->confidence, c->total, c->confidence_unshifted);
                 /* Where the others matched: the shift most did at, the
                  * rest. */
                 if (c->shift_confidence)
-                    textf(t, ", %d at %+d samples", c->shift_confidence,
-                          c->shift);
+                    madrip_strbuf_addf(t, ", %d at %+d samples",
+                                       c->shift_confidence, c->shift);
                 if (c->shift_confidence &&
                     c->confidence_unshifted + c->shift_confidence <
                         c->confidence)
-                    textf(t, ", %d at others",
-                          c->confidence - c->confidence_unshifted -
-                              c->shift_confidence);
-                textf(t, ")\n");
+                    madrip_strbuf_addf(t, ", %d at others",
+                                       c->confidence - c->confidence_unshifted -
+                                           c->shift_confidence);
+                madrip_strbuf_addf(t, ")\n");
             } else if (d->ctdb->accurate)
-                textf(t, ": accurate, confidence %d of %d\n",
-                      d->ctdb->confidence, d->ctdb->total);
+                madrip_strbuf_addf(t, ": accurate, confidence %d of %d\n",
+                                   d->ctdb->confidence, d->ctdb->total);
             else if (d->ctdb->in_database)
-                textf(t, ": no match among %d rips\n", d->ctdb->total);
+                madrip_strbuf_addf(t, ": no match among %d rips\n",
+                                   d->ctdb->total);
             else
-                textf(t, ": not in the database\n");
+                madrip_strbuf_addf(t, ": not in the database\n");
         }
         if (d->kept)
-            textf(t, "  Kept:         from the rip before, not read again: "
-                     "its files were there, their audio as the databases' "
-                     "rips\n");
+            madrip_strbuf_addf(
+                t, "  Kept:         from the rip before, not read again: "
+                   "its files were there, their audio as the databases' "
+                   "rips\n");
         else if (d->plain && !d->plain_failed)
-            textf(t,
-                  "  Paranoia:     not needed: read plainly%s, and the "
-                  "databases' rips vouch for it\n",
-                  d->stats->c2 ? ", its C2 pointers flagging no sector" : "");
+            madrip_strbuf_addf(
+                t,
+                "  Paranoia:     not needed: read plainly%s, and the "
+                "databases' rips vouch for it\n",
+                d->stats->c2 ? ", its C2 pointers flagging no sector" : "");
         if (d->read_count > 1) {
             /* Read again after the disc's first pass. */
             for (int k = 0; k < d->read_count; k++) {
                 const madrip_track_read *x = &d->reads[k];
-                textf(t, "  %-14s%08X, %s", k ? "" : "Reads:", x->crc32,
-                      x->paranoia ? "paranoia" : "plain");
+                madrip_strbuf_addf(t, "  %-14s%08X, %s",
+                                   k ? "" : "Reads:", x->crc32,
+                                   x->paranoia ? "paranoia" : "plain");
                 if (x->c2_sectors)
-                    textf(t,
-                          ", C2 pointers flagging %d sectors (not "
-                          "counted)",
-                          x->c2_sectors);
-                textf(t, "%s%s\n", k ? "" : ", the disc's first pass",
-                      k == d->read_count - 1 &&
-                              !(d->by_sectors && d->sectors_differed)
-                          ? ", kept"
-                          : "");
+                    madrip_strbuf_addf(t,
+                                       ", C2 pointers flagging %d sectors (not "
+                                       "counted)",
+                                       x->c2_sectors);
+                madrip_strbuf_addf(
+                    t, "%s%s\n", k ? "" : ", the disc's first pass",
+                    k == d->read_count - 1 &&
+                            !(d->by_sectors && d->sectors_differed)
+                        ? ", kept"
+                        : "");
             }
             if (d->by_sectors && !d->sectors_differed)
-                textf(t, "  Sectors:      each read alike %d times\n",
-                      d->agreeing);
+                madrip_strbuf_addf(t,
+                                   "  Sectors:      each read alike %d times\n",
+                                   d->agreeing);
             else if (d->by_sectors)
-                textf(t,
-                      "  Sectors:      %d read differently, or flagged by "
-                      "C2: %d read again in %d round%s, until %d reads of "
-                      "each agreed%s\n"
-                      "  Kept:         %08X: the second read, with those "
-                      "sectors as their reads agreed%s\n",
-                      d->sectors_differed, d->sectors_reread, d->sector_rounds,
-                      d->sector_rounds == 1 ? "" : "s", d->agreeing,
-                      d->sectors_paranoia ? "; for some they never did" : "",
-                      d->sums->crc32,
-                      d->sectors_paranoia ? ", or as their last read gave them"
-                                          : "");
+                madrip_strbuf_addf(
+                    t,
+                    "  Sectors:      %d read differently, or flagged by "
+                    "C2: %d read again in %d round%s, until %d reads of "
+                    "each agreed%s\n"
+                    "  Kept:         %08X: the second read, with those "
+                    "sectors as their reads agreed%s\n",
+                    d->sectors_differed, d->sectors_reread, d->sector_rounds,
+                    d->sector_rounds == 1 ? "" : "s", d->agreeing,
+                    d->sectors_paranoia ? "; for some they never did" : "",
+                    d->sums->crc32,
+                    d->sectors_paranoia ? ", or as their last read gave them"
+                                        : "");
             if (d->by_sectors && d->first_read_shift)
-                textf(t,
-                      "  First read:   %+d samples off the reads kept, all "
-                      "of it: the drive lost its place, or framed the disc "
-                      "otherwise than when it seeks (a CD-R's track joins "
-                      "may make it)\n",
-                      d->first_read_shift);
+                madrip_strbuf_addf(
+                    t,
+                    "  First read:   %+d samples off the reads kept, all "
+                    "of it: the drive lost its place, or framed the disc "
+                    "otherwise than when it seeks (a CD-R's track joins "
+                    "may make it)\n",
+                    d->first_read_shift);
             if (d->by_sectors && d->sectors_paranoia)
-                textf(t,
-                      "  Last read:    %d sectors, whose plain reads did not "
-                      "agree, %s\n",
-                      d->sectors_paranoia,
-                      paranoia_level(r) == MADRIP_PARANOIA_OFF
-                          ? "read once more, plainly (paranoia is off)"
-                          : "read with paranoia");
+                madrip_strbuf_addf(
+                    t,
+                    "  Last read:    %d sectors, whose plain reads did not "
+                    "agree, %s\n",
+                    d->sectors_paranoia,
+                    paranoia_level(r) == MADRIP_PARANOIA_OFF
+                        ? "read once more, plainly (paranoia is off)"
+                        : "read with paranoia");
             if (!d->by_sectors)
-                textf(t,
-                      "  Agreeing:     %d of %d reads give the kept read's "
-                      "CRC32%s\n",
-                      d->agreeing, d->read_count,
-                      d->secure_unresolved
-                          ? ": fewer than asked, so the last is kept, and the "
-                            "track is NOT exact"
-                      : d->secure_fallback
-                          ? ": the plain reads did not agree often enough, or "
-                            "C2 flagged errors, so paranoia's read is kept"
-                      : d->reads_differed ? "; the others differ"
-                                          : "");
+                madrip_strbuf_addf(
+                    t,
+                    "  Agreeing:     %d of %d reads give the kept read's "
+                    "CRC32%s\n",
+                    d->agreeing, d->read_count,
+                    d->secure_unresolved
+                        ? ": fewer than asked, so the last is kept, and the "
+                          "track is NOT exact"
+                    : d->secure_fallback
+                        ? ": the plain reads did not agree often enough, or "
+                          "C2 flagged errors, so paranoia's read is kept"
+                    : d->reads_differed ? "; the others differ"
+                                        : "");
             if (d->cache_hits)
-                textf(t,
-                      "  Cache:        the drive answered from its "
-                      "cache %d times, just before a read again: more "
-                      "other audio was read first\n",
-                      d->cache_hits);
+                madrip_strbuf_addf(
+                    t,
+                    "  Cache:        the drive answered from its "
+                    "cache %d times, just before a read again: more "
+                    "other audio was read first\n",
+                    d->cache_hits);
             if (d->secure_cache_risk)
-                textf(t, "  Cache:        too little other audio could be "
-                         "read between its reads: one may be the drive's "
-                         "cache's, not the disc's\n");
+                madrip_strbuf_addf(
+                    t, "  Cache:        too little other audio could be "
+                       "read between its reads: one may be the drive's "
+                       "cache's, not the disc's\n");
         }
         char pressing[128] = "";
         if (d->verified && d->shifted)
@@ -3895,173 +3902,193 @@ static void build_log(const madrip_rip *r, text *t)
                      ", another pressing's rips: %d of %d, its samples "
                      "%+d from this one's",
                      d->shift_confidence, d->shift_total, d->shift);
-        textf(t, "  Verified:     %s%s%s\n",
-              d->verified       ? (d->verified_by == MADRIP_VERIFY_ACCURATERIP
-                                       ? "by AccurateRip"
-                                       : "by the CTDB")
-              : d->contradicted ? "NO: a database knows it, and none of its "
-                                  "rips matches"
-              : o->verify_count ? "no: no database knows it"
-                                : "no: no database asked",
-              pressing,
-              !d->verified && !d->contradicted && d->number
-                  ? paranoia_level(r) == MADRIP_PARANOIA_OFF ||
-                            (d->read_count &&
-                             !d->reads[d->read_count - 1].paranoia)
-                        ? " (read without paranoia)"
-                        : " (paranoia's read: see Read above)"
-                  : "");
+        madrip_strbuf_addf(
+            t, "  Verified:     %s%s%s\n",
+            d->verified       ? (d->verified_by == MADRIP_VERIFY_ACCURATERIP
+                                     ? "by AccurateRip"
+                                     : "by the CTDB")
+            : d->contradicted ? "NO: a database knows it, and none of its "
+                                "rips matches"
+            : o->verify_count ? "no: no database knows it"
+                              : "no: no database asked",
+            pressing,
+            !d->verified && !d->contradicted && d->number
+                ? paranoia_level(r) == MADRIP_PARANOIA_OFF ||
+                          (d->read_count &&
+                           !d->reads[d->read_count - 1].paranoia)
+                      ? " (read without paranoia)"
+                      : " (paranoia's read: see Read above)"
+                : "");
         if (d->repaired_samples)
-            textf(t,
-                  "  Repaired:     %" PRId64 " samples, from the CTDB's parity "
-                  "data: the checksums above are the repaired "
-                  "audio's\n",
-                  d->repaired_samples);
+            madrip_strbuf_addf(t,
+                               "  Repaired:     %" PRId64
+                               " samples, from the CTDB's parity "
+                               "data: the checksums above are the repaired "
+                               "audio's\n",
+                               d->repaired_samples);
         const madrip_track *k = d->number ? madrip_toc_track(&r->toc, d->number)
                                           : &r->toc.tracks[0];
         if (k && (k->preemphasis || d->deemphasized))
-            textf(t, "  Emphasis:     %s%s\n",
-                  !k->preemphasis       ? "not flagged; "
-                  : k->preemphasis_in_q ? "pre-emphasis, in the Q "
-                                          "sub-channel; "
-                                        : "pre-emphasis, in the TOC; ",
-                  d->deemphasized ? "de-emphasised as written"
-                                  : "kept as read (FLAGS PRE)");
+            madrip_strbuf_addf(t, "  Emphasis:     %s%s\n",
+                               !k->preemphasis ? "not flagged; "
+                               : k->preemphasis_in_q
+                                   ? "pre-emphasis, in the Q "
+                                     "sub-channel; "
+                                   : "pre-emphasis, in the TOC; ",
+                               d->deemphasized ? "de-emphasised as written"
+                                               : "kept as read (FLAGS PRE)");
         if (o->replaygain && d->gain->valid)
-            textf(t,
-                  "  ReplayGain:   %+.2f dB, peak %.6f, true peak %.6f, "
-                  "%.2f LUFS\n",
-                  d->gain->gain, d->gain->peak, d->gain->true_peak,
-                  d->gain->loudness);
+            madrip_strbuf_addf(
+                t,
+                "  ReplayGain:   %+.2f dB, peak %.6f, true peak %.6f, "
+                "%.2f LUFS\n",
+                d->gain->gain, d->gain->peak, d->gain->true_peak,
+                d->gain->loudness);
         else if (o->replaygain)
-            textf(t, "  ReplayGain:   silence\n");
+            madrip_strbuf_addf(t, "  ReplayGain:   silence\n");
     }
 
     for (int i = 0; i < r->data_count; i++) {
         const madrip_rip_track *d = &r->data[i].pub;
         const madrip_data_result *x = d->data;
-        textf(t, "\nTrack %02d (data, %s)\n", d->number,
-              x->mode == 1   ? "Mode 1"
-              : x->mode == 2 ? "Mode 2, CD-ROM XA"
-                             : "mode not known");
-        textf(t, "  File:         %s\n", d->paths[0]);
+        madrip_strbuf_addf(t, "\nTrack %02d (data, %s)\n", d->number,
+                           x->mode == 1   ? "Mode 1"
+                           : x->mode == 2 ? "Mode 2, CD-ROM XA"
+                                          : "mode not known");
+        madrip_strbuf_addf(t, "  File:         %s\n", d->paths[0]);
         if (d->hfs && d->kept_as == MADRIP_DATA_ISO)
-            textf(t,
-                  "  HFS:          a Mac hybrid: kept as an ISO, which "
-                  "mounts as its ISO 9660 side or its HFS side%s\n",
-                  o->data_tracks == MADRIP_DATA_DIRECTORY
-                      ? " (madrip cannot copy out HFS's files)"
-                      : "");
+            madrip_strbuf_addf(
+                t,
+                "  HFS:          a Mac hybrid: kept as an ISO, which "
+                "mounts as its ISO 9660 side or its HFS side%s\n",
+                o->data_tracks == MADRIP_DATA_DIRECTORY
+                    ? " (madrip cannot copy out HFS's files)"
+                    : "");
         else if (d->hfs)
-            textf(t, "  HFS:          a Mac hybrid: kept raw, whole%s\n",
-                  o->data_tracks == MADRIP_DATA_RAW
-                      ? ""
-                      : ", as its HFS side is not where its partition map "
-                        "says");
-        textf(t, "  Read:         %d of %d sectors (%s), %d read errors\n",
-              x->sectors, x->length,
-              d->kept_as == MADRIP_DATA_RAW ? "raw"
-              : x->cooked                   ? "user data, as the drive reads it"
-                                            : "user data, from the raw sectors",
-              x->read_errors);
+            madrip_strbuf_addf(
+                t, "  HFS:          a Mac hybrid: kept raw, whole%s\n",
+                o->data_tracks == MADRIP_DATA_RAW
+                    ? ""
+                    : ", as its HFS side is not where its partition map "
+                      "says");
+        madrip_strbuf_addf(
+            t, "  Read:         %d of %d sectors (%s), %d read errors\n",
+            x->sectors, x->length,
+            d->kept_as == MADRIP_DATA_RAW ? "raw"
+            : x->cooked                   ? "user data, as the drive reads it"
+                                          : "user data, from the raw sectors",
+            x->read_errors);
         if (x->left_out)
-            textf(t,
-                  "  Left out:     the last %d: run-out, not user "
-                  "data\n",
-                  x->left_out);
+            madrip_strbuf_addf(t,
+                               "  Left out:     the last %d: run-out, not user "
+                               "data\n",
+                               x->left_out);
         if (x->edc_checked && !x->edc_errors)
-            textf(t, "  EDC:          %d sectors, each as its EDC says\n",
-                  x->edc_checked);
+            madrip_strbuf_addf(
+                t, "  EDC:          %d sectors, each as its EDC says\n",
+                x->edc_checked);
         else if (x->edc_checked)
-            textf(t,
-                  "  EDC:          %d of %d sectors NOT as their EDC "
-                  "says: misread\n",
-                  x->edc_errors, x->edc_checked);
+            madrip_strbuf_addf(
+                t,
+                "  EDC:          %d of %d sectors NOT as their EDC "
+                "says: misread\n",
+                x->edc_errors, x->edc_checked);
         else
-            textf(t, "  EDC:          none to check (%s)\n",
-                  x->cooked ? "the drive's own reads, which it checks"
-                            : "sectors without one");
+            madrip_strbuf_addf(t, "  EDC:          none to check (%s)\n",
+                               x->cooked
+                                   ? "the drive's own reads, which it checks"
+                                   : "sectors without one");
         if (d->extracted)
-            textf(t,
-                  "  Files:        %d in %d directories, %" PRId64 " bytes, "
-                  "with %s's names%s\n",
-                  d->files->files, d->files->directories + 1, d->files->bytes,
-                  d->files->names,
-                  d->files->skipped ? "; some not made: symbolic links, or "
-                                      "names the same as another's"
-                                    : "");
+            madrip_strbuf_addf(
+                t,
+                "  Files:        %d in %d directories, %" PRId64 " bytes, "
+                "with %s's names%s\n",
+                d->files->files, d->files->directories + 1, d->files->bytes,
+                d->files->names,
+                d->files->skipped ? "; some not made: symbolic links, or "
+                                    "names the same as another's"
+                                  : "");
         if (d->kept_as != MADRIP_DATA_RAW) {
             const madrip_iso_relocation *iso = d->iso;
             if (d->iso_problem[0])
-                textf(t, "  Addresses:    left as read: %s\n", d->iso_problem);
+                madrip_strbuf_addf(t, "  Addresses:    left as read: %s\n",
+                                   d->iso_problem);
             else if (iso->shift)
-                textf(t,
-                      "  Addresses:    %d moved %d sectors, to count "
-                      "from the track, not the disc%s%s%s\n",
-                      iso->addresses, iso->shift,
-                      iso->outside ? "; some point before it, at an "
-                                     "earlier session, and were left"
-                                   : "",
-                      iso->unchanged[0] ? "; left: " : "", iso->unchanged);
+                madrip_strbuf_addf(
+                    t,
+                    "  Addresses:    %d moved %d sectors, to count "
+                    "from the track, not the disc%s%s%s\n",
+                    iso->addresses, iso->shift,
+                    iso->outside ? "; some point before it, at an "
+                                   "earlier session, and were left"
+                                 : "",
+                    iso->unchanged[0] ? "; left: " : "", iso->unchanged);
             else
-                textf(t, "  Addresses:    count from the track already\n");
+                madrip_strbuf_addf(
+                    t, "  Addresses:    count from the track already\n");
         }
-        textf(t, "  CRC32:        %08X%s\n", x->crc32,
-              d->extracted ? " (of the ISO they were copied from)" : "");
+        madrip_strbuf_addf(t, "  CRC32:        %08X%s\n", x->crc32,
+                           d->extracted ? " (of the ISO they were copied from)"
+                                        : "");
     }
 
-    textf(t, "\n");
+    madrip_strbuf_addf(t, "\n");
     if (r->album_gain && r->album.valid)
-        textf(t,
-              "Album ReplayGain: %+.2f dB, peak %.6f, true peak %.6f, "
-              "%.2f LUFS\n",
-              r->album.gain, r->album.peak, r->album.true_peak,
-              r->album.loudness);
+        madrip_strbuf_addf(
+            t,
+            "Album ReplayGain: %+.2f dB, peak %.6f, true peak %.6f, "
+            "%.2f LUFS\n",
+            r->album.gain, r->album.peak, r->album.true_peak,
+            r->album.loudness);
     if (r->checked || r->silent) {
         char note[96];
         silence_note(r->silent, note, sizeof(note));
         int32_t shift;
         int shifted = ar_shifted(r, &shift);
-        textf(t, "AccurateRip:  %d of %d tracks accurate",
-              r->accurate + shifted, r->checked);
+        madrip_strbuf_addf(t, "AccurateRip:  %d of %d tracks accurate",
+                           r->accurate + shifted, r->checked);
         /* Those matched shifted: where. */
         if (shifted && r->accurate)
-            textf(t, ": %d at this offset, %d at ", r->accurate, shifted);
+            madrip_strbuf_addf(t, ": %d at this offset, %d at ", r->accurate,
+                               shifted);
         else if (shifted)
-            textf(t, ", at ");
+            madrip_strbuf_addf(t, ", at ");
         if (shifted && shift)
-            textf(t, "%+d samples", shift);
+            madrip_strbuf_addf(t, "%+d samples", shift);
         else if (shifted)
-            textf(t, "other offsets");
-        textf(t, "%s\n", note);
+            madrip_strbuf_addf(t, "other offsets");
+        madrip_strbuf_addf(t, "%s\n", note);
     }
     if (r->ctdb_checked)
-        textf(t, "CTDB:         %d of %d tracks accurate\n", r->ctdb_accurate,
-              r->ctdb_checked);
+        madrip_strbuf_addf(t, "CTDB:         %d of %d tracks accurate\n",
+                           r->ctdb_accurate, r->ctdb_checked);
     if (o->verify_count && r->ripped_count) {
-        textf(t,
-              "Verified:     %d of %d tracks: %d by AccurateRip, %d by the "
-              "CTDB\n",
-              r->verified, r->ripped_count,
-              r->verified_by[MADRIP_VERIFY_ACCURATERIP],
-              r->verified_by[MADRIP_VERIFY_CTDB]);
+        madrip_strbuf_addf(
+            t,
+            "Verified:     %d of %d tracks: %d by AccurateRip, %d by the "
+            "CTDB\n",
+            r->verified, r->ripped_count,
+            r->verified_by[MADRIP_VERIFY_ACCURATERIP],
+            r->verified_by[MADRIP_VERIFY_CTDB]);
         if (r->contradicted)
-            textf(t,
-                  "Contradicted: %d tracks a database knows, none of "
-                  "whose rips match\n",
-                  r->contradicted);
+            madrip_strbuf_addf(
+                t,
+                "Contradicted: %d tracks a database knows, none of "
+                "whose rips match\n",
+                r->contradicted);
     }
     if (r->ripped_count || !r->data_count)
-        textf(t, "Result:       %d of %d tracks read exactly%s\n", exact,
-              r->ripped_count,
-              exact == r->ripped_count ? ""
-                                       : "; the others had sectors skipped");
+        madrip_strbuf_addf(
+            t, "Result:       %d of %d tracks read exactly%s\n", exact,
+            r->ripped_count,
+            exact == r->ripped_count ? "" : "; the others had sectors skipped");
     else /* data tracks alone */
-        textf(t, "Result:       %d data track%s kept, %s\n", r->data_count,
-              r->data_count == 1 ? "" : "s",
-              r->data_misread ? "some sectors not as their EDC says: "
-                                "misread"
-                              : "every sector as its EDC says");
+        madrip_strbuf_addf(t, "Result:       %d data track%s kept, %s\n",
+                           r->data_count, r->data_count == 1 ? "" : "s",
+                           r->data_misread
+                               ? "some sectors not as their EDC says: "
+                                 "misread"
+                               : "every sector as its EDC says");
 }
 
 /* @file's path relative to @dir, both with '/'. */
@@ -4389,8 +4416,8 @@ static char *tracks_note_of(const bool *took, size_t name_len)
     int count = 0;
     for (int n = 1; n <= MADRIP_MAX_TRACKS; n++)
         count += took[n];
-    text t = {0};
-    textf(&t, " (track%s ", count == 1 ? "" : "s");
+    madrip_strbuf t = {0};
+    madrip_strbuf_addf(&t, " (track%s ", count == 1 ? "" : "s");
     bool first = true;
     for (int n = 1; n <= MADRIP_MAX_TRACKS; n++) {
         if (!took[n])
@@ -4398,18 +4425,17 @@ static char *tracks_note_of(const bool *took, size_t name_len)
         int last = n;
         while (last < MADRIP_MAX_TRACKS && took[last + 1])
             last++;
-        textf(&t, "%s%d", first ? "" : ", ", n);
+        madrip_strbuf_addf(&t, "%s%d", first ? "" : ", ", n);
         if (last > n)
-            textf(&t, "-%d", last);
+            madrip_strbuf_addf(&t, "-%d", last);
         first = false;
         n = last;
     }
-    textf(&t, ")");
+    madrip_strbuf_addf(&t, ")");
     /* A file name's 255 bytes, ".log" included. */
     if (!t.failed && name_len + t.len + 4 > 255) {
-        free(t.s);
-        t = (text){0};
-        textf(&t, " (%d tracks)", count);
+        madrip_strbuf_free(&t);
+        madrip_strbuf_addf(&t, " (%d tracks)", count);
     }
     if (t.failed) {
         free(t.s);
@@ -4450,7 +4476,7 @@ static madrip_status write_reports(madrip_rip *r, bool whole, madrip_error *err)
         }
     }
 
-    text log = {0};
+    madrip_strbuf log = {0};
     build_log(r, &log);
     char sum[MADRIP_LOG_CHECKSUM_SIZE];
     if (log.failed ||
