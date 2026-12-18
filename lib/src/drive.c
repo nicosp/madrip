@@ -190,6 +190,17 @@ static madrip_drive *drive_open_in(madrip_ctx *ctx, const char *device,
                    d->device, d->system_max,
                    d->system_max / MADRIP_SECTOR_BYTES);
 
+    /* Whether it gives C2 error pointers, as its capabilities page says:
+     * a read of them that fails says otherwise later. */
+    if (!d->is_image) {
+        cdio_drive_read_cap_t rd = 0;
+        cdio_drive_write_cap_t wr = 0;
+        cdio_drive_misc_cap_t misc = 0;
+        cdio_get_drive_cap(d->cdio, &rd, &wr, &misc);
+        d->c2 = rd != CDIO_DRIVE_CAP_ERROR && (rd & CDIO_DRIVE_CAP_READ_C2_ERRS)
+                    ? 1
+                    : -1;
+    }
     madrip_clear_error(err);
     return d;
 }

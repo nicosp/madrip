@@ -132,21 +132,9 @@ static madrip_status feed(shaper *sh, const int16_t *sector)
 #define C2_CHUNK 24
 #define C2_SECTOR (MADRIP_SECTOR_BYTES + 294)
 
-bool madrip_drive_has_c2(madrip_drive *drive)
+bool madrip_drive_has_c2(const madrip_drive *drive)
 {
-    if (!drive || drive->is_image)
-        return false;
-    if (!drive->c2) {
-        cdio_drive_read_cap_t rd = 0;
-        cdio_drive_write_cap_t wr = 0;
-        cdio_drive_misc_cap_t misc = 0;
-        cdio_get_drive_cap(drive->cdio, &rd, &wr, &misc);
-        drive->c2 =
-            rd != CDIO_DRIVE_CAP_ERROR && (rd & CDIO_DRIVE_CAP_READ_C2_ERRS)
-                ? 1
-                : -1;
-    }
-    return drive->c2 > 0;
+    return drive && !drive->is_image && drive->c2 > 0;
 }
 
 /* @n sectors from @lsn with their C2 pointers, the audio to @samples (as

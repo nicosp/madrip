@@ -24,7 +24,7 @@ static int failures;
 
 /* Reads from a string: a letter a plain read of that CRC, an upper-case
  * one paranoia's, '!' before a letter a plain read C2 flagged. */
-static int reads_of(const char *s, madrip_track_read *out)
+static int reads_of(const char *s, madrip_rip_track_read *out)
 {
     int n = 0;
     for (; *s; s++) {
@@ -42,7 +42,7 @@ static int reads_of(const char *s, madrip_track_read *out)
 
 static secure_step next(const char *s, madrip_secure_read algorithm, int passes)
 {
-    madrip_track_read r[MADRIP_RIP_MAX_READS];
+    madrip_rip_track_read r[MADRIP_RIP_MAX_READS];
     int n = reads_of(s, r);
     return secure_next(r, n, algorithm, secure_passes(algorithm, passes));
 }
@@ -238,7 +238,7 @@ int main(void)
     CHECK(next("aaaba", RE, 4) == SECURE_DONE);
     CHECK(next("aaabb", RE, 4) == SECURE_AGAIN);
     {
-        madrip_track_read r[MADRIP_RIP_MAX_READS];
+        madrip_rip_track_read r[MADRIP_RIP_MAX_READS];
         int n = reads_of("aaaba", r);
         CHECK(secure_agreeing(r, n, 'a') == 4);
         CHECK(secure_agreeing(r, n, 'b') == 1);

@@ -526,10 +526,15 @@ void madrip_ctdb_verify_into(const madrip_ctdb *db, int number, uint32_t crc,
 }
 
 madrip_ctdb_result *madrip_ctdb_verify(const madrip_ctdb *db, int number,
-                                       uint32_t crc, madrip_error *err)
+                                       const madrip_checksums *sums,
+                                       madrip_error *err)
 {
+    if (!sums) {
+        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no checksums");
+        return NULL;
+    }
     madrip_ctdb_result r;
-    madrip_ctdb_verify_into(db, number, crc, &r);
+    madrip_ctdb_verify_into(db, number, sums->ctdb_crc32, &r);
     madrip_ctdb_result *copy = madrip_result_dup(&r, sizeof(r), err);
     if (copy)
         madrip_clear_error(err);

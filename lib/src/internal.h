@@ -52,7 +52,8 @@ struct madrip_drive {
      * reads the TOC again. */
     cdrom_drive_t *cdda;
     madrip_subchannel subchannel; /* found out on first use */
-    int c2;                       /* -1 no C2 pointers, 1 yes, 0 not known */
+    int c2; /* -1 no C2 pointers (or a disc image), 1 yes: as it opened, -1
+             * once a read of them fails */
     int max_read; /* audio sectors a command; 0 each read's own */
     long system_max; /* bytes the system passes a command; 0 unknown */
     /* Reads of fallback_from sectors failed where fallback's did not:
@@ -338,7 +339,7 @@ madrip_status madrip_disc_ids_compute_into(const madrip_toc *toc,
  * filling one of the library's own: its size set, as theirs is. */
 void madrip_ar_verify_into(const madrip_accuraterip *db, int number,
                            const madrip_checksums *sums,
-                           madrip_ar_result *result);
+                           madrip_accuraterip_result *result);
 void madrip_ctdb_verify_into(const madrip_ctdb *db, int number, uint32_t crc,
                              madrip_ctdb_result *result);
 madrip_status madrip_iso_relocate_into(const char *path, int32_t start,

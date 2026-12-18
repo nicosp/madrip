@@ -597,7 +597,7 @@ MADRIP_API madrip_status madrip_read_audio(madrip_drive *drive, int32_t start,
  * disc images.  Whether the pointers it gives are accurate cannot be told
  * from a disc without errors.
  */
-MADRIP_API bool madrip_drive_has_c2(madrip_drive *drive);
+MADRIP_API bool madrip_drive_has_c2(const madrip_drive *drive);
 
 /** Read the audio track numbered @p number of @p toc; @p stats as
  * madrip_read_audio()'s. */

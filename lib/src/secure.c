@@ -22,12 +22,13 @@ int secure_max_reads(int passes)
     return 2 * passes;
 }
 
-bool secure_counts(const madrip_track_read *read)
+bool secure_counts(const madrip_rip_track_read *read)
 {
     return read->paranoia || read->c2_sectors == 0;
 }
 
-int secure_agreeing(const madrip_track_read *reads, int count, uint32_t crc32)
+int secure_agreeing(const madrip_rip_track_read *reads, int count,
+                    uint32_t crc32)
 {
     int n = 0;
     for (int i = 0; i < count; i++)
@@ -35,10 +36,10 @@ int secure_agreeing(const madrip_track_read *reads, int count, uint32_t crc32)
     return n;
 }
 
-secure_step secure_next(const madrip_track_read *reads, int count,
+secure_step secure_next(const madrip_rip_track_read *reads, int count,
                         madrip_secure_read algorithm, int passes)
 {
-    const madrip_track_read *last = &reads[count - 1];
+    const madrip_rip_track_read *last = &reads[count - 1];
     bool reread = algorithm == MADRIP_SECURE_REREAD;
     /* Re-read: paranoia's read, when plain ones failed, is the last. */
     if (reread && last->paranoia)

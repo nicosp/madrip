@@ -69,7 +69,7 @@ MADRIP_API void madrip_accuraterip_free(madrip_accuraterip *db);
 MADRIP_API size_t madrip_accuraterip_count(const madrip_accuraterip *db);
 
 /** What madrip_accuraterip_verify() found of a track's rip. */
-typedef struct madrip_ar_result {
+typedef struct madrip_accuraterip_result {
     /** sizeof the struct as this libmadrip has it: a field newer than
      * the libmadrip running is there only if MADRIP_HAS_FIELD() says so. */
     size_t size;
@@ -89,7 +89,7 @@ typedef struct madrip_ar_result {
     int32_t confidence;    /**< in all */
     /** How many rips of this track the database holds, all pressings. */
     int32_t total;
-} madrip_ar_result;
+} madrip_accuraterip_result;
 
 /**
  * Check a rip of the disc's @p number th audio track (counting from 1, as
@@ -97,7 +97,7 @@ typedef struct madrip_ar_result {
  * @return what the database says of it, which madrip_free() frees (not in
  *   it, for no @p db or @p sums); or NULL if out of memory.
  */
-MADRIP_API madrip_ar_result *
+MADRIP_API madrip_accuraterip_result *
 madrip_accuraterip_verify(const madrip_accuraterip *db, int number,
                           const madrip_checksums *sums, madrip_error *err);
 

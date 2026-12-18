@@ -275,7 +275,7 @@ void RipWorker::readDisc(const QString &device)
     cb.callback_data = this;
     cb.progress = onProgress;
     cb.status = onStatus;
-    cb.cancelled = onCancelled;
+    cb.cancel = onCancelled;
     cb.message = onMessage;
     cb.track_done = onTrackDone;
     if (st == MADRIP_OK)
@@ -489,7 +489,7 @@ void RipWorker::rip(const QVector<int> &tracks, const TagEdits &edits)
     const madrip_rip_summary *found = madrip_rip_summary_get(rip_);
     const int32_t foundOffset = found ? found->offset : 0;
     madrip_drive_info drive;
-    bool keep = found && found->offset_from == MADRIP_OFFSET_FROM_DISC &&
+    bool keep = found && found->offset_from == MADRIP_RIP_OFFSET_FROM_DISC &&
                 madrip_drive_get_info(madrip_rip_drive(rip_), &drive,
                                       nullptr) == MADRIP_OK;
     if (st == MADRIP_ERR_EXISTS) {

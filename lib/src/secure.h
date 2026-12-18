@@ -33,14 +33,15 @@ int secure_max_reads(int passes);
 
 /* Whether read @i counts towards agreeing: not a plain read the drive's
  * C2 pointers flagged, whose errors it admitted. */
-bool secure_counts(const madrip_track_read *read);
+bool secure_counts(const madrip_rip_track_read *read);
 
 /* How many reads that count give @crc32. */
-int secure_agreeing(const madrip_track_read *reads, int count, uint32_t crc32);
+int secure_agreeing(const madrip_rip_track_read *reads, int count,
+                    uint32_t crc32);
 
 /* After the last of @count reads: what next, for @algorithm and
  * @passes (checked). */
-secure_step secure_next(const madrip_track_read *reads, int count,
+secure_step secure_next(const madrip_rip_track_read *reads, int count,
                         madrip_secure_read algorithm, int passes);
 
 /* Sectors of other audio to be read between two reads of a track, for

@@ -708,9 +708,9 @@ static madrip_status rip_options(const madrip_settings *s,
     o->overwrite = setting_bool(s, "output", "overwrite");
     o->resume = setting_bool(s, "output", "resume");
     v = madrip_settings_get(s, "output", "deemphasis", NULL);
-    o->deemphasis = v && same_word(v, "never")   ? MADRIP_DEEMPHASIS_NEVER
-                    : v && same_word(v, "force") ? MADRIP_DEEMPHASIS_FORCE
-                                                 : MADRIP_DEEMPHASIS_AUTO;
+    o->deemphasis = v && same_word(v, "never")   ? MADRIP_RIP_DEEMPHASIS_NEVER
+                    : v && same_word(v, "force") ? MADRIP_RIP_DEEMPHASIS_FORCE
+                                                 : MADRIP_RIP_DEEMPHASIS_AUTO;
     v = madrip_settings_get(s, "output", "data-tracks", NULL);
     o->data_tracks = v && same_word(v, "raw")         ? MADRIP_DATA_RAW
                      : v && same_word(v, "iso")       ? MADRIP_DATA_ISO

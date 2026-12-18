@@ -125,12 +125,13 @@ static madrip_checksum *new_checksum(uint64_t frames, bool first, bool last)
 
 /* What the databases say of a track, as libmadrip hands it out (its
  * size this header's), copied and freed. */
-static madrip_ar_result ar_check(const madrip_accuraterip *db, int number,
-                                 const madrip_checksums *sums)
+static madrip_accuraterip_result
+ar_check(const madrip_accuraterip *db, int number, const madrip_checksums *sums)
 {
-    madrip_ar_result r = {0};
+    madrip_accuraterip_result r = {0};
     madrip_error err;
-    madrip_ar_result *got = madrip_accuraterip_verify(db, number, sums, &err);
+    madrip_accuraterip_result *got =
+        madrip_accuraterip_verify(db, number, sums, &err);
     CHECK(got && got->size == sizeof(*got) && err.status == MADRIP_OK);
     if (got)
         r = *got;
@@ -143,7 +144,9 @@ static madrip_ctdb_result ctdb_check(const madrip_ctdb *db, int number,
 {
     madrip_ctdb_result r = {0};
     madrip_error err;
-    madrip_ctdb_result *got = madrip_ctdb_verify(db, number, crc, &err);
+    madrip_checksums sums = {0};
+    sums.ctdb_crc32 = crc;
+    madrip_ctdb_result *got = madrip_ctdb_verify(db, number, &sums, &err);
     CHECK(got && got->size == sizeof(*got) && MADRIP_HAS_FIELD(got, total));
     /* One CRC: unshifted alone. */
     CHECK(got && MADRIP_HAS_FIELD(got, confidence_unshifted) &&
@@ -178,7 +181,7 @@ static void test_verify(madrip_drive *drive, const madrip_toc *toc)
         madrip_checksum_result(c, &sums);
         madrip_checksum_free(c);
 
-        madrip_ar_result r;
+        madrip_accuraterip_result r;
         r = ar_check(db, t, &sums);
         CHECK(r.in_database && r.accurate);
         CHECK(r.version == 2);
@@ -191,7 +194,7 @@ static void test_verify(madrip_drive *drive, const madrip_toc *toc)
         r = ar_check(db, t, &sums);
         CHECK(r.in_database && !r.accurate && r.total == 60);
     }
-    madrip_ar_result r;
+    madrip_accuraterip_result r;
     madrip_checksums none = {0, 0, 0, true, 0};
     r = ar_check(db, 4, &none);
     CHECK(!r.in_database && !r.accurate);
@@ -256,7 +259,7 @@ static void test_detect(madrip_drive *drive, const madrip_toc *toc)
         madrip_checksums sums;
         madrip_checksum_result(ck, &sums);
         madrip_checksum_free(ck);
-        madrip_ar_result r;
+        madrip_accuraterip_result r;
         r = ar_check(db, 2, &sums);
         CHECK(r.accurate && r.confidence == 20);
         madrip_accuraterip_free(db);

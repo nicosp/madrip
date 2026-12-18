@@ -138,7 +138,7 @@ static void options(madrip_rip_options *o, const char *dir)
     o->naming = "%tracknumber%";
     o->providers = "cdtext";
     o->verify_count = 0; /* no database: no network */
-    o->deemphasis = MADRIP_DEEMPHASIS_NEVER; /* track 2's, compared */
+    o->deemphasis = MADRIP_RIP_DEEMPHASIS_NEVER; /* track 2's, compared */
     /* The directories are the last run's: test_kept() leaves them be. */
     o->overwrite = true;
 }
@@ -331,7 +331,7 @@ static void test_some(madrip_ctx *ctx)
     }
     madrip_rip_summary sum = *madrip_rip_summary_get(rip);
     CHECK(sum.tracks == 1 && sum.exact == 1 && sum.checked == 0);
-    CHECK(sum.offset == 0 && sum.offset_from == MADRIP_OFFSET_FROM_IMAGE);
+    CHECK(sum.offset == 0 && sum.offset_from == MADRIP_RIP_OFFSET_FROM_IMAGE);
     CHECK(sum.album_gain && !sum.cue_sheet);
     CHECK(sum.log_path && exists(sum.log_path));
     /* The formats' options it was given, in the log. */
@@ -398,7 +398,7 @@ static void test_whole(madrip_ctx *ctx)
         madrip_rip_summary sum = *madrip_rip_summary_get(rip);
         CHECK(sum.tracks == 3 && sum.exact == 3);
         CHECK(sum.cue_sheet && !sum.album_gain);
-        CHECK(sum.offset_from == MADRIP_OFFSET_FROM_GIVEN);
+        CHECK(sum.offset_from == MADRIP_RIP_OFFSET_FROM_GIVEN);
         /* Named from the tags given. */
         CHECK(sum.log_path &&
               strcmp(sum.log_path,
@@ -502,7 +502,7 @@ static void test_cancel(madrip_ctx *ctx)
         madrip_rip_callbacks_init(&cb);
         cb.callback_data = &s;
         cb.progress = on_progress;
-        cb.cancelled = on_cancelled;
+        cb.cancel = on_cancelled;
         cb.message = on_message;
         cb.track_done = on_done;
         madrip_rip *rip = NULL;

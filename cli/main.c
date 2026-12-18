@@ -604,7 +604,7 @@ static int cmd_lookup(struct options *o)
     madrip_rip_callbacks cb;
     madrip_rip_callbacks_init(&cb);
     cb.callback_data = o;
-    cb.cancelled = rip_cancelled;
+    cb.cancel = rip_cancelled;
     cb.message = rip_message;
     madrip_disc_ids *ids = NULL;
     madrip_rip *rip = madrip_rip_new(o->ctx, &ro, &cb, &err);
@@ -1593,7 +1593,7 @@ static int rip_disc(struct options *o, const char *device)
     madrip_rip_callbacks_init(&cb);
     cb.callback_data = &report;
     cb.status = rip_status;
-    cb.cancelled = rip_cancelled;
+    cb.cancel = rip_cancelled;
     cb.message = rip_run_message;
     cb.track_done = rip_track_done;
     madrip_rip *rip = madrip_rip_new(o->ctx, &ro, &cb, &err);
@@ -1670,7 +1670,7 @@ static int rip_disc(struct options *o, const char *device)
     const madrip_rip_summary *found = madrip_rip_summary_get(rip);
     int32_t found_offset = found ? found->offset : 0;
     madrip_drive_info found_drive;
-    bool keep = found && found->offset_from == MADRIP_OFFSET_FROM_DISC &&
+    bool keep = found && found->offset_from == MADRIP_RIP_OFFSET_FROM_DISC &&
                 madrip_drive_get_info(madrip_rip_drive(rip), &found_drive,
                                       NULL) == MADRIP_OK;
     if (st == MADRIP_ERR_EXISTS)

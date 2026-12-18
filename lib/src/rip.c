@@ -62,13 +62,13 @@ struct ripped {
     /* What pub's pointers point at (wire_track()). */
     madrip_checksums sums;
     madrip_gain gain;
-    madrip_ar_result ar;
+    madrip_accuraterip_result ar;
     madrip_ctdb_result ctdb;
     madrip_data_result data;
     madrip_iso_relocation iso;
     char iso_problem[sizeof(((madrip_error *)0)->message)];
     madrip_iso_extraction files;
-    madrip_track_read reads[MADRIP_RIP_MAX_READS];
+    madrip_rip_track_read reads[MADRIP_RIP_MAX_READS];
     int kept_from; /* pub.kept: the lossless file whose audio was checked */
     /* Secure reads: read again after the disc's first pass (@step says
      * how), its first read's CRC32 alone kept; when the sectors read so
@@ -148,7 +148,7 @@ struct madrip_rip {
     madrip_replaygain *rg;  /* NULL without ReplayGain */
     int32_t offset;
     char offset_source[96];
-    madrip_offset_from offset_from;
+    madrip_rip_offset_from offset_from;
     struct ripped ripped[MADRIP_MAX_TRACKS + 1]; /* a track 0 too */
     int ripped_count;
     int accurate, checked, silent;
@@ -244,7 +244,7 @@ static bool cancelled(void *opaque)
 {
     madrip_rip *r = opaque;
     return madrip_flag_get(&r->cancel) ||
-           (r->cb.cancelled && r->cb.cancelled(r->cb.callback_data));
+           (r->cb.cancel && r->cb.cancel(r->cb.callback_data));
 }
 
 /* A request to @server, which the session can cancel. */
@@ -1371,17 +1371,17 @@ static void checksum_start(const madrip_rip *r, int n, uint64_t frames,
 static madrip_status resolve_offset(madrip_rip *r, madrip_error *err)
 {
     r->offset = 0;
-    r->offset_from = MADRIP_OFFSET_FROM_NONE;
+    r->offset_from = MADRIP_RIP_OFFSET_FROM_NONE;
     snprintf(r->offset_source, sizeof(r->offset_source),
              "unknown, so 0: AccurateRip cannot match");
     if (!r->o.offset_auto) {
         r->offset = r->o.offset;
-        r->offset_from = MADRIP_OFFSET_FROM_GIVEN;
+        r->offset_from = MADRIP_RIP_OFFSET_FROM_GIVEN;
         snprintf(r->offset_source, sizeof(r->offset_source), "given");
         return MADRIP_OK;
     }
     if (madrip_drive_is_image(r->drive)) {
-        r->offset_from = MADRIP_OFFSET_FROM_IMAGE;
+        r->offset_from = MADRIP_RIP_OFFSET_FROM_IMAGE;
         snprintf(r->offset_source, sizeof(r->offset_source),
                  "a disc image needs none");
         return MADRIP_OK;
@@ -1399,7 +1399,7 @@ static madrip_status resolve_offset(madrip_rip *r, madrip_error *err)
         return own_st;
     if (own.has_offset) {
         r->offset = own.offset;
-        r->offset_from = MADRIP_OFFSET_FROM_DRIVE;
+        r->offset_from = MADRIP_RIP_OFFSET_FROM_DRIVE;
         snprintf(r->offset_source, sizeof(r->offset_source),
                  "this drive's own setting");
         say(r, MADRIP_LOG_INFO,
@@ -1418,7 +1418,7 @@ static madrip_status resolve_offset(madrip_rip *r, madrip_error *err)
             say(r, MADRIP_LOG_WARNING, "%s", e.message);
     }
     if (found) {
-        r->offset_from = MADRIP_OFFSET_FROM_LIST;
+        r->offset_from = MADRIP_RIP_OFFSET_FROM_LIST;
         snprintf(r->offset_source, sizeof(r->offset_source),
                  "AccurateRip's list of drives, %u submissions", submissions);
         say(r, MADRIP_LOG_INFO,
@@ -1447,8 +1447,8 @@ static madrip_status resolve_offset(madrip_rip *r, madrip_error *err)
         } else if (n && c[0].tracks >= 2) {
             r->offset = c[0].offset;
             r->offset_from = n > 1 && c[1].tracks == c[0].tracks
-                                 ? MADRIP_OFFSET_FROM_DISC_UNSURE
-                                 : MADRIP_OFFSET_FROM_DISC;
+                                 ? MADRIP_RIP_OFFSET_FROM_DISC_UNSURE
+                                 : MADRIP_RIP_OFFSET_FROM_DISC;
             snprintf(r->offset_source, sizeof(r->offset_source),
                      "found from this disc: %d tracks agree", c[0].tracks);
             say(r, MADRIP_LOG_INFO,
@@ -2460,7 +2460,7 @@ static bool keep_files(madrip_rip *r, int n, const madrip_track *t,
 {
     if (!r->o.resume || r->image || r->to_stdout || n == 0 ||
         !databases_know(r) || t->preemphasis ||
-        r->o.deemphasis == MADRIP_DEEMPHASIS_FORCE)
+        r->o.deemphasis == MADRIP_RIP_DEEMPHASIS_FORCE)
         return false;
     int lossless = -1;
     for (size_t i = 0; i < r->output_count; i++) {
@@ -2688,7 +2688,7 @@ static void record_read(madrip_rip *r, struct ripped *done,
 {
     madrip_rip_track *pub = &done->pub;
     if (pub->read_count < MADRIP_RIP_MAX_READS) {
-        madrip_track_read *x = &done->reads[pub->read_count++];
+        madrip_rip_track_read *x = &done->reads[pub->read_count++];
         x->size = sizeof(*x);
         x->crc32 = tr->sums.crc32;
         x->paranoia = paranoia;
@@ -3194,8 +3194,8 @@ static madrip_status write_track(madrip_rip *r, struct ripped *done,
     done->sums = use->sums;
     done->stats = use->stats;
     if (!madrip_drive_is_image(r->drive) && use->seconds > 0)
-        pub->speed = (float)((double)t->length / use->seconds /
-                             MADRIP_SECTORS_PER_SECOND);
+        pub->speed =
+            (double)t->length / use->seconds / MADRIP_SECTORS_PER_SECOND;
     *silent = done->sums.silent;
     if (n == 0 && *silent) {
         /* Silence before track 1: the cue sheet's PREGAP, not a file.
@@ -3227,8 +3227,8 @@ static madrip_status write_track(madrip_rip *r, struct ripped *done,
      * the files and ReplayGain take it as written, de-emphasised if it is
      * to be. */
     pub->deemphasized =
-        r->o.deemphasis == MADRIP_DEEMPHASIS_FORCE ||
-        (r->o.deemphasis == MADRIP_DEEMPHASIS_AUTO && t->preemphasis);
+        r->o.deemphasis == MADRIP_RIP_DEEMPHASIS_FORCE ||
+        (r->o.deemphasis == MADRIP_RIP_DEEMPHASIS_AUTO && t->preemphasis);
     madrip_writer *writer = r->image;
     madrip_error e;
     if (!writer &&
@@ -3688,9 +3688,9 @@ static void build_log(const madrip_rip *r, madrip_strbuf *t)
                            : "2.0 (EBU R 128, -18 LUFS), sample peak");
     madrip_strbuf_addf(
         t, "%-16s%s\n", "De-emphasis:",
-        o->deemphasis == MADRIP_DEEMPHASIS_NEVER   ? "never: kept as read"
-        : o->deemphasis == MADRIP_DEEMPHASIS_FORCE ? "every track (forced)"
-                                                   : "where flagged");
+        o->deemphasis == MADRIP_RIP_DEEMPHASIS_NEVER   ? "never: kept as read"
+        : o->deemphasis == MADRIP_RIP_DEEMPHASIS_FORCE ? "every track (forced)"
+                                                       : "where flagged");
     madrip_strbuf_addf(t, "%-16s%s\n", "Layout:",
                        o->single_file ? "one file for the disc"
                                       : "one file per track");
@@ -3850,7 +3850,7 @@ static void build_log(const madrip_rip *r, madrip_strbuf *t)
         if (d->read_count > 1) {
             /* Read again after the disc's first pass. */
             for (int k = 0; k < d->read_count; k++) {
-                const madrip_track_read *x = madrip_rip_track_read_at(d, k);
+                const madrip_rip_track_read *x = madrip_rip_track_read_at(d, k);
                 madrip_strbuf_addf(t, "  %-14s%08X, %s",
                                    k ? "" : "Reads:", x->crc32,
                                    x->paranoia ? "paranoia" : "plain");
@@ -5304,8 +5304,8 @@ const madrip_rip_summary *madrip_rip_summary_get(const madrip_rip *r)
     return s;
 }
 
-const madrip_track_read *madrip_rip_track_read_at(const madrip_rip_track *t,
-                                                  int index)
+const madrip_rip_track_read *madrip_rip_track_read_at(const madrip_rip_track *t,
+                                                      int index)
 {
     if (!t || index < 0 || index >= t->read_count)
         return NULL;

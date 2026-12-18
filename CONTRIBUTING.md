@@ -165,7 +165,7 @@ The tests follow a few rules, and new tests must too:
   - a result the library makes, which may gain fields, is the library's
     to allocate, never the caller's: `madrip_data_result`,
     `madrip_iso_relocation`, `madrip_iso_extraction`,
-    `madrip_ar_result`, `madrip_ctdb_result`, `madrip_component`,
+    `madrip_accuraterip_result`, `madrip_ctdb_result`, `madrip_component`,
     `madrip_disc_ids`, `madrip_read_stats`, `madrip_rip_summary`,
     `madrip_verify_report`
     and `madrip_repair_report`, and their tracks. A

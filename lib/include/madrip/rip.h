@@ -55,16 +55,16 @@ typedef struct madrip_rip madrip_rip;
 
 /** What to do with audio mastered with pre-emphasis (the TOC's or Q
  * sub-channel's flag). */
-typedef enum madrip_deemphasis_mode {
+typedef enum madrip_rip_deemphasis {
     /** De-emphasise flagged tracks, so that they play right: few players
      * do it themselves.  The default. */
-    MADRIP_DEEMPHASIS_AUTO,
+    MADRIP_RIP_DEEMPHASIS_AUTO,
     /** Keep them as read, bit for bit, the cue sheet's FLAGS PRE saying
      * so (for archives, or burning back to CD). */
-    MADRIP_DEEMPHASIS_NEVER,
+    MADRIP_RIP_DEEMPHASIS_NEVER,
     /** De-emphasise every track: for discs mastered so but not flagged. */
-    MADRIP_DEEMPHASIS_FORCE,
-} madrip_deemphasis_mode;
+    MADRIP_RIP_DEEMPHASIS_FORCE,
+} madrip_rip_deemphasis;
 
 /** Most formats written at once. */
 #define MADRIP_RIP_MAX_FORMATS 8
@@ -92,14 +92,14 @@ typedef enum madrip_secure_read {
 
 /** One read of a track: madrip_rip_track_read_at().  libmadrip makes it,
  * and later versions add fields only at its end. */
-typedef struct madrip_track_read {
+typedef struct madrip_rip_track_read {
     /** The library's sizeof: a field newer than the libmadrip running is
      * there only if MADRIP_HAS_FIELD() says so. */
     size_t size;
     uint32_t crc32;      /**< of what it read */
     bool paranoia;       /**< with paranoia; or plainly */
     int32_t c2_sectors; /**< plain: sectors the C2 pointers flagged */
-} madrip_track_read;
+} madrip_rip_track_read;
 
 /** What a track's rip came to, all things considered
  * (madrip_rip_track.result): what a caller shows, and what decides
@@ -141,7 +141,7 @@ typedef struct madrip_rip_track {
     const madrip_gain *gain; /**< valid if ReplayGain was measured */
     bool deemphasized;       /**< written de-emphasised */
     bool ar_checked;         /**< AccurateRip knows the disc */
-    const madrip_ar_result *ar; /**< if ar_checked */
+    const madrip_accuraterip_result *ar; /**< if ar_checked */
     bool ctdb_checked;       /**< the CUETools database was asked */
     /** If ctdb_checked, by sums->ctdb_crc32. */
     const madrip_ctdb_result *ctdb;
@@ -195,7 +195,7 @@ typedef struct madrip_rip_track {
     /** How fast the read kept went, in times a CD's speed (0 for disc
      * images): the drive's answer to madrip_rip_options.speed, which it
      * may round to a speed of its own or ignore. */
-    float speed;
+    double speed;
     /** Not read: its files, there already, were kept
      * (madrip_rip_options.resume), their audio as the databases' rips. */
     bool kept;
@@ -333,7 +333,7 @@ typedef struct madrip_rip_callbacks {
     /** Polled throughout (each sector read, each network request): true
      * stops what the session is doing with MADRIP_ERR_CANCELLED.  NULL
      * for never; madrip_rip_cancel() stops it too. */
-    madrip_cancel_cb cancelled;
+    madrip_cancel_cb cancel;
     /** What the person ripping is told: MADRIP_LOG_INFO for what was
      * found or decided (the read offset, say), MADRIP_LOG_WARNING for
      * what went wrong but did not stop the rip (a provider that failed,
@@ -447,7 +447,7 @@ typedef struct madrip_rip_options {
     bool true_peak; /**< tag the true peak, not the sample peak */
     /** Pre-emphasis.  The checksums, and so AccurateRip, are of the
      * audio as read; ReplayGain of the audio as written. */
-    madrip_deemphasis_mode deemphasis;
+    madrip_rip_deemphasis deemphasis;
     /** Data tracks: not kept (the default), raw, as ISOs, or their
      * files in a directory; one file or directory each, named by
      * @p album_naming and " - Track NN", beside the first format's log.
@@ -656,21 +656,21 @@ MADRIP_API madrip_status madrip_rip_run(madrip_rip *rip, const int *tracks,
                                         size_t count, madrip_error *err);
 
 /** Where a rip's read offset came from: madrip_rip_summary.offset_from. */
-typedef enum madrip_offset_from {
+typedef enum madrip_rip_offset_from {
     /** Not known: 0, and AccurateRip cannot match. */
-    MADRIP_OFFSET_FROM_NONE,
-    MADRIP_OFFSET_FROM_IMAGE, /**< a disc image, which needs none */
-    MADRIP_OFFSET_FROM_GIVEN, /**< the options' (offset_auto false) */
+    MADRIP_RIP_OFFSET_FROM_NONE,
+    MADRIP_RIP_OFFSET_FROM_IMAGE, /**< a disc image, which needs none */
+    MADRIP_RIP_OFFSET_FROM_GIVEN, /**< the options' (offset_auto false) */
     /** The drive's own (madrip_rip_options.drive_options). */
-    MADRIP_OFFSET_FROM_DRIVE,
-    MADRIP_OFFSET_FROM_LIST, /**< AccurateRip's list of drives */
+    MADRIP_RIP_OFFSET_FROM_DRIVE,
+    MADRIP_RIP_OFFSET_FROM_LIST, /**< AccurateRip's list of drives */
     /** Found from this disc, which a caller may keep for the drive (it
      * was not in AccurateRip's list): most of its tracks agree. */
-    MADRIP_OFFSET_FROM_DISC,
+    MADRIP_RIP_OFFSET_FROM_DISC,
     /** Found from this disc, but other pressings of it give other
      * offsets as often: the likeliest is used, and not worth keeping. */
-    MADRIP_OFFSET_FROM_DISC_UNSURE,
-} madrip_offset_from;
+    MADRIP_RIP_OFFSET_FROM_DISC_UNSURE,
+} madrip_rip_offset_from;
 
 /** What a rip came to: madrip_rip_summary_get().  libmadrip makes it,
  * and later versions add fields only at its end. */
@@ -703,7 +703,7 @@ typedef struct madrip_rip_summary {
     /** The first format's log, or NULL if none was written; the
      * session's, valid until it runs again or is freed. */
     const char *log_path;
-    madrip_offset_from offset_from; /**< where offset came from */
+    madrip_rip_offset_from offset_from; /**< where offset came from */
     /** Tracks repaired from the CTDB's parity data as the rip ended. */
     int repaired;
     /** The rip is good: every track exact, none contradicted by a
@@ -736,7 +736,7 @@ MADRIP_API const madrip_rip_track *madrip_rip_track_at(const madrip_rip *rip,
 
 /** The @p index th read of @p track, from 0, of its read_count; NULL past
  * them.  The track's, valid as long as it is. */
-MADRIP_API const madrip_track_read *
+MADRIP_API const madrip_rip_track_read *
 madrip_rip_track_read_at(const madrip_rip_track *track, int index);
 
 #ifdef __cplusplus

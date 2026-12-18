@@ -136,7 +136,7 @@ typedef struct madrip_verify_track {
     bool ar_checked;     /**< checked by AccurateRip: @c ar says */
     /** What AccurateRip says of it, if ar_checked; else NULL.  The
      * report's, freed with it. */
-    const madrip_ar_result *ar;
+    const madrip_accuraterip_result *ar;
     bool ctdb_checked;   /**< checked by the CTDB: @c ctdb says */
     /** What the CTDB says of it, if ctdb_checked; else NULL.  The
      * report's, freed with it. */

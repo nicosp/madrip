@@ -121,13 +121,15 @@ typedef struct madrip_ctdb_result {
 
 /**
  * Check a rip of the disc's @p number th audio track (counting from 1,
- * data tracks left out) by its madrip_checksums.ctdb_crc32: unshifted
+ * data tracks left out) by its checksums' ctdb_crc32, as
+ * madrip_accuraterip_verify() does by its AccurateRip ones: unshifted
  * alone, as one CRC cannot be shifted.
  * @return what the database says of it, which madrip_free() frees (not in
- *   it, for no @p db); or NULL if out of memory.
+ *   it, for no @p db); or NULL: no checksums, or out of memory.
  */
 MADRIP_API madrip_ctdb_result *madrip_ctdb_verify(const madrip_ctdb *db,
-                                                  int number, uint32_t crc,
+                                                  int number,
+                                                  const madrip_checksums *sums,
                                                   madrip_error *err);
 
 #ifdef __cplusplus

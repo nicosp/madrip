@@ -207,7 +207,7 @@ madrip_accuraterip_fetch(madrip_ctx *ctx, const madrip_toc *toc,
 
 void madrip_ar_verify_into(const madrip_accuraterip *db, int number,
                            const madrip_checksums *sums,
-                           madrip_ar_result *result)
+                           madrip_accuraterip_result *result)
 {
     memset(result, 0, sizeof(*result));
     result->size = sizeof(*result);
@@ -238,14 +238,13 @@ void madrip_ar_verify_into(const madrip_accuraterip *db, int number,
     }
 }
 
-madrip_ar_result *madrip_accuraterip_verify(const madrip_accuraterip *db,
-                                            int number,
-                                            const madrip_checksums *sums,
-                                            madrip_error *err)
+madrip_accuraterip_result *
+madrip_accuraterip_verify(const madrip_accuraterip *db, int number,
+                          const madrip_checksums *sums, madrip_error *err)
 {
-    madrip_ar_result r;
+    madrip_accuraterip_result r;
     madrip_ar_verify_into(db, number, sums, &r);
-    madrip_ar_result *copy = madrip_result_dup(&r, sizeof(r), err);
+    madrip_accuraterip_result *copy = madrip_result_dup(&r, sizeof(r), err);
     if (copy)
         madrip_clear_error(err);
     return copy;

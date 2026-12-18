@@ -51,7 +51,7 @@ struct report {
     madrip_verify_report pub; /* first: a report is its storage */
     madrip_verify_track tracks[MADRIP_MAX_TRACKS];
     madrip_verify_data_track data[MADRIP_MAX_TRACKS];
-    madrip_ar_result ar[MADRIP_MAX_TRACKS];
+    madrip_accuraterip_result ar[MADRIP_MAX_TRACKS];
     madrip_ctdb_result ctdb[MADRIP_MAX_TRACKS];
 };
 
@@ -354,7 +354,7 @@ static bool wants_ar_again(const madrip_verify_options *o,
         asks |= o->verify[i] == MADRIP_VERIFY_ACCURATERIP;
     if (!asks || !ar || !madrip_accuraterip_count(ar) || t->deemphasized)
         return false;
-    madrip_ar_result a;
+    madrip_accuraterip_result a;
     madrip_ar_verify_into(ar, s->nth, &t->sums, &a);
     if (a.accurate || a.silent || !a.in_database)
         return false;
@@ -404,7 +404,7 @@ static void judge(const madrip_verify_options *o, const madrip_toc *toc,
         madrip_verify_method m = o->verify[i];
         if (m == MADRIP_VERIFY_ACCURATERIP && ar &&
             madrip_accuraterip_count(ar)) {
-            madrip_ar_result *a = &own->ar[t - own->tracks];
+            madrip_accuraterip_result *a = &own->ar[t - own->tracks];
             madrip_ar_verify_into(ar, nth, &t->sums, a);
             t->ar = a;
             t->ar_checked = true;
