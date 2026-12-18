@@ -170,14 +170,17 @@ The tests follow a few rules, and new tests must too:
     `madrip_iso_relocation`, `madrip_iso_extraction`,
     `madrip_accuraterip_result`, `madrip_ctdb_result`, `madrip_component`,
     `madrip_disc_ids`, `madrip_read_stats`, `madrip_rip_summary`,
-    `madrip_verify_report`
-    and `madrip_repair_report`, and their tracks. A
+    `madrip_verify_report` and `madrip_repair_report`, and their tracks;
+    and what describes the library's encoders, providers and ways to
+    watch drives (`madrip_encoder_info`, `madrip_provider_info`,
+    `madrip_watch_method_info`). A
     function returns it, or hands it out in a `**result` (NULL: not
     wanted, and NULL if it fails), for `madrip_free()` or its own `_free`;
     or it is part of something that is freed (a report's tracks, the
     session's),
     or the library's own for as long as it is loaded
-    (`madrip_component_get()`'s). Its first field is `size_t size`, the
+    (`madrip_component_get()`'s, `madrip_encoder_get()`'s). Its first
+    field is `size_t size`, the
     library's `sizeof`: a caller built with a newer header checks a
     field added since with `MADRIP_HAS_FIELD()`, in `madrip/core.h`;
   - a struct the library owns and hands out by pointer

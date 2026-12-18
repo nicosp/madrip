@@ -72,6 +72,9 @@ typedef enum madrip_watch_method {
 
 /** A method, as madrip_watch_method_get() describes it. */
 typedef struct madrip_watch_method_info {
+    /** The library's sizeof: a field newer than the libmadrip running is
+     * there only if MADRIP_HAS_FIELD() says so. */
+    size_t size;
     madrip_watch_method method; /**< which it is */
     const char *name;        /**< "udev": in settings, lower case */
     const char *description; /**< in English */

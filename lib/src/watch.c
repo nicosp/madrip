@@ -49,16 +49,17 @@ void madrip_watch_options_init_sized(madrip_watch_options *options, size_t size)
 #define WATCH_METHODS 4
 
 static const madrip_watch_method_info methods[WATCH_METHODS] = {
-    {MADRIP_WATCH_UDEV, "udev",
+    {sizeof(madrip_watch_method_info), MADRIP_WATCH_UDEV, "udev",
      "udev's events, once it has read a disc put in (Linux)", HAVE_UDEV},
-    {MADRIP_WATCH_KERNEL, "kernel",
+    {sizeof(madrip_watch_method_info), MADRIP_WATCH_KERNEL, "kernel",
      "The kernel's own events, where udev is not running or cannot be "
      "seen, as in a Flatpak (Linux)",
      HAVE_KERNEL},
-    {MADRIP_WATCH_DISKARBITRATION, "diskarbitration",
-     "DiskArbitration's callbacks (macOS)", HAVE_DISKARBITRATION},
-    {MADRIP_WATCH_WINDOWS, "windows", "WM_DEVICECHANGE (Windows)",
-     HAVE_WINDOWS},
+    {sizeof(madrip_watch_method_info), MADRIP_WATCH_DISKARBITRATION,
+     "diskarbitration", "DiskArbitration's callbacks (macOS)",
+     HAVE_DISKARBITRATION},
+    {sizeof(madrip_watch_method_info), MADRIP_WATCH_WINDOWS, "windows",
+     "WM_DEVICECHANGE (Windows)", HAVE_WINDOWS},
 };
 
 const madrip_watch_method_info *madrip_watch_method_get(size_t index)

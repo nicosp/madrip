@@ -390,7 +390,7 @@ static void check_watch(void)
     size_t available = 0, methods = 0;
     for (; madrip_watch_method_get(methods); methods++) {
         const madrip_watch_method_info *m = madrip_watch_method_get(methods);
-        CHECK(m->name && *m->name && m->description);
+        CHECK(m->size == sizeof(*m) && m->name && *m->name && m->description);
         CHECK(m->method == (madrip_watch_method)methods);
         available += m->available;
     }

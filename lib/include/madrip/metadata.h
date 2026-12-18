@@ -134,6 +134,9 @@ madrip_release_track_tags(const madrip_release *release, int number);
 
 /** A provider built in, as madrip_provider_get() lists them. */
 typedef struct madrip_provider_info {
+    /** The library's sizeof: a field newer than the libmadrip running is
+     * there only if MADRIP_HAS_FIELD() says so. */
+    size_t size;
     const char *name; /**< "musicbrainz" */
     const char *description; /**< one line: what it asks, and for what */
     bool network; /**< It asks a server. */

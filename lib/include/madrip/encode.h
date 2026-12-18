@@ -35,6 +35,9 @@ extern "C" {
 
 /** An encoder: a format madrip writes. */
 typedef struct madrip_encoder_info {
+    /** The library's sizeof: a field newer than the libmadrip running is
+     * there only if MADRIP_HAS_FIELD() says so. */
+    size_t size;
     const char *name;        /**< "flac" */
     const char *description; /**< "FLAC (Free Lossless Audio Codec)" */
     const char *extension;   /**< "flac", without the dot */

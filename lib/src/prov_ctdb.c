@@ -588,6 +588,7 @@ static madrip_status ctdb_lookup(void *settings, const madrip_lookup *l,
 const madrip_provider_class madrip_provider_ctdb = {
     .info =
         {
+            .size = sizeof(madrip_provider_info),
             .name = "ctdb",
             .description = "The CUETools database (db.cuetools.net): the "
                            "Discogs and freedb releases it has for the TOC",

@@ -234,6 +234,7 @@ static madrip_status cdtext_lookup(void *settings, const madrip_lookup *l,
 const madrip_provider_class madrip_provider_cdtext = {
     .info =
         {
+            .size = sizeof(madrip_provider_info),
             .name = "cdtext",
             .description =
                 "CD-Text: the titles and names the disc itself holds",

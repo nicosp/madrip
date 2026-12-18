@@ -156,6 +156,8 @@ static void test_disc_ids(const madrip_toc *image)
 static void test_registry(void)
 {
     madrip_error err;
+    for (size_t i = 0; madrip_provider_get(i); i++)
+        CHECK(madrip_provider_get(i)->size == sizeof(madrip_provider_info));
     CHECK(madrip_provider_find("musicbrainz") &&
           madrip_provider_find("musicbrainz")->network);
     CHECK(madrip_provider_find("cdtext") &&

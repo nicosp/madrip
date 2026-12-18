@@ -671,6 +671,7 @@ static madrip_status mb_search(void *settings, const madrip_lookup *l,
 const madrip_provider_class madrip_provider_musicbrainz = {
     .info =
         {
+            .size = sizeof(madrip_provider_info),
             .name = "musicbrainz",
             .description = "MusicBrainz (musicbrainz.org): by disc ID, or by a "
                            "close TOC; or a search by artist and title",

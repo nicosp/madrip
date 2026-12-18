@@ -546,8 +546,8 @@ static void test_encoders(madrip_drive *drive, const madrip_toc *toc)
     CHECK(madrip_encoder_find("pcm") != NULL);
     CHECK(madrip_encoder_find("mp9") == NULL);
     size_t n = 0;
-    while (madrip_encoder_get(n))
-        n++;
+    for (; madrip_encoder_get(n); n++)
+        CHECK(madrip_encoder_get(n)->size == sizeof(madrip_encoder_info));
     CHECK(n == 8); /* flac, opus, mp3, alac, wavpack, wav, aiff, pcm */
     const madrip_encoder_info *alac = madrip_encoder_find("alac");
     CHECK(alac && alac->lossless && strcmp(alac->extension, "m4a") == 0);
