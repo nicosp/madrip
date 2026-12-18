@@ -123,7 +123,7 @@ typedef struct madrip_repair_report {
      * the drive read at another offset). */
     int32_t offset;
     int64_t words_fixed; /**< 16-bit words: a sample is two */
-    int track_count; /**< audio tracks: madrip_repair_track_at() */
+    size_t track_count; /**< audio tracks: madrip_repair_track_at() */
     /** What was written into out_dir: the cue sheet and its files. */
     char **written;
     size_t written_count;      /**< of @c written */
@@ -149,7 +149,7 @@ madrip_repair_files(madrip_ctx *ctx, const madrip_repair_options *options,
  * madrip_repair_report.track_count; NULL past them.  The report's, freed
  * with it. */
 MADRIP_API const madrip_repair_track *
-madrip_repair_track_at(const madrip_repair_report *report, int index);
+madrip_repair_track_at(const madrip_repair_report *report, size_t index);
 
 /** Free a report of madrip_repair_files(); NULL does nothing. */
 MADRIP_API void madrip_repair_report_free(madrip_repair_report *report);

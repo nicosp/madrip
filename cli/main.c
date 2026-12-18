@@ -908,14 +908,14 @@ static int cmd_verify(struct options *o)
     if (list) {
         char word[64];
         madrip_verify_method m[MADRIP_VERIFY_MAX];
-        int count;
+        size_t count;
         if (madrip_verify_parse(lowered(list, word, sizeof(word)), m,
                                 MADRIP_VERIFY_MAX, &count, &err) != MADRIP_OK) {
             fprintf(stderr, "madrip: --verify: %s\n", err.message);
             return EXIT_USAGE;
         }
         fo.verify_count = count;
-        for (int i = 0; i < count; i++)
+        for (size_t i = 0; i < count; i++)
             fo.verify[i] = m[i];
     }
 
@@ -940,7 +940,7 @@ static int cmd_verify(struct options *o)
                                  : ", without a log");
     print_db("AccurateRip:", r->accuraterip, r->accuraterip_problem);
     print_db("CTDB:", r->ctdb, r->ctdb_problem);
-    for (int i = 0; i < r->count; i++) {
+    for (size_t i = 0; i < r->count; i++) {
         const madrip_verify_track *t = madrip_verify_track_at(r, i);
         fprintf(stderr, "Track %02d: %s\n          CRC32 %08X", t->number,
                 t->path, t->sums.crc32);
@@ -990,7 +990,7 @@ static int cmd_verify(struct options *o)
         else
             fprintf(stderr, "          Not verified\n");
     }
-    for (int i = 0; i < r->data_count; i++) {
+    for (size_t i = 0; i < r->data_count; i++) {
         const madrip_verify_data_track *d = madrip_verify_data_track_at(r, i);
         fprintf(stderr, "Track %02d: data%s, %s: %s\n", d->number,
                 d->mode == 1   ? ", Mode 1"
@@ -1030,7 +1030,7 @@ static int cmd_verify(struct options *o)
         else
             fprintf(stderr, "\n");
     }
-    int checkable = r->count - r->deemphasized;
+    int checkable = (int)r->count - r->deemphasized;
     if (fo.verify_count) {
         fprintf(stderr, "Verified: %d of %d tracks", r->verified, checkable);
         if (r->deemphasized)
@@ -1121,7 +1121,7 @@ static int cmd_repair(struct options *o)
                 "Repaired from CTDB entry %" PRIu32 " (%s, %d syndromes a "
                 "column)%s: %" PRId64 " words changed\n",
                 r->entry_id, conf, r->npar, offset, r->words_fixed);
-        for (int i = 0; i < r->track_count; i++) {
+        for (size_t i = 0; i < r->track_count; i++) {
             const madrip_repair_track *t = madrip_repair_track_at(r, i);
             if (t->samples_fixed)
                 fprintf(stderr, "Track %02d: %" PRId64 " samples repaired\n",

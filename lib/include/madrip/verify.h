@@ -64,7 +64,7 @@ MADRIP_API const char *madrip_verify_method_name(madrip_verify_method m);
  */
 MADRIP_API madrip_status madrip_verify_parse(const char *list,
                                              madrip_verify_method *methods,
-                                             size_t max, int *count,
+                                             size_t max, size_t *count,
                                              madrip_error *err);
 
 /* ------------------------------------------------------------------ */
@@ -87,7 +87,7 @@ typedef struct madrip_verify_options {
     /** AccurateRip and the CTDB, in order, until one vouches for a
      * track. */
     madrip_verify_method verify[MADRIP_VERIFY_MAX];
-    int verify_count;    /**< of @c verify; 0: none asked */
+    size_t verify_count;    /**< of @c verify; 0: none asked */
     const char *accuraterip_server; /**< NULL: the real one */
     const char *ctdb_server;        /**< NULL: the real one */
     madrip_cancel_cb cancel; /**< true to stop; NULL: never */
@@ -192,13 +192,13 @@ typedef struct madrip_verify_report {
     char ctdb_problem[1024]; /**< why the CTDB could not be */
     /** The audio tracks found in the files, in order (not track 0):
      * madrip_verify_track_at(). */
-    int count;
+    size_t count;
     int verified;        /**< tracks a method vouched for */
     int deemphasized;    /**< not checked */
     int log_mismatches;  /**< tracks whose CRC32 is not the log's */
     /** The data tracks: the log's kept ones, and the cue sheet's raw ones
      * (a mixed-mode disc's): madrip_verify_data_track_at(). */
-    int data_count;
+    size_t data_count;
     /** Data tracks not found, not whole sectors, with sectors not as
      * their EDC says, or not the log's. */
     int data_problems;
@@ -221,13 +221,13 @@ madrip_verify_files(madrip_ctx *ctx, const madrip_verify_options *o,
 /** The report's @p index th audio track, from 0, of madrip_verify_report.count;
  * NULL past them.  The report's, freed with it. */
 MADRIP_API const madrip_verify_track *
-madrip_verify_track_at(const madrip_verify_report *report, int index);
+madrip_verify_track_at(const madrip_verify_report *report, size_t index);
 
 /** The report's @p index th data track, from 0, of
  * madrip_verify_report.data_count; NULL past them.  The report's, freed
  * with it. */
 MADRIP_API const madrip_verify_data_track *
-madrip_verify_data_track_at(const madrip_verify_report *report, int index);
+madrip_verify_data_track_at(const madrip_verify_report *report, size_t index);
 
 /** Free a report of madrip_verify_files(); NULL does nothing. */
 MADRIP_API void madrip_verify_report_free(madrip_verify_report *report);

@@ -636,7 +636,7 @@ void RipWorker::verifyRip(const QString &cue)
     madrip_verify_options fo;
     madrip_verify_options_init(&fo);
     fo.cue = path.constData();
-    for (int i = 0; i < o.verify_count; i++)
+    for (size_t i = 0; i < o.verify_count; i++)
         fo.verify[i] = o.verify[i];
     fo.verify_count = o.verify_count;
     fo.accuraterip_server = o.accuraterip_server;
@@ -658,7 +658,7 @@ void RipWorker::verifyRip(const QString &cue)
                      : tr("Verifying %1, the TOC from its cue sheet (no log): "
                           "an audio-only disc is assumed")
                            .arg(cue));
-    for (int i = 0; i < r->count; i++) {
+    for (size_t i = 0; i < r->count; i++) {
         const madrip_verify_track *t = madrip_verify_track_at(r, i);
         QString line = tr("Track %1: ").arg(t->number, 2, 10, QLatin1Char('0'));
         if (t->deemphasized)
@@ -678,7 +678,7 @@ void RipWorker::verifyRip(const QString &cue)
                    (t->in_log && !t->log_matches);
         emit message(bad ? MADRIP_LOG_WARNING : MADRIP_LOG_INFO, line);
     }
-    for (int i = 0; i < r->data_count; i++) {
+    for (size_t i = 0; i < r->data_count; i++) {
         const madrip_verify_data_track *d = madrip_verify_data_track_at(r, i);
         QString line = tr("Track %1: data, ").arg(d->number, 2, 10, QLatin1Char('0'));
         bool bad = false;
@@ -760,7 +760,7 @@ void RipWorker::repairRip(const QString &cue, const QString &dir)
         summary = tr("Nothing to repair: the rip is %1's").arg(entry);
         break;
     case MADRIP_REPAIR_DONE:
-        for (int i = 0; i < r->track_count; i++) {
+        for (size_t i = 0; i < r->track_count; i++) {
             const madrip_repair_track *t = madrip_repair_track_at(r, i);
             if (t->samples_fixed)
                 emit message(MADRIP_LOG_INFO,

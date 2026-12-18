@@ -106,7 +106,7 @@ char *madrip_app_report_track(const madrip_rip_track *t, bool replaygain)
         /* Read again after the disc's first pass: each read, the kept
          * one last. */
         add(&b, "          Reads:");
-        for (int i = 0; i < t->read_count; i++) {
+        for (size_t i = 0; i < t->read_count; i++) {
             const madrip_rip_track_read *x = madrip_rip_track_read_at(t, i);
             add(&b, "%s %08X (%s", i ? "," : "", x->crc32,
                 x->paranoia ? "paranoia" : "plain");
@@ -135,7 +135,7 @@ char *madrip_app_report_track(const madrip_rip_track *t, bool replaygain)
                 "kept, all of it\n",
                 t->first_read_shift);
         else
-            add(&b, "\n          %d of %d the same%s\n", t->agreeing,
+            add(&b, "\n          %d of %zu the same%s\n", t->agreeing,
                 t->read_count,
                 t->secure_unresolved ? ": too few, the last kept, NOT exact"
                 : t->secure_fallback ? ": plain reads disagreed, paranoia's "

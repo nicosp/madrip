@@ -56,9 +56,9 @@ struct report {
 #define OWN(r) ((struct report *)(r))
 
 const madrip_repair_track *madrip_repair_track_at(const madrip_repair_report *r,
-                                                  int index)
+                                                  size_t index)
 {
-    return r && index >= 0 && index < r->track_count
+    return r && index < r->track_count
                ? &((const struct report *)r)->tracks[index]
                : NULL;
 }

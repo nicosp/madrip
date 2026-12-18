@@ -276,7 +276,7 @@ const char *madrip_verify_method_name(madrip_verify_method m)
 
 madrip_status madrip_verify_parse(const char *list,
                                   madrip_verify_method *methods, size_t max,
-                                  int *count, madrip_error *err)
+                                  size_t *count, madrip_error *err)
 {
     if (!methods || !count)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
@@ -300,14 +300,14 @@ madrip_status madrip_verify_parse(const char *list,
                                     "accuraterip or ctdb",
                                     (int)n, p);
         }
-        for (int i = 0; i < *count; i++)
+        for (size_t i = 0; i < *count; i++)
             if (methods[i] == (madrip_verify_method)found) {
                 *count = 0;
                 return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                         "%s is listed twice",
                                         verify_names[found]);
             }
-        if ((size_t)*count >= max) {
+        if (*count >= max) {
             *count = 0;
             return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                     "more than %zu methods", max);
@@ -1734,7 +1734,8 @@ static void status_expect(madrip_rip *r, int64_t sectors)
 static void status_expect_more(madrip_rip *r, const struct ripped *d,
                                const madrip_track *t)
 {
-    int more = secure_passes(r->o.secure_read, r->o.passes) - d->pub.read_count;
+    int more =
+        secure_passes(r->o.secure_read, r->o.passes) - (int)d->pub.read_count;
     if (more > 0)
         status_expect(r, (int64_t)more * t->length);
 }
@@ -1789,7 +1790,7 @@ static bool progress_cancelled(void *opaque)
 
 static bool verifies_by(const madrip_rip *r, madrip_verify_method m)
 {
-    for (int i = 0; i < r->o.verify_count; i++)
+    for (size_t i = 0; i < r->o.verify_count; i++)
         if (r->o.verify[i] == m)
             return true;
     return false;
@@ -1971,7 +1972,7 @@ static madrip_status verify_track(madrip_rip *r, int n, const madrip_track *t,
 {
     madrip_rip_track *pub = &d->pub;
     (void)err;
-    for (int i = 0; i < r->o.verify_count && !pub->verified; i++) {
+    for (size_t i = 0; i < r->o.verify_count && !pub->verified; i++) {
         madrip_verify_method m = r->o.verify[i];
         bool ok = false;
         /* Neither database has what is before track 1. */
@@ -2381,7 +2382,7 @@ static madrip_status read_once(madrip_rip *r, int n, const madrip_track *t,
     madrip_error e;
     /* A track's first read was counted in from the start, but for what
      * is before track 1. */
-    int before = done->pub.read_count;
+    int before = (int)done->pub.read_count;
     status_read(r, n, before ? MADRIP_RIP_REREADING : MADRIP_RIP_READING,
                 before, level != MADRIP_PARANOIA_OFF, t->length,
                 !before && n > 0, &tr->stats);
@@ -2420,7 +2421,7 @@ static bool databases_vouch(madrip_rip *r, int n, const madrip_track *t,
     tmp->sums = *sums;
     bool vouched = false;
     int nth = ar_number(&r->toc, n);
-    for (int i = 0; i < r->o.verify_count; i++) {
+    for (size_t i = 0; i < r->o.verify_count; i++) {
         madrip_verify_method m = r->o.verify[i];
         if (m == MADRIP_VERIFY_ACCURATERIP && r->ar &&
             madrip_accuraterip_count(r->ar)) {
@@ -2665,7 +2666,7 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
     done->sectors = NULL;
     if (!vouched && n) {
         secure_step step =
-            secure_next(done->reads, pub->read_count, r->o.secure_read,
+            secure_next(done->reads, (int)pub->read_count, r->o.secure_read,
                         secure_passes(r->o.secure_read, r->o.passes));
         if (step != SECURE_DONE) {
             /* Its CRC32 alone kept: read again after the disc. */
@@ -2706,9 +2707,9 @@ static void secure_tally(struct ripped *d)
     if (!pub->read_count)
         return;
     uint32_t kept = d->reads[pub->read_count - 1].crc32;
-    pub->agreeing = secure_agreeing(d->reads, pub->read_count, kept);
+    pub->agreeing = secure_agreeing(d->reads, (int)pub->read_count, kept);
     pub->reads_differed = false;
-    for (int i = 0; i < pub->read_count; i++)
+    for (size_t i = 0; i < pub->read_count; i++)
         if (secure_counts(&d->reads[i]) && d->reads[i].crc32 != kept)
             pub->reads_differed = true;
 }
@@ -3135,7 +3136,7 @@ static madrip_status secure_reads(madrip_rip *r, madrip_error *err)
                 return st;
             }
             record_read(r, d, t, &tr, paranoia);
-            secure_step step = secure_next(d->reads, pub->read_count,
+            secure_step step = secure_next(d->reads, (int)pub->read_count,
                                            r->o.secure_read, passes);
             if (step == SECURE_AGAIN || step == SECURE_FALLBACK) {
                 if (step == SECURE_FALLBACK)
@@ -3155,12 +3156,12 @@ static madrip_status secure_reads(madrip_rip *r, madrip_error *err)
             secure_tally(d);
             if (pub->secure_unresolved)
                 say(r, MADRIP_LOG_WARNING,
-                    "track %d: no %d of its %d reads agree: the last kept, "
+                    "track %d: no %d of its %zu reads agree: the last kept, "
                     "which is not exact",
                     n, passes, pub->read_count);
             else if (pub->reads_differed)
                 say(r, MADRIP_LOG_WARNING,
-                    "track %d: %d of its %d reads give CRC32 %08X, the one "
+                    "track %d: %d of its %zu reads give CRC32 %08X, the one "
                     "kept; the others differ",
                     n, pub->agreeing, pub->read_count, tr.sums.crc32);
             else if (!pub->secure_fallback)
@@ -3706,7 +3707,7 @@ static void build_log(const madrip_rip *r, madrip_strbuf *t)
             : "not kept");
     madrip_strbuf_addf(t, "%-16s%s\n", "Cover art:", r->cover_note);
     madrip_strbuf_addf(t, "%-16s", "Verification:");
-    for (int i = 0; i < o->verify_count; i++)
+    for (size_t i = 0; i < o->verify_count; i++)
         madrip_strbuf_addf(t, "%s%s", i ? ", then " : "",
                            madrip_verify_method_name(o->verify[i]));
     madrip_strbuf_addf(t, "%s\n",
@@ -3849,7 +3850,7 @@ static void build_log(const madrip_rip *r, madrip_strbuf *t)
                 d->stats->c2 ? ", its C2 pointers flagging no sector" : "");
         if (d->read_count > 1) {
             /* Read again after the disc's first pass. */
-            for (int k = 0; k < d->read_count; k++) {
+            for (size_t k = 0; k < d->read_count; k++) {
                 const madrip_rip_track_read *x = madrip_rip_track_read_at(d, k);
                 madrip_strbuf_addf(t, "  %-14s%08X, %s",
                                    k ? "" : "Reads:", x->crc32,
@@ -3904,7 +3905,7 @@ static void build_log(const madrip_rip *r, madrip_strbuf *t)
             if (!d->by_sectors)
                 madrip_strbuf_addf(
                     t,
-                    "  Agreeing:     %d of %d reads give the kept read's "
+                    "  Agreeing:     %d of %zu reads give the kept read's "
                     "CRC32%s\n",
                     d->agreeing, d->read_count,
                     d->secure_unresolved
@@ -4938,7 +4939,7 @@ static madrip_status repair_rip(madrip_rip *r, bool whole, madrip_error *err)
                 st = madrip_file_error(err, MADRIP_ERR_WRITE, image,
                                        "cannot be replaced by its repaired "
                                        "file");
-            for (int j = 0; j < rep->track_count && st == MADRIP_OK; j++) {
+            for (size_t j = 0; j < rep->track_count && st == MADRIP_OK; j++) {
                 const madrip_repair_track *rt = madrip_repair_track_at(rep, j);
                 struct ripped *d = NULL;
                 for (int i = 0; i < r->ripped_count && !d; i++)
@@ -5016,7 +5017,7 @@ static madrip_status repair_rip(madrip_rip *r, bool whole, madrip_error *err)
         madrip_rip_track *pub = &d->pub;
         if (!pub->repaired_samples)
             continue;
-        for (int j = 0; j < vr->count; j++) {
+        for (size_t j = 0; j < vr->count; j++) {
             const madrip_verify_track *vt = madrip_verify_track_at(vr, j);
             if (vt->number == pub->number) {
                 d->sums = vt->sums;
@@ -5305,9 +5306,9 @@ const madrip_rip_summary *madrip_rip_summary_get(const madrip_rip *r)
 }
 
 const madrip_rip_track_read *madrip_rip_track_read_at(const madrip_rip_track *t,
-                                                      int index)
+                                                      size_t index)
 {
-    if (!t || index < 0 || index >= t->read_count)
+    if (!t || index >= t->read_count)
         return NULL;
     /* Every track handed out is a struct ripped's pub. */
     const struct ripped *d =

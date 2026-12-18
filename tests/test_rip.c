@@ -849,7 +849,7 @@ static void test_verify_methods(madrip_ctx *ctx)
     madrip_rip_options o;
     struct seen s = {0};
     madrip_verify_method m[MADRIP_VERIFY_MAX];
-    int count = -1;
+    size_t count = 99;
     CHECK_OK(madrip_verify_parse(MADRIP_VERIFY_DEFAULT, m, MADRIP_VERIFY_MAX,
                                  &count, &err),
              err);

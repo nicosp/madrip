@@ -119,6 +119,9 @@ The tests follow a few rules, and new tests must too:
     (`madrip_writer_`, `madrip_release_`), and lives in one header;
   - types `madrip_<thing>`, opaque where they can be: `madrip_rip`,
     `madrip_drive`; macros and enum values `MADRIP_<THING>`;
+  - a list's length and an index into it are `size_t`
+    (`madrip_rip_options.verify_count`, `madrip_verify_track_at()`'s);
+    a tally (`madrip_rip_summary.exact`, tracks verified) is an `int`;
   - `_new` and `_free` make and free an object (`_free` takes NULL);
     `_init` fills an options struct with the defaults, to change after
     (a macro: see the structs below);

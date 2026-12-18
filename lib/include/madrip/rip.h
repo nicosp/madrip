@@ -204,7 +204,7 @@ typedef struct madrip_rip_track {
      * first (madrip_rip_options.secure_read), read after the whole disc's
      * first pass.  The kept read is the last.  MADRIP_RIP_MAX_READS at
      * most, which a later version may raise. */
-    int read_count;
+    size_t read_count;
     /** Of the reads that count (not plain ones C2 flagged), how many give
      * the kept read's CRC32; and whether any gave another. */
     int agreeing;
@@ -470,7 +470,7 @@ typedef struct madrip_rip_options {
      * vouches for it; one is enough.  The databases are asked only if
      * listed; with none, nothing is verified. */
     madrip_verify_method verify[MADRIP_VERIFY_MAX];
-    int verify_count; /**< how many of verify are used */
+    size_t verify_count; /**< how many of verify are used */
     const char *accuraterip_server; /**< NULL: the real one */
     const char *ctdb_server; /**< NULL: the real one */
 
@@ -737,7 +737,7 @@ MADRIP_API const madrip_rip_track *madrip_rip_track_at(const madrip_rip *rip,
 /** The @p index th read of @p track, from 0, of its read_count; NULL past
  * them.  The track's, valid as long as it is. */
 MADRIP_API const madrip_rip_track_read *
-madrip_rip_track_read_at(const madrip_rip_track *track, int index);
+madrip_rip_track_read_at(const madrip_rip_track *track, size_t index);
 
 #ifdef __cplusplus
 }

@@ -58,28 +58,26 @@ struct report {
 #define OWN(r) ((struct report *)(r))
 
 const madrip_verify_track *madrip_verify_track_at(const madrip_verify_report *r,
-                                                  int index)
+                                                  size_t index)
 {
-    return r && index >= 0 && index < r->count
-               ? &((const struct report *)r)->tracks[index]
-               : NULL;
+    return r && index < r->count ? &((const struct report *)r)->tracks[index]
+                                 : NULL;
 }
 
 const madrip_verify_data_track *
-madrip_verify_data_track_at(const madrip_verify_report *r, int index)
+madrip_verify_data_track_at(const madrip_verify_report *r, size_t index)
 {
-    return r && index >= 0 && index < r->data_count
-               ? &((const struct report *)r)->data[index]
-               : NULL;
+    return r && index < r->data_count ? &((const struct report *)r)->data[index]
+                                      : NULL;
 }
 
 void madrip_verify_report_free(madrip_verify_report *r)
 {
     if (!r)
         return;
-    for (int i = 0; i < r->count; i++)
+    for (size_t i = 0; i < r->count; i++)
         free(OWN(r)->tracks[i].path);
-    for (int i = 0; i < r->data_count; i++)
+    for (size_t i = 0; i < r->data_count; i++)
         free(OWN(r)->data[i].path);
     free(r->log_path);
     free(r);
@@ -258,7 +256,7 @@ static madrip_status ask_databases(madrip_ctx *ctx,
                                    madrip_accuraterip **ar, madrip_ctdb **ctdb,
                                    madrip_error *err)
 {
-    for (int i = 0; i < o->verify_count; i++) {
+    for (size_t i = 0; i < o->verify_count; i++) {
         madrip_error e;
         madrip_status st;
         if (o->verify[i] == MADRIP_VERIFY_ACCURATERIP) {
@@ -350,7 +348,7 @@ static bool wants_ar_again(const madrip_verify_options *o,
 {
     const madrip_verify_track *t = s->track;
     bool asks = false;
-    for (int i = 0; i < o->verify_count; i++)
+    for (size_t i = 0; i < o->verify_count; i++)
         asks |= o->verify[i] == MADRIP_VERIFY_ACCURATERIP;
     if (!asks || !ar || !madrip_accuraterip_count(ar) || t->deemphasized)
         return false;
@@ -400,7 +398,7 @@ static void judge(const madrip_verify_options *o, const madrip_toc *toc,
         r->deemphasized++;
         return;
     }
-    for (int i = 0; i < o->verify_count && !t->verified; i++) {
+    for (size_t i = 0; i < o->verify_count && !t->verified; i++) {
         madrip_verify_method m = o->verify[i];
         if (m == MADRIP_VERIFY_ACCURATERIP && ar &&
             madrip_accuraterip_count(ar)) {
@@ -526,7 +524,7 @@ madrip_verify_report *madrip_verify_files(madrip_ctx *ctx,
         }
         count++;
     }
-    r->count = count;
+    r->count = (size_t)count;
     if (!count) {
         st = madrip_set_error(err, MADRIP_ERR_PARSE,
                               "%s: no audio tracks to check", o->cue);
