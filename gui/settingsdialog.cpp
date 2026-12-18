@@ -197,6 +197,7 @@ SettingsDialog::SettingsDialog(madrip_ctx *ctx, const QString &readPath,
                              QStringLiteral("ctdb")}),
                   tr("Verification"));
     tabs_->addTab(schemaTab({QStringLiteral("cover")}), tr("Cover art"));
+    tabs_->addTab(schemaTab({QStringLiteral("network")}), tr("Network"));
     tabs_->addTab(schemaTab({QStringLiteral("replaygain")}), tr("ReplayGain"));
     tabs_->addTab(schemaTab({QStringLiteral("gui")}), tr("Window"));
     tabs_->addTab(optionsTab(true), tr("Formats"));

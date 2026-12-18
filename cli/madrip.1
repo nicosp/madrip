@@ -504,6 +504,18 @@ or
 (default:
 .BR cover );
 empty saves none.
+.TP
+.BR \-\-offline ", " \-\-no-offline
+Ask nothing of the network: no MusicBrainz, AccurateRip, CTDB, cover art
+or AccurateRip's list of drive offsets; the disc's CD-Text and a drive's
+own offset are still used, and a rip goes on unverified, its log saying
+why.
+.B \-\-no-offline
+is the default.
+.TP
+.BI \-\-timeout " SECONDS"
+How long to wait for a server, to connect and then while less than a byte
+a second comes, before going on without it: 1 to 600 (default: 30).
 .SS Checking and loudness
 .TP
 .BI \-\-verify " LIST"

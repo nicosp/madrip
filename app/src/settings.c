@@ -517,6 +517,22 @@ void madrip_settings_drive_setup(const madrip_settings *settings,
         madrip_drive_set_max_read(drive, sectors, NULL);
 }
 
+void madrip_settings_network_setup(const madrip_settings *settings,
+                                   madrip_ctx *ctx)
+{
+    if (!settings || !ctx)
+        return;
+    bool offline = false;
+    madrip_settings_get_bool(settings, "network", "offline", &offline);
+    madrip_ctx_set_offline(ctx, offline);
+    long timeout = 0;
+    if (madrip_settings_get_int(settings, "network", "timeout", &timeout) &&
+        timeout > 0 && timeout <= MADRIP_NETWORK_TIMEOUT_MAX)
+        madrip_ctx_set_network_timeout(ctx, (int)timeout, NULL);
+    else
+        madrip_ctx_set_network_timeout(ctx, 0, NULL);
+}
+
 /* Text that grows, for section_lines(). */
 struct lines {
     char *s;

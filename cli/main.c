@@ -107,6 +107,8 @@ struct options {
     const char *deemphasis;             /* --deemphasis */
     const char *data_tracks;            /* --data-tracks */
     int cover_art;                      /* -1, 0 or 1, as below */
+    int offline;                        /* -1, 0 or 1 */
+    const char *timeout;                /* --timeout, seconds */
     int cover_embed;
     const char *cover_size;             /* --cover-size */
     const char *cover_file;             /* --cover-file */
@@ -303,6 +305,11 @@ static void usage(FILE *f)
         MADRIP_PASSES_MAX);
     fprintf(
         f,
+        "      --[no-]offline    ask nothing of the network: CD-Text and\n"
+        "                        the drive's own offset only (--no-offline:\n"
+        "                        online, the default)\n"
+        "      --timeout SECONDS  how long to wait for a server, to connect\n"
+        "                        and while nothing comes (default: 30)\n"
         "      --log FILE        verify: the rip's log, if not the one\n"
         "                        beside the cue sheet\n"
         "      --save            offset: save the offset found as the\n"
@@ -871,8 +878,13 @@ static bool verify_cancel(void *opaque)
     return interrupted != 0;
 }
 
-static void print_db(const char *name, madrip_db_state s, const char *problem)
+static void print_db(const char *name, madrip_db_state s, const char *problem,
+                     bool offline)
 {
+    if (s == MADRIP_DB_UNREACHABLE && offline) {
+        fprintf(stderr, "%-13snot asked: offline\n", name);
+        return;
+    }
     fprintf(stderr, "%-13s%s%s\n", name,
             s == MADRIP_DB_NOT_ASKED     ? "not asked"
             : s == MADRIP_DB_UNREACHABLE ? "could not be asked: "
@@ -938,8 +950,10 @@ static int cmd_verify(struct options *o)
                 : r->log_foreign ? " (the log beside it is another "
                                    "ripper's, left out)"
                                  : ", without a log");
-    print_db("AccurateRip:", r->accuraterip, r->accuraterip_problem);
-    print_db("CTDB:", r->ctdb, r->ctdb_problem);
+    bool offline = false;
+    madrip_settings_get_bool(o->rip_settings, "network", "offline", &offline);
+    print_db("AccurateRip:", r->accuraterip, r->accuraterip_problem, offline);
+    print_db("CTDB:", r->ctdb, r->ctdb_problem, offline);
     for (size_t i = 0; i < r->count; i++) {
         const madrip_verify_track *t = madrip_verify_track_at(r, i);
         fprintf(stderr, "Track %02d: %s\n          CRC32 %08X", t->number,
@@ -2052,6 +2066,8 @@ static int load_settings(struct options *o)
         }
     }
     madrip_config_free(overrides);
+    if (ret == EXIT_SUCCESS)
+        madrip_settings_network_setup(o->rip_settings, o->ctx);
     return ret == EXIT_SUCCESS ? read_settings(o) : ret;
 }
 
@@ -2101,6 +2117,8 @@ static int given_settings(struct options *o, madrip_config *overrides)
         {"output", "deemphasis", o->deemphasis},
         {"output", "data-tracks", o->data_tracks},
         {"cover", "enabled", tri(o->cover_art)},
+        {"network", "offline", tri(o->offline)},
+        {"network", "timeout", o->timeout},
         {"cover", "embed", tri(o->cover_embed)},
         {"cover", "size", o->cover_size},
         {"cover", "file", o->cover_file},
@@ -2459,6 +2477,12 @@ static int run(int argc, char **argv, struct options *o)
             o->single_file = 1;
         } else if (strcmp(a, "--no-single-file") == 0) {
             o->single_file = 0;
+        } else if (strcmp(a, "--offline") == 0) {
+            o->offline = 1;
+        } else if (strcmp(a, "--no-offline") == 0) {
+            o->offline = 0;
+        } else if (take(argc, argv, &i, NULL, "--timeout", &v)) {
+            o->timeout = v;
         } else if (strcmp(a, "--cover-art") == 0) {
             o->cover_art = 1;
         } else if (strcmp(a, "--no-cover-art") == 0) {
@@ -2670,6 +2694,7 @@ int main(int argc, char **argv)
     o.repair = -1;
     o.cover_art = -1;
     o.cover_embed = -1;
+    o.offline = -1;
     madrip_error err;
     if (!(o.ctx = madrip_ctx_new(&err))) {
         fprintf(stderr, "madrip: %s\n", err.message);

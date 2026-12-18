@@ -39,6 +39,10 @@ Windows and macOS.
   MusicBrainz, CD-Text, or the Discogs and freedb releases the CTDB has
   for the TOC; cover art from the Cover Art Archive; file
   names from templates.
+- **Offline:** `--offline` asks nothing of the network (CD-Text and a
+  drive's own offset only); `--timeout` sets how long a server is waited
+  for; every request can be cancelled, connecting too
+  (`madrip_ctx_set_offline()`, `madrip_ctx_set_network_timeout()`).
 - **The whole disc:** a cue sheet with the pregaps and index points
   (INDEX 02 to 99, from the Q sub-channel), hidden tracks before
   track 1, pre-emphasis, Enhanced and mixed-mode CDs' data tracks (raw,

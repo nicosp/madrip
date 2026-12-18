@@ -253,6 +253,7 @@ static ReleaseInfo describe(const madrip_release *rel)
 void RipWorker::setSettings(const SharedSettings &settings)
 {
     settings_ = settings;
+    madrip_settings_network_setup(settings_.get(), ctx_);
 }
 
 void RipWorker::readDisc(const QString &device)

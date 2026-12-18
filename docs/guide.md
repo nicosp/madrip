@@ -241,6 +241,14 @@ by a close TOC are used only when picked so. A provider that fails (no
 network, say) is reported and skipped. The tags are those MusicBrainz Picard writes, so the
 two agree.
 
+`--offline` (`[network] offline = true`, or Network in the window's
+settings) asks nothing of the network: the disc's CD-Text names it, a
+drive's own offset (`[drive.MODEL] offset`) corrects it, and the rip is
+read securely but verified by no database, its log saying "not asked:
+offline". A server is waited for 30 seconds at most, to connect and
+then while nothing comes, before the rip goes on without it:
+`--timeout SECONDS` (`[network] timeout`) changes that, from 1 to 600.
+
 For a disc its ID does not find (or not as the right release),
 `--search-artist NAME` and `--search-title TITLE` search MusicBrainz too:
 `madrip lookup` lists the releases found with a disc of as many tracks,

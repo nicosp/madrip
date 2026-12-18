@@ -133,6 +133,15 @@ MADRIP_APP_API void madrip_settings_drive_setup(const madrip_settings *settings,
                                                 madrip_drive *drive);
 
 /**
+ * Set @p ctx's network up as [network] says: offline, and its timeout
+ * (madrip_ctx_set_offline(), madrip_ctx_set_network_timeout()).  For
+ * everything made with the context afterwards, a rip or not; call it
+ * again with new settings.
+ */
+MADRIP_APP_API void madrip_settings_network_setup(const madrip_settings *settings,
+                                                  madrip_ctx *ctx);
+
+/**
  * Save @p value (NULL: none) for [@p section] @p key, as madrip config
  * set does: checked (madrip_config_check_value(), with the settings'
  * context), and

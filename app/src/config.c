@@ -769,6 +769,10 @@ madrip_status madrip_config_save(const madrip_config *c, const char *path,
 #define NOTICE_DISCS "none"
 #endif
 
+/* A number's macro as its text. */
+#define NUMBER_(n) #n
+#define NUMBER(n) NUMBER_(n)
+
 /* What a drive's own section, [drive.MODEL], has besides [drive]'s
  * offset. */
 static const madrip_config_key drive_own[] = {
@@ -899,6 +903,17 @@ static const madrip_config_key schema[] = {
     {"ctdb", "server", MADRIP_CONFIG_TYPE_STRING, NULL, 0, 0, NULL,
      "--ctdb-server",
      "Another CTDB server than the real one, as http://host:port."},
+
+    {"network", "offline", MADRIP_CONFIG_TYPE_BOOL, NULL, 0, 0, "false",
+     "--offline, --no-offline",
+     "Ask nothing of the network: no MusicBrainz, AccurateRip, CTDB, "
+     "cover art or list of drive offsets.  The disc's CD-Text and a "
+     "drive's own offset are still used."},
+    {"network", "timeout", MADRIP_CONFIG_TYPE_INT, NULL, 1,
+     MADRIP_NETWORK_TIMEOUT_MAX, NUMBER(MADRIP_NETWORK_TIMEOUT_DEFAULT),
+     "--timeout",
+     "Seconds to wait for a server, to connect and then while less than "
+     "a byte a second comes, before going on without it."},
 
     {"cover", "enabled", MADRIP_CONFIG_TYPE_BOOL, NULL, 0, 0, "true",
      "--cover-art, --no-cover-art",

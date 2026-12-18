@@ -1056,6 +1056,43 @@ def check_verify_none(madrip, cue, work):
         assert b'verify' in p.stderr, p.stderr
 
 
+def check_offline(madrip, cue, work):
+    """--offline: the databases and MusicBrainz not asked, the CD-Text
+    still read, and the log and madrip verify saying so; --timeout out of
+    its range a usage error."""
+    out = os.path.join(work, 'offline')
+    p = run(madrip, 'rip', '--offline', '-f', 'pcm', '-n', '%tracknumber%',
+            '--deemphasis', 'never', '-d', cue, '-o', out)
+    err = p.stderr.decode()
+    for said in ('musicbrainz: not asked, offline',
+                 'AccurateRip: not asked, offline',
+                 'CTDB: not asked, offline',
+                 'track 1 is not verified: no database asked, offline'):
+        assert said in err, err
+    assert 'warning' not in err.lower(), err
+    logs = [os.path.join(d, f) for d, _, fs in os.walk(out) for f in fs
+            if f.endswith('.log')]
+    assert len(logs) == 1, logs
+    with open(logs[0], encoding='utf-8') as f:
+        log = f.read()
+    assert 'AccurateRip:    not asked: offline' in log, log
+    assert 'CTDB:           not asked: offline' in log, log
+    assert log.count('  Verified:     no: no database asked, offline') == 3, \
+        log
+    assert 'Noise Caf' in logs[0], logs  # the CD-Text's album
+    sheet = logs[0][:-len('.log')] + '.cue'
+    # Nothing vouched for the tracks: 3, as when the databases cannot be
+    # reached.
+    err = run(madrip, 'verify', '--offline', sheet,
+              expect=3).stderr.decode()
+    assert 'AccurateRip: not asked: offline' in err, err
+    assert 'CTDB:        not asked: offline' in err, err
+    assert "as the log's" in err and "NOT the log's" not in err, err
+    for bad in ('0', '601', 'soon'):
+        p = run(madrip, 'lookup', '--timeout', bad, '-d', cue, expect=2)
+        assert b'--timeout' in p.stderr, p.stderr
+
+
 def check_after(madrip, cue, work):
     """--after: the command run after the rip, through the shell, what the
     rip made in its environment; its failure said, the rip's status kept."""
@@ -1447,6 +1484,7 @@ def main():
     check_deemphasis(madrip, cue, work, track_bytes)
     check_track_tags(madrip, cue, work)
     check_verify_none(madrip, cue, work)
+    check_offline(madrip, cue, work)
     check_after(madrip, cue, work)
     check_indexes(madrip, cue, work)
     check_stale_reads(madrip, cue, work)
