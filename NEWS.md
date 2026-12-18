@@ -86,6 +86,11 @@ Windows and macOS.
 - **Going on with a stopped rip:** `--resume` (in the window, Keep the
   finished tracks) keeps the tracks whose lossless files AccurateRip or
   the CTDB vouches for, and rips the rest again.
+- **Names:** by default a directory for each album and format,
+  `Air - Moon Safari (1998) [CD FLAC] {Astralwerks CAR 6644-2}`, with
+  the year the album first came out, the media, the format and the
+  first label and catalog number, the parts not known left out; any
+  foobar2000-style template instead (`--naming`).
 - **A disc no database knows** is named by its MusicBrainz disc ID,
   `Unknown Album [DISCID]`, so two such discs never share a folder;
   `%musicbrainz_discid%` is there for any template.

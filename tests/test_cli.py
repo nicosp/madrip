@@ -836,8 +836,9 @@ def check_data_tracks(madrip, cue, work):
     run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none',
         '--data-tracks', 'iso', '-t', '4',
         '-d', os.path.join(here, 'enhanced.cue'), '-o', out)
-    album = os.path.join(out, 'Unknown Artist', UA)
-    assert os.listdir(out) == ['Unknown Artist'], os.listdir(out)
+    album_dir = f'Unknown Artist - {UA} [CD FLAC]'
+    album = os.path.join(out, album_dir)
+    assert os.listdir(out) == [album_dir], os.listdir(out)
     assert os.path.exists(os.path.join(
         album, f'Unknown Artist - {UA} - Track 04.iso')), \
         os.listdir(album)
@@ -853,7 +854,7 @@ def check_data_tracks(madrip, cue, work):
             '--data-tracks', 'raw', '-t', '4',
             '-d', os.path.join(here, 'misread.cue'), '-o', out, expect=3)
     assert b'1 sectors are not as their EDC says' in p.stderr, p.stderr
-    log = read_file(out, 'Unknown Artist', UA,
+    log = read_file(out, f'Unknown Artist - {UA} [CD FLAC]',
                     f'Unknown Artist - {UA} (track 4).log').decode()
     assert 'EDC:          1 of ' in log and 'NOT as their EDC says' in log, log
     for name, mode, start, number in (('enhanced', 2, 2200, 4),
@@ -948,7 +949,7 @@ def check_data_tracks(madrip, cue, work):
             '--data-tracks', 'directory', '-t', str(number),
             '-d', os.path.join(here, name + '.cue'), '-o', out)
         # In the album's directory, as the audio would be named.
-        out = os.path.join(out, 'Unknown Artist', ua)
+        out = os.path.join(out, f'Unknown Artist - {ua} [CD FLAC]')
         files = os.path.join(out, f'Unknown Artist - {ua} - '
                                   f'Track {number:02d}')
         assert read_file(files, 'a.text') == user[29 * 2048:30 * 2048]
@@ -962,7 +963,7 @@ def check_data_tracks(madrip, cue, work):
         run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none',
             '--data-tracks', 'iso', '-t', str(number),
             '-d', os.path.join(here, name + '.cue'), '-o', out)
-        album = os.path.join(out, 'Unknown Artist', ua)
+        album = os.path.join(out, f'Unknown Artist - {ua} [CD FLAC]')
         assert sorted(os.listdir(album)) == [
             f'Unknown Artist - {ua} (track {number}).log',
             f'Unknown Artist - {ua} - Track {number:02d}.iso'], \
@@ -1443,18 +1444,28 @@ def main():
     assert audio(out) == ['track01.flac'], audio(out)
     assert read('default', 'track01.flac')[:4] == b'fLaC'
 
-    # The default names: by album artist and album, unknown here.
+    # The default names: a directory by album artist, album, year, media,
+    # format and label, unknown here but for the media and format.
     out = os.path.join(work, 'named')
     run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none', '-d', cue,
         '-t', '2', '-o', out)
-    assert os.path.isfile(os.path.join(out, 'Unknown Artist', UA,
-                                       '02.flac')), list(os.walk(out))
+    assert os.path.isfile(os.path.join(
+        out, f'Unknown Artist - {UA} [CD FLAC]', '02.flac')), \
+        list(os.walk(out))
     run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none', '-d', cue,
         '-t', '2', '-o', out, '-T', 'ARTIST=AC/DC', '-T', 'ALBUM=Back: In',
-        '-T', 'TITLE=Hells Bells?')
-    assert os.path.isfile(os.path.join(out, 'AC_DC', 'Back_ In',
-                                       '02 - Hells Bells_.flac')), \
-        list(os.walk(out))
+        '-T', 'TITLE=Hells Bells?', '-T', 'DATE=1980-07-25',
+        '-T', 'LABEL=Atlantic', '-T', 'CATALOGNUMBER=SD 16018')
+    assert os.path.isfile(os.path.join(
+        out, 'AC_DC - Back_ In (1980) [CD FLAC] {Atlantic SD 16018}',
+        '02 - Hells Bells_.flac')), list(os.walk(out))
+    # Each format its own directory, named by it.
+    out = os.path.join(work, 'named-formats')
+    run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none', '-d', cue,
+        '-t', '2', '-f', 'wav,pcm', '-o', out)
+    for f in (f'Unknown Artist - {UA} [CD WAV]/02.wav',
+              f'Unknown Artist - {UA} [CD PCM]/02.pcm'):
+        assert os.path.isfile(os.path.join(out, f)), list(os.walk(out))
     run(madrip, 'rip', '-d', cue, '-n', '$frob(', '-o', out, expect=2)
     # %codec% (and cyanrip's %format%) in the names replaces the directory
     # a format gets of its own.

@@ -287,10 +287,13 @@ writes one format to standard output.
 The files' names, in foobar2000's title formatting, with
 .B /
 between directories.
-The default is the album artist, the album, then the track:
-.IR "Artist/Album/07 - Title" ;
+The default is a directory for the album, named with its artist,
+title, first year, media, format, label and catalog number, then the
+track:
+.IR "Air - Moon Safari (1998) [CD FLAC] {Astralwerks CAR 6644-2}/07 - Title" ,
+with what is not known left out;
 for a disc no database knows,
-.IR "Unknown Artist/Unknown Album [DISCID]/07" ,
+.IR "Unknown Artist - Unknown Album [DISCID] [CD FLAC]/07" ,
 by its MusicBrainz disc ID
 .RB ( %musicbrainz_discid% ,
 which any template may use).

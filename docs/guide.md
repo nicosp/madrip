@@ -12,7 +12,7 @@ madrip drives                        # list the CD drives
 madrip toc                           # the default drive's table of contents
 madrip config set output.directory ~/Music   # where rips go, once
 madrip rip                           # every audio track to FLAC
-madrip rip -f flac,wav -o out/       # out/flac/ and out/wav/, in one pass
+madrip rip -f flac,wav -o out/       # "... [CD FLAC]" and "... [CD WAV]"
 madrip rip -T ARTIST=Someone -T ALBUM=Something
 madrip rip -O flac:compression-level=5
 madrip rip -f flac,mp3 -O mp3:vbr-quality=0
@@ -345,19 +345,28 @@ from): `%field%` for tags, `[...]` for parts that need a field to be there,
 between directories. The default:
 
 ```
-$if2(%album artist%,Unknown Artist)/$if2(%album%,Unknown Album '['%musicbrainz_discid%']')/$if($greater(%totaldiscs%,1),%discnumber%-)%tracknumber%[ - %title%]
+$if2(%album artist%,Unknown Artist) - $if2(%album%,Unknown Album '['%musicbrainz_discid%']')[ '('$left($if2(%originaldate%,%date%),4)')'] '['$if2(%media%,CD)[ %format%]']'$if($and(%label%,$not($strcmp($meta(label,0),'[no label]'))), {$meta(label,0)[ $meta(catalognumber,0)]},[ {$meta(catalognumber,0)}])/$if($greater(%totaldiscs%,1),%discnumber%-)%tracknumber%[ - %title%]
 ```
 
-gives `Five/Invincible/07 - Mr Z.flac`, or `.../2-07 - Title.flac` on the
-second disc of a set. A disc no database knows (or with no network to
-ask) is named by its MusicBrainz disc ID, `%musicbrainz_discid%`, which
-any template may use: `Unknown Artist/Unknown Album
-[KG.NY06lnFMeS7Ks1mw0UPzgJX4-]/07.flac`, its cue sheet and log
+gives `Air - Moon Safari (1998) [CD FLAC] {Astralwerks CAR 6644-2}/07 -
+Kelly Watch the Stars.flac`, or `.../2-07 - Title.flac` on the second
+disc of a set: the album artist and album, the year the album first came
+out (`ORIGINALDATE`, else this release's `DATE`), the media as
+MusicBrainz names it (`CD` if it does not), the format, and the first
+label and catalog number (MusicBrainz's `[no label]` counting as none).
+What is not known is left out. A disc no database knows (or with no
+network to ask) is named by its MusicBrainz disc ID,
+`%musicbrainz_discid%`, which any template may use: `Unknown Artist -
+Unknown Album [KG.NY06lnFMeS7Ks1mw0UPzgJX4-] [CD FLAC]/07.flac`, its cue
+sheet and log
 `Unknown Artist - Unknown Album [KG.NY06lnFMeS7Ks1mw0UPzgJX4-]`. So two
 such discs never share a folder, and Bulk Rip and `madrip watch --rip`
 can rip a pile of them. A `/` in a tag is only a character; what file systems
 refuse (`\ : * ? " < > |`, Windows' reserved names, trailing dots) becomes
-`_`. With several formats, each has its own directory: `out/flac/Five/...`.
+`_`. With several formats, each has its own directory: the default
+names them by format (`... [CD FLAC]`, `... [CD MP3]`), and a template
+without `%format%` (or `%codec%`) puts them under `out/flac/`,
+`out/mp3/`.
 
 A rip never writes over files that are there already. If any file it
 would write is there (a track's, the one file's, the hidden track's, a

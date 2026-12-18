@@ -57,9 +57,9 @@ meson install -C build
 madrip drives                    # list the CD drives
 madrip config set output.directory ~/Music   # where rips go
 madrip rip                       # every audio track to FLAC
-madrip rip -f flac,mp3 -o out/   # out/flac/ and out/mp3/, in one pass
+madrip rip -f flac,mp3 -o out/   # "... [CD FLAC]" and "... [CD MP3]"
 madrip lookup                    # what MusicBrainz and CD-Text say
-madrip verify "out/flac/Artist/Album/Artist - Album.cue"
+madrip verify "out/Air - Moon Safari (1998) [CD FLAC] {Astralwerks CAR 6644-2}/Air - Moon Safari.cue"
 madrip-gui                       # the window
 ```
 

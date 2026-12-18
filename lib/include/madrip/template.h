@@ -57,15 +57,25 @@ extern "C" {
     "$meta_test(name,...)"
 
 /**
- * The file name madrip uses by default, as a template: by album artist and
- * album, then the track (with the disc on releases of several):
- * "Artist/Album/07 - Title", "Artist/Album/2-07 - Title".  A disc no
- * database knows is "Unknown Artist/Unknown Album [DISCID]/07", its
- * MusicBrainz disc ID telling it from another such disc.
+ * The file name madrip uses by default, as a template: a directory for the
+ * album, named with its artist, title, first year, media, format, label
+ * and catalog number, then the track (with the disc on releases of
+ * several):
+ * "Air - Moon Safari (1998) [CD FLAC] {Astralwerks CAR 6644-2}/07 - Title",
+ * ".../2-07 - Title".  What is not known is left out: the year and the
+ * label part, and the media is "CD".  Of several labels or catalog
+ * numbers, the first; MusicBrainz's "[no label]" is none.  A disc no
+ * database knows is "Unknown Artist - Unknown Album [DISCID] [CD FLAC]/07",
+ * its MusicBrainz disc ID telling it from another such disc.
  */
 #define MADRIP_TEMPLATE_DEFAULT                                                \
-    "$if2(%album artist%,Unknown Artist)/"                                     \
-    "$if2(%album%,Unknown Album '['%musicbrainz_discid%']')/"                  \
+    "$if2(%album artist%,Unknown Artist) - "                                   \
+    "$if2(%album%,Unknown Album '['%musicbrainz_discid%']')"                   \
+    "[ '('$left($if2(%originaldate%,%date%),4)')']"                            \
+    " '['$if2(%media%,CD)[ %format%]']'"                                       \
+    "$if($and(%label%,$not($strcmp($meta(label,0),'[no label]'))),"            \
+    " {$meta(label,0)[ $meta(catalognumber,0)]},"                              \
+    "[ {$meta(catalognumber,0)}])/"                                            \
     "$if($greater(%totaldiscs%,1),%discnumber%-)%tracknumber%[ - %title%]"
 
 /** The default name of a rip's cue sheet and log, without the extension,

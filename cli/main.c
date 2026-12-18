@@ -211,7 +211,9 @@ static void usage(FILE *f)
         "                        one format to standard output\n"
         "  -n, --naming TEMPLATE the files' names, in foobar2000's title\n"
         "                        formatting, '/' between directories\n"
-        "                        (default: %s)\n"
+        "                        (default: Artist - Album (1998) [CD FLAC]\n"
+        "                        {Label CAT 1}/07 - Title, what is not\n"
+        "                        known left out; see madrip(1))\n"
         "      --album-naming T  the cue sheet's and log's names, next to\n"
         "                        the first track (default: %%album artist%%\n"
         "                        - %%album%%, or Unknown Album [disc ID])\n"
@@ -259,7 +261,7 @@ static void usage(FILE *f)
         "      --verify LIST     how to verify each track, in order, until\n"
         "                        one vouches for it: accuraterip, ctdb, or\n"
         "                        none (default: %s)\n",
-        MADRIP_TEMPLATE_DEFAULT, MADRIP_VERIFY_DEFAULT);
+        MADRIP_VERIFY_DEFAULT);
     /* In two, for C's 4095 characters a string literal may have. */
     fprintf(
         f,

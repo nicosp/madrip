@@ -171,10 +171,39 @@ int main(void)
     TEXT("$frobnicate(x)", "[UNKNOWN FUNCTION]");
 
     /* Paths: the template's '/' separates; a value's does not. */
-    PATH(MADRIP_TEMPLATE_DEFAULT, "Five/Invincible/07 - Mr Z");
+    /* Without a format (a rip sets it) or a media: "[CD]". */
+    PATH(MADRIP_TEMPLATE_DEFAULT, "Five - Invincible (1999) [CD]/07 - Mr Z");
+    madrip_tags_set(tags, "FORMAT", "FLAC", NULL);
+    madrip_tags_set(tags, "MEDIA", "Enhanced CD", NULL);
+    PATH(MADRIP_TEMPLATE_DEFAULT,
+         "Five - Invincible (1999) [Enhanced CD FLAC]/07 - Mr Z");
+    /* The first year: the original release's, before this one's. */
+    madrip_tags_set(tags, "ORIGINALDATE", "1998-01-16", NULL);
+    madrip_tags_set(tags, "LABEL", "Astralwerks", NULL);
+    madrip_tags_add(tags, "LABEL", "Source", NULL);
+    madrip_tags_set(tags, "CATALOGNUMBER", "CAR 6644-2", NULL);
+    madrip_tags_add(tags, "CATALOGNUMBER", "7243 8 44978 2 5", NULL);
+    PATH(MADRIP_TEMPLATE_DEFAULT, "Five - Invincible (1998) [Enhanced CD FLAC] "
+                                  "{Astralwerks CAR 6644-2}/07 - Mr Z");
+    madrip_tags_set(tags, "CATALOGNUMBER", NULL, NULL);
+    PATH(MADRIP_TEMPLATE_DEFAULT,
+         "Five - Invincible (1998) [Enhanced CD FLAC] {Astralwerks}/07 - Mr Z");
+    /* MusicBrainz's "[no label]" is none; a catalog number alone stays. */
+    madrip_tags_set(tags, "LABEL", "[no label]", NULL);
+    madrip_tags_set(tags, "CATALOGNUMBER", "SELF 1", NULL);
+    PATH(MADRIP_TEMPLATE_DEFAULT,
+         "Five - Invincible (1998) [Enhanced CD FLAC] {SELF 1}/07 - Mr Z");
+    madrip_tags_set(tags, "CATALOGNUMBER", NULL, NULL);
+    PATH(MADRIP_TEMPLATE_DEFAULT,
+         "Five - Invincible (1998) [Enhanced CD FLAC]/07 - Mr Z");
+    madrip_tags_set(tags, "LABEL", NULL, NULL);
+    madrip_tags_set(tags, "ORIGINALDATE", NULL, NULL);
+    madrip_tags_set(tags, "MEDIA", NULL, NULL);
     madrip_tags_set(tags, "DISCTOTAL", "2", NULL);
     madrip_tags_set(tags, "DISCNUMBER", "2", NULL);
-    PATH(MADRIP_TEMPLATE_DEFAULT, "Five/Invincible/2-07 - Mr Z");
+    PATH(MADRIP_TEMPLATE_DEFAULT,
+         "Five - Invincible (1999) [CD FLAC]/2-07 - Mr Z");
+    madrip_tags_set(tags, "FORMAT", NULL, NULL);
     /* A disc no database knows: its disc ID tells it from another. */
     {
         madrip_tags *known = tags;
@@ -182,8 +211,10 @@ int main(void)
         madrip_tags_set(tags, "TRACKNUMBER", "7", NULL);
         madrip_tags_set(tags, "MUSICBRAINZ_DISCID",
                         "KG.NY06lnFMeS7Ks1mw0UPzgJX4-", NULL);
-        PATH(MADRIP_TEMPLATE_DEFAULT, "Unknown Artist/Unknown Album "
-                                      "[KG.NY06lnFMeS7Ks1mw0UPzgJX4-]/07");
+        madrip_tags_set(tags, "FORMAT", "FLAC", NULL);
+        PATH(MADRIP_TEMPLATE_DEFAULT,
+             "Unknown Artist - Unknown Album "
+             "[KG.NY06lnFMeS7Ks1mw0UPzgJX4-] [CD FLAC]/07");
         PATH(MADRIP_TEMPLATE_ALBUM_DEFAULT,
              "Unknown Artist - Unknown Album [KG.NY06lnFMeS7Ks1mw0UPzgJX4-]");
         madrip_tags_free(tags);
