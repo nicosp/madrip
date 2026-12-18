@@ -82,6 +82,7 @@ struct seen {
     int64_t last_done, last_total;
     int backwards; /* progress that went back within a track */
     int stop_after; /* progress calls before stopping; 0: never */
+    int stop_done;  /* tracks done before stopping; 0: never */
     /* With stop_after: madrip_rip_cancel() on it, not the callback. */
     madrip_rip *cancel_rip;
     char infos[1024];
@@ -106,7 +107,8 @@ static void on_progress(void *opaque, int track, int64_t done, int64_t total)
 static bool on_cancelled(void *opaque)
 {
     const struct seen *s = opaque;
-    return !s->cancel_rip && s->stop_after && s->progress >= s->stop_after;
+    return (!s->cancel_rip && s->stop_after && s->progress >= s->stop_after) ||
+           (s->stop_done && s->done_count >= s->stop_done);
 }
 
 static void on_message(void *opaque, madrip_log_level level, const char *text)
@@ -435,6 +437,8 @@ static void test_kept(madrip_ctx *ctx)
         CHECK(strstr(err.message, "rip-work/whole/01.pcm is there already "
                                   "(and 3 more of the rip's files)"));
         CHECK(s.progress == 0);
+        /* Nothing ripped: not a good rip. */
+        CHECK(!madrip_rip_summary_get(rip)->ok);
         /* Refused before reading: the session runs again, overwriting. */
         o.overwrite = true;
         CHECK_OK(madrip_rip_set_options(rip, &o, &err), err);
@@ -515,6 +519,8 @@ static void test_cancel(madrip_ctx *ctx)
         CHECK(madrip_rip_run(rip, NULL, 0, &err) == MADRIP_ERR_CANCELLED);
         CHECK(s.done_count == 0);
         CHECK(s.progress == 3);
+        /* Stopped: not a good rip, though no track it ripped was bad. */
+        CHECK(!madrip_rip_summary_get(rip)->ok);
         /* The track stopped has no files left. */
         CHECK(!exists("rip-work/cancel/pcm/01.pcm"));
         CHECK(!exists("rip-work/cancel/wav/01.wav"));
@@ -523,6 +529,28 @@ static void test_cancel(madrip_ctx *ctx)
             CHECK(madrip_rip_lookup(rip, &err) == MADRIP_ERR_CANCELLED);
         madrip_rip_free(rip);
     }
+    /* Stopped after a track, exact, was done: still not a good rip. */
+    madrip_error err;
+    madrip_rip_options o;
+    struct seen s = {0};
+    options(&o, "rip-work/cancel-later");
+    o.providers = "none";
+    s.stop_done = 1;
+    madrip_rip_callbacks cb;
+    madrip_rip_callbacks_init(&cb);
+    cb.callback_data = &s;
+    cb.cancel = on_cancelled;
+    cb.track_done = on_done;
+    madrip_rip *rip = NULL;
+    CHECK_NEW(rip, madrip_rip_new(ctx, &o, &cb, &err), err);
+    if (!rip)
+        return;
+    CHECK_OK(madrip_rip_open(rip, &err), err);
+    CHECK(madrip_rip_run(rip, NULL, 0, &err) == MADRIP_ERR_CANCELLED);
+    const madrip_rip_summary *sum = madrip_rip_summary_get(rip);
+    CHECK(sum->tracks >= 1 && sum->exact == sum->tracks);
+    CHECK(!sum->ok);
+    madrip_rip_free(rip);
 }
 
 /* What a callback of the session's own may do to it: read it, not

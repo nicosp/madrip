@@ -706,8 +706,11 @@ typedef struct madrip_rip_summary {
     madrip_rip_offset_from offset_from; /**< where offset came from */
     /** Tracks repaired from the CTDB's parity data as the rip ended. */
     int repaired;
-    /** The rip is good: every track exact, none contradicted by a
-     * database, every data track read without errors.  The command line's
+    /** The rip is good: the last madrip_rip_run() returned MADRIP_OK
+     * with at least one track ripped, every track exact, none
+     * contradicted by a database, every data track read without errors.
+     * False after a run that was cancelled or failed (MADRIP_ERR_EXISTS
+     * included), whatever the tracks it did rip say.  The command line's
      * exit status and the "after" hooks' MADRIP_EXIT say the same. */
     bool ok;
     /** Of the tracks AccurateRip checked, besides @c accurate, those its

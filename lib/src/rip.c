@@ -143,6 +143,7 @@ struct madrip_rip {
     /* A run's, from here to image_tags: reset_run() frees and clears
      * them, but for the drive's speed, for the session to run again. */
     bool ran;
+    bool completed; /* the last madrip_rip_run() returned MADRIP_OK */
     madrip_accuraterip *ar; /* NULL without AccurateRip */
     madrip_ctdb *ctdb;      /* NULL without the CTDB */
     madrip_replaygain *rg;  /* NULL without ReplayGain */
@@ -5041,6 +5042,7 @@ static madrip_status rip_run_in(madrip_rip *r, const int *tracks, size_t count,
     if (!r->drive)
         return madrip_set_error(err, MADRIP_ERR_STATE,
                                 "no disc to rip: madrip_rip_open() first");
+    r->completed = false;
     if (check_cancel(r, err) != MADRIP_OK)
         return MADRIP_ERR_CANCELLED;
 
@@ -5248,6 +5250,7 @@ static madrip_status rip_run_in(madrip_rip *r, const int *tracks, size_t count,
         return st;
     if ((st = repair_rip(r, whole, err)) != MADRIP_OK)
         return st;
+    r->completed = true;
     madrip_clear_error(err);
     return MADRIP_OK;
 }
@@ -5291,7 +5294,10 @@ const madrip_rip_summary *madrip_rip_summary_get(const madrip_rip *r)
     s->unverified = r->unverified;
     s->contradicted = r->contradicted;
     s->repaired = r->repaired;
-    s->ok = s->exact == s->tracks && !s->contradicted && !s->data_misread;
+    /* Nothing ripped, or a run that ended early (cancelled, refused,
+     * failed), is not a good rip whatever its tracks say. */
+    s->ok = r->completed && s->tracks + s->data_tracks > 0 &&
+            s->exact == s->tracks && !s->contradicted && !s->data_misread;
     s->accurate_shifted = ar_shifted(r, &s->accurate_shift);
     return s;
 }
