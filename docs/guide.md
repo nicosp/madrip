@@ -365,8 +365,9 @@ can rip a pile of them. A `/` in a tag is only a character; what file systems
 refuse (`\ : * ? " < > |`, Windows' reserved names, trailing dots) becomes
 `_`. With several formats, each has its own directory: the default
 names them by format (`... [CD FLAC]`, `... [CD MP3]`), and a template
-without `%format%` (or `%codec%`) puts them under `out/flac/`,
-`out/mp3/`.
+without `%format%` (or `%codec%`) in its directories (only in the
+files' names, or not at all) puts them under `out/flac/`, `out/mp3/`,
+so that each keeps its own cue sheet and log.
 
 A rip never writes over files that are there already. If any file it
 would write is there (a track's, the one file's, the hidden track's, a
@@ -543,8 +544,9 @@ done to each track.
 ## One file for the disc
 
 `--single-file` (or `single-file = true` under `[output]`) writes one file
-per format for the whole disc instead of one per track, named as the cue
-sheet and log beside it (`--album-naming`): from what is before track 1's
+per format for the whole disc instead of one per track, in the album's
+directory, where the tracks would be, named as the cue sheet and log
+beside it (`--album-naming`): from what is before track 1's
 INDEX 01, if anything, to the end of the audio session. Its cue sheet has
 one FILE and every track's INDEX 00 and 01 where they are in it. The
 tracks are still read and checked one by one: AccurateRip, the log and

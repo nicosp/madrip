@@ -458,10 +458,21 @@ static madrip_status check_secure(const madrip_rip_options *o,
     return MADRIP_OK;
 }
 
-/* Does the naming template use %codec% or %format%? */
+/* Does the naming template name the directories by %codec% or %format%,
+ * so that each format has its own?  Only before its last '/' or '\' (outside
+ * quotes): in a file's name alone, the formats' files would differ but
+ * share a directory, and with it the cue sheet and log. */
 static bool names_format(const char *naming)
 {
+    const char *dirs_end = NULL;
+    bool quoted = false;
     for (const char *p = naming; p && *p; p++) {
+        if (*p == '\'')
+            quoted = !quoted;
+        else if ((*p == '/' || *p == '\\') && !quoted)
+            dirs_end = p;
+    }
+    for (const char *p = naming; p && p < dirs_end; p++) {
         char word[8] = "";
         size_t n = 0;
         if (*p != '%')
@@ -3371,6 +3382,8 @@ static madrip_tags *album_tags(const madrip_rip *r)
 
 /* The disc to one file per format: what is before track 1's INDEX 01,
  * then every track of the audio session, each checked as ever. */
+static char *album_dir_for(const madrip_rip *r, size_t i);
+
 static madrip_status rip_image(madrip_rip *r, madrip_error *err)
 {
     const madrip_track *first = madrip_toc_track(&r->toc, r->first_audio);
@@ -3402,11 +3415,16 @@ static madrip_status rip_image(madrip_rip *r, madrip_error *err)
         if (r->to_stdout) {
             r->image_paths[i] = madrip_strdup("-");
         } else {
+            /* In the album's directory for its format, as the tracks
+             * would be: several formats never share one. */
+            char *dir = album_dir_for(r, i);
             size_t n =
-                strlen(r->dirs[i]) + strlen(name) + strlen(enc->extension) + 3;
-            if ((r->image_paths[i] = malloc(n)))
-                snprintf(r->image_paths[i], n, "%s/%s.%s", r->dirs[i], name,
+                dir ? strlen(dir) + strlen(name) + strlen(enc->extension) + 3
+                    : 0;
+            if (dir && (r->image_paths[i] = malloc(n)))
+                snprintf(r->image_paths[i], n, "%s/%s.%s", dir, name,
                          enc->extension);
+            free(dir);
         }
         if (!r->image_paths[i])
             st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
@@ -4227,17 +4245,18 @@ static madrip_status extract_data(madrip_rip *r, int n, char **path,
     return MADRIP_OK;
 }
 
-/* The album's directory, as its first audio track's file would be named
- * (the first format's): where a rip of data tracks alone goes, beside
- * where the audio would.  The base directory if the disc has no audio. */
-static char *album_dir(const madrip_rip *r)
+/* The album's directory for format @i, as its first audio track's file
+ * would be named: where the disc's one file goes, and a rip of data
+ * tracks alone (the first format's), beside where the audio would.  The
+ * format's base directory if the disc has no audio. */
+static char *album_dir_for(const madrip_rip *r, size_t i)
 {
     const madrip_track *t =
         r->first_audio ? madrip_toc_track(&r->toc, r->first_audio) : NULL;
     madrip_tags *tags = t ? track_tags(r, t) : NULL;
     if (!tags)
-        return madrip_strdup(r->dirs[0]);
-    const madrip_encoder_info *enc = madrip_output_encoder(r->outputs[0]);
+        return madrip_strdup(r->dirs[i]);
+    const madrip_encoder_info *enc = madrip_output_encoder(r->outputs[i]);
     char codec[16];
     size_t k = 0;
     for (; enc->name[k] && k < sizeof(codec) - 1; k++)
@@ -4249,17 +4268,22 @@ static char *album_dir(const madrip_rip *r)
         !add_naming_tags(r, tags) ||
         madrip_template_path(r->naming, tags, &name, &e) != MADRIP_OK) {
         madrip_tags_free(tags);
-        return madrip_strdup(r->dirs[0]);
+        return madrip_strdup(r->dirs[i]);
     }
     madrip_tags_free(tags);
-    size_t n = strlen(r->dirs[0]) + strlen(name) + 2;
+    size_t n = strlen(r->dirs[i]) + strlen(name) + 2;
     char *path = malloc(n);
     if (path)
-        snprintf(path, n, "%s/%s", r->dirs[0], name);
+        snprintf(path, n, "%s/%s", r->dirs[i], name);
     free(name);
     char *dir = path ? dir_of(path) : NULL;
     free(path);
     return dir;
+}
+
+static char *album_dir(const madrip_rip *r)
+{
+    return album_dir_for(r, 0);
 }
 
 /* Data track @n to one file, beside the first format's log. */

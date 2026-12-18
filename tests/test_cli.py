@@ -597,6 +597,9 @@ def check_single_file(madrip, cue, work, disc):
                                         (3, 1500, 1500)])):
         out = os.path.join(work, 'single-' + image[:-4])
         run(madrip, *base, '-d', os.path.join(here, image), '-o', out)
+        # In the album's directory, as the tracks would be.
+        assert os.listdir(out) == [name + ' [CD PCM]'], os.listdir(out)
+        out = os.path.join(out, name + ' [CD PCM]')
         assert files_under(out) == sorted([name + '.cue', name + '.log',
                                            name + '.pcm']), files_under(out)
         assert read_file(out, name + '.pcm') == disc
@@ -606,6 +609,20 @@ def check_single_file(madrip, cue, work, disc):
         log = read_file(out, name + '.log').decode()
         assert 'Layout:         one file for the disc' in log, log
         assert 'Result:       3 of 3 tracks read exactly' in log, log
+    # Several formats: a directory each, with its own cue sheet, of its
+    # own file, and the log.
+    out = os.path.join(work, 'single-formats')
+    run(madrip, *base[:-5], '-f', 'pcm,wav', *base[-3:], '-d', cue, '-o', out)
+    for ext in ('pcm', 'wav'):
+        album = os.path.join(out, f'{name} [CD {ext.upper()}]')
+        assert files_under(album) == sorted(
+            [name + '.cue', name + '.log', f'{name}.{ext}']), \
+            files_under(album)
+        sheet = read_file(album, name + '.cue').decode()
+        assert f'FILE "{name}.{ext}"' in sheet and sheet.count('FILE ') == 1, \
+            sheet
+    assert sorted(os.listdir(out)) == [f'{name} [CD PCM]',
+                                       f'{name} [CD WAV]'], os.listdir(out)
     # It is the whole disc: no tracks to choose.
     run(madrip, *base, '-d', cue, '-o', os.path.join(work, 'single-t'),
         '-t', '2', expect=2)
@@ -1474,6 +1491,14 @@ def main():
         '-t', '2', '-f', 'wav,pcm', '-o', out,
         '-n', "'['%codec%']'/%tracknumber% [%format%]")
     for f in ('[WAV]/02 WAV.wav', '[PCM]/02 PCM.pcm'):
+        assert os.path.isfile(os.path.join(out, f)), list(os.walk(out))
+    # In the files' names only, it would leave the formats one directory,
+    # and one cue sheet and log: each has its own directory, as without.
+    out = os.path.join(work, 'codec-file')
+    run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none', '-d', cue,
+        '-t', '2', '-f', 'wav,pcm', '-o', out,
+        '-n', 'album/%tracknumber% %format%')
+    for f in ('wav/album/02 WAV.wav', 'pcm/album/02 PCM.pcm'):
         assert os.path.isfile(os.path.join(out, f)), list(os.walk(out))
 
     # The cue sheet describes the disc: read as players read a multi-file
