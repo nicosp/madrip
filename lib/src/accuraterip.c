@@ -178,7 +178,7 @@ madrip_accuraterip_fetch(madrip_ctx *ctx, const madrip_toc *toc,
         return NULL;
     }
     madrip_disc_ids ids;
-    if (madrip_disc_ids_compute(toc, &ids, err) != MADRIP_OK)
+    if (madrip_disc_ids_compute_into(toc, &ids, err) != MADRIP_OK)
         return NULL;
     if (!server)
         server = MADRIP_ACCURATERIP_SERVER;

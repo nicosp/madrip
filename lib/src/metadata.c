@@ -141,7 +141,7 @@ static madrip_releases *provider_lookup_in(madrip_provider *provider,
     }
 
     madrip_disc_ids ids;
-    if (madrip_disc_ids_compute(toc, &ids, err) != MADRIP_OK)
+    if (madrip_disc_ids_compute_into(toc, &ids, err) != MADRIP_OK)
         return NULL;
 
     madrip_releases *list = madrip_releases_new();
@@ -199,7 +199,7 @@ static madrip_releases *provider_search_in(madrip_provider *provider,
     }
 
     madrip_disc_ids ids;
-    if (madrip_disc_ids_compute(toc, &ids, err) != MADRIP_OK)
+    if (madrip_disc_ids_compute_into(toc, &ids, err) != MADRIP_OK)
         return NULL;
     madrip_releases *list = madrip_releases_new();
     if (!list) {

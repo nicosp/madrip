@@ -140,12 +140,10 @@ char **madrip_after_environment(const madrip_rip *rip)
     env_int(&e, "MADRIP_UNVERIFIED", sum->unverified);
     env_int(&e, "MADRIP_CONTRADICTED", sum->contradicted);
 
-    madrip_disc_ids ids;
     const madrip_toc *toc = madrip_rip_toc(rip);
-    env_add(&e, "MADRIP_DISCID",
-            toc && madrip_disc_ids_compute(toc, &ids, NULL) == MADRIP_OK
-                ? ids.musicbrainz
-                : "");
+    madrip_disc_ids *ids = toc ? madrip_disc_ids_compute(toc, NULL) : NULL;
+    env_add(&e, "MADRIP_DISCID", ids ? ids->musicbrainz : "");
+    madrip_free(ids);
     const madrip_release *rel = madrip_rip_chosen(rip);
     const madrip_tags *tags = rel ? madrip_release_album_tags(rel) : NULL;
     env_add(&e, "MADRIP_RELEASE", madrip_tags_get(tags, "MUSICBRAINZ_ALBUMID"));

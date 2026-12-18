@@ -606,20 +606,22 @@ static int cmd_lookup(struct options *o)
     cb.callback_data = o;
     cb.cancelled = rip_cancelled;
     cb.message = rip_message;
-    madrip_disc_ids ids;
+    madrip_disc_ids *ids = NULL;
     madrip_rip *rip = madrip_rip_new(o->ctx, &ro, &cb, &err);
     st = rip ? madrip_rip_open(rip, &err) : err.status;
-    if (st == MADRIP_OK)
-        st = madrip_disc_ids_compute(madrip_rip_toc(rip), &ids, &err);
+    if (st == MADRIP_OK &&
+        !(ids = madrip_disc_ids_compute(madrip_rip_toc(rip), &err)))
+        st = err.status;
     if (st != MADRIP_OK) {
         fprintf(stderr, "madrip: %s\n", err.message);
         madrip_rip_free(rip);
         return exit_status(st) == EXIT_USAGE ? EXIT_USAGE : EXIT_FAILURE;
     }
-    printf("MusicBrainz disc ID: %s\n", ids.musicbrainz);
-    printf("freedb disc ID:      %s\n", ids.freedb);
-    printf("AccurateRip IDs:     %03d-%08x-%08x-%08x\n", ids.audio_tracks,
-           ids.accuraterip_id1, ids.accuraterip_id2, ids.accuraterip_cddb);
+    printf("MusicBrainz disc ID: %s\n", ids->musicbrainz);
+    printf("freedb disc ID:      %s\n", ids->freedb);
+    printf("AccurateRip IDs:     %03d-%08x-%08x-%08x\n", ids->audio_tracks,
+           ids->accuraterip_id1, ids->accuraterip_id2, ids->accuraterip_cddb);
+    madrip_free(ids);
 
     /* The lookup's releases, then a search's. */
     size_t looked_up = 0;

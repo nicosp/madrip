@@ -1112,7 +1112,7 @@ static madrip_status rip_lookup_in(madrip_rip *r, madrip_error *err)
     madrip_disc_ids ids;
     madrip_error ie;
     if (musicbrainz_unknown &&
-        madrip_disc_ids_compute(&r->toc, &ids, &ie) == MADRIP_OK &&
+        madrip_disc_ids_compute_into(&r->toc, &ids, &ie) == MADRIP_OK &&
         madrip_disc_ids_musicbrainz_url(&ids, NULL, r->musicbrainz_url,
                                         sizeof(r->musicbrainz_url)))
         say(r, MADRIP_LOG_INFO,
@@ -2036,7 +2036,7 @@ static bool add_naming_tags(const madrip_rip *r, madrip_tags *tags)
     madrip_disc_ids ids;
     madrip_error e;
     if (madrip_tags_get(tags, "MUSICBRAINZ_DISCID") ||
-        madrip_disc_ids_compute(&r->toc, &ids, &e) != MADRIP_OK)
+        madrip_disc_ids_compute_into(&r->toc, &ids, &e) != MADRIP_OK)
         return true;
     return tags_set(tags, "MUSICBRAINZ_DISCID", ids.musicbrainz);
 }
@@ -3644,7 +3644,7 @@ static void build_log(const madrip_rip *r, madrip_strbuf *t)
                            : "unknown (no Q sub-channel)");
 
     madrip_disc_ids ids;
-    if (madrip_disc_ids_compute(&r->toc, &ids, &err) == MADRIP_OK) {
+    if (madrip_disc_ids_compute_into(&r->toc, &ids, &err) == MADRIP_OK) {
         madrip_strbuf_addf(t, "%-16s%s\n", "MusicBrainz ID:", ids.musicbrainz);
         if (r->musicbrainz_url[0])
             madrip_strbuf_addf(t, "%-16snot in MusicBrainz; to add it: %s\n",

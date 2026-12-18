@@ -769,24 +769,8 @@ static void check_subchannel(const char *path)
           toc.tracks[1].index_starts[1] == 1200);
     CHECK(toc.tracks[2].index_count == 1 &&
           toc.tracks[2].index_starts[0] == 2000);
-    /* In a cue sheet: from the file's start. */
-    const char *cue = "test-lib-indexes.cue";
-    CHECK_OK(madrip_cue_write_image(cue, &toc, NULL, "disc.wav", 0, NULL, 0,
-                                    NULL, &err),
-             err);
-    FILE *f = fopen(cue, "rb");
-    char text[2048] = "";
-    if (f) {
-        text[fread(text, 1, sizeof(text) - 1, f)] = '\0';
-        fclose(f);
-    }
-    CHECK(strstr(text, "  TRACK 02 AUDIO\r\n") &&
-          strstr(text, "    INDEX 01 00:06:00\r\n"
-                       "    INDEX 02 00:12:00\r\n"
-                       "    INDEX 03 00:16:00\r\n"));
-    CHECK(strstr(text, "    INDEX 01 00:20:00\r\n"
-                       "    INDEX 02 00:26:50\r\n"));
-    remove(cue);
+    /* In a cue sheet: test_internal (the cue sheet writers are the
+     * library's own). */
     madrip_drive_close(drive);
 }
 

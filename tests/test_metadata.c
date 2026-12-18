@@ -84,11 +84,16 @@ static const int32_t invincible[] = {
 static void test_disc_ids(const madrip_toc *image)
 {
     madrip_error err;
-    madrip_disc_ids ids;
+    madrip_disc_ids *got = NULL;
 
     /* The test image, against an independent computation (Python's
      * hashlib and base64). */
-    CHECK_OK(madrip_disc_ids_compute(image, &ids, &err), err);
+    CHECK_NEW(got, madrip_disc_ids_compute(image, &err), err);
+    if (!got)
+        return;
+    madrip_disc_ids ids = *got;
+    CHECK(ids.size == sizeof(ids));
+    madrip_free(got);
     CHECK(strcmp(ids.musicbrainz, "KG.NY06lnFMeS7Ks1mw0UPzgJX4-") == 0);
     CHECK(strcmp(ids.musicbrainz_toc, "1 3 2350 150 600 1650") == 0);
     CHECK(ids.audio_tracks == 3);
@@ -126,7 +131,11 @@ static void test_disc_ids(const madrip_toc *image)
         /* The last audio track ends before the Enhanced CD gap. */
         toc.tracks[i].length = end - invincible[i] - (i == n - 2 ? 11400 : 0);
     }
-    CHECK_OK(madrip_disc_ids_compute(&toc, &ids, &err), err);
+    CHECK_NEW(got, madrip_disc_ids_compute(&toc, &err), err);
+    if (!got)
+        return;
+    ids = *got;
+    madrip_free(got);
     CHECK(strcmp(ids.musicbrainz, "XordmM7gRA2t_3zhgO3Dx2oJl4o-") == 0);
     CHECK(strcmp(ids.freedb, "fb110c38") == 0);
     CHECK(ids.audio_tracks == 55);
@@ -138,8 +147,8 @@ static void test_disc_ids(const madrip_toc *image)
     CHECK(ids.accuraterip_session_cddb == 0xe60d4c37u);
 
     toc.track_count = 0;
-    CHECK(madrip_disc_ids_compute(&toc, &ids, &err) ==
-          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(!madrip_disc_ids_compute(&toc, &err) &&
+          err.status == MADRIP_ERR_INVALID_ARGUMENT);
 }
 
 /* --------------------------------------------------------------------- */

@@ -166,7 +166,8 @@ The tests follow a few rules, and new tests must too:
     to allocate, never the caller's: `madrip_data_result`,
     `madrip_iso_relocation`, `madrip_iso_extraction`,
     `madrip_ar_result`, `madrip_ctdb_result`, `madrip_component`,
-    `madrip_read_stats`, `madrip_rip_summary`, `madrip_verify_report`
+    `madrip_disc_ids`, `madrip_read_stats`, `madrip_rip_summary`,
+    `madrip_verify_report`
     and `madrip_repair_report`, and their tracks. A
     function returns it, or hands it out in a `**result` (NULL: not
     wanted, and NULL if it fails), for `madrip_free()` or its own `_free`;
@@ -185,8 +186,10 @@ The tests follow a few rules, and new tests must too:
     (`madrip_rip_track_at()`, `madrip_verify_track_at()`);
   - the rest are frozen: what they hold is fixed by what they describe
     (`madrip_toc`, `madrip_track`, `madrip_drive_info`, `madrip_error`,
-    `madrip_checksums` and the like). Something new for them is a new
-    struct, or a new function;
+    `madrip_picture` (an image file: how it is embedded is
+    `madrip_output_set_picture()`'s), `madrip_checksums` (a checksum
+    more is a function of `madrip_checksum`'s) and the like). Something
+    new for them is a new struct, or a new function;
 - **Headers include what they use, never an umbrella.** `madrip/madrip.h`
   and `madrip-app/madrip-app.h` gather the libraries for programs; no
   other header includes them, but `madrip/core.h` (the context, errors,

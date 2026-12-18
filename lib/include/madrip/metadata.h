@@ -36,8 +36,12 @@ extern "C" {
 /* Disc identifiers                                                    */
 /* ------------------------------------------------------------------ */
 
-/** A disc's identifiers, from madrip_disc_ids_compute(). */
+/** A disc's identifiers, from madrip_disc_ids_compute().  libmadrip
+ * makes it, and later versions add fields only at its end. */
 typedef struct madrip_disc_ids {
+    /** The library's sizeof: a field newer than the libmadrip running is
+     * there only if MADRIP_HAS_FIELD() says so. */
+    size_t size;
     /** The MusicBrainz disc ID: 28 characters of SHA-1 in base64. */
     char musicbrainz[29];
     /** The TOC as MusicBrainz takes it for lookups by TOC: "first last
@@ -66,10 +70,11 @@ typedef struct madrip_disc_ids {
  * counts only an Enhanced CD's audio session; freedb counts every track;
  * AccurateRip the audio tracks, ending at the disc's lead-out (but see
  * accuraterip_session_id1).
+ * @return the identifiers, which madrip_free() frees, or NULL: why in
+ *   @p err.
  */
-MADRIP_API madrip_status madrip_disc_ids_compute(const madrip_toc *toc,
-                                                 madrip_disc_ids *ids,
-                                                 madrip_error *err);
+MADRIP_API madrip_disc_ids *madrip_disc_ids_compute(const madrip_toc *toc,
+                                                    madrip_error *err);
 
 /** The size madrip_disc_ids_musicbrainz_url() needs at most. */
 #define MADRIP_MUSICBRAINZ_URL_SIZE 1200

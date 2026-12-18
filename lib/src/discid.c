@@ -8,6 +8,7 @@
  */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "internal.h"
@@ -152,13 +153,15 @@ static uint32_t cddb_id(const madrip_toc *toc, int first, int last,
            (uint32_t)(last - first + 1);
 }
 
-madrip_status madrip_disc_ids_compute(const madrip_toc *toc,
-                                      madrip_disc_ids *ids, madrip_error *err)
+madrip_status madrip_disc_ids_compute_into(const madrip_toc *toc,
+                                           madrip_disc_ids *ids,
+                                           madrip_error *err)
 {
     if (!toc || !ids || toc->track_count < 1)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no table of contents");
     memset(ids, 0, sizeof(*ids));
+    ids->size = sizeof(*ids);
 
     /* The audio session: the audio tracks from the first, up to the first
      * data track after them (an Enhanced CD's second session).  A data
@@ -261,4 +264,19 @@ bool madrip_disc_ids_musicbrainz_url(const madrip_disc_ids *ids,
     }
     url[at] = '\0';
     return true;
+}
+
+madrip_disc_ids *madrip_disc_ids_compute(const madrip_toc *toc,
+                                         madrip_error *err)
+{
+    madrip_disc_ids *ids = malloc(sizeof(*ids));
+    if (!ids) {
+        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return NULL;
+    }
+    if (madrip_disc_ids_compute_into(toc, ids, err) != MADRIP_OK) {
+        free(ids);
+        return NULL;
+    }
+    return ids;
 }

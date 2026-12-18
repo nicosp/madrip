@@ -93,7 +93,8 @@ MADRIP_API madrip_status madrip_output_update_tags(const madrip_output *output,
                                                    const madrip_tags *tags,
                                                    madrip_error *err);
 
-/** A picture to embed: the front cover. */
+/** A picture to embed: the front cover.  Frozen: what more embedding it
+ * takes (a picture type, a description) will be a function's. */
 typedef struct madrip_picture {
     const unsigned char *data; /**< the image file's bytes */
     size_t size;       /**< bytes at data */

@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "compat.h"
+#include "internal.h" /* the cue sheet writers */
 #include "provider.h" /* madrip_strbuf */
 #include <madrip/core.h>
 #include <madrip/tags.h>
@@ -273,7 +274,7 @@ static madrip_status cue_header(madrip_strbuf *bp, const madrip_toc *toc,
                                 madrip_error *err)
 {
     madrip_disc_ids ids;
-    madrip_status st = madrip_disc_ids_compute(toc, &ids, err);
+    madrip_status st = madrip_disc_ids_compute_into(toc, &ids, err);
     if (st != MADRIP_OK)
         return st;
 

@@ -2,8 +2,9 @@
  * This file is part of madrip.
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * madrip's rip logs, as madrip verify and repair read them: the parser is
- * the library's own (lib/src/ripfiles.c), so this links its objects.
+ * What the library writes and reads of its own, not in its API, so this
+ * links its objects: rip logs, as madrip verify and repair read them
+ * (lib/src/ripfiles.c), and cue sheets (lib/src/report.c).
  */
 
 #include <stdio.h>
@@ -80,9 +81,10 @@ static void test_rip_logs(void)
           !log->tracks[1].deemphasized);
     CHECK(log->tracks[2].has_crc && log->tracks[2].deemphasized);
     CHECK(!log->tracks[3].has_crc);
-    madrip_disc_ids ids;
-    CHECK_OK(madrip_disc_ids_compute(&log->toc, &ids, &err), err);
-    CHECK(ids.audio_tracks == 3);
+    madrip_disc_ids *ids = NULL;
+    CHECK_NEW(ids, madrip_disc_ids_compute(&log->toc, &err), err);
+    CHECK(ids && ids->audio_tracks == 3);
+    madrip_free(ids);
     char toc[MADRIP_CTDB_TOC_SIZE];
     CHECK_OK(madrip_ctdb_toc(&log->toc, toc, sizeof(toc), &err), err);
     CHECK(strcmp(toc, "0:13530:242671:-266726:327374") == 0);
@@ -93,9 +95,52 @@ static void test_rip_logs(void)
           err.status == MADRIP_ERR_PARSE);
 }
 
+/* A cue sheet's index points: from the file's start.  The TOC is the
+ * test image's with sub-channel data (test_lib reads it). */
+static void test_cue_indexes(void)
+{
+    madrip_toc toc;
+    memset(&toc, 0, sizeof(toc));
+    toc.first_track = 1;
+    toc.track_count = 3;
+    toc.leadout = 2200;
+    const int32_t starts[] = {0, 450, 1500}, pregaps[] = {0, 300, 1467};
+    for (int i = 0; i < 3; i++) {
+        toc.tracks[i].number = i + 1;
+        toc.tracks[i].start = starts[i];
+        toc.tracks[i].length = (i < 2 ? starts[i + 1] : 2200) - starts[i];
+        toc.tracks[i].audio = true;
+        toc.tracks[i].pregap = pregaps[i];
+    }
+    toc.tracks[1].index_count = 2;
+    toc.tracks[1].index_starts[0] = 900;
+    toc.tracks[1].index_starts[1] = 1200;
+    toc.tracks[2].index_count = 1;
+    toc.tracks[2].index_starts[0] = 2000;
+    madrip_error err;
+    const char *cue = "test-internal-indexes.cue";
+    CHECK_OK(madrip_cue_write_image(cue, &toc, NULL, "disc.wav", 0, NULL, 0,
+                                    NULL, &err),
+             err);
+    FILE *f = fopen(cue, "rb");
+    char text[2048] = "";
+    if (f) {
+        text[fread(text, 1, sizeof(text) - 1, f)] = '\0';
+        fclose(f);
+    }
+    CHECK(strstr(text, "  TRACK 02 AUDIO\r\n") &&
+          strstr(text, "    INDEX 01 00:06:00\r\n"
+                       "    INDEX 02 00:12:00\r\n"
+                       "    INDEX 03 00:16:00\r\n"));
+    CHECK(strstr(text, "    INDEX 01 00:20:00\r\n"
+                       "    INDEX 02 00:26:50\r\n"));
+    remove(cue);
+}
+
 int main(void)
 {
     test_rip_logs();
+    test_cue_indexes();
     if (failures)
         fprintf(stderr, "%d failures\n", failures);
     return failures ? 1 : 0;

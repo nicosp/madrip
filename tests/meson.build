@@ -179,14 +179,15 @@ test_accuraterip = executable('test_accuraterip', 'test_accuraterip.c',
   dependencies: madrip_dep)
 test('accuraterip', test_accuraterip, args: [image[0], image[1]])
 
-# madrip's rip logs: the parser is internal, so its objects.
-test_riplog = executable('test_riplog', 'test_riplog.c',
+# What the library writes and reads of its own, not in its API (rip
+# logs, cue sheets): its objects.
+test_internal = executable('test_internal', 'test_internal.c',
   objects: libmadrip.extract_all_objects(recursive: true),
   include_directories: [madrip_inc, include_directories('../lib/src')],
   c_args: lib_args,
   dependencies: deps,
   override_options: strict_options)
-test('riplog', test_riplog)
+test('internal', test_internal, workdir: meson.current_build_dir())
 
 # Repairing from the CTDB's data: its internals, against CUETools' own
 # test vectors.

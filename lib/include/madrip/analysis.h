@@ -96,7 +96,8 @@ MADRIP_API bool madrip_gain_to_tags(const madrip_gain *gain, bool album,
  */
 typedef struct madrip_checksum madrip_checksum;
 
-/** A track's checksums: madrip_checksum_result(). */
+/** A track's checksums: madrip_checksum_result().  Frozen: a checksum
+ * added later will be a function of madrip_checksum's. */
 typedef struct madrip_checksums {
     uint32_t accuraterip_v1; /**< AccurateRip v1 checksum. */
     uint32_t accuraterip_v2; /**< AccurateRip v2 checksum. */
