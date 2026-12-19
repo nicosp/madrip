@@ -181,11 +181,11 @@ if not mac_curl_found
 endif
 
 subdir('lib')
-# The translations of libmadrip's messages (po/libmadrip), with gettext's
-# tools; lib/meson.build says whether this build has them (nls).
 subdir('app')
-# And libmadrip-app's (po/libmadrip-app).
-if nls
+# The catalogues of libmadrip's, libmadrip-app's and the command line's
+# messages (po/DOMAIN), made wherever gettext's msgfmt is: nls says
+# whether this build reads them too (lib/meson.build).
+if have_msgfmt
   i18n = import('i18n')
   subdir('po/libmadrip')
   subdir('po/libmadrip-app')
@@ -299,6 +299,7 @@ summary({
   'libebur128': libebur128_dep.version(),
   'Network (libcurl)': curl_dep.found(),
   'Messages translated (gettext)': nls,
+  'Catalogues made (msgfmt)': have_msgfmt,
   'Disc notices': disc_notices,
   'CLI': get_option('cli').allowed(),
   'GUI (Qt 6)': gui_enabled,

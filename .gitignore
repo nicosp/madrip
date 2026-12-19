@@ -52,4 +52,9 @@ compile_commands.json
 Thumbs.db
 desktop.ini
 .DS_Store
+# Translations as the build makes them, from po/*/LANG.po and
+# gui/translations/*.ts: never committed.
 po/*/*.pot
+*.mo
+*.gmo
+*.qm
