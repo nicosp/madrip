@@ -2,8 +2,18 @@
  * This file is part of madrip.
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * The interface every encoder implements.  Adding a format means writing
- * one of these and listing it in encode.c; nothing else changes.
+ * The interface every built-in encoder implements.  Adding a format:
+ *   - enc_NAME.c, defining madrip_encoder_NAME, and its MADRIP_INFO_NAME
+ *     below;
+ *   - codecs.c: listed in builtin_encoders (and, if the library it needs
+ *     can be left out, a NAME_missing for when it is); a decoder too, in
+ *     builtin_decoders, if verify and repair are to read it;
+ *   - lib/meson.build: the source, its library and MADRIP_HAVE_NAME;
+ *     components.c, that library's version;
+ *   - its errors' codes, at the end of codes.txt.
+ * The command line, the window and the settings find it by itself:
+ * none of them names a format.  A program adds one of its own without
+ * any of this, through codec.h's madrip_encoder_class.
  */
 
 #ifndef MADRIP_ENCODER_H
