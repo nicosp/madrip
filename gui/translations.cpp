@@ -4,7 +4,8 @@
  *
  * The window's language: madrip's translations are in its resources
  * (:/i18n/madrip_LANG.qm, from translations/madrip_LANG.ts); Qt's own
- * come from where Qt keeps them, where it has them.
+ * come from where Qt keeps them, where it has them.  libmadrip's and
+ * libmadrip-app's messages, gettext's, are put in the same language.
  */
 
 #include "translations.h"
@@ -13,6 +14,10 @@
 #include <QDir>
 #include <QLibraryInfo>
 #include <QTranslator>
+#include <QtGlobal>
+
+#include <clocale>
+#include <string>
 
 #include <madrip-app/madrip-app.h>
 
@@ -53,7 +58,46 @@ QStringList availableLanguages()
     return codes;
 }
 
+static QLocale installQtTranslations(const QString &language);
+
+/* The libraries' messages, which gettext translates, in @locale's
+ * language, as the window's are: LANGUAGE, which gettext reads before the
+ * locale, and English for C, so that the two never differ.  Before the
+ * libraries say anything, or gettext would keep what it had looked up. */
+static void librariesSpeak(const QLocale &locale)
+{
+    qputenv("LANGUAGE", locale.language() == QLocale::C
+                            ? QByteArrayLiteral("en")
+                            : locale.name().toUtf8());
+#ifdef LC_MESSAGES
+    /* gettext does not read LANGUAGE where LC_MESSAGES is C, or C.UTF-8
+     * (glibc's), so a C one is changed for a locale that is installed:
+     * the language's own, else English, which says the same untranslated.
+     * Setting it, even to what it was, also has gettext look its
+     * catalogues up again. */
+    const char *now = std::setlocale(LC_MESSAGES, nullptr);
+    std::string was = now ? now : "C";
+    if (was == "C" || was == "POSIX" || was.rfind("C.", 0) == 0) {
+        const std::string own = locale.name().toStdString();
+        const std::string names[] = {own + ".UTF-8", own + ".utf8",
+                                     "en_US.UTF-8", "en_US.utf8"};
+        for (const std::string &name : names)
+            if (std::setlocale(LC_MESSAGES, name.c_str()))
+                break;
+    } else {
+        std::setlocale(LC_MESSAGES, was.c_str());
+    }
+#endif
+}
+
 QLocale installTranslations(const QString &language)
+{
+    QLocale used = installQtTranslations(language);
+    librariesSpeak(used);
+    return used;
+}
+
+static QLocale installQtTranslations(const QString &language)
 {
     static QTranslator madrip, qt;
     QLocale locale = language.isEmpty() ||

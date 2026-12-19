@@ -1295,6 +1295,8 @@ void TestGui::language()
 #ifdef MADRIP_GUI_TRANSLATIONS
     QCOMPARE(installTranslations(QStringLiteral("el")).language(),
              QLocale::Greek);
+    /* The libraries' messages, gettext's, in the window's language. */
+    QCOMPARE(qgetenv("LANGUAGE"), QByteArray("el_GR"));
     {
         MainWindow w(conf);
         QCOMPARE(w.findChild<QAction *>(QStringLiteral("rip"))->text(),
@@ -1308,7 +1310,9 @@ void TestGui::language()
     }
 #endif
     QCOMPARE(installTranslations(QStringLiteral("xx")).language(), QLocale::C);
+    QCOMPARE(qgetenv("LANGUAGE"), QByteArray("en")); /* as the window: none */
     QCOMPARE(installTranslations(QStringLiteral("en")).language(), QLocale::C);
+    QCOMPARE(qgetenv("LANGUAGE"), QByteArray("en"));
     MainWindow w(conf);
     QCOMPARE(w.findChild<QAction *>(QStringLiteral("rip"))->text(),
              QStringLiteral("Rip"));
