@@ -433,7 +433,7 @@ madrip_status madrip_error_set(madrip_error *err, madrip_status status,
     return madrip_fail(err, status, code, "%s", text);
 }
 
-madrip_status madrip_file_write(madrip_file *file, const void *data,
+madrip_status madrip_file_write(madrip_file *file, const unsigned char *data,
                                 size_t size, madrip_error *err)
 {
     if (!file || (!data && size))
@@ -444,8 +444,8 @@ madrip_status madrip_file_write(madrip_file *file, const void *data,
     return MADRIP_OK;
 }
 
-madrip_status madrip_file_read(madrip_file *file, void *data, size_t size,
-                               size_t *got, madrip_error *err)
+madrip_status madrip_file_read(madrip_file *file, unsigned char *data,
+                               size_t size, size_t *got, madrip_error *err)
 {
     if (!file || !got || (!data && size))
         return madrip_fail_arguments(err, __func__);

@@ -60,7 +60,8 @@ madrip_accuraterip_fetch(madrip_ctx *ctx, const madrip_toc *toc,
  *   in @p err.
  */
 MADRIP_API madrip_accuraterip *
-madrip_accuraterip_parse(const void *data, size_t size, madrip_error *err);
+madrip_accuraterip_parse(const unsigned char *data, size_t size,
+                         madrip_error *err);
 
 /** Free @p db; NULL does nothing. */
 MADRIP_API void madrip_accuraterip_free(madrip_accuraterip *db);

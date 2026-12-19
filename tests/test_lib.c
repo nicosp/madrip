@@ -195,8 +195,8 @@ static madrip_status failing_sink(void *opaque, const int16_t *s, size_t frames,
     return MADRIP_ERR_SINK;
 }
 
-static madrip_status discard_data(void *opaque, const void *data, size_t size,
-                                  madrip_error *err)
+static madrip_status discard_data(void *opaque, const unsigned char *data,
+                                  size_t size, madrip_error *err)
 {
     (void)opaque;
     (void)data;

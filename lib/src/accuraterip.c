@@ -117,8 +117,8 @@ static madrip_status add_dbar(madrip_accuraterip *db, const unsigned char *p,
     return MADRIP_OK;
 }
 
-madrip_accuraterip *madrip_accuraterip_parse(const void *data, size_t size,
-                                             madrip_error *err)
+madrip_accuraterip *madrip_accuraterip_parse(const unsigned char *data,
+                                             size_t size, madrip_error *err)
 {
     if (!data && size) {
         madrip_fail_arguments(err, __func__);

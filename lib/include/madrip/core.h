@@ -780,7 +780,8 @@ typedef struct madrip_data_result {
 } madrip_data_result;
 
 /** Takes @p size bytes of a data track; MADRIP_OK, or an error to stop. */
-typedef madrip_status (*madrip_data_sink)(void *callback_data, const void *data,
+typedef madrip_status (*madrip_data_sink)(void *callback_data,
+                                          const unsigned char *data,
                                           size_t size, madrip_error *err);
 
 /** What madrip_iso_relocate() did; madrip_free() frees it. */

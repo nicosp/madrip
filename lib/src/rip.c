@@ -4341,8 +4341,8 @@ static madrip_status album_file_name(const madrip_rip *r, char **name,
     return st;
 }
 
-static madrip_status write_data(void *opaque, const void *data, size_t size,
-                                madrip_error *err)
+static madrip_status write_data(void *opaque, const unsigned char *data,
+                                size_t size, madrip_error *err)
 {
     return fwrite(data, 1, size, opaque) == size
                ? MADRIP_OK

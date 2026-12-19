@@ -80,13 +80,14 @@ MADRIP_API madrip_status madrip_error_set(madrip_error *err,
 typedef struct madrip_file madrip_file;
 
 /** Write @p size bytes at @p data, all of them, where the file is. */
-MADRIP_API madrip_status madrip_file_write(madrip_file *file, const void *data,
+MADRIP_API madrip_status madrip_file_write(madrip_file *file,
+                                           const unsigned char *data,
                                            size_t size, madrip_error *err);
 /** Read up to @p size bytes into @p data, where the file is: how many in
  * @p got, 0 at its end. */
-MADRIP_API madrip_status madrip_file_read(madrip_file *file, void *data,
-                                          size_t size, size_t *got,
-                                          madrip_error *err);
+MADRIP_API madrip_status madrip_file_read(madrip_file *file,
+                                          unsigned char *data, size_t size,
+                                          size_t *got, madrip_error *err);
 /** Go to @p offset bytes from the file's start: MADRIP_ERR_UNSUPPORTED on
  * standard output. */
 MADRIP_API madrip_status madrip_file_seek(madrip_file *file, int64_t offset,
