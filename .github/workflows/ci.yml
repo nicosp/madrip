@@ -92,6 +92,11 @@ jobs:
             -Dc_args="-I$intl/include" -Dc_link_args="-L$intl/lib" \
             -Dcpp_args="-I$intl/include" -Dcpp_link_args="-L$intl/lib"
           meson compile -C build
+          # libintl linked in, not Homebrew's dylib (lib/meson.build).
+          if otool -L build/cli/madrip build/gui/madrip-gui | grep libintl; then
+            echo "libintl is linked dynamically" >&2
+            exit 1
+          fi
           meson test -C build --print-errorlogs
       # What the tests said, kept when one fails.
       - uses: actions/upload-artifact@v7

@@ -77,7 +77,21 @@ intl_extra = []
 # What i18n.c's objects need, for a test linked with them.
 nls_dep = dependency('', required: false)
 if not get_option('translations').disabled()
-  intl_dep = dependency('intl', required: get_option('translations'))
+  # On macOS statically, as a release's other libraries are: Homebrew has
+  # libintl.a beside its dylib, which the linker would take, and the app
+  # would carry.  It needs the system's libiconv and CoreFoundation, which
+  # nothing names.  Else whichever there is.
+  intl_dep = dependency('', required: false)
+  if host_machine.system() == 'darwin'
+    intl_dep = dependency('intl', static: true, required: false)
+    if intl_dep.found()
+      intl_extra += [cc.find_library('iconv'),
+                     dependency('appleframeworks', modules: ['CoreFoundation'])]
+    endif
+  endif
+  if not intl_dep.found()
+    intl_dep = dependency('intl', required: get_option('translations'))
+  endif
   # A static libintl for MSVC (vcpkg's gettext-libintl) needs libiconv's
   # libraries, which nothing names.
   if intl_dep.found() and cc.get_argument_syntax() == 'msvc'
