@@ -129,7 +129,11 @@ typedef enum madrip_track_result {
  * freed; track_done's track too, after the callback returns.
  */
 typedef struct madrip_rip_track {
-    int number;              /**< on the disc; 0: what is before track 1 */
+    /** On the disc; 0: what is before track 1 (a hidden track, which a
+     * rip keeps if it is not digital silence: madrip_toc_hidden_sectors()),
+     * tagged TRACKNUMBER 0 and, if its tags give no title, TITLE "Hidden
+     * track". */
+    int number;
     /** Each format's file, in the order of the formats: "-" for
      * standard output, and in a test (madrip_rip_options.test), where no
      * file is written and nothing goes to standard output either. */

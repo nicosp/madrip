@@ -196,6 +196,14 @@ madrip_status madrip_read_toc(madrip_drive *drive, madrip_toc *toc,
     return ret;
 }
 
+int32_t madrip_toc_hidden_sectors(const madrip_toc *toc)
+{
+    if (!toc || toc->track_count < 1 || !toc->tracks[0].audio ||
+        toc->tracks[0].start <= 0)
+        return 0;
+    return toc->tracks[0].start;
+}
+
 const madrip_track *madrip_toc_track(const madrip_toc *toc, int number)
 {
     if (!toc || number < toc->first_track ||

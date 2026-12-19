@@ -4,7 +4,8 @@
  *
  * CD-Text: what the disc says about itself, read by libcdio from the
  * drive or from a disc image (a cue sheet's TITLE and PERFORMER lines,
- * cdrdao's CD_TEXT blocks).  No network.  libcdio gives the text in UTF-8.
+ * cdrdao's CD_TEXT blocks), through madrip_cdtext_read(): its first
+ * block.  No network.
  */
 
 #include <stdlib.h>
@@ -18,87 +19,29 @@
 #include <madrip/metadata.h>
 
 static const struct {
-    cdtext_field_t field;
+    madrip_cdtext_field field;
     const char *album_key; /* for track 0, the disc */
     const char *track_key;
 } fields[] = {
-    {CDTEXT_FIELD_TITLE, "ALBUM", "TITLE"},
-    {CDTEXT_FIELD_PERFORMER, "ALBUMARTIST", "ARTIST"},
-    {CDTEXT_FIELD_SONGWRITER, "LYRICIST", "LYRICIST"},
-    {CDTEXT_FIELD_COMPOSER, "COMPOSER", "COMPOSER"},
-    {CDTEXT_FIELD_ARRANGER, "ARRANGER", "ARRANGER"},
-    {CDTEXT_FIELD_MESSAGE, "COMMENT", "COMMENT"},
-    {CDTEXT_FIELD_UPC_EAN, "BARCODE", NULL},
-    {CDTEXT_FIELD_ISRC, NULL, "ISRC"},
+    {MADRIP_CDTEXT_TITLE, "ALBUM", "TITLE"},
+    {MADRIP_CDTEXT_PERFORMER, "ALBUMARTIST", "ARTIST"},
+    /* Songwriters: Picard's "writer", for a song's writers whoever wrote
+     * which, as CD-Text does not say. */
+    {MADRIP_CDTEXT_SONGWRITER, "WRITER", "WRITER"},
+    {MADRIP_CDTEXT_COMPOSER, "COMPOSER", "COMPOSER"},
+    {MADRIP_CDTEXT_ARRANGER, "ARRANGER", "ARRANGER"},
+    {MADRIP_CDTEXT_MESSAGE, "COMMENT", "COMMENT"},
+    {MADRIP_CDTEXT_UPC_EAN, "BARCODE", NULL},
+    {MADRIP_CDTEXT_ISRC, NULL, "ISRC"},
 };
 
-/* libcdio reads a cue sheet's text as ISO-8859-1 and converts it to
- * UTF-8, but most cue sheets now are UTF-8 already (EAC's, XLD's,
- * CUETools'), which comes out encoded twice: "CafÃ©".  If undoing the
- * conversion gives valid UTF-8 with a character beyond ASCII in it, it was
- * UTF-8; a Latin-1 cue sheet's é, alone, is not valid UTF-8.  Returns a
- * new string, or NULL to keep @s. */
-static char *undo_latin1(const char *s)
-{
-    size_t n = strlen(s), out = 0;
-    unsigned char *b = malloc(n + 1);
-    if (!b)
-        return NULL;
-    for (size_t i = 0; i < n; i++) {
-        unsigned char c = (unsigned char)s[i];
-        if (c < 0x80) {
-            b[out++] = c;
-        } else if ((c == 0xC2 || c == 0xC3) && i + 1 < n &&
-                   ((unsigned char)s[i + 1] & 0xC0) == 0x80) {
-            /* U+0080 to U+00FF: one Latin-1 byte. */
-            b[out++] = (unsigned char)((c & 0x03) << 6 |
-                                       ((unsigned char)s[++i] & 0x3F));
-        } else {
-            free(b); /* beyond Latin-1: not libcdio's conversion */
-            return NULL;
-        }
-    }
-    b[out] = '\0';
-
-    /* Valid UTF-8, with at least one sequence? */
-    bool multibyte = false;
-    for (size_t i = 0; i < out;) {
-        unsigned char c = b[i];
-        size_t len = c < 0x80             ? 1
-                     : (c & 0xE0) == 0xC0 ? 2
-                     : (c & 0xF0) == 0xE0 ? 3
-                     : (c & 0xF8) == 0xF0 ? 4
-                                          : 0;
-        if (!len || i + len > out || (len == 2 && c < 0xC2)) {
-            free(b);
-            return NULL;
-        }
-        for (size_t k = 1; k < len; k++) {
-            if ((b[i + k] & 0xC0) != 0x80) {
-                free(b);
-                return NULL;
-            }
-        }
-        multibyte = multibyte || len > 1;
-        i += len;
-    }
-    if (!multibyte) {
-        free(b);
-        return NULL;
-    }
-    return (char *)b;
-}
-
 static bool add(madrip_tags *tags, const char *key, const char *value,
-                bool image, bool *found)
+                bool *found)
 {
     if (!key || !value || !*value)
         return true;
     *found = true;
-    char *fixed = image ? undo_latin1(value) : NULL;
-    bool ok = tags_set(tags, key, fixed ? fixed : value);
-    free(fixed);
-    return ok;
+    return tags_set(tags, key, value);
 }
 
 /* CD-Text's genre as one of MusicBrainz's, or NULL: none, or none of
@@ -165,24 +108,32 @@ static madrip_status cdtext_lookup(void *settings, const madrip_lookup *l,
     if (!l->drive)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "cdtext: needs the drive, not only the TOC");
-    cdtext_t *text = cdio_get_cdtext(l->drive->cdio);
-    if (!text)
-        return MADRIP_OK; /* the disc has none */
+    madrip_error e;
+    madrip_cdtext *text = madrip_cdtext_read(l->drive, &e);
+    if (!text) {
+        if (e.status == MADRIP_ERR_NOT_FOUND)
+            return MADRIP_OK; /* the disc has none */
+        return madrip_set_error(err, e.status, "cdtext: %s", e.message);
+    }
 
     madrip_release *r = madrip_releases_add(out, "cdtext");
-    if (!r)
+    if (!r) {
+        madrip_cdtext_free(text);
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    }
     madrip_release_set_exact(r, true);
 
-    bool found = false, ok = true, image = l->drive->is_image;
+    /* The first block: the one players show. */
+    bool found = false, ok = true;
     madrip_tags *album = madrip_release_album(r);
     for (size_t f = 0; ok && f < sizeof(fields) / sizeof(fields[0]); f++)
         ok = add(album, fields[f].album_key,
-                 cdtext_get_const(text, fields[f].field, 0), image, &found);
+                 madrip_cdtext_get(text, 0, 0, fields[f].field), &found);
     if (ok) {
-        const char *genre = mb_genre(cdtext_get_genre(text));
+        const char *genre =
+            mb_genre((cdtext_genre_t)madrip_cdtext_genre(text, 0, NULL));
         if (genre)
-            ok = add(album, "GENRE", genre, false, &found);
+            ok = add(album, "GENRE", genre, &found);
     }
 
     const char *album_artist = madrip_tags_get(album, "ALBUMARTIST");
@@ -197,16 +148,16 @@ static madrip_status cdtext_lookup(void *settings, const madrip_lookup *l,
             break;
         }
         for (size_t f = 0; ok && f < sizeof(fields) / sizeof(fields[0]); f++)
-            ok =
-                add(tags, fields[f].track_key,
-                    cdtext_get_const(text, fields[f].field, (track_t)t->number),
-                    image, &track_found);
+            ok = add(tags, fields[f].track_key,
+                     madrip_cdtext_get(text, 0, t->number, fields[f].field),
+                     &track_found);
         /* A track without a performer is by the album's. */
         if (ok && track_found && !madrip_tags_get(tags, "ARTIST") &&
             album_artist && *album_artist)
             ok = tags_set(tags, "ARTIST", album_artist);
         found = found || track_found;
     }
+    madrip_cdtext_free(text);
     if (!ok)
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
 

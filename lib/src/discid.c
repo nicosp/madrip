@@ -239,6 +239,10 @@ madrip_status madrip_disc_ids_compute_into(const madrip_toc *toc,
     ids->accuraterip_cddb = cddb;
     ids->accuraterip_session_cddb = cddb_id(toc, first, last, leadout);
 
+    madrip_status st =
+        madrip_ctdb_toc(toc, ids->ctdb_toc, sizeof(ids->ctdb_toc), err);
+    if (st != MADRIP_OK)
+        return st;
     madrip_clear_error(err);
     return MADRIP_OK;
 }

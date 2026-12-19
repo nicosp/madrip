@@ -945,10 +945,10 @@ void TestGui::tagDialog()
         setRow(t, QStringLiteral("GENRE"), QStringLiteral("nonsense"));
         /* Track 1: its songwriter, from the CD-Text, taken out. */
         page->setCurrentIndex(1);
-        QVERIFY2(rows(t).contains(QStringLiteral("LYRICIST=W. Riter")),
+        QVERIFY2(rows(t).contains(QStringLiteral("WRITER=W. Riter")),
                  qPrintable(rows(t).join(QLatin1Char('\n'))));
         setRow(t, QStringLiteral("TITLE"), QStringLiteral("Dialog One"));
-        setRow(t, QStringLiteral("LYRICIST"), QString());
+        setRow(t, QStringLiteral("WRITER"), QString());
         page->setCurrentIndex(2);
         setRow(t, QStringLiteral("comment"), QStringLiteral("hello"));
         /* A genre MusicBrainz would not take: not accepted, and where. */
@@ -978,7 +978,7 @@ void TestGui::tagDialog()
         QVERIFY(rows(t).contains(QStringLiteral("TITLE=Dialog One")));
         QVERIFY(!rows(t)
                      .join(QLatin1Char('\n'))
-                     .contains(QStringLiteral("LYRICIST")));
+                     .contains(QStringLiteral("WRITER")));
         page->setCurrentIndex(2);
         QVERIFY(rows(t).contains(QStringLiteral("COMMENT=hello")));
         d->reject();
@@ -995,7 +995,7 @@ void TestGui::tagDialog()
     QVERIFY(one.contains("LABEL=Test Label") &&
             two.contains("LABEL=Test Label"));
     QVERIFY(one.contains("GENRE=jazz"));
-    QVERIFY(!one.contains("LYRICIST="));
+    QVERIFY(!one.contains("WRITER="));
     QVERIFY(two.contains("COMMENT=hello") && !one.contains("COMMENT=hello"));
 }
 

@@ -127,6 +127,10 @@ static void test_disc_ids(const madrip_toc *image)
     /* 0 + 450 + 1500 + 2200, and 1 * 1 + 450 * 2 + 1500 * 3 + 2200 * 4. */
     CHECK(ids.accuraterip_id1 == 4150);
     CHECK(ids.accuraterip_id2 == 14201);
+    CHECK(strcmp(ids.ctdb_toc, "0:450:1500:2200") == 0);
+    /* No audio before track 1's INDEX 01. */
+    CHECK(madrip_toc_hidden_sectors(image) == 0);
+    CHECK(madrip_toc_hidden_sectors(NULL) == 0);
 
     madrip_toc toc;
     memset(&toc, 0, sizeof(toc));
@@ -156,6 +160,17 @@ static void test_disc_ids(const madrip_toc *image)
     CHECK(ids.accuraterip_session_id1 == 0x00acc7b3u);
     CHECK(ids.accuraterip_session_id2 == 0x15f1b5d6u);
     CHECK(ids.accuraterip_session_cddb == 0xe60d4c37u);
+    /* The data track's start after a '-'. */
+    char last[32];
+    snprintf(last, sizeof(last), ":-%d:%d", invincible[n - 1], toc.leadout);
+    CHECK(strncmp(ids.ctdb_toc, "0:", 2) == 0 &&
+          strcmp(ids.ctdb_toc + strlen(ids.ctdb_toc) - strlen(last), last) ==
+              0);
+    /* Audio before track 1, a hidden track's; none before a data track. */
+    toc.tracks[0].start = 33;
+    CHECK(madrip_toc_hidden_sectors(&toc) == 33);
+    toc.tracks[0].audio = false;
+    CHECK(madrip_toc_hidden_sectors(&toc) == 0);
 
     toc.track_count = 0;
     CHECK(!madrip_disc_ids_compute(&toc, &err) &&
@@ -224,7 +239,7 @@ static void test_cdtext(madrip_drive *drive, const madrip_toc *toc)
         CHECK(is(album, "ALBUMARTIST", "The Testers"));
         CHECK(is(madrip_release_track_tags(r, 1), "TITLE", "First"));
         CHECK(is(madrip_release_track_tags(r, 1), "ARTIST", "A. Singer"));
-        CHECK(is(madrip_release_track_tags(r, 1), "LYRICIST", "W. Riter"));
+        CHECK(is(madrip_release_track_tags(r, 1), "WRITER", "W. Riter"));
         CHECK(is(madrip_release_track_tags(r, 3), "TITLE", "Third"));
         /* No performer of its own: the album's. */
         CHECK(is(madrip_release_track_tags(r, 3), "ARTIST", "The Testers"));
@@ -237,6 +252,31 @@ static void test_cdtext(madrip_drive *drive, const madrip_toc *toc)
     CHECK(!(found = madrip_provider_lookup(p, NULL, toc, &err)) &&
           err.status == MADRIP_ERR_INVALID_ARGUMENT);
     madrip_provider_free(p);
+
+    /* All of it, as the disc has it: a cue sheet's one block. */
+    madrip_cdtext *text = NULL;
+    CHECK_NEW(text, madrip_cdtext_read(drive, &err), err);
+    CHECK(madrip_cdtext_block_count(text) == 1);
+    CHECK(madrip_cdtext_language(text, 0) != NULL &&
+          madrip_cdtext_language(text, 1) == NULL);
+    const char *v = madrip_cdtext_get(text, 0, 0, MADRIP_CDTEXT_TITLE);
+    CHECK(v && strcmp(v, "Noise Caf\xc3\xa9") == 0);
+    v = madrip_cdtext_get(text, 0, 1, MADRIP_CDTEXT_SONGWRITER);
+    CHECK(v && strcmp(v, "W. Riter") == 0);
+    v = madrip_cdtext_get(text, 0, 2, MADRIP_CDTEXT_PERFORMER);
+    CHECK(v && strcmp(v, "The Testers") == 0);
+    CHECK(madrip_cdtext_get(text, 0, 3, MADRIP_CDTEXT_PERFORMER) == NULL);
+    CHECK(madrip_cdtext_get(text, 1, 0, MADRIP_CDTEXT_TITLE) == NULL);
+    CHECK(madrip_cdtext_get(text, 0, 100, MADRIP_CDTEXT_TITLE) == NULL);
+    const char *name = "x";
+    CHECK(madrip_cdtext_genre(text, 0, &name) == 0 && name == NULL);
+    int first = 0, last = 0;
+    madrip_cdtext_tracks(text, &first, &last);
+    CHECK(first == 1 && last == 3);
+    madrip_cdtext_free(text);
+    madrip_cdtext_free(NULL);
+    CHECK(!madrip_cdtext_read(NULL, &err) &&
+          err.status == MADRIP_ERR_INVALID_ARGUMENT);
 }
 
 /* --------------------------------------------------------------------- */

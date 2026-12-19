@@ -508,6 +508,14 @@ MADRIP_API madrip_subchannel madrip_drive_subchannel(const madrip_drive *drive);
 MADRIP_API const madrip_track *madrip_toc_track(const madrip_toc *toc,
                                                 int number);
 
+/**
+ * The sectors of audio before track 1's INDEX 01, past the two seconds
+ * every disc has there: a hidden track (HTOA), or as often silence, which
+ * only reading it tells (a rip reads it, as track 0, and keeps it if it
+ * is not digital silence).  0 if there are none, or track 1 is data.
+ */
+MADRIP_API int32_t madrip_toc_hidden_sectors(const madrip_toc *toc);
+
 /* ------------------------------------------------------------------ */
 /* Reading audio                                                       */
 /* ------------------------------------------------------------------ */

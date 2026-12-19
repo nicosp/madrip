@@ -38,6 +38,9 @@ extern "C" {
 
 /** A disc's identifiers, from madrip_disc_ids_compute().  libmadrip
  * makes it, and later versions add fields only at its end. */
+/** Room for madrip_disc_ids.ctdb_toc, its NUL included. */
+#define MADRIP_CTDB_TOC_SIZE 1024
+
 typedef struct madrip_disc_ids {
     /** The library's sizeof: a field newer than the libmadrip running is
      * there only if MADRIP_HAS_FIELD() says so. */
@@ -63,6 +66,11 @@ typedef struct madrip_disc_ids {
     uint32_t accuraterip_session_cddb; /**< the CDDB ID, of the audio tracks */
     /** The audio tracks counted, as MusicBrainz and AccurateRip do. */
     int audio_tracks;
+    /** The TOC as the CTDB is asked for it: each track's start in
+     * sectors, a data track's after a '-', then the lead-out, separated
+     * by ':' ("0:450:1500:-2200:2550").  The CTDB has no ID of the disc
+     * but this. */
+    char ctdb_toc[MADRIP_CTDB_TOC_SIZE];
 } madrip_disc_ids;
 
 /**
@@ -233,6 +241,69 @@ MADRIP_API madrip_status
 madrip_cover_art_fetch(madrip_ctx *ctx, const madrip_release *release, int size,
                        const madrip_fetch_options *options,
                        unsigned char **data, size_t *length, madrip_error *err);
+
+/* ------------------------------------------------------------------ */
+/* CD-Text                                                             */
+/* ------------------------------------------------------------------ */
+
+/** A disc's CD-Text, as it holds it: madrip_cdtext_read().  The
+ * "cdtext" provider gives the first block as tags, as Picard names them;
+ * this is all of it. */
+typedef struct madrip_cdtext madrip_cdtext;
+
+/** CD-Text's fields, for the disc (track 0) or a track. */
+typedef enum madrip_cdtext_field {
+    MADRIP_CDTEXT_TITLE = 0,  /**< the album's title, or the track's */
+    MADRIP_CDTEXT_PERFORMER,  /**< the performers */
+    MADRIP_CDTEXT_SONGWRITER, /**< the songwriters (Picard's WRITER) */
+    MADRIP_CDTEXT_COMPOSER,   /**< the composers */
+    MADRIP_CDTEXT_MESSAGE,    /**< a message from the label or artist */
+    MADRIP_CDTEXT_ARRANGER,   /**< the arrangers */
+    MADRIP_CDTEXT_ISRC,       /**< a track's ISRC */
+    MADRIP_CDTEXT_UPC_EAN,    /**< the disc's barcode */
+    /** The disc's genre, as text: madrip_cdtext_genre() has its code. */
+    MADRIP_CDTEXT_GENRE,
+    MADRIP_CDTEXT_DISC_ID,    /**< the label's own disc identifier */
+} madrip_cdtext_field;
+
+/**
+ * The CD-Text of the disc in @p drive, or of a disc image (a cue sheet's
+ * TITLE, PERFORMER and SONGWRITER lines, a cdrdao image's CD_TEXT
+ * blocks): every language block, each in UTF-8.  A disc image's cue
+ * sheet in UTF-8, which libcdio takes for ISO-8859-1, is read as UTF-8.
+ * MADRIP_ERR_NOT_FOUND when the disc has none.
+ * @return it, which madrip_cdtext_free() frees, or NULL: why in @p err.
+ */
+MADRIP_API madrip_cdtext *madrip_cdtext_read(madrip_drive *drive,
+                                             madrip_error *err);
+/** Free @p text; NULL does nothing. */
+MADRIP_API void madrip_cdtext_free(madrip_cdtext *text);
+
+/** Its language blocks: 1 to 8, the first the one players show. */
+MADRIP_API size_t madrip_cdtext_block_count(const madrip_cdtext *text);
+/** Block @p block's language, in English: "English", "Japanese";
+ * "Unknown" where the disc does not say.  NULL past the last block. */
+MADRIP_API const char *madrip_cdtext_language(const madrip_cdtext *text,
+                                              size_t block);
+/** The first and last tracks it has text for, in any block, in *@p first
+ * and *@p last; 0 and 0 if it has text for the disc only. */
+MADRIP_API void madrip_cdtext_tracks(const madrip_cdtext *text, int *first,
+                                     int *last);
+/**
+ * Block @p block's @p field, for the disc (@p track 0) or track @p track:
+ * UTF-8, the text's own, until madrip_cdtext_free(); NULL if it has none.
+ */
+MADRIP_API const char *madrip_cdtext_get(const madrip_cdtext *text,
+                                         size_t block, int track,
+                                         madrip_cdtext_field field);
+/**
+ * Block @p block's genre code, as CD-Text numbers them (2 adult
+ * contemporary, 3 alternative rock, ... 28 world music; 0 none), and in
+ * *@p name, unless @p name is NULL, its name in English ("Alternative
+ * Rock"), or NULL for none.
+ */
+MADRIP_API int madrip_cdtext_genre(const madrip_cdtext *text, size_t block,
+                                   const char **name);
 
 #ifdef __cplusplus
 }

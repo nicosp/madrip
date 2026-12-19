@@ -54,6 +54,7 @@ static const struct {
     {"RELEASESTATUS", NULL, "MusicBrainz Album Status"},
     {"RELEASETYPE", NULL, "MusicBrainz Album Type"},
     {"ORIGINALYEAR", NULL, "originalyear"},
+    {"WRITER", NULL, "Writer"},
 };
 
 #define MUSICBRAINZ_OWNER "http://musicbrainz.org"

@@ -44,6 +44,7 @@ sources = files(
   'src/mp4tags.c', # ALAC's tags
   'src/picture.c',
   'src/pregap.c',
+  'src/cdtext.c',
   'src/prov_cdtext.c',
   'src/prov_ctdb.c',
   'src/prov_musicbrainz.c',
