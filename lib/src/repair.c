@@ -52,6 +52,7 @@ void madrip_repair_options_init_sized(madrip_repair_options *o, size_t size)
 struct report {
     madrip_repair_report pub; /* first: a report is its storage */
     madrip_repair_track tracks[MADRIP_MAX_TRACKS];
+    madrip_toc toc; /* what pub.toc points to */
 };
 #define OWN(r) ((struct report *)(r))
 
@@ -806,7 +807,8 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
     if ((st = ripfiles_load(o->cue, o->log, o->find_log, &rf, err)) !=
         MADRIP_OK)
         goto done;
-    r->toc = rf.toc;
+    OWN(r)->toc = rf.toc;
+    r->toc = &OWN(r)->toc;
     r->toc_from_log = rf.toc_from_log;
     r->log_foreign = rf.foreign_log;
     if (rf.log_path && !(r->log_path = madrip_strdup(rf.log_path))) {

@@ -1128,6 +1128,8 @@ madrip_status ripfiles_load(const char *cue, const char *log_path,
     } else {
         toc_from_cue(c, &rf->toc);
     }
+    rf->toc.size = sizeof(rf->toc);
+    madrip_toc_guess_sessions(&rf->toc);
     rf->log = parsed;
     rf->cue_text = text; /* the cue sheet's, kept as long as it is */
     madrip_clear_error(err);

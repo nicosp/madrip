@@ -869,6 +869,7 @@ static madrip_status rip_open_in(madrip_rip *r, madrip_error *err)
             say(r, MADRIP_LOG_WARNING, "this drive's own max-read: %s",
                 e.message);
     }
+    madrip_toc_init(&r->toc);
     st = madrip_read_toc(r->drive, &r->toc, err);
     if (st != MADRIP_OK) {
         madrip_drive_close(r->drive);
@@ -4439,13 +4440,8 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
     d->pub.is_data = true;
     d->pub.kept_as = d->pub.extracted || !to_dir ? mode : MADRIP_DATA_ISO;
     d->pub.hfs = hfs;
-    /* A later session's (an Enhanced CD's) is no cue sheet's: libcdio
-     * says where the last begins, where it can. */
-    lsn_t last_session = 0;
-    d->pub.first_session =
-        cdio_get_last_session(r->drive->cdio, &last_session) !=
-            DRIVER_OP_SUCCESS ||
-        last_session <= 0 || track->start < last_session;
+    /* A later session's (an Enhanced CD's) is no cue sheet's. */
+    d->pub.first_session = track->session <= 1;
     d->pub.path_count = 1;
     d->stats.sectors = d->data.sectors;
     d->stats.read_errors = d->data.read_errors;

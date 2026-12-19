@@ -53,6 +53,7 @@ struct report {
     madrip_verify_data_track data[MADRIP_MAX_TRACKS];
     madrip_accuraterip_result ar[MADRIP_MAX_TRACKS];
     madrip_ctdb_result ctdb[MADRIP_MAX_TRACKS];
+    madrip_toc toc; /* what pub.toc points to */
 };
 
 #define OWN(r) ((struct report *)(r))
@@ -265,7 +266,7 @@ static madrip_status ask_databases(madrip_ctx *ctx,
             fo.server = o->accuraterip_server;
             fo.cancel = o->cancel;
             fo.cancel_data = o->cancel_data;
-            *ar = madrip_accuraterip_fetch(ctx, &r->toc, &fo, &e);
+            *ar = madrip_accuraterip_fetch(ctx, &OWN(r)->toc, &fo, &e);
             st = *ar ? MADRIP_OK : e.status;
             if (st == MADRIP_ERR_CANCELLED)
                 return madrip_set_error(err, st, "%s", e.message);
@@ -282,7 +283,7 @@ static madrip_status ask_databases(madrip_ctx *ctx,
             fo.server = o->ctdb_server;
             fo.cancel = o->cancel;
             fo.cancel_data = o->cancel_data;
-            *ctdb = madrip_ctdb_fetch(ctx, &r->toc, &fo, &e);
+            *ctdb = madrip_ctdb_fetch(ctx, &OWN(r)->toc, &fo, &e);
             st = *ctdb ? MADRIP_OK : e.status;
             if (st == MADRIP_ERR_CANCELLED)
                 return madrip_set_error(err, st, "%s", e.message);
@@ -458,7 +459,8 @@ madrip_verify_report *madrip_verify_files(madrip_ctx *ctx,
         goto done;
     c = rf.cue;
     log = rf.log;
-    r->toc = rf.toc;
+    OWN(r)->toc = rf.toc;
+    r->toc = &OWN(r)->toc;
     r->toc_from_log = rf.toc_from_log;
     r->log_foreign = rf.foreign_log;
     if (rf.log_path && !(r->log_path = madrip_strdup(rf.log_path))) {
@@ -469,11 +471,11 @@ madrip_verify_report *madrip_verify_files(madrip_ctx *ctx,
     /* The tracks to check: the cue sheet's audio ones, as long as the TOC
      * says; in the files, all of them. */
     int first_audio = 0, last_audio = 0;
-    for (int i = 0; i < r->toc.track_count; i++)
-        if (r->toc.tracks[i].audio) {
+    for (int i = 0; i < OWN(r)->toc.track_count; i++)
+        if (OWN(r)->toc.tracks[i].audio) {
             if (!first_audio)
-                first_audio = r->toc.tracks[i].number;
-            last_audio = r->toc.tracks[i].number;
+                first_audio = OWN(r)->toc.tracks[i].number;
+            last_audio = OWN(r)->toc.tracks[i].number;
         }
     int count = 0;
     for (int i = 0; i < c->track_count; i++) {
@@ -481,7 +483,8 @@ madrip_verify_report *madrip_verify_files(madrip_ctx *ctx,
         if (!t->audio)
             continue;
         int nth;
-        const madrip_track *k = ripfiles_audio_track(&r->toc, t->number, &nth);
+        const madrip_track *k =
+            ripfiles_audio_track(&OWN(r)->toc, t->number, &nth);
         if (!k)
             continue;
         int32_t at = c->files[t->file1].base + t->index1;
@@ -512,7 +515,7 @@ madrip_verify_report *madrip_verify_files(madrip_ctx *ctx,
         madrip_checksum_init(&s->sum, frames, t->number == first_audio,
                              t->number == last_audio);
         uint64_t skip_start, skip_end;
-        madrip_ctdb_track_window(&r->toc, nth, &skip_start, &skip_end);
+        madrip_ctdb_track_window(&OWN(r)->toc, nth, &skip_start, &skip_end);
         madrip_checksum_set_ctdb(&s->sum, skip_start, skip_end);
         s->nth = nth;
         if (shift_capture_init(&s->cap, frames, t->number == first_audio,
@@ -555,7 +558,7 @@ madrip_verify_report *madrip_verify_files(madrip_ctx *ctx,
             goto done;
     }
     for (int i = 0; i < count; i++)
-        judge(o, &r->toc, ar, ctdb, r, &spans[i]);
+        judge(o, &OWN(r)->toc, ar, ctdb, r, &spans[i]);
     if ((st = check_data(&rf, r, err)) != MADRIP_OK)
         goto done;
     report = r;

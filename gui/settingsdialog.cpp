@@ -379,6 +379,7 @@ static SettingsDialog::FoundOffset findDriveOffset(madrip_ctx *ctx,
                              &submissions, nullptr);
     madrip_toc toc;
     QString disc;
+    madrip_toc_init(&toc);
     if (madrip_read_toc(drive, &toc, &err) != MADRIP_OK) {
         disc = QCoreApplication::translate("SettingsDialog",
                                            "no disc to read");

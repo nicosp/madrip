@@ -99,6 +99,10 @@ madrip_status madrip_read_track_part(madrip_drive *drive, const madrip_toc *toc,
                                      const madrip_read_options *options,
                                      madrip_read_stats *stats,
                                      madrip_error *err);
+/* Each track's session, and the TOC's count, guessed where nothing says
+ * (toc.c). */
+void madrip_toc_guess_sessions(madrip_toc *toc);
+
 /* madrip_read_audio() and madrip_read_track(), counting into @stats
  * (NULL: not counted) as they read, which the rip session shows as it
  * goes. */

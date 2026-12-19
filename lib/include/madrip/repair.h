@@ -111,7 +111,7 @@ typedef struct madrip_repair_report {
     size_t size;
     madrip_repair_outcome outcome; /**< what came of it */
     char why[256];             /**< for the outcomes but the first two */
-    madrip_toc toc;            /**< the disc's, as read */
+    const madrip_toc *toc;     /**< the disc's, as read: the report's */
     bool toc_from_log;         /**< else from the cue sheet */
     char *log_path;            /**< the log read, or NULL */
     size_t entries;            /**< the CTDB's for the disc's own TOC */

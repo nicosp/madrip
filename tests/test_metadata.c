@@ -723,6 +723,7 @@ int main(int argc, char **argv)
     CHECK_NEW(drive, madrip_drive_open(ctx, argv[1], &err), err);
     if (!drive)
         return 1;
+    madrip_toc_init(&toc);
     CHECK_OK(madrip_read_toc(drive, &toc, &err), err);
 
     test_disc_ids(&toc);
@@ -745,6 +746,7 @@ int main(int argc, char **argv)
     CHECK_NEW(latin1, madrip_drive_open(ctx, argv[2], &err), err);
     if (latin1) {
         madrip_toc toc1;
+        madrip_toc_init(&toc1);
         CHECK_OK(madrip_read_toc(latin1, &toc1, &err), err);
         test_cdtext(latin1, &toc1);
         madrip_drive_close(latin1);

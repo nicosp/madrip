@@ -908,14 +908,18 @@ def check_data_tracks(madrip, cue, work):
             checked = image.DATA - (image.RUN_OUT if mode == 2 else 0)
             assert f'EDC:          {checked} sectors, each as its EDC ' \
                    f'says' in log, log
-            # Raw, it is in the cue sheet: a BINARY file of MODE1/2352 or
-            # MODE2/2352, the audio after it with its pregap a PREGAP.
+            # Raw, a mixed-mode disc's is in the cue sheet: a BINARY file
+            # of MODE1/2352, the audio after it with its pregap a PREGAP.
+            # An Enhanced CD's is in its second session, which no cue
+            # sheet has.
             sheet = read_file(out, f'Unknown Artist - {ua}.cue')
             data_file = (f'FILE "Unknown Artist - {ua} - Track '
                          f'{number:02d}.bin" BINARY\r\n  TRACK '
                          f'{number:02d} MODE{mode}/2352\r\n    INDEX 01 '
                          f'00:00:00\r\n').encode()
-            assert (data_file in sheet) == (kind == 'raw'), sheet
+            assert (data_file in sheet) == \
+                (kind == 'raw' and name == 'mixed'), sheet
+            assert b'MODE2' not in sheet, sheet
             if name == 'mixed':
                 after = (b'FILE "02.pcm" BINARY\r\n  TRACK 02 AUDIO\r\n'
                          b'    PREGAP 00:02:00\r\n    INDEX 01 00:00:00')
@@ -1456,6 +1460,11 @@ def main():
     assert 'MCN: 0724384960650' in toc, toc
     assert 'GBAYE2600001' in toc, toc
     assert '2200' in toc, toc
+    assert 'Sessions' not in toc, toc
+    # An Enhanced CD's second session.
+    toc = run(madrip, 'toc', '-d',
+              os.path.join(os.path.dirname(cue), 'enhanced.cue')).stdout
+    assert b'Sessions: 2, the last from track 4\n' in toc, toc
 
     # --version: madrip's, then its libraries'.
     version = run(madrip, '--version').stdout.decode().splitlines()

@@ -48,13 +48,69 @@ static void copy_code(const madrip_drive *drive, const char *what, int track,
     cdio_free(src);
 }
 
+/* The first version's fields, 0.1's: all of them. */
+#define TOC_FIRST MADRIP_FIELD_END(madrip_toc, tracks)
+
+void madrip_toc_init_sized(madrip_toc *toc, size_t size)
+{
+    if (!toc || size < sizeof(toc->size))
+        return;
+    memset(toc, 0, size);
+    toc->size = size;
+}
+
+/* Sessions where nothing says: data tracks after the last audio track
+ * are an Enhanced CD's second session (the TOC of a disc image, or one
+ * from a log or cue sheet); everything else the first. */
+void madrip_toc_guess_sessions(madrip_toc *toc)
+{
+    int last_audio = -1;
+    for (int i = 0; i < toc->track_count; i++)
+        if (toc->tracks[i].audio)
+            last_audio = i;
+    toc->session_count = 1;
+    for (int i = 0; i < toc->track_count; i++) {
+        madrip_track *t = &toc->tracks[i];
+        t->session = last_audio >= 0 && i > last_audio && !t->audio ? 2 : 1;
+        if (t->session == 2)
+            toc->session_count = 2;
+    }
+}
+
+/* Each track's session: the drive's, where libcdio can say where the
+ * last begins (two at most, as a CD player's discs have); else guessed. */
+static void set_sessions(madrip_drive *drive, madrip_toc *toc)
+{
+    lsn_t last = 0;
+    if (cdio_get_last_session(drive->cdio, &last) != DRIVER_OP_SUCCESS ||
+        last <= 0) {
+        madrip_toc_guess_sessions(toc);
+        return;
+    }
+    toc->session_count = 1;
+    for (int i = 0; i < toc->track_count; i++) {
+        madrip_track *t = &toc->tracks[i];
+        t->session = t->start >= last ? 2 : 1;
+        if (t->session == 2)
+            toc->session_count = 2;
+    }
+}
+
 static madrip_status read_toc_in(madrip_drive *drive, madrip_toc *toc,
                                  madrip_error *err)
 {
     if (!drive || !toc)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no drive or no place for the TOC");
-    memset(toc, 0, sizeof(*toc));
+    size_t size = toc->size;
+    if (size < TOC_FIRST)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "a TOC that madrip_toc_init() did not make "
+                                "ready, or of a size madrip does not know");
+    /* Every field is the first version's: what a newer caller has past
+     * them is left empty. */
+    memset(toc, 0, size);
+    toc->size = size;
 
     track_t first = cdio_get_first_track_num(drive->cdio);
     track_t count = cdio_get_num_tracks(drive->cdio);
@@ -124,6 +180,7 @@ static madrip_status read_toc_in(madrip_drive *drive, madrip_toc *toc,
         track->length = end - track->start;
     }
 
+    set_sessions(drive, toc);
     copy_code(drive, "MCN", 0, toc->mcn, 13, false, cdio_get_mcn(drive->cdio));
 
     madrip_clear_error(err);

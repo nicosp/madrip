@@ -182,7 +182,7 @@ typedef struct madrip_verify_report {
     /** The library's sizeof: a field newer than the libmadrip running is
      * there only if MADRIP_HAS_FIELD() says so. */
     size_t size;
-    madrip_toc toc;      /**< the disc's, as read */
+    const madrip_toc *toc; /**< the disc's, as read: the report's */
     bool toc_from_log;   /**< else from the cue sheet */
     char *log_path;      /**< the log read, or NULL */
     madrip_db_state accuraterip; /**< how AccurateRip answered */

@@ -112,6 +112,7 @@ static madrip_status compare_sink(void *opaque, const int16_t *samples,
 static void check_toc(madrip_drive *drive, madrip_toc *toc)
 {
     madrip_error err;
+    madrip_toc_init(toc);
     CHECK_OK(madrip_read_toc(drive, toc, &err), err);
     CHECK(toc->first_track == 1);
     CHECK(toc->track_count == 3);
@@ -712,6 +713,7 @@ static void check_data_track(const char *path)
     CHECK_NEW(drive, madrip_drive_open(ctx, path, &err), err);
     if (!drive)
         return;
+    madrip_toc_init(&toc);
     CHECK_OK(madrip_read_toc(drive, &toc, &err), err);
     const madrip_track *t = madrip_toc_track(&toc, 1);
     CHECK(t && !t->audio);
@@ -774,9 +776,22 @@ static void check_not_audio(const char *mixed, const char *enhanced)
     CHECK_NEW(drive, madrip_drive_open(ctx, mixed, &err), err);
     if (!drive)
         return;
+    madrip_toc_init(&toc);
     CHECK_OK(madrip_read_toc(drive, &toc, &err), err);
     int32_t audio = toc.tracks[1].start;
     CHECK(!toc.tracks[0].audio && toc.tracks[1].audio && audio > 100);
+    /* Mixed mode: one session, the data track first. */
+    CHECK(toc.size == sizeof(toc) && toc.session_count == 1);
+    for (int i = 0; i < toc.track_count; i++)
+        CHECK(toc.tracks[i].session == 1);
+    /* A TOC not made ready is refused, and left as it was. */
+    static madrip_toc unready;
+    unready.track_count = 7;
+    CHECK(madrip_read_toc(drive, &unready, &err) ==
+              MADRIP_ERR_INVALID_ARGUMENT &&
+          strstr(err.message, "madrip_toc_init()") && unready.track_count == 7);
+    madrip_toc_init(&unready);
+    CHECK(unready.size == sizeof(unready) && unready.track_count == 0);
     CHECK(madrip_read_audio(drive, 0, 10, &o, NULL, &err) ==
               MADRIP_ERR_NOT_AUDIO &&
           strstr(err.message, "sector 0 is track 1's") != NULL);
@@ -800,8 +815,12 @@ static void check_not_audio(const char *mixed, const char *enhanced)
     CHECK_NEW(drive, madrip_drive_open(ctx, enhanced, &err), err);
     if (!drive)
         return;
+    madrip_toc_init(&toc);
     CHECK_OK(madrip_read_toc(drive, &toc, &err), err);
     CHECK(toc.track_count == 4 && !toc.tracks[3].audio);
+    /* An Enhanced CD: its data track in the second session. */
+    CHECK(toc.session_count == 2 && toc.tracks[0].session == 1 &&
+          toc.tracks[2].session == 1 && toc.tracks[3].session == 2);
     int32_t data = toc.tracks[3].start;
     o.offset = 0;
     CHECK(madrip_read_audio(drive, data, 100, &o, NULL, &err) ==
@@ -827,6 +846,7 @@ static void check_subchannel(const char *path)
     CHECK_NEW(drive, madrip_drive_open(ctx, path, &err), err);
     if (!drive)
         return;
+    madrip_toc_init(&toc);
     CHECK_OK(madrip_read_toc(drive, &toc, &err), err);
     CHECK(toc.track_count == 3 && toc.leadout == 2200);
     CHECK(toc.tracks[1].start == 450 && toc.tracks[2].start == 1500);

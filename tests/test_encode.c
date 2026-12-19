@@ -1098,6 +1098,7 @@ int main(int argc, char **argv)
     CHECK_NEW(drive, madrip_drive_open(ctx, argv[1], &err), err);
     if (!drive)
         return 1;
+    madrip_toc_init(&toc);
     CHECK_OK(madrip_read_toc(drive, &toc, &err), err);
 
     test_tags();

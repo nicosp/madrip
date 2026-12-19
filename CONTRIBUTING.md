@@ -191,8 +191,17 @@ The tests follow a few rules, and new tests must too:
     holds one, which would move the fields after it; nor an array of
     them: a list of what can grow is behind a `_count` and an `_at()`
     (`madrip_rip_track_at()`, `madrip_verify_track_at()`);
+  - the TOC, `madrip_toc`, is the caller's (a 43 KB value, often on the
+    stack, that the caller may make by hand), and has a size its
+    `madrip_toc_init()` sets: `madrip_read_toc()` writes no further than
+    it, and a function given a TOC reads a field newer than the first
+    version's only if `MADRIP_HAS_FIELD()` says it is there (a TOC made
+    by hand, its size 0, is the first version's). New fields go after
+    `tracks[]`; `madrip_track`, in an array there, cannot grow, so what
+    is new of a track is an array of its own after it. A struct that
+    holds a TOC holds a pointer to it (`madrip_verify_report.toc`);
   - the rest are frozen: what they hold is fixed by what they describe
-    (`madrip_toc`, `madrip_track`, `madrip_drive_info`, `madrip_error`,
+    (`madrip_track`, `madrip_drive_info`, `madrip_error`,
     `madrip_picture` (an image file: how it is embedded is
     `madrip_output_set_picture()`'s), `madrip_checksums` (a checksum
     more is a function of `madrip_checksum`'s) and the like). Something

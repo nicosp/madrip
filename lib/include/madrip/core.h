@@ -367,6 +367,9 @@ MADRIP_API bool madrip_drive_info_name(const madrip_drive_info *info,
 /** A track, as the table of contents gives it. */
 typedef struct madrip_track {
     int number; /**< 1 to 99. */
+    /** The session it is in, from 1: 2 for an Enhanced CD's data track.
+     * 0 in a TOC made by hand is taken as 1. */
+    int session;
     int32_t start; /**< LSN of index 1. */
     int32_t length; /**< Sectors, to the next track or the lead-out. */
     bool audio; /**< False for a data track. */
@@ -392,18 +395,48 @@ typedef struct madrip_track {
     int32_t index_starts[MADRIP_MAX_INDEXES]; /**< INDEX 02 on */
 } madrip_track;
 
-/** A disc's table of contents. */
+/**
+ * A disc's table of contents: madrip_toc_init(), then madrip_read_toc().
+ * About 43 KB, mostly the tracks' index points: a thread with a small
+ * stack keeps it elsewhere.
+ *
+ * It may grow in later versions, which is why it has its size: what is
+ * added goes after tracks[] (a track's new information as an array of
+ * its own there), as madrip_track cannot grow.  A function given a TOC
+ * reads what is newer than the first version only if MADRIP_HAS_FIELD()
+ * says the TOC has it, so a TOC made by hand, its size 0, works as the
+ * first version's.
+ */
 typedef struct madrip_toc {
+    /** Its size as the caller's header has it, which madrip_toc_init()
+     * sets. */
+    size_t size;
     int first_track; /**< Number of the first track, usually 1. */
     int track_count; /**< Tracks in tracks[], audio and data. */
+    /** Sessions: 1, or 2 for an Enhanced CD (CD-Extra), its data track in
+     * the second.  0 in a TOC made by hand is taken as 1. */
+    int session_count;
     int32_t leadout; /**< LSN of the lead-out: the end of the disc. */
     char mcn[14]; /**< Media Catalog Number (the UPC/EAN), or "". */
     madrip_track tracks[MADRIP_MAX_TRACKS]; /**< tracks[0] is first_track. */
 } madrip_toc;
 
 /**
- * Read the table of contents, with the MCN and the tracks' ISRCs where the
- * disc has them.
+ * Empty the first @p size bytes of @p toc, and set its size to @p size:
+ * what madrip_toc_init() calls, with the size the caller's header gives.
+ * A size smaller than the first version's is refused by
+ * madrip_read_toc().
+ */
+MADRIP_API void madrip_toc_init_sized(madrip_toc *toc, size_t size);
+/** Make @p toc ready for madrip_read_toc(). */
+#define madrip_toc_init(toc) madrip_toc_init_sized((toc), sizeof *(toc))
+
+/**
+ * Read the table of contents into @p toc, which madrip_toc_init() made
+ * ready, with the MCN and the tracks' ISRCs where the disc has them.
+ * Each track's session is the drive's, or for a disc image, which does
+ * not say, 2 for data tracks after the last audio track (an Enhanced
+ * CD's), else 1.
  *
  * An audio track followed by the data session of an Enhanced CD (CD-Extra)
  * ends 11400 sectors before the data track starts: that gap is the first

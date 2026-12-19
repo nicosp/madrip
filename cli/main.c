@@ -475,6 +475,7 @@ static int cmd_toc(const struct options *o)
 
     madrip_error err;
     madrip_toc toc;
+    madrip_toc_init(&toc);
     if (madrip_read_toc(drive, &toc, &err) != MADRIP_OK) {
         fprintf(stderr, "madrip: %s\n", err.message);
         madrip_drive_close(drive);
@@ -496,6 +497,12 @@ static int cmd_toc(const struct options *o)
     printf("\n");
     if (toc.mcn[0])
         printf("MCN: %s\n", toc.mcn);
+    for (int i = 0; i < toc.track_count && toc.session_count > 1; i++)
+        if (toc.tracks[i].session == toc.session_count) {
+            printf("Sessions: %d, the last from track %d\n",
+                   toc.session_count, toc.tracks[i].number);
+            break;
+        }
     madrip_subchannel sub = madrip_drive_subchannel(drive);
     if (!madrip_drive_is_image(drive))
         printf("Q sub-channel: %s\n", sub == MADRIP_SUBCHANNEL_RAW ? "raw P-W"
@@ -759,6 +766,7 @@ static int cmd_offset(struct options *o)
     }
 
     madrip_accuraterip *db = NULL;
+    madrip_toc_init(&toc);
     if (madrip_read_toc(drive, &toc, &err) != MADRIP_OK) {
         printf("No disc to find the offset from: %s\n", err.message);
     } else if (!(db = madrip_accuraterip_fetch(o->ctx, &toc, &fo, &err))) {
@@ -1858,6 +1866,7 @@ static int cmd_watch(struct options *o)
                 continue;
             madrip_drive *drive = madrip_drive_open(o->ctx, *d, NULL);
             madrip_toc toc;
+            madrip_toc_init(&toc);
             bool disc =
                 drive && madrip_read_toc(drive, &toc, NULL) == MADRIP_OK;
             madrip_drive_close(drive);
