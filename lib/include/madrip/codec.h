@@ -52,6 +52,7 @@ extern "C" {
 
 /* Its format checked as printf's (MinGW's GCC: as C99's, not
  * Microsoft's). */
+/** @cond */
 #if defined(__MINGW32__) && !defined(__clang__)
 #define MADRIP_CODEC_PRINTF_ __attribute__((format(gnu_printf, 4, 5)))
 #elif defined(__GNUC__)
@@ -59,6 +60,7 @@ extern "C" {
 #else
 #define MADRIP_CODEC_PRINTF_
 #endif
+/** @endcond */
 
 /**
  * Record an error in @p err (which may be NULL) for libmadrip, from an

@@ -235,7 +235,7 @@ test_ctdbfix = executable('test_ctdbfix', 'test_ctdbfix.c',
                                      'src/compat.c', 'src/status.c', 'src/i18n.c'),
   include_directories: [madrip_inc, include_directories('../lib/src')],
   c_args: ['-DMADRIP_BUILDING'] + static_args,
-  dependencies: dependency('threads'),
+  dependencies: [dependency('threads'), nls_dep],
   override_options: strict_options)
 test('ctdbfix', test_ctdbfix, timeout: 120)
 

@@ -69,6 +69,8 @@ lib_args = ['-DMADRIP_BUILDING'] + static_args
 # Messages in the process's language: gettext's libintl (libc's on Linux),
 # and msgfmt for the translations (po/libmadrip).  Without them, English.
 nls = false
+# What i18n.c's objects need, for a test linked with them.
+nls_dep = dependency('', required: false)
 if not get_option('translations').disabled()
   intl_dep = dependency('intl', required: get_option('translations'))
   msgfmt = find_program('msgfmt', required: get_option('translations'))
@@ -76,6 +78,7 @@ if not get_option('translations').disabled()
 endif
 localedir = get_option('prefix') / get_option('localedir')
 if nls
+  nls_dep = intl_dep
   deps += intl_dep
   lib_args += ['-DMADRIP_NLS', '-DMADRIP_LOCALEDIR="' + localedir + '"']
 endif
