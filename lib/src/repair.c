@@ -53,6 +53,7 @@ struct report {
     madrip_repair_report pub; /* first: a report is its storage */
     madrip_repair_track tracks[MADRIP_MAX_TRACKS];
     madrip_toc toc; /* what pub.toc points to */
+    char **written; /* what pub.written points to */
 };
 #define OWN(r) ((struct report *)(r))
 
@@ -68,10 +69,10 @@ void madrip_repair_report_free(madrip_repair_report *r)
 {
     if (!r)
         return;
-    free(r->log_path);
+    madrip_free_const(r->log_path);
     for (size_t i = 0; i < r->written_count; i++)
-        free(r->written[i]);
-    free(r->written);
+        free(OWN(r)->written[i]);
+    free(OWN(r)->written);
     free(r);
 }
 
@@ -632,10 +633,12 @@ static int by_confidence(const void *a, const void *b)
 
 static bool add_written(madrip_repair_report *r, const char *path)
 {
-    char **grown = realloc(r->written, (r->written_count + 1) * sizeof(*grown));
+    char **grown =
+        realloc(OWN(r)->written, (r->written_count + 1) * sizeof(*grown));
     if (!grown)
         return false;
-    r->written = grown;
+    OWN(r)->written = grown;
+    r->written = (const char *const *)grown;
     if (!(grown[r->written_count] = madrip_strdup(path)))
         return false;
     r->written_count++;
@@ -646,9 +649,10 @@ static void remove_written(madrip_repair_report *r)
 {
     for (size_t i = r->written_count; i-- > 0;) {
         madrip_remove(r->written[i]);
-        free(r->written[i]);
+        free(OWN(r)->written[i]);
     }
-    free(r->written);
+    free(OWN(r)->written);
+    OWN(r)->written = NULL;
     r->written = NULL;
     r->written_count = 0;
 }

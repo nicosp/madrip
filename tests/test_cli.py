@@ -165,6 +165,20 @@ def check_wavpack(madrip, cue, work, track_bytes):
     err = run(madrip, 'verify', '--verify', 'none',
               os.path.join(out, sheet[0])).stderr.decode()
     assert "NOT the log's" not in err and "as the log's" in err, err
+    assert 'Log:' not in err, err
+    # A log changed since: said, and not a good verify, though every
+    # track is as the log says.
+    changed = os.path.join(work, 'wavpack-log-changed')
+    shutil.copytree(out, changed)
+    log_name = sheet[0][:-4] + '.log'
+    text = read_file(changed, log_name)
+    assert b'Track 01' in text
+    with open(os.path.join(changed, log_name), 'wb') as f:
+        f.write(text.replace(b'Track 01', b'Track 1 ', 1))
+    p = subprocess.run([madrip, '--no-config', 'verify', '--verify', 'none',
+                        os.path.join(changed, sheet[0])], capture_output=True)
+    assert p.returncode == 3 and b'Log:         changed since the rip' in \
+        p.stderr, (p.returncode, p.stderr)
 
     ffmpeg = shutil.which('ffmpeg')
     if ffmpeg and sys.byteorder == 'little':

@@ -1047,7 +1047,8 @@ static void test_application(void)
         vo.verify_count = 0;
         madrip_verify_report *r = NULL;
         CHECK_NEW(r, madrip_verify_files(ctx, &vo, &err), err);
-        CHECK(r && r->toc_from_log && r->log_path && !r->log_foreign);
+        CHECK(r && r->toc_from_log && r->log_path && !r->log_foreign &&
+              r->log_check == MADRIP_RIP_LOG_CHECK_OK);
         madrip_verify_report_free(r);
     }
     /* NULL: madrip again. */

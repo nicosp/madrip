@@ -77,10 +77,10 @@ void madrip_verify_report_free(madrip_verify_report *r)
     if (!r)
         return;
     for (size_t i = 0; i < r->count; i++)
-        free(OWN(r)->tracks[i].path);
+        madrip_free_const(OWN(r)->tracks[i].path);
     for (size_t i = 0; i < r->data_count; i++)
-        free(OWN(r)->data[i].path);
-    free(r->log_path);
+        madrip_free_const(OWN(r)->data[i].path);
+    madrip_free_const(r->log_path);
     free(r);
 }
 
@@ -463,6 +463,7 @@ madrip_verify_report *madrip_verify_files(madrip_ctx *ctx,
     r->toc = &OWN(r)->toc;
     r->toc_from_log = rf.toc_from_log;
     r->log_foreign = rf.foreign_log;
+    r->log_check = rf.log_path ? rf.log_check : MADRIP_RIP_LOG_CHECK_UNSIGNED;
     if (rf.log_path && !(r->log_path = madrip_strdup(rf.log_path))) {
         st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
         goto done;

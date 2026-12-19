@@ -499,8 +499,8 @@ static int cmd_toc(const struct options *o)
         printf("MCN: %s\n", toc.mcn);
     for (int i = 0; i < toc.track_count && toc.session_count > 1; i++)
         if (toc.tracks[i].session == toc.session_count) {
-            printf("Sessions: %d, the last from track %d\n",
-                   toc.session_count, toc.tracks[i].number);
+            printf("Sessions: %d, the last from track %d\n", toc.session_count,
+                   toc.tracks[i].number);
             break;
         }
     madrip_subchannel sub = madrip_drive_subchannel(drive);
@@ -958,6 +958,12 @@ static int cmd_verify(struct options *o)
                 : r->log_foreign ? " (the log beside it is another "
                                    "ripper's, left out)"
                                  : ", without a log");
+    bool changed_log =
+        r->log_path && r->log_check == MADRIP_RIP_LOG_CHECK_CHANGED;
+    if (changed_log)
+        fprintf(stderr, "Log:         changed since the rip: its checksum "
+                        "is not the rest's, so what it says may not be the "
+                        "rip's\n");
     bool offline = false;
     madrip_settings_get_bool(o->rip_settings, "network", "offline", &offline);
     print_db("AccurateRip:", r->accuraterip, r->accuraterip_problem, offline);
@@ -1071,7 +1077,7 @@ static int cmd_verify(struct options *o)
         fprintf(stderr, "%d data tracks not as they were ripped\n",
                 r->data_problems);
     int code = (!fo.verify_count || r->verified == checkable) &&
-                       !r->log_mismatches && !r->data_problems
+                       !r->log_mismatches && !r->data_problems && !changed_log
                    ? EXIT_SUCCESS
                    : EXIT_INEXACT;
     madrip_verify_report_free(r);

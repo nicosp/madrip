@@ -113,7 +113,7 @@ typedef struct madrip_repair_report {
     char why[256];             /**< for the outcomes but the first two */
     const madrip_toc *toc;     /**< the disc's, as read: the report's */
     bool toc_from_log;         /**< else from the cue sheet */
-    char *log_path;            /**< the log read, or NULL */
+    const char *log_path;      /**< the log read, or NULL */
     size_t entries;            /**< the CTDB's for the disc's own TOC */
     /** The entry the rip is, or was repaired to be. */
     uint32_t entry_id;
@@ -130,7 +130,7 @@ typedef struct madrip_repair_report {
     int64_t words_fixed; /**< 16-bit words: a sample is two */
     size_t track_count; /**< audio tracks: madrip_repair_track_at() */
     /** What was written into out_dir: the cue sheet and its files. */
-    char **written;
+    const char *const *written;
     size_t written_count;      /**< of @c written */
     /** The log beside the cue sheet is not madrip's (another ripper's):
      * left out, the TOC the cue sheet's. */

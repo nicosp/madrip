@@ -404,6 +404,10 @@ bool madrip_edc_check(const uint32_t table[256], const unsigned char *sector,
 
 char *madrip_strdup(const char *s);
 
+/* Free what the library made and hands out as const (a report's
+ * strings): free() takes no const. */
+void madrip_free_const(const void *p);
+
 /* Other pressings (shift.c): a track's samples kept while it is read, for
  * its checksums with its samples shifted up to SHIFT_RANGE either way. */
 #define SHIFT_RANGE 2939 /* 5 sectors less a sample, as CUETools */

@@ -1039,6 +1039,7 @@ madrip_status ripfiles_load(const char *cue, const char *log_path,
                             madrip_error *err)
 {
     memset(rf, 0, sizeof(*rf));
+    rf->log_check = MADRIP_RIP_LOG_CHECK_UNSIGNED;
     struct cue *c = calloc(1, sizeof(*c));
     madrip_rip_log *parsed = calloc(1, sizeof(*parsed));
     char *text = NULL;
@@ -1080,6 +1081,8 @@ madrip_status ripfiles_load(const char *cue, const char *log_path,
             MADRIP_OK)
             goto fail;
         st = madrip_log_parse_into(text, size, parsed, err);
+        if (st == MADRIP_OK)
+            madrip_rip_log_verify(text, size, &rf->log_check, NULL);
         free(text);
         text = NULL;
         if (st == MADRIP_ERR_PARSE && !log_path) {

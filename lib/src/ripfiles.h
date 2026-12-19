@@ -65,6 +65,8 @@ struct ripfiles {
     /* The log beside the cue sheet (find_log) is another ripper's: left
      * out, log and log_path NULL. */
     bool foreign_log;
+    /* The log's checksum line against the rest, when there is a log. */
+    madrip_rip_log_check log_check;
 };
 
 /* Read @cue's rip: the log at @log_path, or with @find_log the one beside

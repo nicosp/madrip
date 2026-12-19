@@ -713,7 +713,8 @@ For
 a log that was changed, or has no checksum.
 For
 .BR verify ,
-a track no method vouched for, or one whose CRC32 is not the log's.
+a track no method vouched for, one whose CRC32 is not the log's, or a
+log changed since the rip (its checksum line does not match).
 For
 .BR repair ,
 a rip too damaged to repair, or no entry's rip.

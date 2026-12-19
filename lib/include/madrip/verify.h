@@ -15,7 +15,11 @@
  * the disc is taken to be what the cue sheet has.
  *
  * Lossy files cannot be verified: their audio is not the disc's.  Nor can
- * a track de-emphasised when written (the log says so).
+ * a track de-emphasised when written (the log says so), which a rip does
+ * by default (MADRIP_RIP_DEEMPHASIS_AUTO) for a track with the
+ * pre-emphasis flag: such a rip's files are verified only if ripped
+ * with MADRIP_RIP_DEEMPHASIS_NEVER.  Without its log, a de-emphasised
+ * track is not known as one, and is not what the databases say.
  */
 
 #ifndef MADRIP_VERIFY_H
@@ -29,6 +33,7 @@
 #include <madrip/analysis.h>
 #include <madrip/accuraterip.h>
 #include <madrip/ctdb.h>
+#include <madrip/report.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -125,7 +130,7 @@ typedef struct madrip_verify_track {
      * there only if MADRIP_HAS_FIELD() says so. */
     size_t size;
     int number;          /**< its number on the disc */
-    char *path;          /**< the file its INDEX 01 is in */
+    const char *path;    /**< the file its INDEX 01 is in */
     madrip_checksums sums; /**< the files' audio's */
     bool in_log; /**< the log has its CRC32 */
     bool log_matches; /**< and the files' is the same */
@@ -157,7 +162,7 @@ typedef struct madrip_verify_track {
 typedef struct madrip_verify_data_track {
     size_t size; /**< the library's sizeof, as madrip_verify_track's */
     int number;          /**< its number on the disc */
-    char *path;          /**< where it was looked for */
+    const char *path;    /**< where it was looked for */
     int mode;            /**< 1 or 2; 0 not known */
     bool raw;            /**< 2352-byte sectors, each with its EDC */
     /** Kept as a directory of its files: nothing to check. */
@@ -184,7 +189,7 @@ typedef struct madrip_verify_report {
     size_t size;
     const madrip_toc *toc; /**< the disc's, as read: the report's */
     bool toc_from_log;   /**< else from the cue sheet */
-    char *log_path;      /**< the log read, or NULL */
+    const char *log_path;/**< the log read, or NULL */
     madrip_db_state accuraterip; /**< how AccurateRip answered */
     madrip_db_state ctdb; /**< how the CTDB did */
     /** Why AccurateRip could not be asked (MADRIP_DB_UNREACHABLE). */
@@ -205,6 +210,12 @@ typedef struct madrip_verify_report {
     /** The log beside the cue sheet is not madrip's (another ripper's):
      * left out, the TOC the cue sheet's. */
     bool log_foreign;
+    /** With a log: its checksum line against the rest
+     * (madrip_rip_log_verify()).  MADRIP_RIP_LOG_CHECK_CHANGED means the
+     * log was changed since the rip, so what it says (the CRC32s
+     * compared, the TOC) may not be the rip's.  Without one,
+     * MADRIP_RIP_LOG_CHECK_UNSIGNED. */
+    madrip_rip_log_check log_check;
 } madrip_verify_report;
 
 /**

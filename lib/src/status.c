@@ -165,6 +165,15 @@ char *madrip_strdup(const char *s)
     return copy;
 }
 
+void madrip_free_const(const void *p)
+{
+    union {
+        const void *c;
+        void *m;
+    } u = {p};
+    free(u.m);
+}
+
 madrip_status madrip_pcm_feed(madrip_pcm_sink sink, void *sink_data,
                               const int16_t *samples, size_t frames,
                               madrip_error *err)
