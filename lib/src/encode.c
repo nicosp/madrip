@@ -73,8 +73,8 @@ madrip_output *madrip_output_new(const char *encoder, madrip_error *err)
 {
     const madrip_encoder *e = find(encoder);
     if (!e) {
-        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                         "unknown format \"%s\"", encoder ? encoder : "");
+        madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_UNKNOWN_FORMAT,
+                    N_("unknown format \"%s\""), encoder ? encoder : "");
         return NULL;
     }
     if (!e->info.available) {
@@ -125,8 +125,7 @@ madrip_status madrip_output_set_picture(madrip_output *output,
     char *mime = NULL;
     if (picture && picture->size) {
         if (!picture->data || !picture->mime)
-            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                    "a picture without data or type");
+            return madrip_fail_arguments(err, __func__);
         data = malloc(picture->size);
         mime = madrip_strdup(picture->mime);
         if (!data || !mime) {
@@ -234,16 +233,14 @@ madrip_writer *madrip_writer_open(size_t count, madrip_output *const *outputs,
     size_t on_stdout = 0;
     for (size_t i = 0; i < count; i++) {
         if (!outputs[i] || !paths[i]) {
-            madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                             "output %lu has no format or path",
-                             (unsigned long)i);
+            madrip_fail_arguments(err, __func__);
             return NULL;
         }
         on_stdout += strcmp(paths[i], "-") == 0;
     }
     if (on_stdout > 1) {
-        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                         "only one output can go to standard output");
+        madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_STDOUT_ONE,
+                    N_("standard output takes one format"));
         return NULL;
     }
 

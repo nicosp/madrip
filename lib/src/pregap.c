@@ -264,7 +264,8 @@ static madrip_status read_pregaps_in(madrip_drive *drive, madrip_toc *toc,
         if (toc->tracks[i].audio)
             first = &toc->tracks[i];
     if (!first)
-        return madrip_set_error(err, MADRIP_ERR_NO_DISC, "no audio tracks");
+        return madrip_fail(err, MADRIP_ERR_NO_DISC, MADRIP_E_NO_AUDIO,
+                           N_("no audio tracks"));
     /* An image's TOC has them; but one with the disc's raw sub-channel
      * (a cdrdao image read with it) is read as the disc was. */
     if (drive->subchannel == MADRIP_SUBCHANNEL_UNKNOWN) {

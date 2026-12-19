@@ -127,8 +127,8 @@ static madrip_cdtext *read_in(madrip_drive *drive, madrip_error *err)
     }
     cdtext_t *cd = cdio_get_cdtext(drive->cdio);
     if (!cd) {
-        madrip_set_error(err, MADRIP_ERR_NOT_FOUND, "%s: no CD-Text",
-                         drive->device);
+        madrip_fail(err, MADRIP_ERR_NOT_FOUND, MADRIP_E_NO_CDTEXT,
+                    N_("%s: no CD-Text"), drive->device);
         return NULL;
     }
     madrip_cdtext *t = calloc(1, sizeof(*t));
@@ -179,8 +179,8 @@ static madrip_cdtext *read_in(madrip_drive *drive, madrip_error *err)
     }
     if (!any) {
         madrip_cdtext_free(t);
-        madrip_set_error(err, MADRIP_ERR_NOT_FOUND, "%s: no CD-Text",
-                         drive->device);
+        madrip_fail(err, MADRIP_ERR_NOT_FOUND, MADRIP_E_NO_CDTEXT,
+                    N_("%s: no CD-Text"), drive->device);
         return NULL;
     }
     madrip_clear_error(err);

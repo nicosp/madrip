@@ -593,7 +593,7 @@ def check_verify(madrip, cue, work, name, servers, nocaa):
     assert 'lossy' in verify('--log', log, bad, expect=1)
     with open(bad, 'w', encoding='utf-8') as f:
         f.write('REM nothing\n')
-    assert 'no tracks' in verify(bad, expect=1)
+    assert 'not a cue sheet madrip can read' in verify(bad, expect=1)
     p = subprocess.run([madrip, '--no-config', 'verify'],
                        capture_output=True, text=True)
     assert p.returncode == 2, p.stderr
@@ -1412,7 +1412,7 @@ def main():
     p = subprocess.run([madrip, 'lookup', '-d', cue, '-m', 'cdtext',
                         '--search-title', 'Noise Café'],
                        capture_output=True, text=True)
-    assert p.returncode == 2 and 'can search' in p.stderr, p.stderr
+    assert p.returncode == 2 and 'musicbrainz can' in p.stderr, p.stderr
 
     # Usage errors.
     for args in (['-m', 'nope'], ['--release', '9'],

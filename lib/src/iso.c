@@ -332,14 +332,15 @@ madrip_status madrip_iso_relocate_into(const char *path, int32_t start,
     bool ok = get(&w, 16L * BLOCK, vd, BLOCK) && vd[0] == 1 &&
               memcmp(vd + 1, "CD001", 5) == 0;
     if (!ok) {
-        st = madrip_set_error(err, MADRIP_ERR_PARSE,
-                              "%s: no ISO 9660 file system", path);
+        st = madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_ISO,
+                         N_("%s: not an ISO 9660 file system madrip can read"),
+                         path);
         goto done;
     }
     if (le32(vd + 128) % 65536 != BLOCK) {
-        st = madrip_set_error(err, MADRIP_ERR_PARSE,
-                              "%s: blocks of %u bytes, not 2048", path,
-                              le32(vd + 128) & 0xFFFF);
+        st = madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_ISO,
+                         N_("%s: not an ISO 9660 file system madrip can read"),
+                         path);
         goto done;
     }
     uint32_t root = le32(vd + 156 + 2);
@@ -407,9 +408,9 @@ madrip_status madrip_iso_relocate_into(const char *path, int32_t start,
         w.why[0] = '\0';
     }
     if (!ok || w.why[0]) {
-        st = madrip_set_error(err, MADRIP_ERR_PARSE,
-                              "%s: the file system's addresses were left: %s",
-                              path, w.why[0] ? w.why : "it makes no sense");
+        st = madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_ISO,
+                         N_("%s: not an ISO 9660 file system madrip can read"),
+                         path);
         goto done;
     }
 
@@ -518,9 +519,9 @@ static madrip_status copy_file(struct extract *x, const iso9660_stat_t *s,
         long want = (long)blocks * ISO_BLOCKSIZE;
         size_t n = left < (uint64_t)want ? (size_t)left : (size_t)want;
         if (iso9660_iso_seek_read(x->iso, x->buf, lsn, (long)blocks) != want)
-            st = madrip_set_error(err, MADRIP_ERR_PARSE,
-                                  "%s: sector %ld is past the file system",
-                                  path, (long)lsn);
+            st = madrip_fail(
+                err, MADRIP_ERR_PARSE, MADRIP_E_ISO,
+                N_("%s: not an ISO 9660 file system madrip can read"), path);
         else if (fwrite(x->buf, 1, n, f) != n)
             st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
                                   N_("%s: cannot write"), path);
@@ -542,9 +543,9 @@ static madrip_status copy_dir(struct extract *x, const char *iso_path,
                               const char *dir, int depth, madrip_error *err)
 {
     if (depth > MAX_DEPTH)
-        return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                "%s: directories more than %d deep", iso_path,
-                                MAX_DEPTH);
+        return madrip_fail(
+            err, MADRIP_ERR_PARSE, MADRIP_E_ISO,
+            N_("%s: not an ISO 9660 file system madrip can read"), iso_path);
     if (madrip_mkdir(dir) != 0)
         return madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_CREATE,
                                 N_("%s: cannot create"), dir);
@@ -566,8 +567,8 @@ static madrip_status copy_dir(struct extract *x, const char *iso_path,
         if (strcmp(s->filename, ".") == 0 || strcmp(s->filename, "..") == 0)
             continue;
         if (++x->entries > MAX_ENTRIES) {
-            st = madrip_set_error(err, MADRIP_ERR_PARSE, "more than %u files",
-                                  MAX_ENTRIES);
+            st = madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_ISO_FILES,
+                             N_("more than %u files"), MAX_ENTRIES);
             break;
         }
         if (s->rr.b3_rock == yep && (s->rr.st_mode & 0170000) == 0120000) {
@@ -658,16 +659,15 @@ madrip_status madrip_iso_extract_into(const char *iso_path,
             iso && iso9660_ifs_get_joliet_level(iso) ? "Joliet" : "ISO 9660";
     }
     if (!iso)
-        return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                "%s: no ISO 9660 file system that can be "
-                                "read",
-                                iso_path);
+        return madrip_fail(
+            err, MADRIP_ERR_PARSE, MADRIP_E_ISO,
+            N_("%s: not an ISO 9660 file system madrip can read"), iso_path);
     struct extract x = {iso, &res, malloc((size_t)READ_BLOCKS * ISO_BLOCKSIZE),
                         0};
     madrip_status st =
         x.buf ? madrip_path_make_parents(directory, err) : MADRIP_ERR_NO_MEMORY;
     if (!x.buf)
-        madrip_set_error(err, st, "out of memory");
+        madrip_fail_memory(err);
     if (st == MADRIP_OK)
         st = copy_dir(&x, "/", directory, 0, err);
     free(x.buf);

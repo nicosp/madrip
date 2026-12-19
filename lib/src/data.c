@@ -241,11 +241,11 @@ static madrip_status read_data_track_in(madrip_drive *d, const madrip_toc *toc,
         mode = MADRIP_DATA_ISO; /* the files come from the ISO */
     if (!d || !t || !sink ||
         (mode != MADRIP_DATA_RAW && mode != MADRIP_DATA_ISO))
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no drive, track %d, sink or mode", number);
+        return madrip_fail_arguments(err, __func__);
     if (t->audio)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "track %d is audio", number);
+        return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                           MADRIP_E_TRACK_NOT_DATA,
+                           N_("track %d holds audio, not data"), number);
     int retries = max_retries > 0 ? max_retries : 20;
 
     /* To the next track's pregap, which is the next track's, or the
@@ -260,8 +260,9 @@ static madrip_status read_data_track_in(madrip_drive *d, const madrip_toc *toc,
     res.start = t->start;
     res.length = end - t->start;
     if (res.length <= 0)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "track %d has no sectors", number);
+        return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                           MADRIP_E_TRACK_EMPTY, N_("track %d has no sectors"),
+                           number);
 
     const int32_t chunk = madrip_drive_chunk(d, CHUNK, RAW);
     unsigned char *buf = malloc((size_t)chunk * RAW);
@@ -278,13 +279,10 @@ static madrip_status read_data_track_in(madrip_drive *d, const madrip_toc *toc,
     int32_t bad = -1;
     bool raw = read_raw(d, buf, t->start, 1) && sector_kind(buf) > 0;
     if (!raw && mode == MADRIP_DATA_RAW) {
-        st = madrip_set_error(err, MADRIP_ERR_READ,
-                              "track %d: its raw sectors cannot be read%s; "
-                              "it can be kept as an ISO",
-                              number,
-                              d->is_image ? " (the image keeps "
-                                            "only the user data)"
-                                          : "");
+        st = madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_DATA_RAW,
+                         N_("track %d: its raw sectors cannot be read; it can "
+                            "be kept as an ISO"),
+                         number);
         goto done;
     }
     res.cooked = !raw;
@@ -313,9 +311,9 @@ static madrip_status read_data_track_in(madrip_drive *d, const madrip_toc *toc,
                 res.left_out = end - bad;
                 stop = true;
             } else {
-                st = madrip_set_error(err, MADRIP_ERR_READ,
-                                      "track %d: sector %ld cannot be read",
-                                      number, (long)bad);
+                st = madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_DATA_SECTOR,
+                                 N_("track %d: sector %ld cannot be read"),
+                                 number, (long)bad);
                 break;
             }
         }
@@ -340,11 +338,11 @@ static madrip_status read_data_track_in(madrip_drive *d, const madrip_toc *toc,
                 int kind = sector_kind(s);
                 if (kind == 1 || kind == 2) {
                     if (res.left_out) {
-                        st = madrip_set_error(
-                            err, MADRIP_ERR_READ,
-                            "track %d: sector %ld is user data after "
-                            "sectors that are not",
-                            number, (long)(lsn + (int32_t)i));
+                        st = madrip_fail(
+                            err, MADRIP_ERR_READ, MADRIP_E_DATA_NOT_USER,
+                            N_("track %d: not all its sectors are user data "
+                               "(Mode 2 Form 2?); it can be kept raw"),
+                            number);
                         break;
                     }
                     memcpy(out + size, s + (kind == 1 ? 16 : 24), USER);
@@ -357,11 +355,11 @@ static madrip_status read_data_track_in(madrip_drive *d, const madrip_toc *toc,
             }
             if (st == MADRIP_OK && res.left_out && lsn + (int32_t)n == end &&
                 res.left_out > run_out)
-                st = madrip_set_error(err, MADRIP_ERR_READ,
-                                      "track %d: its last %d sectors are "
-                                      "not user data (Mode 2 Form 2?); it "
-                                      "can be kept raw",
-                                      number, res.left_out);
+                st =
+                    madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_DATA_NOT_USER,
+                                N_("track %d: not all its sectors are user "
+                                   "data (Mode 2 Form 2?); it can be kept raw"),
+                                number);
         } else {
             size = (size_t)n * (raw ? RAW : USER);
             memcpy(out, buf, size);

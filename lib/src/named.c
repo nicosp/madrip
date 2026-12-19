@@ -72,9 +72,9 @@ static bool next_line(const char **p, struct named_line *line, int *number,
 static madrip_status bad_line(const struct named_line *line, const char *what,
                               madrip_error *err)
 {
-    return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                            "%s: line %d, \"%.*s\", is not NAME.KEY=VALUE",
-                            what, line->number, (int)line->key_len, line->key);
+    return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_NAMED_LINE,
+                       N_("%s: line %d, \"%.*s\", is not NAME.KEY=VALUE"), what,
+                       line->number, (int)line->key_len, line->key);
 }
 
 madrip_status named_check(const char *text, const char *what, madrip_error *err)
@@ -113,8 +113,7 @@ madrip_status named_apply(const char *text, const char *name, named_set set,
         madrip_error e;
         madrip_status st = set(opaque, key, value, &e);
         if (st != MADRIP_OK)
-            madrip_set_error(err, st, "%s %s.%s: %s", what, name, key,
-                             e.message);
+            madrip_wrap(err, &e, "%s %s.%s", what, name, key);
         free(key);
         if (st != MADRIP_OK)
             return st;
@@ -144,19 +143,23 @@ static madrip_status set_drive(void *opaque, const char *key, const char *value,
     long n;
     if (strcmp(key, "offset") == 0) {
         if (!parse_int(value, -MADRIP_MAX_OFFSET, MADRIP_MAX_OFFSET, &n))
-            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                    "\"%s\" is not -%d to %d samples", value,
-                                    MADRIP_MAX_OFFSET, MADRIP_MAX_OFFSET);
+            return madrip_fail(
+                err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_OPTION_RANGE,
+                N_("%s: %s is %d to %d, not \"%s\""), "drive", "offset",
+                -MADRIP_MAX_OFFSET, MADRIP_MAX_OFFSET, value);
         d->has_offset = true;
         d->offset = (int32_t)n;
     } else if (strcmp(key, "max-read") == 0) {
         if (!parse_int(value, 1, INT_MAX, &n))
-            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                    "\"%s\" is not a number of sectors", value);
+            return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                               MADRIP_E_OPTION_RANGE,
+                               N_("%s: %s is %d to %d, not \"%s\""), "drive",
+                               "max-read", 1, INT_MAX, value);
         d->max_read = (int)n;
     } else {
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "not a drive's setting: offset or max-read");
+        return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                           MADRIP_E_OPTION_UNKNOWN,
+                           N_("%s has no option \"%s\""), "drive", key);
     }
     madrip_clear_error(err);
     return MADRIP_OK;

@@ -730,7 +730,7 @@ def check_secure_reads(madrip, cue, work, disc, track_bytes):
 
     # Passes out of bounds, or a kind not known, refused.
     for args, says in ((['--secure-read', 're-read', '--passes', '1'],
-                        b're-read compares two at least'),
+                        b'passes: 2 to 8 reads that agree, not 1'),
                        (['--passes', '9'], b'passes'),
                        (['--secure-read', 'twice'], b'secure-read')):
         p = run(madrip, *base, *args, '-o', os.path.join(work, 'secure-x'),
@@ -1626,7 +1626,7 @@ def main():
     q = run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none', '-d',
             cue, '-t', '1-2', '-f', 'pcm', '-o', out, '-n', '%tracknumber%',
             expect=1)
-    assert b'01.pcm is there already (and 1 more' in q.stderr, q.stderr
+    assert b'01.pcm is there already, and 1 more' in q.stderr, q.stderr
     assert b'--overwrite writes over them' in q.stderr, q.stderr
     assert f'Unknown Artist - {UA} (tracks 1-2).log' not in \
         os.listdir(out), os.listdir(out)

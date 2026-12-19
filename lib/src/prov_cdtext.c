@@ -106,14 +106,13 @@ static madrip_status cdtext_lookup(void *settings, const madrip_lookup *l,
 {
     (void)settings;
     if (!l->drive)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "cdtext: needs the drive, not only the TOC");
+        return madrip_fail_arguments(err, __func__);
     madrip_error e;
     madrip_cdtext *text = madrip_cdtext_read(l->drive, &e);
     if (!text) {
         if (e.status == MADRIP_ERR_NOT_FOUND)
             return MADRIP_OK; /* the disc has none */
-        return madrip_set_error(err, e.status, "cdtext: %s", e.message);
+        return madrip_wrap(err, &e, "%s", "cdtext");
     }
 
     madrip_release *r = madrip_releases_add(out, "cdtext");

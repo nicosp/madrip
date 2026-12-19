@@ -393,9 +393,9 @@ madrip_status madrip_cue_write(const char *path, const madrip_toc *toc,
     bool htoa = count && files[0].number == 0;
     if (htoa && (!toc->track_count || !toc->tracks[0].audio ||
                  toc->tracks[0].start <= 0 || !files[0].path))
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "a track 0 file, but no audio before the "
-                                "first track's INDEX 01");
+        return madrip_fail(
+            err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_CUE_TRACK0,
+            N_("track 0, but no audio before the first track's INDEX 01"));
     size_t f = htoa ? 1 : 0;
     int last = -1;
     for (int i = 0; i < toc->track_count; i++) {
@@ -408,28 +408,21 @@ madrip_status madrip_cue_write(const char *path, const madrip_toc *toc,
         const madrip_track *t = &toc->tracks[i];
         bool has = f < count && files[f].number == t->number && files[f].path;
         if (t->audio && i <= last && !has)
-            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                    "a cue sheet needs the file of every "
-                                    "audio track, in order: track %d's is "
-                                    "missing",
-                                    t->number);
+            return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                               MADRIP_E_CUE_MISSING,
+                               N_("a cue sheet needs the file of every audio "
+                                  "track: track %d's is missing"),
+                               t->number);
         if (has &&
             (t->audio ? files[f].data_mode != 0
                       : files[f].data_mode != 1 && files[f].data_mode != 2))
-            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                    "track %d's file is %s", t->number,
-                                    t->audio ? "data, for an audio track"
-                                             : "not raw data (mode 1 or 2)");
+            return madrip_fail_arguments(err, __func__);
         if (has && t->audio && i > last)
-            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                    "track %d is audio after the data: not "
-                                    "of the audio session",
-                                    t->number);
+            return madrip_fail_arguments(err, __func__);
         f += has;
     }
     if (f != count)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "more files than tracks, or out of order");
+        return madrip_fail_arguments(err, __func__);
 
     madrip_strbuf b = {0};
     madrip_status st = cue_header(&b, toc, album, comment, err);
@@ -552,9 +545,7 @@ madrip_status madrip_cue_write_image(const char *path, const madrip_toc *toc,
         }
         if (t->start < start) {
             madrip_strbuf_free(&b);
-            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                    "track %d starts before the file",
-                                    t->number);
+            return madrip_fail_arguments(err, __func__);
         }
         const madrip_tags *tags = f < count ? tracks[f].tags : NULL;
         bool deemphasized = f < count && tracks[f].deemphasized;
@@ -666,26 +657,31 @@ madrip_status madrip_cue_sheet_add_track(madrip_cue_sheet *c, int number,
     if (!c)
         return madrip_fail_arguments(err, __func__);
     if (kind < MADRIP_CUE_AUDIO || kind > MADRIP_CUE_DATA_MODE2)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no such kind of file: %d", (int)kind);
+        return madrip_fail_arguments(err, __func__);
     bool data = kind >= MADRIP_CUE_DATA_MODE1;
     int slot;
     if (number == 0) {
         const madrip_track *first = &c->toc.tracks[0];
         if (!first->audio || first->start <= 0 || data)
-            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                    "track 0, but no audio before the first "
-                                    "track's INDEX 01");
+            return madrip_fail(
+                err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_CUE_TRACK0,
+                N_("track 0, but no audio before the first track's INDEX 01"));
         slot = 0;
     } else {
         const madrip_track *t = madrip_toc_track(&c->toc, number);
         if (!t)
-            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                    "the disc has no track %d", number);
+            return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                               MADRIP_E_NO_TRACK,
+                               N_("the disc has no track %d"), number);
         if (t->audio == data)
-            return madrip_set_error(
-                err, MADRIP_ERR_INVALID_ARGUMENT, "track %d is %s", number,
-                t->audio ? "audio, not data" : "data, not audio");
+            return (t->audio ? madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                           MADRIP_E_TRACK_NOT_DATA,
+                                           N_("track %d holds audio, not data"),
+                                           number)
+                             : madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                           MADRIP_E_TRACK_NOT_AUDIO,
+                                           N_("track %d holds data, not audio"),
+                                           number));
         slot = number - c->toc.first_track + 1;
     }
     struct cue_entry e = {true, NULL, kind, NULL};
@@ -741,10 +737,11 @@ madrip_status madrip_cue_sheet_write(const madrip_cue_sheet *c,
             continue;
         }
         if (!e->set || !e->path)
-            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                    "a cue sheet needs the file of every "
-                                    "audio track: track %d's is missing",
-                                    t->number);
+            return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                               MADRIP_E_CUE_MISSING,
+                               N_("a cue sheet needs the file of every audio "
+                                  "track: track %d's is missing"),
+                               t->number);
         files[count++] =
             (madrip_cue_file){t->number, e->path, e->tags,
                               e->kind == MADRIP_CUE_AUDIO_DEEMPHASIZED,

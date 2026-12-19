@@ -174,8 +174,8 @@ madrip_status madrip_disc_ids_compute_into(const madrip_toc *toc,
             break;
     }
     if (last < 0)
-        return madrip_set_error(err, MADRIP_ERR_NO_DISC,
-                                "the disc has no audio tracks");
+        return madrip_fail(err, MADRIP_ERR_NO_DISC, MADRIP_E_NO_AUDIO,
+                           N_("no audio tracks"));
     const madrip_track *end = &toc->tracks[last];
     /* The audio session's end: before the gap of an Enhanced CD (which
      * the track's length already leaves out), or the lead-out. */

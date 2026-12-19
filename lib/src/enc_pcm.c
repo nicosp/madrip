@@ -382,14 +382,14 @@ static madrip_status wav_finish(void *stream, madrip_error *err)
         return MADRIP_OK;
     int64_t end = madrip_ftell64(s->file);
     if (end < 0 || madrip_fseek64(s->file, 0, SEEK_SET) != 0)
-        return madrip_set_error(err, MADRIP_ERR_WRITE,
-                                "the %s header gives the wrong length, and "
-                                "the output cannot be rewound to fix it",
-                                name);
+        return madrip_fail(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_REWIND,
+                           N_("%s: the header gives the wrong length, and the "
+                              "output cannot be rewound to fix it"),
+                           name);
     if (!write_header(s, s->frames_written) ||
         madrip_fseek64(s->file, end, SEEK_SET) != 0)
-        return madrip_set_error(err, MADRIP_ERR_WRITE,
-                                "cannot rewrite the %s header", name);
+        return madrip_fail(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                           N_("%s: cannot write"), name);
     return MADRIP_OK;
 }
 
@@ -402,10 +402,18 @@ static void wav_close(void *stream)
 /* --------------------------------------------------------------------- */
 /* New tags for a finished file                                          */
 
+/* An error: @fmt is N_() marked. */
 static madrip_status wav_error(madrip_error *err, madrip_status st,
-                               const char *path, const char *what)
+                               madrip_code code, const char *fmt, ...)
+    MADRIP_PRINTF(4, 5);
+static madrip_status wav_error(madrip_error *err, madrip_status st,
+                               madrip_code code, const char *fmt, ...)
 {
-    return madrip_set_error(err, st, "%s: %s", path, what);
+    va_list ap;
+    va_start(ap, fmt);
+    madrip_vfail(err, st, code, fmt, ap);
+    va_end(ap);
+    return st;
 }
 
 /* Replace the tag chunks after the samples of the WAV or AIFF file @path
@@ -429,23 +437,25 @@ static madrip_status update_tags(enum container kind, const char *path,
     int64_t size = -1;
     if (madrip_fseek64(f, 0, SEEK_END) != 0 || (size = madrip_ftell64(f)) < 0 ||
         madrip_fseek64(f, 0, SEEK_SET) != 0)
-        st = wav_error(err, MADRIP_ERR_READ, path, "cannot seek");
+        st = wav_error(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
+                       N_("%s: cannot read"), path);
     unsigned char h[12];
     if (st == MADRIP_OK &&
         (fread(h, 1, 12, f) != 12 ||
          (aiff ? memcmp(h, "FORM", 4) != 0 || (memcmp(h + 8, "AIFF", 4) != 0 &&
                                                memcmp(h + 8, "AIFC", 4) != 0)
                : memcmp(h, "RIFF", 4) != 0 || memcmp(h + 8, "WAVE", 4) != 0)))
-        st = wav_error(err, MADRIP_ERR_PARSE, path,
-                       aiff ? "not an AIFF file" : "not a WAV file");
+        st = madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_FORMAT,
+                         N_("%s: not a %s file madrip can read"), path,
+                         aiff ? "AIFF" : "WAV");
 
     /* The chunks up to the samples' end, as they are. */
     int64_t pos = 12, data_end = -1;
     while (st == MADRIP_OK && data_end < 0) {
         unsigned char c[8];
         if (fread(c, 1, 8, f) != 8) {
-            st = wav_error(err, MADRIP_ERR_PARSE, path,
-                           "a file without its samples");
+            st = wav_error(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_DAMAGED,
+                           N_("%s: cut short or damaged"), path);
             break;
         }
         int64_t len = get32(c + 4);
@@ -456,7 +466,8 @@ static madrip_status update_tags(enum container kind, const char *path,
         if (memcmp(c, data_id, 4) == 0)
             data_end = next > size ? size : next;
         else if (next > size || madrip_fseek64(f, next, SEEK_SET) != 0)
-            st = wav_error(err, MADRIP_ERR_PARSE, path, "a file cut short");
+            st = wav_error(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_DAMAGED,
+                           N_("%s: cut short or damaged"), path);
         pos = next;
     }
 
@@ -465,14 +476,15 @@ static madrip_status update_tags(enum container kind, const char *path,
     while (st == MADRIP_OK && pos + 8 <= size) {
         unsigned char c[12];
         if (madrip_fseek64(f, pos, SEEK_SET) != 0 || fread(c, 1, 8, f) != 8) {
-            st = wav_error(err, MADRIP_ERR_READ, path, "cannot read");
+            st = wav_error(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
+                           N_("%s: cannot read"), path);
             break;
         }
         int64_t len = get32(c + 4);
         int64_t next = pos + 8 + len + (len & 1);
         if (next > size) {
-            st = wav_error(err, MADRIP_ERR_PARSE, path,
-                           "a file whose last chunk is cut short");
+            st = wav_error(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_DAMAGED,
+                           N_("%s: cut short or damaged"), path);
             break;
         }
         bool tag = memcmp(c, "id3 ", 4) == 0 || memcmp(c, "ID3 ", 4) == 0;
@@ -487,7 +499,8 @@ static madrip_status update_tags(enum container kind, const char *path,
             }
             if (madrip_fseek64(f, pos, SEEK_SET) != 0 ||
                 fread(chunk, 1, n, f) != n)
-                st = wav_error(err, MADRIP_ERR_READ, path, "cannot read");
+                st = wav_error(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
+                               N_("%s: cannot read"), path);
             else
                 madrip_bytes_put(&keep, chunk, n);
             free(chunk);
@@ -500,8 +513,8 @@ static madrip_status update_tags(enum container kind, const char *path,
         st = madrip_fail_memory(err);
     int64_t end = data_end + (int64_t)keep.len;
     if (st == MADRIP_OK && end - 8 > (int64_t)UINT32_MAX)
-        st = wav_error(err, MADRIP_ERR_WRITE, path,
-                       "too large a file with these tags");
+        st = wav_error(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_TOO_LARGE,
+                       N_("%s: too large a file with these tags"), path);
     unsigned char riff[4];
     if (st == MADRIP_OK) {
         if (aiff)

@@ -150,9 +150,8 @@ madrip_status madrip_watch_start(madrip_watch *w, madrip_watch_method method,
     if (!b->window) {
         release(b);
         w->backend = NULL;
-        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                "cannot make a window to hear of discs put "
-                                "in: they cannot be noticed");
+        return madrip_fail(err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_WATCH_LISTEN,
+                           N_("cannot listen to %s"), "WM_DEVICECHANGE");
     }
     return MADRIP_OK;
 }

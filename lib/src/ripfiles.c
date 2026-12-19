@@ -346,8 +346,8 @@ madrip_status madrip_log_parse_into(const void *data, size_t size,
         return madrip_fail_memory(err);
     if (!madrip_log_header(text)) {
         free(text);
-        return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                "not one of madrip's logs");
+        return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_LOG_NOT_OURS,
+                           N_("not one of madrip's logs"));
     }
     parse_madrip_log(text, log);
     free(text);
@@ -448,13 +448,14 @@ static madrip_status cue_parse(const char *path, char *text, struct cue *c,
         if (strcmp(word, "FILE") == 0) {
             if (!cue_word(&p, arg, sizeof(arg)) ||
                 !cue_word(&p, kind, sizeof(kind)))
-                return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                        "%s, line %d: FILE without a name "
-                                        "or type",
-                                        path, line_no);
+                return madrip_fail(
+                    err, MADRIP_ERR_PARSE, MADRIP_E_CUE_LINE,
+                    N_("%s, line %d: not a cue sheet's line madrip can read"),
+                    path, line_no);
             if (c->file_count == MADRIP_MAX_TRACKS + 1)
-                return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                        "%s: too many FILEs", path);
+                return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_CUE_BAD,
+                                   N_("%s: not a cue sheet madrip can read"),
+                                   path);
             struct cue_file *f = &c->files[c->file_count];
             memset(f, 0, sizeof(*f));
             f->path = beside(path, arg);
@@ -464,25 +465,25 @@ static madrip_status cue_parse(const char *path, char *text, struct cue *c,
             c->file_count++;
         } else if (strcmp(word, "TRACK") == 0) {
             if (!c->file_count)
-                return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                        "%s, line %d: TRACK before any "
-                                        "FILE",
-                                        path, line_no);
+                return madrip_fail(
+                    err, MADRIP_ERR_PARSE, MADRIP_E_CUE_LINE,
+                    N_("%s, line %d: not a cue sheet's line madrip can read"),
+                    path, line_no);
             if (!cue_word(&p, arg, sizeof(arg)) ||
                 !cue_word(&p, kind, sizeof(kind)) ||
                 c->track_count == MADRIP_MAX_TRACKS + 1)
-                return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                        "%s, line %d: a TRACK without a "
-                                        "number or type",
-                                        path, line_no);
+                return madrip_fail(
+                    err, MADRIP_ERR_PARSE, MADRIP_E_CUE_LINE,
+                    N_("%s, line %d: not a cue sheet's line madrip can read"),
+                    path, line_no);
             int n = atoi(arg);
             if (n < 1 || n > MADRIP_MAX_TRACKS ||
                 (c->track_count &&
                  n != c->tracks[c->track_count - 1].number + 1))
-                return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                        "%s, line %d: track %s out of "
-                                        "order",
-                                        path, line_no, arg);
+                return madrip_fail(
+                    err, MADRIP_ERR_PARSE, MADRIP_E_CUE_LINE,
+                    N_("%s, line %d: not a cue sheet's line madrip can read"),
+                    path, line_no);
             t = &c->tracks[c->track_count++];
             memset(t, 0, sizeof(*t));
             t->number = n;
@@ -495,10 +496,10 @@ static madrip_status cue_parse(const char *path, char *text, struct cue *c,
             const char *slash = strchr(kind, '/');
             t->sector_bytes = t->audio ? 2352 : slash ? atoi(slash + 1) : 0;
             if (t->sector_bytes != 2352 && t->sector_bytes != 2048)
-                return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                        "%s, line %d: tracks of %s are not "
-                                        "read",
-                                        path, line_no, kind);
+                return madrip_fail(err, MADRIP_ERR_UNSUPPORTED,
+                                   MADRIP_E_CUE_UNSUPPORTED,
+                                   N_("%s, line %d: madrip does not read this"),
+                                   path, line_no);
             struct cue_file *f = &c->files[c->file_count - 1];
             if (t->audio)
                 f->has_audio = true;
@@ -511,29 +512,31 @@ static madrip_status cue_parse(const char *path, char *text, struct cue *c,
             int32_t at;
             int which = 1;
             if (!t)
-                return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                        "%s, line %d: %s before any TRACK",
-                                        path, line_no, word);
+                return madrip_fail(
+                    err, MADRIP_ERR_PARSE, MADRIP_E_CUE_LINE,
+                    N_("%s, line %d: not a cue sheet's line madrip can read"),
+                    path, line_no);
             if (index) {
                 if (!cue_word(&p, arg, sizeof(arg)))
-                    return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                            "%s, line %d: INDEX without a "
-                                            "number",
-                                            path, line_no);
+                    return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_CUE_LINE,
+                                       N_("%s, line %d: not a cue sheet's line "
+                                          "madrip can read"),
+                                       path, line_no);
                 which = atoi(arg);
             }
             if (!cue_word(&p, arg, sizeof(arg)) || !cue_msf(arg, &at))
-                return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                        "%s, line %d: not a time: %s", path,
-                                        line_no, arg);
+                return madrip_fail(
+                    err, MADRIP_ERR_PARSE, MADRIP_E_CUE_LINE,
+                    N_("%s, line %d: not a cue sheet's line madrip can read"),
+                    path, line_no);
             struct cue_file *f = &c->files[c->file_count - 1];
             if (!index) {
                 /* Silence no file holds: before this one's samples. */
                 if (f->has_index)
-                    return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                            "%s, line %d: a PREGAP in the "
-                                            "middle of a FILE",
-                                            path, line_no);
+                    return madrip_fail(
+                        err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_CUE_UNSUPPORTED,
+                        N_("%s, line %d: madrip does not read this"), path,
+                        line_no);
                 f->lead += at;
             } else if (which == 0 || which == 1) {
                 f->has_index = true;
@@ -554,21 +557,21 @@ static madrip_status cue_parse(const char *path, char *text, struct cue *c,
              * changes nothing. */
             int s = cue_word(&p, arg, sizeof(arg)) ? atoi(arg) : 0;
             if (s < 1 || s > 99 || s < c->session || (s > 1 && !c->track_count))
-                return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                        "%s, line %d: REM SESSION %s out of "
-                                        "order",
-                                        path, line_no, arg);
+                return madrip_fail(
+                    err, MADRIP_ERR_PARSE, MADRIP_E_CUE_LINE,
+                    N_("%s, line %d: not a cue sheet's line madrip can read"),
+                    path, line_no);
             c->session = s;
         }
         /* The rest (REM, TITLE, FLAGS, ISRC...): not needed here. */
     }
     if (!c->track_count)
-        return madrip_set_error(err, MADRIP_ERR_PARSE, "%s: no tracks", path);
+        return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_CUE_BAD,
+                           N_("%s: not a cue sheet madrip can read"), path);
     for (int i = 0; i < c->track_count; i++)
         if (c->tracks[i].file1 < 0)
-            return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                    "%s: track %d has no INDEX 01", path,
-                                    c->tracks[i].number);
+            return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_CUE_BAD,
+                               N_("%s: not a cue sheet madrip can read"), path);
     return MADRIP_OK;
 }
 
@@ -753,12 +756,13 @@ static madrip_status flac_run(struct cue_file *cf, struct flac_client *c,
     if (c->stopped)
         st = madrip_error_forward(err, &c->error);
     else if (!ok || c->not_cd)
-        st = madrip_set_error(
-            err, c->not_cd ? MADRIP_ERR_UNSUPPORTED : MADRIP_ERR_PARSE,
-            c->not_cd ? "%s: not CD audio (16-bit "
-                        "stereo at 44100 Hz)"
-                      : "%s: cannot be decoded",
-            cf->path);
+        st = (c->not_cd
+                  ? madrip_fail(
+                        err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_FILE_NOT_CD_AUDIO,
+                        N_("%s: not CD audio (16-bit stereo at 44100 Hz)"),
+                        cf->path)
+                  : madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_DAMAGED,
+                                N_("%s: cut short or damaged"), cf->path));
     bool md5_ok = FLAC__stream_decoder_finish(d);
     if (st == MADRIP_OK && c->sink && !md5_ok)
         st = madrip_fail(
@@ -854,10 +858,10 @@ static madrip_status file_probe(struct cue_file *cf, madrip_error *err)
         return st;
     }
     if (cf->has_data && cf->data_sector_bytes != 2352)
-        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                "%s: audio and data of 2048-byte sectors "
-                                "in one file",
-                                cf->path);
+        return madrip_fail(
+            err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_DATA_MIXED,
+            N_("%s: audio and data of 2048-byte sectors in one file"),
+            cf->path);
     FILE *f = madrip_fopen(cf->path, "rb");
     if (!f)
         return madrip_fail_file(err, MADRIP_ERR_OPEN, MADRIP_E_FILE_OPEN,
@@ -1119,9 +1123,11 @@ madrip_status ripfiles_load(const char *cue, const char *log_path,
             st = MADRIP_OK;
             madrip_clear_error(err);
         } else if (st != MADRIP_OK) {
-            char why[sizeof(err->message)];
-            snprintf(why, sizeof(why), "%s", err ? err->message : "");
-            madrip_set_error(err, st, "%s: %s", rf->log_path, why);
+            madrip_error e;
+            madrip_clear_error(&e);
+            if (err)
+                madrip_error_forward(&e, err);
+            madrip_wrap(err, &e, "%s", rf->log_path);
             goto fail;
         }
     }
@@ -1157,20 +1163,20 @@ madrip_status ripfiles_load(const char *cue, const char *log_path,
             if (!t->audio)
                 continue;
             if (!k) {
-                st = madrip_set_error(err, MADRIP_ERR_PARSE,
-                                      "track %d is audio in the cue sheet, "
-                                      "not in the log's TOC",
-                                      t->number);
+                st = madrip_fail(
+                    err, MADRIP_ERR_PARSE, MADRIP_E_LOG_CUE,
+                    N_("the cue sheet and the log do not agree on track %d"),
+                    t->number);
                 goto fail;
             }
             if (first)
                 shift = k->start - at;
             first = false;
             if (k->start != at + shift) {
-                st = madrip_set_error(err, MADRIP_ERR_PARSE,
-                                      "the cue sheet and the log do not "
-                                      "agree where track %d begins",
-                                      t->number);
+                st = madrip_fail(
+                    err, MADRIP_ERR_PARSE, MADRIP_E_LOG_CUE,
+                    N_("the cue sheet and the log do not agree on track %d"),
+                    t->number);
                 goto fail;
             }
         }

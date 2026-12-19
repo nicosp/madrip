@@ -84,8 +84,7 @@ madrip_status madrip_replaygain_sink(void *opaque, const int16_t *samples,
                            "madrip_replaygain_start_track");
     if (ebur128_add_frames_short(rg->current, samples, frames) !=
         EBUR128_SUCCESS)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                "cannot measure the loudness: out of memory");
+        return madrip_fail_memory(err);
     return MADRIP_OK;
 }
 
@@ -128,8 +127,7 @@ madrip_status madrip_replaygain_end_track(madrip_replaygain *rg,
     double loudness, peak, true_peak;
     if (ebur128_loudness_global(rg->current, &loudness) != EBUR128_SUCCESS ||
         !peaks(rg->current, &peak, &true_peak))
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                "ReplayGain: libebur128 failed");
+        return madrip_fail_memory(err);
 
     if (rg->count == rg->capacity) {
         size_t cap = rg->capacity ? rg->capacity * 2 : 32;
@@ -163,8 +161,7 @@ madrip_status madrip_replaygain_album(madrip_replaygain *rg, madrip_gain *album,
     double loudness;
     if (ebur128_loudness_global_multiple(rg->tracks, rg->count, &loudness) !=
         EBUR128_SUCCESS)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                "ReplayGain: libebur128 failed");
+        return madrip_fail_memory(err);
     set_gain(album, loudness, rg->peak, rg->true_peak);
     madrip_clear_error(err);
     return MADRIP_OK;

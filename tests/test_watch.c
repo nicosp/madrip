@@ -32,19 +32,6 @@ static int failures;
 /* What watch.c takes from the rest of libmadrip                       */
 /* ------------------------------------------------------------------ */
 
-madrip_status madrip_set_error(madrip_error *err, madrip_status status,
-                               const char *fmt, ...)
-{
-    if (err) {
-        va_list ap;
-        err->status = status;
-        va_start(ap, fmt);
-        vsnprintf(err->message, sizeof(err->message), fmt, ap);
-        va_end(ap);
-    }
-    return status;
-}
-
 madrip_status madrip_fail(madrip_error *err, madrip_status status,
                           madrip_code code, const char *fmt, ...)
 {
@@ -180,7 +167,8 @@ madrip_status madrip_watch_start(madrip_watch *w, madrip_watch_method method,
                                  madrip_error *err)
 {
     if (refuse & (1u << method))
-        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED, "refused");
+        return madrip_fail(err, MADRIP_ERR_UNSUPPORTED,
+                           MADRIP_E_WATCH_UNAVAILABLE, "refused");
     madrip_watch_look(w, false, has_disc);
     w->backend = &started;
     started = w;

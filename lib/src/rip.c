@@ -296,22 +296,21 @@ madrip_status madrip_verify_parse(const char *list,
                 found = m;
         if (found < 0) {
             *count = 0;
-            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                    "\"%.*s\" is not a way to verify: "
-                                    "accuraterip or ctdb",
-                                    (int)n, p);
+            return madrip_fail(
+                err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_UNKNOWN_VERIFY,
+                N_("\"%.*s\" is not a way to verify: accuraterip or ctdb"),
+                (int)n, p);
         }
         for (size_t i = 0; i < *count; i++)
             if (methods[i] == (madrip_verify_method)found) {
                 *count = 0;
-                return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                        "%s is listed twice",
-                                        verify_names[found]);
+                return madrip_fail(
+                    err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_LISTED_TWICE,
+                    N_("%s is listed twice"), verify_names[found]);
             }
         if (*count >= max) {
             *count = 0;
-            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                    "more than %zu methods", max);
+            return madrip_fail_arguments(err, __func__);
         }
         methods[(*count)++] = (madrip_verify_method)found;
         if (!p[n])
@@ -431,17 +430,12 @@ static madrip_status check_secure(const madrip_rip_options *o,
 {
     if (o->secure_read != MADRIP_SECURE_PARANOIA &&
         o->secure_read != MADRIP_SECURE_REREAD)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "secure reads are paranoia or re-read");
+        return madrip_fail_arguments(err, __func__);
     int least = o->secure_read == MADRIP_SECURE_REREAD ? 2 : 1;
     if (o->passes != 0 && (o->passes < least || o->passes > MADRIP_PASSES_MAX))
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "passes: %d to %d reads that agree%s, not %d",
-                                least, MADRIP_PASSES_MAX,
-                                least > 1 ? " (re-read compares two at "
-                                            "least)"
-                                          : "",
-                                o->passes);
+        return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_PASSES,
+                           N_("passes: %d to %d reads that agree, not %d"),
+                           least, MADRIP_PASSES_MAX, o->passes);
     madrip_status st;
     if ((st = named_check(o->drive_options, "drive_options", err)) !=
             MADRIP_OK ||
@@ -516,14 +510,16 @@ static madrip_status setup_outputs(madrip_rip *r, madrip_error *err)
         char name[32];
         if (n == 0 || n >= sizeof(name) ||
             r->output_count == MADRIP_RIP_MAX_FORMATS)
-            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                    "bad format list \"%s\"", list);
+            return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                               MADRIP_E_BAD_LIST,
+                               N_("\"%s\" is not a list of names"), list);
         memcpy(name, p, n);
         name[n] = '\0';
         for (size_t i = 0; i < r->output_count; i++)
             if (strcmp(madrip_output_encoder(r->outputs[i])->name, name) == 0)
-                return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                        "%s is listed twice", name);
+                return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                   MADRIP_E_LISTED_TWICE,
+                                   N_("%s is listed twice"), name);
         if (!(r->outputs[r->output_count] = madrip_output_new(name, &e)))
             return madrip_error_forward(err, &e);
         r->output_count++;
@@ -546,8 +542,9 @@ static madrip_status setup_outputs(madrip_rip *r, madrip_error *err)
     /* A test writes nothing, as standard output writes no file. */
     r->to_stdout = o->test || (o->directory && strcmp(o->directory, "-") == 0);
     if (r->to_stdout && !o->test && r->output_count > 1)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "standard output takes one format");
+        return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                           MADRIP_E_STDOUT_ONE,
+                           N_("standard output takes one format"));
 
     /* One directory, or one per format, unless the names already tell
      * the formats apart.  Made when the rip starts. */
@@ -613,9 +610,9 @@ madrip_rip *madrip_rip_new(madrip_ctx *ctx, const madrip_rip_options *caller,
     if (!r->o.offset_auto &&
         (r->o.offset < -MADRIP_MAX_OFFSET || r->o.offset > MADRIP_MAX_OFFSET)) {
         madrip_rip_free(r);
-        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                         "the read offset is -%d to %d samples, not %d",
-                         MADRIP_MAX_OFFSET, MADRIP_MAX_OFFSET, options->offset);
+        madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_OFFSET_RANGE,
+                    N_("the read offset is -%d to %d samples, not %d"),
+                    MADRIP_MAX_OFFSET, MADRIP_MAX_OFFSET, options->offset);
         return NULL;
     }
     if (check_secure(&r->o, err) != MADRIP_OK ||
@@ -649,11 +646,10 @@ madrip_status madrip_rip_set_options(madrip_rip *r,
 #endif
     if (!options->offset_auto && (options->offset < -MADRIP_MAX_OFFSET ||
                                   options->offset > MADRIP_MAX_OFFSET))
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "the read offset is -%d to %d samples, not "
-                                "%d",
-                                MADRIP_MAX_OFFSET, MADRIP_MAX_OFFSET,
-                                options->offset);
+        return madrip_fail(
+            err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_OFFSET_RANGE,
+            N_("the read offset is -%d to %d samples, not %d"),
+            MADRIP_MAX_OFFSET, MADRIP_MAX_OFFSET, options->offset);
     madrip_status checked = check_secure(options, err);
     if (checked != MADRIP_OK)
         return checked;
@@ -788,10 +784,10 @@ void madrip_rip_free(madrip_rip *r)
 static madrip_status check_idle(const madrip_rip *r, madrip_error *err)
 {
     if (r && r->busy)
-        return madrip_set_error(err, MADRIP_ERR_STATE,
-                                "%s is under way: its callbacks may cancel, "
-                                "free or read the session, not change it",
-                                r->busy);
+        return madrip_fail(err, MADRIP_ERR_STATE, MADRIP_E_BUSY,
+                           N_("%s is under way: its callbacks may cancel, free "
+                              "or read the session, not change it"),
+                           r->busy);
     return MADRIP_OK;
 }
 
@@ -813,8 +809,7 @@ static madrip_status leave(madrip_rip *r, madrip_status st, madrip_error *err)
     if (r->free_pending) {
         rip_free_now(r);
         if (st == MADRIP_OK || st == MADRIP_ERR_CANCELLED)
-            return madrip_set_error(err, MADRIP_ERR_CANCELLED,
-                                    "the session was freed");
+            return madrip_fail_cancelled(err);
     }
     return st;
 }
@@ -843,8 +838,8 @@ static madrip_status rip_open_in(madrip_rip *r, madrip_error *err)
     if (check_cancel(r, err) != MADRIP_OK)
         return MADRIP_ERR_CANCELLED;
     if (r->drive)
-        return madrip_set_error(err, MADRIP_ERR_STATE,
-                                "the disc is open already");
+        return madrip_fail(err, MADRIP_ERR_STATE, MADRIP_E_ALREADY_OPEN,
+                           N_("the disc is open already"));
     madrip_error e;
     if (!(r->drive = madrip_drive_open(r->ctx, r->o.device, &e)))
         return madrip_error_forward(err, &e);
@@ -993,10 +988,8 @@ static madrip_status rip_search_in(madrip_rip *r, const char *artist,
         p = end ? end + 1 : NULL;
     }
     if (!name[0])
-        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                "none of the metadata providers (%s) can "
-                                "search; musicbrainz can",
-                                list);
+        return madrip_fail(err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_CANNOT_SEARCH,
+                           N_("%s cannot search; musicbrainz can"), list);
 
     madrip_error e;
     madrip_provider *provider = provider_for(r, name, &e);
@@ -1056,8 +1049,9 @@ static madrip_status rip_lookup_in(madrip_rip *r, madrip_error *err)
         size_t n = end ? (size_t)(end - p) : strlen(p);
         char name[32];
         if (n == 0 || n >= sizeof(name) || r->list_count == MAX_PROVIDERS)
-            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                    "bad metadata list \"%s\"", list);
+            return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                               MADRIP_E_BAD_LIST,
+                               N_("\"%s\" is not a list of names"), list);
         memcpy(name, p, n);
         name[n] = '\0';
         p = end ? end + 1 : NULL;
@@ -1137,10 +1131,7 @@ madrip_status madrip_rip_choose(madrip_rip *r, size_t index, madrip_error *err)
     } else {
         const madrip_release *rel = madrip_rip_release_at(r, index);
         if (!rel)
-            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                    "release %lu, but %lu were found",
-                                    (unsigned long)index + 1,
-                                    (unsigned long)madrip_rip_release_count(r));
+            return madrip_fail_arguments(err, __func__);
         r->release = rel;
     }
     madrip_clear_error(err);
@@ -1214,8 +1205,7 @@ madrip_status madrip_rip_set_track_tags(madrip_rip *r, int number,
                                         madrip_error *err)
 {
     if (!r || number < 0 || number > MADRIP_MAX_TRACKS)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no rip, or no track %d", number);
+        return madrip_fail_arguments(err, __func__);
     if (check_idle(r, err) != MADRIP_OK)
         return MADRIP_ERR_STATE;
     return set_edits(&r->track_edits[number], tags, err);
@@ -1406,7 +1396,7 @@ static madrip_status resolve_offset(madrip_rip *r, madrip_error *err)
         madrip_status st = madrip_offset_lookup(r->ctx, &info, &fo, &found,
                                                 &r->offset, &submissions, &e);
         if (st == MADRIP_ERR_CANCELLED)
-            return madrip_set_error(err, st, "%s", e.message);
+            return madrip_error_forward(err, &e);
         if (st == MADRIP_ERR_OFFLINE)
             say(r, MADRIP_LOG_WARNING,
                 "read offset: AccurateRip's list of drives not asked, "
@@ -1438,7 +1428,7 @@ static madrip_status resolve_offset(madrip_rip *r, madrip_error *err)
         madrip_status st =
             madrip_offset_detect(r->drive, &r->toc, r->ar, &ro, c, 4, &n, &e);
         if (st == MADRIP_ERR_CANCELLED)
-            return madrip_set_error(err, st, "%s", e.message);
+            return madrip_error_forward(err, &e);
         if (st != MADRIP_OK) {
             say(r, MADRIP_LOG_WARNING, "%s", e.message);
         } else if (n && c[0].tracks >= 2) {
@@ -1498,7 +1488,7 @@ static madrip_status fetch_cover(madrip_rip *r, madrip_error *err)
     madrip_status st = madrip_cover_art_fetch(
         r->ctx, r->release, r->o.cover_size, &fo, &r->cover, &size, &e);
     if (st == MADRIP_ERR_CANCELLED)
-        return madrip_set_error(err, st, "%s", e.message);
+        return madrip_error_forward(err, &e);
     if (st != MADRIP_OK) {
         if (e.status == MADRIP_ERR_OFFLINE)
             say(r, MADRIP_LOG_INFO, "cover art: not fetched, offline");
@@ -2403,7 +2393,7 @@ static madrip_status read_once(madrip_rip *r, int n, const madrip_track *t,
     tr->seconds = (double)(madrip_monotonic_ms() - began) / 1000.0;
     status_read_end(r);
     if (st != MADRIP_OK)
-        return madrip_set_error(err, st, "track %d: %s", n, e.message);
+        return madrip_wrap(err, &e, N_("track %d"), n);
     madrip_checksum_result(&checksum, &tr->sums);
     return MADRIP_OK;
 }
@@ -2547,7 +2537,7 @@ static madrip_status finish_kept(madrip_rip *r, int n, const madrip_track *t,
     p->pass = p->passes;
     on_progress(p, t->length, t->length);
     if (cancelled(r))
-        return madrip_set_error(err, MADRIP_ERR_CANCELLED, "stopped");
+        return madrip_fail_cancelled(err);
     if ((st = verify_track(r, n, t, done, err)) != MADRIP_OK)
         return st;
     say(r, MADRIP_LOG_INFO,
@@ -2850,7 +2840,7 @@ static madrip_status read_part(madrip_rip *r, int n, int32_t first,
                                               count, &ro, stats, &e);
     status_read_end(r);
     if (st != MADRIP_OK)
-        return madrip_set_error(err, st, "track %d: %s", n, e.message);
+        return madrip_wrap(err, &e, N_("track %d"), n);
     return MADRIP_OK;
 }
 
@@ -2954,7 +2944,7 @@ static madrip_status reread_round(madrip_rip *r, struct ripped *d,
     if (!d->base.f) {
         space_reads(r, d, t, 0);
         if (cancelled(r))
-            return madrip_set_error(err, MADRIP_ERR_CANCELLED, "stopped");
+            return madrip_fail_cancelled(err);
         if (!sector_tap_start(r, &tap, s, t, 0, t->length, true, false))
             return madrip_fail_memory(err);
         struct progress progress = {r, n, 0, 1, true};
@@ -2972,7 +2962,7 @@ static madrip_status reread_round(madrip_rip *r, struct ripped *d,
         for (size_t k = 0; k < count && st == MADRIP_OK; k++) {
             space_reads(r, d, t, ranges[k].first);
             if (cancelled(r)) {
-                st = madrip_set_error(err, MADRIP_ERR_CANCELLED, "stopped");
+                st = madrip_fail_cancelled(err);
                 break;
             }
             if (!sector_tap_start(r, &tap, s, t, ranges[k].first,
@@ -3131,7 +3121,7 @@ static madrip_status secure_reads(madrip_rip *r, madrip_error *err)
             }
             space_reads(r, d, t, 0);
             if (cancelled(r))
-                return madrip_set_error(err, MADRIP_ERR_CANCELLED, "stopped");
+                return madrip_fail_cancelled(err);
             bool paranoia = !reread || d->step == SECURE_FALLBACK;
             struct progress progress = {r, n, 0, 1, true};
             struct track_read tr = {0};
@@ -3243,7 +3233,7 @@ static madrip_status write_track(madrip_rip *r, struct ripped *done,
     if (!writer &&
         !(writer = madrip_writer_open(r->output_count, r->outputs, paths,
                                       done->tags, frames, &e))) {
-        st = madrip_set_error(err, e.status, "track %d: %s", n, e.message);
+        st = madrip_wrap(err, &e, N_("track %d"), n);
         goto out;
     }
     madrip_tee written;
@@ -3277,14 +3267,14 @@ static madrip_status write_track(madrip_rip *r, struct ripped *done,
                              N_("%s: cut short or damaged"), use->path);
         else if (madrip_pcm_feed(to, to_opaque, buf, want, &e) != MADRIP_OK)
             /* The files' writer's error, or ReplayGain's. */
-            st = madrip_set_error(err, e.status, "track %d: %s", n, e.message);
+            st = madrip_wrap(err, &e, N_("track %d"), n);
         left -= want;
         if (st == MADRIP_OK)
             on_progress(&progress,
                         (int32_t)((frames - left) / MADRIP_FRAMES_PER_SECTOR),
                         sectors);
         if (st == MADRIP_OK && cancelled(r))
-            st = madrip_set_error(err, MADRIP_ERR_CANCELLED, "stopped");
+            st = madrip_fail_cancelled(err);
     }
     free(buf);
     if (st != MADRIP_OK) {
@@ -3293,7 +3283,7 @@ static madrip_status write_track(madrip_rip *r, struct ripped *done,
         goto out;
     }
     if (!r->image && (st = madrip_writer_finish(writer, &e)) != MADRIP_OK) {
-        st = madrip_set_error(err, st, "track %d: %s", n, e.message);
+        st = madrip_wrap(err, &e, N_("track %d"), n);
         goto out;
     }
 
@@ -3482,7 +3472,7 @@ static madrip_status rip_image(madrip_rip *r, madrip_error *err)
         ro.offset = r->offset;
         st = madrip_read_audio(r->drive, 0, first->start, &ro, NULL, &e);
         if (st != MADRIP_OK)
-            return madrip_set_error(err, st, "before track 1: %s", e.message);
+            return madrip_wrap(err, &e, N_("before track 1"));
     }
     r->image_next = 0;
     for (int n = r->first_audio; n <= r->last_audio; n++) {
@@ -3495,7 +3485,7 @@ static madrip_status rip_image(madrip_rip *r, madrip_error *err)
     madrip_writer *w = r->image;
     r->image = NULL;
     if ((st = madrip_writer_finish(w, &e)) != MADRIP_OK)
-        return madrip_set_error(err, st, "%s", e.message);
+        return madrip_error_forward(err, &e);
     return MADRIP_OK;
 }
 
@@ -4798,13 +4788,19 @@ static madrip_status check_unwritten(madrip_rip *r, const bool *chosen,
     free(log_name);
     free(name);
     if (st == MADRIP_OK && taken.first) {
-        char more[48] = "";
-        if (taken.more)
-            snprintf(more, sizeof(more), " (and %d more of the rip's files)",
-                     taken.more);
-        st = madrip_set_error(err, MADRIP_ERR_EXISTS,
-                              "%s is there already%s: it is not written over",
-                              taken.first, more);
+        if (!taken.more)
+            st = madrip_fail(err, MADRIP_ERR_EXISTS, MADRIP_E_EXISTS,
+                             N_("%s is there already: it is not written over"),
+                             taken.first);
+        else
+            st = madrip_fail_n(
+                err, MADRIP_ERR_EXISTS, MADRIP_E_EXISTS_MORE,
+                (unsigned long)taken.more,
+                NN_("%s is there already, and %d more of the rip's files: they "
+                    "are not written over",
+                    "%s is there already, and %d more of the rip's files: they "
+                    "are not written over"),
+                taken.first, taken.more);
     }
     free(taken.first);
     return st;
@@ -4930,7 +4926,7 @@ static madrip_status repair_rip(madrip_rip *r, bool whole, madrip_error *err)
         madrip_repair_report *rep = madrip_repair_files(r->ctx, &ro, &e);
         if (!rep) {
             if (e.status == MADRIP_ERR_CANCELLED)
-                st = madrip_set_error(err, e.status, "%s", e.message);
+                st = madrip_error_forward(err, &e);
             snprintf(r->repair_note, sizeof(r->repair_note), "failed: %s",
                      e.message);
             say(r, MADRIP_LOG_WARNING, "repair: %s", e.message);
@@ -5027,8 +5023,7 @@ static madrip_status repair_rip(madrip_rip *r, bool whole, madrip_error *err)
     free(cue);
     free(name);
     if (!vr)
-        return madrip_set_error(err, e.status, "the repaired rip: %s",
-                                e.message);
+        return madrip_wrap(err, &e, N_("the repaired rip"));
     for (int i = 0; i < r->ripped_count; i++) {
         struct ripped *d = &r->ripped[i];
         madrip_rip_track *pub = &d->pub;
@@ -5078,8 +5073,9 @@ static madrip_status rip_run_in(madrip_rip *r, const int *tracks, size_t count,
     bool chosen[MADRIP_MAX_TRACKS + 1] = {false};
     for (size_t i = 0; i < count; i++) {
         if (tracks[i] < 1 || tracks[i] > MADRIP_MAX_TRACKS)
-            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                    "track %d is not on the disc", tracks[i]);
+            return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                               MADRIP_E_NO_TRACK,
+                               N_("the disc has no track %d"), tracks[i]);
         chosen[tracks[i]] = true;
     }
     int audio_chosen = 0;
@@ -5089,27 +5085,31 @@ static madrip_status rip_run_in(madrip_rip *r, const int *tracks, size_t count,
         if (!tracks)
             chosen[n] = t && (t->audio || data);
         if (chosen[n] && (!t || (!t->audio && !data)))
-            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                    "track %d is %s", n,
-                                    t ? "a data track, which data tracks "
-                                        "raw or iso keeps"
-                                      : "not on the disc");
+            return (t ? madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                    MADRIP_E_TRACK_DATA_OPTION,
+                                    N_("track %d is a data track, which "
+                                       "data_tracks raw or iso keeps"),
+                                    n)
+                      : madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                    MADRIP_E_NO_TRACK,
+                                    N_("the disc has no track %d"), n));
         audio_chosen += chosen[n] && t->audio;
         if (r->o.single_file && t && t->audio && !chosen[n])
-            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                    "one file holds the whole disc: track "
-                                    "%d cannot be left out",
-                                    n);
+            return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                               MADRIP_E_SINGLE_FILE_ALL,
+                               N_("one file holds the whole disc: track %d "
+                                  "cannot be left out"),
+                               n);
     }
     if (r->audio_count == 0)
-        return madrip_set_error(err, MADRIP_ERR_NOT_AUDIO,
-                                "no audio tracks to rip");
+        return madrip_fail(err, MADRIP_ERR_NOT_AUDIO, MADRIP_E_NO_AUDIO,
+                           N_("no audio tracks"));
     if (r->to_stdout && !r->o.test && audio_chosen > 1 && !r->o.single_file &&
         strcmp(madrip_output_encoder(r->outputs[0])->name, "pcm") != 0)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "standard output takes one %s track, or "
-                                "several of pcm",
-                                madrip_output_encoder(r->outputs[0])->name);
+        return madrip_fail(
+            err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_STDOUT_TRACKS,
+            N_("standard output takes one %s track, or several of pcm"),
+            madrip_output_encoder(r->outputs[0])->name);
 
     /* A whole rip: every track of the audio session. */
     bool whole_chosen = true;
@@ -5133,18 +5133,14 @@ static madrip_status rip_run_in(madrip_rip *r, const int *tracks, size_t count,
         st = dot ? madrip_path_make_parents(dot, err) : MADRIP_ERR_NO_MEMORY;
         free(dot);
         if (st != MADRIP_OK)
-            return st == MADRIP_ERR_NO_MEMORY
-                       ? madrip_set_error(err, st, "out of memory")
-                       : st;
+            return st == MADRIP_ERR_NO_MEMORY ? madrip_fail_memory(err) : st;
     }
     for (size_t i = 0; i < r->output_count && !r->to_stdout; i++) {
         char *dot = join_dir(r->dirs[i], ".");
         st = dot ? madrip_path_make_parents(dot, err) : MADRIP_ERR_NO_MEMORY;
         free(dot);
         if (st != MADRIP_OK)
-            return st == MADRIP_ERR_NO_MEMORY
-                       ? madrip_set_error(err, st, "out of memory")
-                       : st;
+            return st == MADRIP_ERR_NO_MEMORY ? madrip_fail_memory(err) : st;
     }
 
     /* The pregaps, for the cue sheet (a drive's from its Q sub-channel). */

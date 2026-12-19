@@ -317,15 +317,15 @@ static madrip_status udev_listen(struct linux_watch *b, madrip_error *err)
 {
     /* udevd's socket: without it (in a container), nothing would come. */
     if (access("/run/udev/control", F_OK) != 0)
-        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                "udev is not running, or cannot be seen");
+        return madrip_fail(err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_WATCH_LISTEN,
+                           N_("cannot listen to %s"), "udev");
     if (!(b->udev = udev_new()) ||
         !(b->monitor = udev_monitor_new_from_netlink(b->udev, "udev")) ||
         udev_monitor_filter_add_match_subsystem_devtype(b->monitor, "block",
                                                         "disk") < 0 ||
         udev_monitor_enable_receiving(b->monitor) < 0)
-        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                "cannot listen to udev");
+        return madrip_fail(err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_WATCH_LISTEN,
+                           N_("cannot listen to %s"), "udev");
     return MADRIP_OK;
 }
 #endif
@@ -340,9 +340,8 @@ static madrip_status kernel_listen(struct linux_watch *b, madrip_error *err)
     addr.nl_groups = 1; /* the kernel's; udev's is 2 */
     if (b->kernel < 0 ||
         bind(b->kernel, (struct sockaddr *)&addr, sizeof(addr)) != 0)
-        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                "cannot listen to the kernel: %s",
-                                MADRIP_STRERROR(errno));
+        return madrip_fail(err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_WATCH_LISTEN,
+                           N_("cannot listen to %s"), "netlink");
     return MADRIP_OK;
 }
 
@@ -363,7 +362,8 @@ madrip_status madrip_watch_start(madrip_watch *w, madrip_watch_method method,
         st = kernel_listen(b, err);
     else
         st =
-            madrip_set_error(err, MADRIP_ERR_UNSUPPORTED, "not on this system");
+            madrip_fail(err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_WATCH_UNAVAILABLE,
+                        N_("not on this system, or in this build"));
     if (st != MADRIP_OK) {
         release(b);
         return st;
@@ -374,10 +374,10 @@ madrip_status madrip_watch_start(madrip_watch *w, madrip_watch_method method,
     unpolled_drive(drive, sizeof(drive));
     if (drive[0]) {
         release(b);
-        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                "the kernel does not poll %s (its "
-                                "events_poll_msecs is 0)",
-                                drive);
+        return madrip_fail(
+            err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_WATCH_POLL,
+            N_("the kernel does not poll %s (its events_poll_msecs is 0)"),
+            drive);
     }
     /* Listening already: what comes now waits for the thread. */
     madrip_watch_look(w, false, has_disc);
@@ -385,9 +385,9 @@ madrip_status madrip_watch_start(madrip_watch *w, madrip_watch_method method,
     if (pipe(b->wake) != 0) {
         int error = errno;
         release(b);
-        return madrip_set_error(
+        return madrip_fail(
             err, madrip_errno_status(error, MADRIP_ERR_NO_MEMORY),
-            "cannot watch the drives: %s", MADRIP_STRERROR(error));
+            MADRIP_E_WATCH_START, N_("cannot start watching the drives"));
     }
     fcntl(b->wake[0], F_SETFD, FD_CLOEXEC);
     fcntl(b->wake[1], F_SETFD, FD_CLOEXEC);
@@ -396,9 +396,9 @@ madrip_status madrip_watch_start(madrip_watch *w, madrip_watch_method method,
     if (error) {
         w->backend = NULL;
         release(b);
-        return madrip_set_error(
+        return madrip_fail(
             err, madrip_errno_status(error, MADRIP_ERR_NO_MEMORY),
-            "cannot watch the drives: %s", MADRIP_STRERROR(error));
+            MADRIP_E_WATCH_START, N_("cannot start watching the drives"));
     }
     return MADRIP_OK;
 }

@@ -49,9 +49,8 @@ madrip_status madrip_http_offline(madrip_ctx *ctx, madrip_error *err)
     madrip_mutex_lock(&ctx->lock);
     bool offline = ctx->offline;
     madrip_mutex_unlock(&ctx->lock);
-    return offline ? madrip_set_error(err, MADRIP_ERR_OFFLINE,
-                                      "offline: nothing is asked of the "
-                                      "network")
+    return offline ? madrip_fail(err, MADRIP_ERR_OFFLINE, MADRIP_E_OFFLINE,
+                                 N_("offline: nothing is asked of the network"))
                    : MADRIP_OK;
 }
 
@@ -121,8 +120,8 @@ madrip_status madrip_http_new(madrip_http **http, madrip_error *err)
 {
     *http = NULL;
     if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK)
-        return madrip_set_error(err, MADRIP_ERR_NETWORK,
-                                "libcurl could not be set up");
+        return madrip_fail(err, MADRIP_ERR_NETWORK, MADRIP_E_NO_MEMORY,
+                           N_("out of memory"));
     madrip_http *h = calloc(1, sizeof(*h));
     if (!h) {
         curl_global_cleanup();
@@ -294,8 +293,9 @@ madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
     } else if (body.bytes.failed) {
         st = madrip_fail_memory(err);
     } else if (rc != CURLE_OK) {
-        st = madrip_set_error(err, MADRIP_ERR_NETWORK, "%s: %s", url,
-                              errbuf[0] ? errbuf : curl_easy_strerror(rc));
+        st = madrip_fail(err, MADRIP_ERR_NETWORK, MADRIP_E_NETWORK,
+                         N_("%s: no answer (%s)"), url,
+                         errbuf[0] ? errbuf : curl_easy_strerror(rc));
     } else {
         curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &response->status);
         madrip_bytes_put(&body.bytes, "", 1);

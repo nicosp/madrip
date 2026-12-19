@@ -6,6 +6,8 @@
 #ifndef MADRIP_INTERNAL_H
 #define MADRIP_INTERNAL_H
 
+#include <stdarg.h>
+
 #include <cdio/cdio.h>
 #include <cdio/paranoia/cdda.h>
 
@@ -186,6 +188,10 @@ const char *madrip_tr_n(const char *singular, const char *plural,
 madrip_status madrip_fail(madrip_error *err, madrip_status status,
                           madrip_code code, const char *fmt, ...)
     MADRIP_PRINTF(4, 5);
+/* madrip_fail() for a function of a file's own that takes a code and a
+ * format N_() marks. */
+madrip_status madrip_vfail(madrip_error *err, madrip_status status,
+                           madrip_code code, const char *fmt, va_list ap);
 /* A programmer's error, with MADRIP_ERR_INVALID_ARGUMENT: a handle or
  * pointer NULL, a value out of range, a struct of a size this libmadrip
  * does not know; @function, __func__, says where. */
@@ -214,11 +220,6 @@ madrip_status madrip_fail_file(madrip_error *err, madrip_status otherwise,
 /* @err's message in English, for the rip log: as it was set on this
  * thread, a few errors ago at most; else its message as it is. */
 const char *madrip_error_english(const madrip_error *err);
-
-/* Record @status and a message in @err (which may be NULL), without a
- * code; returns @status.  Going: madrip_fail() takes its place. */
-madrip_status madrip_set_error(madrip_error *err, madrip_status status,
-                               const char *fmt, ...) MADRIP_PRINTF(3, 4);
 
 /* Clear @err for a call that succeeds. */
 void madrip_clear_error(madrip_error *err);

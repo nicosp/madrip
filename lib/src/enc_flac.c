@@ -164,8 +164,7 @@ static madrip_status flac_open(void *stream, const void *settings, FILE *file,
         FLAC__metadata_object_new(FLAC__METADATA_TYPE_VORBIS_COMMENT);
     if (!comments || !set_comments(comments, tags)) {
         FLAC__metadata_object_delete(comments);
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                "flac: cannot store the tags");
+        return madrip_fail_memory(err);
     }
     s->metadata[s->metadata_count++] = comments;
     if (picture && picture->size) {
@@ -187,8 +186,9 @@ static madrip_status flac_open(void *stream, const void *settings, FILE *file,
             !FLAC__metadata_object_picture_set_data(
                 pic, (FLAC__byte *)(uintptr_t)picture->data,
                 (FLAC__uint32)picture->size, true))
-            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                    "flac: the picture cannot be stored");
+            return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                               MADRIP_E_PICTURE,
+                               N_("%s: the picture cannot be stored"), "flac");
     }
     if (cfg->padding > 0) {
         FLAC__StreamMetadata *padding =
@@ -208,8 +208,9 @@ static madrip_status flac_open(void *stream, const void *settings, FILE *file,
         s->encoder, write_cb, seekable ? seek_cb : NULL,
         seekable ? tell_cb : NULL, NULL, s);
     if (init != FLAC__STREAM_ENCODER_INIT_STATUS_OK)
-        return madrip_set_error(err, MADRIP_ERR_WRITE, "flac: %s",
-                                FLAC__StreamEncoderInitStatusString[init]);
+        return madrip_fail(err, MADRIP_ERR_WRITE, MADRIP_E_ENCODER_SAYS,
+                           N_("%s: cannot encode (%s)"), "flac",
+                           FLAC__StreamEncoderInitStatusString[init]);
     return MADRIP_OK;
 }
 
@@ -223,8 +224,9 @@ static madrip_status flac_write(void *stream, const int16_t *samples,
             s->buf[i] = samples[i];
         if (!FLAC__stream_encoder_process_interleaved(s->encoder, s->buf,
                                                       (uint32_t)n))
-            return madrip_set_error(err, MADRIP_ERR_WRITE, "flac: %s",
-                                    encoder_state(s));
+            return madrip_fail(err, MADRIP_ERR_WRITE, MADRIP_E_ENCODER_SAYS,
+                               N_("%s: cannot encode (%s)"), "flac",
+                               encoder_state(s));
         samples += n * MADRIP_CHANNELS;
         frames -= n;
     }
@@ -235,8 +237,9 @@ static madrip_status flac_finish(void *stream, madrip_error *err)
 {
     flac_stream *s = stream;
     if (!FLAC__stream_encoder_finish(s->encoder))
-        return madrip_set_error(err, MADRIP_ERR_WRITE, "flac: %s",
-                                encoder_state(s));
+        return madrip_fail(err, MADRIP_ERR_WRITE, MADRIP_E_ENCODER_SAYS,
+                           N_("%s: cannot encode (%s)"), "flac",
+                           encoder_state(s));
     return MADRIP_OK;
 }
 
@@ -304,10 +307,8 @@ static madrip_status flac_update_tags(const void *settings, const char *path,
         goto out;
     }
     if (!FLAC__metadata_chain_read_with_callbacks(chain, f, io)) {
-        st = madrip_set_error(
-            err, MADRIP_ERR_READ, "%s: %s", path,
-            FLAC__Metadata_ChainStatusString[FLAC__metadata_chain_status(
-                chain)]);
+        st = madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
+                         N_("%s: cannot read"), path);
         goto out;
     }
 
@@ -333,8 +334,7 @@ static madrip_status flac_update_tags(const void *settings, const char *path,
         }
     }
     if (!set_comments(comments, tags)) {
-        st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                              "flac: cannot store the tags");
+        st = madrip_fail_memory(err);
         goto out;
     }
 
@@ -360,10 +360,8 @@ static madrip_status flac_update_tags(const void *settings, const char *path,
             chain, true, f, io, tmp, io);
     }
     if (!ok) {
-        st = madrip_set_error(
-            err, MADRIP_ERR_WRITE, "%s: %s", path,
-            FLAC__Metadata_ChainStatusString[FLAC__metadata_chain_status(
-                chain)]);
+        st = madrip_fail(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                         N_("%s: cannot write"), path);
         goto out;
     }
 

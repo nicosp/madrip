@@ -377,7 +377,7 @@ static void test_whole(madrip_ctx *ctx)
         const int selected[] = {4}, none[] = {0}, past[] = {100};
         CHECK(madrip_rip_run(rip, selected, 1, &err) ==
               MADRIP_ERR_INVALID_ARGUMENT);
-        CHECK(strstr(err.message, "track 4 is not on the disc") != NULL);
+        CHECK(err.code == MADRIP_E_NO_TRACK);
         CHECK(madrip_rip_run(rip, none, 1, &err) ==
               MADRIP_ERR_INVALID_ARGUMENT);
         CHECK(madrip_rip_run(rip, past, 1, &err) ==
@@ -434,8 +434,9 @@ static void test_kept(madrip_ctx *ctx)
     if (rip) {
         CHECK_OK(madrip_rip_open(rip, &err), err);
         CHECK(madrip_rip_run(rip, NULL, 0, &err) == MADRIP_ERR_EXISTS);
-        CHECK(strstr(err.message, "rip-work/whole/01.pcm is there already "
-                                  "(and 3 more of the rip's files)"));
+        CHECK(err.code == MADRIP_E_EXISTS_MORE &&
+              strstr(err.message, "rip-work/whole/01.pcm is there already, "
+                                  "and 3 more of the rip's files"));
         CHECK(s.progress == 0);
         /* Nothing ripped: not a good rip. */
         CHECK(!madrip_rip_summary_get(rip)->ok);
@@ -612,8 +613,7 @@ static void test_reentry(madrip_ctx *ctx)
         if (free_it) {
             /* Freed as the run returned, which it stopped: ASan sees to
              * the rest. */
-            CHECK(st == MADRIP_ERR_CANCELLED &&
-                  strstr(err.message, "freed") != NULL);
+            CHECK(st == MADRIP_ERR_CANCELLED && err.code == MADRIP_E_CANCELLED);
         } else {
             CHECK(st == MADRIP_OK);
             CHECK(madrip_rip_track_at(e.rip, 2) != NULL);

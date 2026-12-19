@@ -15,7 +15,8 @@ madrip_status madrip_watch_start(madrip_watch *w, madrip_watch_method method,
 {
     (void)method; /* the one this system has: madrip_watch_new() asks */
     (void)w;
-    return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED, "not on this system");
+    return madrip_fail(err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_WATCH_UNAVAILABLE,
+                       N_("not on this system, or in this build"));
 }
 
 void madrip_watch_stop(madrip_watch *w)

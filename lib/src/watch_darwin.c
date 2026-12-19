@@ -95,9 +95,8 @@ madrip_status madrip_watch_start(madrip_watch *w, madrip_watch_method method,
         if (match)
             CFRelease(match);
         release(d, w);
-        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                "cannot listen to DiskArbitration: discs "
-                                "put in cannot be noticed");
+        return madrip_fail(err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_WATCH_LISTEN,
+                           N_("cannot listen to %s"), "DiskArbitration");
     }
     DARegisterDiskAppearedCallback(d->session, match, appeared, w);
     DARegisterDiskDisappearedCallback(d->session, match, disappeared, w);

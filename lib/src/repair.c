@@ -104,7 +104,7 @@ static madrip_status walk_feed(void *opaque, const int16_t *samples,
 {
     struct walk *w = opaque;
     if (w->o->cancel && w->o->cancel(w->o->cancel_data))
-        return madrip_set_error(err, MADRIP_ERR_CANCELLED, "stopped");
+        return madrip_fail_cancelled(err);
     uint64_t a = w->pos > w->from ? w->pos : w->from;
     uint64_t b = w->pos + frames < w->to ? w->pos + frames : w->to;
     if (a < b)
@@ -404,7 +404,7 @@ static madrip_status reencode_feed(void *opaque, const int16_t *samples,
 {
     struct reencode *r = opaque;
     if (r->o->cancel && r->o->cancel(r->o->cancel_data))
-        return madrip_set_error(err, MADRIP_ERR_CANCELLED, "stopped");
+        return madrip_fail_cancelled(err);
     while (frames && !r->failed) {
         size_t n = frames < 4096 ? frames : 4096;
         for (size_t i = 0; i < 2 * n; i++)
@@ -519,7 +519,7 @@ static madrip_status reencode_any_feed(void *opaque, const int16_t *samples,
 {
     struct reencode_any *r = opaque;
     if (r->o->cancel && r->o->cancel(r->o->cancel_data))
-        return madrip_set_error(err, MADRIP_ERR_CANCELLED, "stopped");
+        return madrip_fail_cancelled(err);
     while (frames && !r->failed) {
         size_t n = frames < 4096 ? frames : 4096;
         for (size_t i = 0; i < 2 * n; i++)
@@ -580,8 +580,7 @@ static madrip_status reencode_with(const madrip_repair_options *o,
     if (st == MADRIP_OK) {
         st = ripfiles_read_file(cf, reencode_any_feed, r, err);
         if (r->failed)
-            st = madrip_set_error(err, r->err.status, "%s: %s", path,
-                                  r->err.message);
+            st = madrip_wrap(err, &r->err, "%s", path);
     }
     if (st == MADRIP_OK)
         st = e->finish(stream, err);
@@ -687,10 +686,9 @@ static madrip_status write_rip(const madrip_repair_options *o,
         if (!p)
             st = madrip_fail_memory(err);
         else if (exists(p))
-            st = madrip_set_error(err, MADRIP_ERR_EXISTS,
-                                  "%s is there already: the repaired rip "
-                                  "needs a directory of its own",
-                                  p);
+            st = madrip_fail(err, MADRIP_ERR_EXISTS, MADRIP_E_EXISTS,
+                             N_("%s is there already: it is not written over"),
+                             p);
         free(p);
     }
     if (st == MADRIP_OK &&
@@ -771,11 +769,10 @@ static madrip_status write_rip(const madrip_repair_options *o,
             st = walk_files(&out, &w, err);
             ripfiles_free(&out);
             if (st == MADRIP_OK && k.crc != want_crc)
-                st = madrip_set_error(err, MADRIP_ERR_WRITE,
-                                      "the repaired rip, read back, is not "
-                                      "the entry's (CRC %08lx, not %08lx)",
-                                      (unsigned long)k.crc,
-                                      (unsigned long)want_crc);
+                st = madrip_fail(err, MADRIP_ERR_WRITE, MADRIP_E_REPAIR_CRC,
+                                 N_("the repaired rip, read back, is not the "
+                                    "entry's (CRC %08lx, not %08lx)"),
+                                 (unsigned long)k.crc, (unsigned long)want_crc);
         }
     }
     if (st != MADRIP_OK)

@@ -337,9 +337,10 @@ static madrip_status read_direct(madrip_drive *drive, int32_t start,
                 }
                 if (sh->stats)
                     sh->stats->read_errors++;
-                st = madrip_set_error(
-                    err, MADRIP_ERR_READ, "%s: reading sectors %d to %d failed",
-                    drive->device, start + done, start + done + n - 1);
+                st = madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_READ_SECTORS,
+                                 N_("%s: reading sectors %d to %d failed"),
+                                 drive->device, start + done,
+                                 start + done + n - 1);
                 break;
             }
             le_to_host(samples, (size_t)n * SAMPLES_PER_SECTOR);
@@ -375,9 +376,9 @@ static madrip_status read_direct(madrip_drive *drive, int32_t start,
                         start + done, n, &none)) {
             if (sh->stats)
                 sh->stats->read_errors++;
-            st = madrip_set_error(
-                err, MADRIP_ERR_READ, "%s: reading sectors %d to %d failed",
-                drive->device, start + done, start + done + n - 1);
+            st = madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_READ_SECTORS,
+                             N_("%s: reading sectors %d to %d failed"),
+                             drive->device, start + done, start + done + n - 1);
             break;
         }
         le_to_host(buf, (size_t)n * SAMPLES_PER_SECTOR);
@@ -452,9 +453,8 @@ static madrip_status open_cdda(madrip_drive *drive, madrip_error *err)
 
     if (cdio_cddap_open(cdda) != 0) {
         cdio_cddap_close_no_free_cdio(cdda);
-        return madrip_set_error(err, MADRIP_ERR_OPEN,
-                                "%s: cannot open for audio reads",
-                                drive->device);
+        return madrip_fail(err, MADRIP_ERR_OPEN, MADRIP_E_FILE_OPEN,
+                           N_("%s: cannot open"), drive->device);
     }
     drive->cdda = cdda;
     drive->cdda_nsectors = cdda->nsectors;
@@ -476,8 +476,7 @@ static madrip_status read_paranoia(madrip_drive *drive, int32_t start,
     drive->cdda->nsectors = madrip_drive_chunk(drive, own, MADRIP_SECTOR_BYTES);
     cdrom_paranoia_t *p = cdio_paranoia_init(drive->cdda);
     if (!p)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                "cannot set up paranoia");
+        return madrip_fail_memory(err);
     cdio_paranoia_modeset(p, mode);
     cdio_paranoia_seek(p, start, SEEK_SET);
 
@@ -492,9 +491,9 @@ static madrip_status read_paranoia(madrip_drive *drive, int32_t start,
             madrip_log(drive->ctx, MADRIP_LOG_WARNING, "%s: sector %d: %s",
                        drive->device, start + done, msg);
         if (!buf) {
-            st = madrip_set_error(
-                err, MADRIP_ERR_READ, "%s: reading sector %d failed%s%s",
-                drive->device, start + done, msg ? ": " : "", msg ? msg : "");
+            st = madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_READ_SECTORS,
+                             N_("%s: reading sectors %d to %d failed"),
+                             drive->device, start + done, start + done);
         }
         cdio_cddap_free_messages(msg);
         if (buf)
@@ -520,10 +519,10 @@ static madrip_status read_range_in(madrip_drive *drive, int32_t start,
         return madrip_fail_arguments(err, __func__);
     if (options->offset < -MADRIP_MAX_OFFSET ||
         options->offset > MADRIP_MAX_OFFSET)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "a read offset of %d samples is more than "
-                                "%d",
-                                options->offset, MADRIP_MAX_OFFSET);
+        return madrip_fail(
+            err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_OFFSET_RANGE,
+            N_("the read offset is -%d to %d samples, not %d"),
+            MADRIP_MAX_OFFSET, MADRIP_MAX_OFFSET, options->offset);
 
     madrip_paranoia level = options->paranoia;
     if (level == MADRIP_PARANOIA_AUTO)
@@ -541,8 +540,7 @@ static madrip_status read_range_in(madrip_drive *drive, int32_t start,
         mode = PARANOIA_MODE_FULL ^ PARANOIA_MODE_NEVERSKIP;
         break;
     default:
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "unknown paranoia level %d", (int)level);
+        return madrip_fail_arguments(err, __func__);
     }
 
     /* The frames wanted, and the sectors holding them: one more when they
@@ -613,8 +611,9 @@ static madrip_status audio_run(madrip_drive *drive, int32_t start,
     track_t count = cdio_get_num_tracks(drive->cdio);
     if (first == CDIO_INVALID_TRACK || count == CDIO_INVALID_TRACK ||
         count == 0)
-        return madrip_set_error(err, MADRIP_ERR_NO_DISC,
-                                "%s: no table of contents", drive->device);
+        return madrip_fail(err, MADRIP_ERR_NO_DISC, MADRIP_E_NO_DISC,
+                           N_("%s: no disc, or no table of contents"),
+                           drive->device);
     int32_t end = start + length, lo = 0, audio_from = -1;
     for (int i = 0; i < count; i++) {
         track_t t = (track_t)(first + i);
@@ -628,9 +627,9 @@ static madrip_status audio_run(madrip_drive *drive, int32_t start,
                          : leadout;
         lsn_t at = cdio_get_track_lsn(drive->cdio, t);
         if (at == CDIO_INVALID_LSN || next == CDIO_INVALID_LSN)
-            return madrip_set_error(err, MADRIP_ERR_NO_DISC,
-                                    "%s: track %d has no start", drive->device,
-                                    next == CDIO_INVALID_LSN ? t + 1 : t);
+            return madrip_fail(err, MADRIP_ERR_NO_DISC, MADRIP_E_TOC_BAD,
+                               N_("%s: the table of contents cannot be used"),
+                               drive->device);
         int32_t hi = next, gap = 0;
         if (!drive->is_image && audio && next_data &&
             hi - at > MADRIP_SESSION_GAP)
@@ -641,31 +640,35 @@ static madrip_status audio_run(madrip_drive *drive, int32_t start,
         if (!audio) {
             audio_from = -1;
             if (start < next && end > lo)
-                return madrip_set_error(err, MADRIP_ERR_NOT_AUDIO,
-                                        "sector %d is track %d's, which "
-                                        "holds data, not audio",
-                                        start > lo ? start : lo, t);
+                return madrip_fail(err, MADRIP_ERR_NOT_AUDIO,
+                                   MADRIP_E_SECTOR_NOT_AUDIO,
+                                   N_("sector %d is not audio: it is a data "
+                                      "track's, or in the gap before one"),
+                                   start > lo ? start : lo);
         } else {
             if (audio_from < 0)
                 audio_from = lo;
             if (start >= hi && start < next)
-                return madrip_set_error(err, MADRIP_ERR_NOT_AUDIO,
-                                        "sector %d is in the gap before the "
-                                        "data session, not audio",
-                                        start);
+                return madrip_fail(err, MADRIP_ERR_NOT_AUDIO,
+                                   MADRIP_E_SECTOR_NOT_AUDIO,
+                                   N_("sector %d is not audio: it is a data "
+                                      "track's, or in the gap before one"),
+                                   start);
             /* The run's last track: what is asked for ends in it. */
             if ((i + 1 == count || next_data) && start >= audio_from &&
                 start < hi) {
                 if (end > hi && gap)
-                    return madrip_set_error(err, MADRIP_ERR_NOT_AUDIO,
-                                            "sector %d is in the gap before "
-                                            "the data session, not audio",
-                                            hi);
+                    return madrip_fail(
+                        err, MADRIP_ERR_NOT_AUDIO, MADRIP_E_SECTOR_NOT_AUDIO,
+                        N_("sector %d is not audio: it is a data track's, or "
+                           "in the gap before one"),
+                        hi);
                 if (end > hi)
-                    return madrip_set_error(err, MADRIP_ERR_NOT_AUDIO,
-                                            "sector %d is track %d's, which "
-                                            "holds data, not audio",
-                                            hi, t + 1);
+                    return madrip_fail(
+                        err, MADRIP_ERR_NOT_AUDIO, MADRIP_E_SECTOR_NOT_AUDIO,
+                        N_("sector %d is not audio: it is a data track's, or "
+                           "in the gap before one"),
+                        hi);
                 *run_end = hi;
                 return MADRIP_OK;
             }
@@ -686,13 +689,14 @@ madrip_status madrip_read_audio_into(madrip_drive *drive, int32_t start,
         return madrip_fail_arguments(err, __func__);
     lsn_t leadout = cdio_get_track_lsn(drive->cdio, CDIO_CDROM_LEADOUT_TRACK);
     if (leadout == CDIO_INVALID_LSN)
-        return madrip_set_error(err, MADRIP_ERR_NO_DISC, "%s: no disc",
-                                drive->device);
+        return madrip_fail(err, MADRIP_ERR_NO_DISC, MADRIP_E_NO_DISC,
+                           N_("%s: no disc, or no table of contents"),
+                           drive->device);
     if (start < 0 || length <= 0 || start > leadout || length > leadout - start)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "sectors %d to %d are outside the disc, "
-                                "which ends at %d",
-                                start, start + length - 1, leadout - 1);
+        return madrip_fail(
+            err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_NO_SECTORS,
+            N_("sectors %d to %d are outside the disc, which ends at %d"),
+            start, start + length - 1, leadout - 1);
     int32_t run_end = leadout;
     madrip_status st = audio_run(drive, start, length, leadout, &run_end, err);
     if (st != MADRIP_OK)
@@ -719,11 +723,11 @@ madrip_status madrip_read_track_into(madrip_drive *drive, const madrip_toc *toc,
 {
     const madrip_track *track = madrip_toc_track(toc, number);
     if (!track)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "there is no track %d", number);
+        return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_NO_TRACK,
+                           N_("the disc has no track %d"), number);
     if (!track->audio)
-        return madrip_set_error(err, MADRIP_ERR_NOT_AUDIO,
-                                "track %d holds data, not audio", number);
+        return madrip_fail(err, MADRIP_ERR_NOT_AUDIO, MADRIP_E_TRACK_NOT_AUDIO,
+                           N_("track %d holds data, not audio"), number);
     return read_range(drive, track->start, track->length,
                       audio_run_end(toc, number), options, stats, err);
 }
@@ -737,9 +741,7 @@ madrip_status madrip_read_track_part(madrip_drive *drive, const madrip_toc *toc,
     const madrip_track *track = madrip_toc_track(toc, number);
     if (!track || !track->audio || first < 0 || length <= 0 ||
         first > track->length - length)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no sectors %d to %d of track %d", first,
-                                first + length - 1, number);
+        return madrip_fail_arguments(err, __func__);
     return read_range(drive, track->start + first, length,
                       audio_run_end(toc, number), options, stats, err);
 }

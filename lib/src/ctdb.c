@@ -420,9 +420,9 @@ madrip_status ctdb_fetch_parity(madrip_ctx *ctx, const ctdb_entry *e,
     *syndromes = NULL;
     if (!e->parity_url[0] || e->npar < 1 || e->npar > CTDB_MAX_NPAR ||
         e->stride != CTDB_STRIDE_SAMPLES)
-        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                "CTDB: entry %lu has no parity",
-                                (unsigned long)e->id);
+        return madrip_fail(err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_CTDB_PARITY,
+                           N_("CTDB: entry %lu's parity cannot be used"),
+                           (unsigned long)e->id);
     char url[sizeof(e->parity_url) + 512];
     if (e->parity_url[0] == '/')
         snprintf(url, sizeof(url), "%s%s", server ? server : MADRIP_CTDB_SERVER,
@@ -431,9 +431,9 @@ madrip_status ctdb_fetch_parity(madrip_ctx *ctx, const ctdb_entry *e,
              strncmp(e->parity_url, "https://", 8) == 0)
         snprintf(url, sizeof(url), "%s", e->parity_url);
     else
-        return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                "CTDB: entry %lu's parity is at \"%s\"",
-                                (unsigned long)e->id, e->parity_url);
+        return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_CTDB_PARITY,
+                           N_("CTDB: entry %lu's parity cannot be used"),
+                           (unsigned long)e->id);
     madrip_http_response res;
     madrip_status st = madrip_http_get(ctx, url, "application/octet-stream",
                                        cancel, opaque, &res, err);
@@ -445,10 +445,9 @@ madrip_status ctdb_fetch_parity(madrip_ctx *ctx, const ctdb_entry *e,
         st = madrip_fail(err, MADRIP_ERR_NETWORK, MADRIP_E_SERVER_ANSWER,
                          N_("%s: %s answered %ld"), "CTDB", url, res.status);
     else if (res.size != words * 2)
-        st = madrip_set_error(err, MADRIP_ERR_PARSE,
-                              "CTDB: entry %lu's parity is %zu bytes, not "
-                              "%zu",
-                              (unsigned long)e->id, res.size, words * 2);
+        st = madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_CTDB_PARITY,
+                         N_("CTDB: entry %lu's parity cannot be used"),
+                         (unsigned long)e->id);
     uint16_t *s = st == MADRIP_OK ? malloc(words * sizeof(*s)) : NULL;
     if (st == MADRIP_OK && !s)
         st = madrip_fail_memory(err);
@@ -459,10 +458,9 @@ madrip_status ctdb_fetch_parity(madrip_ctx *ctx, const ctdb_entry *e,
         /* Its column 0 is the entry's own. */
         for (int x = 0; x < e->syndromes && x < (int)e->npar; x++)
             if (s[(size_t)x * CTDB_STRIDE_SAMPLES * 2] != e->syndrome[x]) {
-                st = madrip_set_error(err, MADRIP_ERR_PARSE,
-                                      "CTDB: entry %lu's parity is not its "
-                                      "own",
-                                      (unsigned long)e->id);
+                st = madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_CTDB_PARITY,
+                                 N_("CTDB: entry %lu's parity cannot be used"),
+                                 (unsigned long)e->id);
                 free(s);
                 s = NULL;
                 break;

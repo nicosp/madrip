@@ -146,23 +146,6 @@ static madrip_status set(madrip_error *err, madrip_status status,
     return status;
 }
 
-madrip_status madrip_set_error(madrip_error *err, madrip_status status,
-                               const char *fmt, ...)
-{
-    if (err) {
-        va_list ap;
-        err->status = status;
-        err->code = MADRIP_CODE_NONE;
-        va_start(ap, fmt);
-        vsnprintf(err->message, sizeof(err->message), fmt, ap);
-        va_end(ap);
-        /* Its English is its message. */
-        struct english *e = english_slot(err);
-        snprintf(e->text, sizeof(e->text), "%s", err->message);
-    }
-    return status;
-}
-
 void madrip_clear_error(madrip_error *err)
 {
     if (err) {
@@ -184,6 +167,13 @@ madrip_status madrip_fail(madrip_error *err, madrip_status status,
     va_start(ap, fmt);
     set(err, status, code, fmt, err ? madrip_tr(fmt) : fmt, ap);
     va_end(ap);
+    return status;
+}
+
+madrip_status madrip_vfail(madrip_error *err, madrip_status status,
+                           madrip_code code, const char *fmt, va_list ap)
+{
+    set(err, status, code, fmt, err ? madrip_tr(fmt) : fmt, ap);
     return status;
 }
 

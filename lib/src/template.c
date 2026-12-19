@@ -10,6 +10,7 @@
  */
 
 #include <ctype.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -83,13 +84,28 @@ typedef struct parser {
     madrip_status st;
 } parser;
 
-static bool fail(parser *ps, const char *what)
+/* The first error found: @e's, where the parse is. */
+static bool failed(parser *ps, const madrip_error *e)
 {
     if (ps->st == MADRIP_OK)
-        ps->st = madrip_set_error(ps->err, MADRIP_ERR_INVALID_ARGUMENT,
-                                  "template, at character %lu: %s",
-                                  (unsigned long)(ps->p - ps->src) + 1, what);
+        /* TRANSLATORS: where in a template an error is: "template, at
+         * character 12: ( without its )". */
+        ps->st = madrip_wrap(ps->err, e, N_("template, at character %lu"),
+                             (unsigned long)(ps->p - ps->src) + 1);
     return false;
+}
+
+/* @fmt, N_() marked, with @code. */
+static bool fail(parser *ps, madrip_code code, const char *fmt, ...)
+    MADRIP_PRINTF(3, 4);
+static bool fail(parser *ps, madrip_code code, const char *fmt, ...)
+{
+    madrip_error e;
+    va_list ap;
+    va_start(ap, fmt);
+    madrip_vfail(&e, MADRIP_ERR_INVALID_ARGUMENT, code, fmt, ap);
+    va_end(ap);
+    return failed(ps, &e);
 }
 
 static bool no_memory(parser *ps)
@@ -130,7 +146,8 @@ static bool parse_text(parser *ps, list *out, bool in_args)
             if (!end) {
                 madrip_strbuf_free(&b);
                 ps->p = start - 1;
-                return fail(ps, "a quote that is not closed");
+                return fail(ps, MADRIP_E_TEMPLATE_UNMATCHED,
+                            N_("%s without its %s"), "'", "'");
             }
             char *q = dup_range(start, (size_t)(end - start));
             if (q)
@@ -169,11 +186,13 @@ static bool parse_field(parser *ps, list *out)
     const char *end = strchr(start, '%');
     if (!end) {
         ps->p = start - 1;
-        return fail(ps, "a %field% that is not closed");
+        return fail(ps, MADRIP_E_TEMPLATE_UNMATCHED, N_("%s without its %s"),
+                    "%", "%");
     }
     if (end == start) {
         ps->p = start - 1;
-        return fail(ps, "an empty %field%");
+        return fail(ps, MADRIP_E_TEMPLATE_EMPTY_FIELD,
+                    N_("%%%%: a field without its name"));
     }
     node *n = list_add(out);
     if (!n || !(n->text = dup_range(start, (size_t)(end - start))))
@@ -250,30 +269,31 @@ static bool check_function(parser *ps, const node *n, const char *at)
             f = &functions[i];
     const char *end = ps->p;
     ps->p = at;
-    char what[160];
-    if (!f) {
-        snprintf(what, sizeof(what), "no function is called $%s", n->text);
-        return fail(ps, what);
-    }
+    if (!f)
+        return fail(ps, MADRIP_E_TEMPLATE_FUNCTION,
+                    N_("no function is called $%s"), n->text);
     size_t k = n->nargs;
     if (k < f->min || k > f->max || ((f->flags & ODD) && k % 2 == 0)) {
-        if (k > MAX_ARGS)
-            snprintf(what, sizeof(what),
-                     "$%s takes at most %u arguments, not %lu", n->text,
-                     MAX_ARGS, (unsigned long)k);
+        madrip_error e;
+        unsigned most = f->max < MAX_ARGS ? f->max : MAX_ARGS;
+        if (f->flags & ODD)
+            madrip_fail(&e, MADRIP_ERR_INVALID_ARGUMENT,
+                        MADRIP_E_TEMPLATE_ODD_ARGUMENTS,
+                        N_("$%s takes an odd number of arguments, %u to %u, "
+                           "not %lu"),
+                        n->text, f->min, most, (unsigned long)k);
         else if (f->min == f->max)
-            snprintf(what, sizeof(what), "$%s takes %u argument%s, not %lu",
-                     n->text, f->min, f->min == 1 ? "" : "s", (unsigned long)k);
-        else if (f->max == MAX_ARGS)
-            snprintf(what, sizeof(what),
-                     "$%s takes %s%u argument%s or more, not %lu", n->text,
-                     f->flags & ODD ? "an odd number, " : "", f->min,
-                     f->min == 1 ? "" : "s", (unsigned long)k);
+            madrip_fail_n(&e, MADRIP_ERR_INVALID_ARGUMENT,
+                          MADRIP_E_TEMPLATE_ARGUMENTS, f->min,
+                          NN_("$%s takes %u argument, not %lu",
+                              "$%s takes %u arguments, not %lu"),
+                          n->text, f->min, (unsigned long)k);
         else
-            snprintf(what, sizeof(what),
-                     "$%s takes %u to %u arguments, not %lu", n->text, f->min,
-                     f->max, (unsigned long)k);
-        return fail(ps, what);
+            madrip_fail(&e, MADRIP_ERR_INVALID_ARGUMENT,
+                        MADRIP_E_TEMPLATE_ARGUMENT_RANGE,
+                        N_("$%s takes %u to %u arguments, not %lu"), n->text,
+                        f->min, most, (unsigned long)k);
+        return failed(ps, &e);
     }
     ps->p = end;
     return true;
@@ -287,8 +307,9 @@ static bool parse_function(parser *ps, list *out)
         ps->p++;
     if (ps->p == start || *ps->p != '(') {
         ps->p = start - 1;
-        return fail(ps, "$ must start a function, as $name(...); "
-                        "'$' is a dollar sign");
+        return fail(ps, MADRIP_E_TEMPLATE_DOLLAR,
+                    N_("$ must start a function, as $name(...); "
+                       "'$' is a dollar sign"));
     }
     node *n = list_add(out);
     if (!n || !(n->text = dup_range(start, (size_t)(ps->p - start))))
@@ -318,7 +339,8 @@ static bool parse_function(parser *ps, list *out)
             ps->p++;
             return check_function(ps, n, at);
         }
-        return fail(ps, "a function that is not closed with ')'");
+        return fail(ps, MADRIP_E_TEMPLATE_UNMATCHED, N_("%s without its %s"),
+                    "(", ")");
     }
 }
 
@@ -332,9 +354,11 @@ static bool parse_list(parser *ps, list *out, char close, bool in_args)
         char c = *ps->p;
         if (!c) {
             if (close)
-                return fail(ps, "a [ that is not closed with ]");
+                return fail(ps, MADRIP_E_TEMPLATE_UNMATCHED,
+                            N_("%s without its %s"), "[", "]");
             if (in_args)
-                return fail(ps, "a function that is not closed with ')'");
+                return fail(ps, MADRIP_E_TEMPLATE_UNMATCHED,
+                            N_("%s without its %s"), "(", ")");
             return true;
         }
         if (c == close) {
@@ -344,7 +368,8 @@ static bool parse_list(parser *ps, list *out, char close, bool in_args)
         if (in_args && (c == ',' || c == ')'))
             return true;
         if (c == ']')
-            return fail(ps, "a ] without its [");
+            return fail(ps, MADRIP_E_TEMPLATE_UNMATCHED,
+                        N_("%s without its %s"), "]", "[");
         if (c == '%') {
             if (!parse_field(ps, out))
                 return false;

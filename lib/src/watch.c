@@ -117,14 +117,12 @@ static madrip_watch *watch_new_in(madrip_ctx *ctx,
         count = WATCH_METHODS;
     }
     if (count == 0) {
-        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                         "no method to watch the drives by");
+        madrip_fail_arguments(err, __func__);
         return NULL;
     }
     for (size_t i = 0; i < count; i++) {
         if (!method_name(tried[i])) {
-            madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                             "no watch method %d", (int)tried[i]);
+            madrip_fail_arguments(err, __func__);
             return NULL;
         }
     }
@@ -144,8 +142,8 @@ static madrip_watch *watch_new_in(madrip_ctx *ctx,
         madrip_error e;
         const char *name = method_name(tried[i]);
         if (!madrip_watch_available(tried[i])) {
-            madrip_set_error(&e, MADRIP_ERR_UNSUPPORTED,
-                             "not on this system, or in this build");
+            madrip_fail(&e, MADRIP_ERR_UNSUPPORTED, MADRIP_E_WATCH_UNAVAILABLE,
+                        N_("not on this system, or in this build"));
         } else if (madrip_watch_start(w, tried[i], &e) == MADRIP_OK) {
             w->method = tried[i];
             madrip_log(ctx, MADRIP_LOG_DEBUG, "watching the drives: %s", name);
@@ -162,7 +160,8 @@ static madrip_watch *watch_new_in(madrip_ctx *ctx,
         append(why, sizeof(why), e.message);
     }
     madrip_watch_free(w);
-    madrip_set_error(err, st, "discs put in cannot be noticed (%s)", why);
+    madrip_fail(err, st, MADRIP_E_WATCH_NONE,
+                N_("discs put in cannot be noticed (%s)"), why);
     return NULL;
 }
 

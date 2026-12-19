@@ -181,15 +181,9 @@ madrip_status madrip_ctx_set_application(madrip_ctx *ctx, const char *name,
     if (!ctx)
         return madrip_fail_arguments(err, __func__);
     if (name && !app_text(name, MADRIP_APP_NAME_MAX))
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "an application name of 1 to %d bytes, "
-                                "printable, without '\"'",
-                                MADRIP_APP_NAME_MAX);
+        return madrip_fail_arguments(err, __func__);
     if (name && version && !app_text(version, MADRIP_APP_VERSION_MAX))
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "an application version of 1 to %d bytes, "
-                                "printable, without '\"'",
-                                MADRIP_APP_VERSION_MAX);
+        return madrip_fail_arguments(err, __func__);
     madrip_mutex_lock(&ctx->lock);
     snprintf(ctx->app_name, sizeof(ctx->app_name), "%s", name ? name : "");
     snprintf(ctx->app_version, sizeof(ctx->app_version), "%s",
@@ -225,10 +219,7 @@ madrip_status madrip_ctx_set_network_timeout(madrip_ctx *ctx, int seconds,
     if (!ctx)
         return madrip_fail_arguments(err, __func__);
     if (seconds < 0 || seconds > MADRIP_NETWORK_TIMEOUT_MAX)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "a network timeout of %d s: 1 to %d, or 0 "
-                                "for the default",
-                                seconds, MADRIP_NETWORK_TIMEOUT_MAX);
+        return madrip_fail_arguments(err, __func__);
     madrip_mutex_lock(&ctx->lock);
     ctx->network_timeout = seconds ? seconds : MADRIP_NETWORK_TIMEOUT_DEFAULT;
     madrip_mutex_unlock(&ctx->lock);

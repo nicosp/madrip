@@ -209,7 +209,7 @@ static madrip_status feed(void *opaque, const int16_t *samples, size_t frames,
 {
     struct pass *p = opaque;
     if (p->o->cancel && p->o->cancel(p->o->cancel_data))
-        return madrip_set_error(err, MADRIP_ERR_CANCELLED, "stopped");
+        return madrip_fail_cancelled(err);
     uint64_t pos = p->pos, end = pos + frames;
     while (pos < end && p->at < p->count) {
         struct span *s = &p->spans[p->at];
@@ -269,7 +269,7 @@ static madrip_status ask_databases(madrip_ctx *ctx,
             *ar = madrip_accuraterip_fetch(ctx, &OWN(r)->toc, &fo, &e);
             st = *ar ? MADRIP_OK : e.status;
             if (st == MADRIP_ERR_CANCELLED)
-                return madrip_set_error(err, st, "%s", e.message);
+                return madrip_error_forward(err, &e);
             r->accuraterip = st != MADRIP_OK ? MADRIP_DB_UNREACHABLE
                              : madrip_accuraterip_count(*ar)
                                  ? MADRIP_DB_KNOWN
@@ -286,7 +286,7 @@ static madrip_status ask_databases(madrip_ctx *ctx,
             *ctdb = madrip_ctdb_fetch(ctx, &OWN(r)->toc, &fo, &e);
             st = *ctdb ? MADRIP_OK : e.status;
             if (st == MADRIP_ERR_CANCELLED)
-                return madrip_set_error(err, st, "%s", e.message);
+                return madrip_error_forward(err, &e);
             r->ctdb = st != MADRIP_OK            ? MADRIP_DB_UNREACHABLE
                       : madrip_ctdb_count(*ctdb) ? MADRIP_DB_KNOWN
                                                  : MADRIP_DB_UNKNOWN;
@@ -488,9 +488,9 @@ madrip_verify_report *madrip_verify_files(madrip_ctx *ctx,
             continue;
         int32_t at = c->files[t->file1].base + t->index1;
         if (at + k->length > c->end) {
-            st = madrip_set_error(err, MADRIP_ERR_PARSE,
-                                  "the files end before track %d does",
-                                  t->number);
+            st = madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILES_SHORT,
+                             N_("the files end before track %d does"),
+                             t->number);
             goto done;
         }
         madrip_verify_track *ft = &OWN(r)->tracks[count];
@@ -528,8 +528,8 @@ madrip_verify_report *madrip_verify_files(madrip_ctx *ctx,
     }
     r->count = (size_t)count;
     if (!count) {
-        st = madrip_set_error(err, MADRIP_ERR_PARSE,
-                              "%s: no audio tracks to check", o->cue);
+        st = madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_NO_AUDIO,
+                         N_("no audio tracks"));
         goto done;
     }
 

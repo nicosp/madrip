@@ -60,6 +60,9 @@ static void bad(const char *tmpl, const char *where)
     CHECK(!(t = madrip_template_parse(tmpl, &err)) &&
           err.status == MADRIP_ERR_INVALID_ARGUMENT);
     CHECK(t == NULL);
+    /* Each kind of mistake its code, in every language. */
+    CHECK(err.code >= MADRIP_E_TEMPLATE_UNMATCHED &&
+          err.code <= MADRIP_E_TEMPLATE_ODD_ARGUMENTS);
     if (!strstr(err.message, where)) {
         fprintf(stderr, "%s: \"%s\" does not say \"%s\"\n", tmpl, err.message,
                 where);
@@ -250,12 +253,12 @@ int main(void)
     /* Syntax errors, and where. */
     bad("%title", "character 1");
     bad("ab%%", "character 3");
-    bad("[%title%", "not closed");
+    bad("[%title%", "[ without its ]");
     bad("a]", "without its [");
-    bad("$if(%title%,a", "not closed");
+    bad("$if(%title%,a", "( without its )");
     bad("$", "function");
     bad("$ if(x)", "function");
-    bad("'open", "quote");
+    bad("'open", "' without its '");
     /* A function that is not one, or with the wrong number of arguments,
      * where foobar2000 would put "[UNKNOWN FUNCTION]" in the name. */
     bad("ab$frobnicate(x)", "character 3: no function is called $frobnicate");
@@ -263,12 +266,12 @@ int main(void)
     bad("$if(%title%)", "$if takes 2 to 3 arguments, not 1");
     bad("$left(%title%)", "$left takes 2 arguments, not 1");
     bad("$not()", "$not takes 1 argument, not 0");
-    bad("$if3(a)", "$if3 takes 2 arguments or more, not 1");
-    bad("$replace(a,b,c,d)", "an odd number, 3 arguments or more, not 4");
+    bad("$if3(a)", "$if3 takes 2 to 16 arguments, not 1");
+    bad("$replace(a,b,c,d)", "an odd number of arguments, 3 to 16, not 4");
     bad("[$upper(a,b)]", "character 2");
     bad("$if($len(),a)", "character 5: $len takes 1 argument");
     bad("$and(a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q)",
-        "$and takes at most 16 arguments, not 17");
+        "$and takes 0 to 16 arguments, not 17");
     /* Names have no case; functions with no arguments are fine. */
     TEXT("$UPPER(a)$and()", "A");
 

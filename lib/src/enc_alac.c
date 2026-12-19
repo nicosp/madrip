@@ -106,9 +106,8 @@ static madrip_status write_frame(alac_stream *s, const int16_t *samples,
     if (len > s->largest)
         s->largest = (uint32_t)len;
     if (AUDIO_AT + s->bytes > UINT32_MAX || s->frames > UINT32_MAX)
-        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                "alac: a track too long for an M4A file "
-                                "of madrip's");
+        return madrip_fail(err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_TRACK_TOO_LONG,
+                           N_("%s: a track too long for its file"), "alac");
     return MADRIP_OK;
 }
 
@@ -124,9 +123,9 @@ static madrip_status alac_open(void *stream, const void *settings, FILE *file,
     /* moov goes after the audio, and mdat's size before it: a pipe
      * cannot be gone back in. */
     if (!madrip_file_seekable(file) || madrip_fseek64(file, 0, SEEK_SET) != 0)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "alac: an M4A file cannot be written to "
-                                "standard output");
+        return madrip_fail(
+            err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_STDOUT_FORMAT,
+            N_("%s files cannot be written to standard output"), "M4A");
     if (!(s->tags =
               tags ? madrip_tags_copy(tags, NULL) : madrip_tags_new(NULL)) ||
         !(s->enc = malloc(sizeof(*s->enc))))

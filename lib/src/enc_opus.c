@@ -152,10 +152,14 @@ static int close_cb(void *user_data)
     return 0;
 }
 
+/* libopusenc's @code, for @what it was doing: libopusenc's own English,
+ * which says what went wrong, as madrip's message does not. */
 static madrip_status ope_failed(const char *what, int code, madrip_error *err)
 {
-    return madrip_set_error(err, MADRIP_ERR_WRITE, "opus: %s: %s", what,
-                            ope_strerror(code));
+    (void)what;
+    return madrip_fail(err, MADRIP_ERR_WRITE, MADRIP_E_ENCODER_SAYS,
+                       N_("%s: cannot encode (%s)"), "opus",
+                       ope_strerror(code));
 }
 
 static madrip_status opus_open(void *stream, const void *settings, FILE *file,
@@ -439,9 +443,9 @@ static madrip_status read_file(const char *path, unsigned char **data,
     fclose(f);
     if (bad || b.failed) {
         free(b.data);
-        return madrip_set_error(
-            err, bad ? MADRIP_ERR_READ : MADRIP_ERR_NO_MEMORY,
-            bad ? "%s: cannot read" : "out of memory", path);
+        return (bad ? madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
+                                  N_("%s: cannot read"), path)
+                    : madrip_fail_memory(err));
     }
     *data = b.data;
     *size = b.len;
@@ -480,10 +484,10 @@ static madrip_status opus_update_tags(const void *settings, const char *path,
     if (!ok || !old) {
         free(d);
         free(old);
-        return madrip_set_error(
-            err, ok ? MADRIP_ERR_NO_MEMORY : MADRIP_ERR_PARSE,
-            ok ? "out of memory" : "%s: not an Ogg Opus file madrip reads",
-            path);
+        return (ok ? madrip_fail_memory(err)
+                   : madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_FORMAT,
+                                 N_("%s: not a %s file madrip can read"), path,
+                                 "Ogg Opus"));
     }
     size_t o = 0;
     for (size_t i = 0; i < count; i++) {
@@ -498,10 +502,8 @@ static madrip_status opus_update_tags(const void *settings, const char *path,
         free(d);
         free(old);
         free(packet.data);
-        return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                "%s: its comment header cannot be read, or "
-                                "out of memory",
-                                path);
+        return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_DAMAGED,
+                           N_("%s: cut short or damaged"), path);
     }
     if (packet.len == packet_size) {
         FILE *f = madrip_fopen(path, "r+b");
@@ -566,9 +568,10 @@ static madrip_status opus_update_tags(const void *settings, const char *path,
     free(d);
     if (file.failed || !whole) {
         free(file.data);
-        return madrip_set_error(
-            err, file.failed ? MADRIP_ERR_NO_MEMORY : MADRIP_ERR_PARSE,
-            file.failed ? "out of memory" : "%s: a page is cut short", path);
+        return (file.failed
+                    ? madrip_fail_memory(err)
+                    : madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_DAMAGED,
+                                  N_("%s: cut short or damaged"), path));
     }
 
     size_t pl = strlen(path);

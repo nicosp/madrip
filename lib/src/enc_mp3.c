@@ -159,8 +159,8 @@ static madrip_status mp3_open(void *stream, const void *settings, FILE *file,
     lame_set_write_id3tag_automatic(s->lame, 0);
     lame_set_bWriteVbrTag(s->lame, 1);
     if (lame_init_params(s->lame) < 0)
-        return madrip_set_error(err, MADRIP_ERR_WRITE,
-                                "mp3: LAME refused the settings");
+        return madrip_fail(err, MADRIP_ERR_WRITE, MADRIP_E_ENCODE,
+                           N_("%s: cannot encode"), "mp3");
 
     size_t size;
     unsigned char *tag = build_tag(tags, picture, (size_t)cfg->padding, &size);
@@ -184,8 +184,8 @@ static madrip_status mp3_write(void *stream, const int16_t *samples,
         int out = lame_encode_buffer_interleaved(s->lame, s->pcm, (int)n,
                                                  s->mp3, MP3_BUF);
         if (out < 0)
-            return madrip_set_error(err, MADRIP_ERR_WRITE,
-                                    "mp3: LAME failed (%d)", out);
+            return madrip_fail(err, MADRIP_ERR_WRITE, MADRIP_E_ENCODE,
+                               N_("%s: cannot encode"), "mp3");
         madrip_status st = write_all(s->file, s->mp3, (size_t)out, err);
         if (st != MADRIP_OK)
             return st;
@@ -200,8 +200,8 @@ static madrip_status mp3_finish(void *stream, madrip_error *err)
     mp3_stream *s = stream;
     int out = lame_encode_flush(s->lame, s->mp3, MP3_BUF);
     if (out < 0)
-        return madrip_set_error(err, MADRIP_ERR_WRITE, "mp3: LAME failed (%d)",
-                                out);
+        return madrip_fail(err, MADRIP_ERR_WRITE, MADRIP_E_ENCODE,
+                           N_("%s: cannot encode"), "mp3");
     madrip_status st = write_all(s->file, s->mp3, (size_t)out, err);
     if (st != MADRIP_OK)
         return st;

@@ -5,6 +5,7 @@
 #include <madrip/vocab.h>
 
 #include <stdint.h>
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -34,21 +35,37 @@ struct vocabulary {
     const char *const *values;
     size_t count;
     enum spelling spelling;
-    const char *what;
+    madrip_code code;
+    const char *what; /* its error, N_() marked: the tag's name, its value */
 };
 
 static const struct vocabulary vocabularies[] = {
-    {"GENRE", mb_genres, MB_GENRES_COUNT, LOWER, "one of MusicBrainz's genres"},
+    {"GENRE", mb_genres, MB_GENRES_COUNT, LOWER, MADRIP_E_TAG_GENRE,
+     N_("%s: \"%s\" is not one of MusicBrainz's genres")},
     {"RELEASECOUNTRY", mb_countries, MB_COUNTRIES_COUNT, UPPER,
-     "one of MusicBrainz's countries (ISO 3166-1, XW, XE)"},
-    {"RELEASESTATUS", statuses, N(statuses), LOWER,
-     "one of MusicBrainz's release statuses"},
-    {"RELEASETYPE", types, N(types), LOWER,
-     "one of MusicBrainz's release types"},
+     MADRIP_E_TAG_COUNTRY,
+     N_("%s: \"%s\" is not one of MusicBrainz's countries (ISO 3166-1, XW, "
+        "XE)")},
+    {"RELEASESTATUS", statuses, N(statuses), LOWER, MADRIP_E_TAG_STATUS,
+     N_("%s: \"%s\" is not one of MusicBrainz's release statuses")},
+    {"RELEASETYPE", types, N(types), LOWER, MADRIP_E_TAG_TYPE,
+     N_("%s: \"%s\" is not one of MusicBrainz's release types")},
     {"LANGUAGE", iso_languages, ISO_LANGUAGES_COUNT, LOWER,
-     "an ISO 639-3 language"},
-    {"SCRIPT", iso_scripts, ISO_SCRIPTS_COUNT, TITLE, "an ISO 15924 script"},
+     MADRIP_E_TAG_LANGUAGE, N_("%s: \"%s\" is not an ISO 639-3 language")},
+    {"SCRIPT", iso_scripts, ISO_SCRIPTS_COUNT, TITLE, MADRIP_E_TAG_SCRIPT,
+     N_("%s: \"%s\" is not an ISO 15924 script")},
 };
+
+/* @fmt, one of the messages above, with the tag's name and value. */
+static madrip_status invalid(madrip_error *err, madrip_code code,
+                             const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    madrip_vfail(err, MADRIP_ERR_INVALID_ARGUMENT, code, fmt, ap);
+    va_end(ap);
+    return MADRIP_ERR_INVALID_ARGUMENT;
+}
 
 static char lower(char c)
 {
@@ -205,40 +222,48 @@ madrip_status madrip_vocab_check(const char *key, const char *value, char *out,
         return madrip_fail_arguments(err, __func__);
     size_t n = strlen(value);
     if (out && size <= n)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "%zu bytes are not enough for \"%s\"", size,
-                                value);
+        return madrip_fail_arguments(err, __func__);
     char *buf = malloc(n + 1);
     if (!buf)
         return madrip_fail_memory(err);
     memcpy(buf, value, n + 1);
 
     const struct vocabulary *v = find(key);
-    const char *why = NULL;
+    madrip_code code = MADRIP_CODE_NONE;
+    const char *why = NULL; /* code's message */
     if (!*value) {
         /* nothing: a tag taken out */
     } else if (v) {
-        if (!in_vocabulary(v, value, buf))
+        if (!in_vocabulary(v, value, buf)) {
+            code = v->code;
             why = v->what;
+        }
     } else if (casecmp(key, "DATE", SIZE_MAX) == 0 ||
                casecmp(key, "ORIGINALDATE", SIZE_MAX) == 0) {
-        if (!date(value, false))
-            why = "a date: YYYY, YYYY-MM or YYYY-MM-DD";
+        if (!date(value, false)) {
+            code = MADRIP_E_TAG_DATE;
+            why = N_("%s: \"%s\" is not a date: YYYY, YYYY-MM or YYYY-MM-DD");
+        }
     } else if (casecmp(key, "ORIGINALYEAR", SIZE_MAX) == 0) {
-        if (!date(value, true))
-            why = "a year: YYYY";
+        if (!date(value, true)) {
+            code = MADRIP_E_TAG_YEAR;
+            why = N_("%s: \"%s\" is not a year: YYYY");
+        }
     } else if (casecmp(key, "ISRC", SIZE_MAX) == 0) {
-        if (!isrc(value, buf))
-            why = "an ISRC: CC-XXX-YY-NNNNN";
+        if (!isrc(value, buf)) {
+            code = MADRIP_E_TAG_ISRC;
+            why = N_("%s: \"%s\" is not an ISRC: CC-XXX-YY-NNNNN");
+        }
     } else if (casecmp(key, "MUSICBRAINZ_", 12) == 0 && n && strlen(key) > 14 &&
                casecmp(key + strlen(key) - 2, "ID", SIZE_MAX) == 0) {
-        if (!mbid(value, buf))
-            why = "a MusicBrainz ID (a UUID)";
+        if (!mbid(value, buf)) {
+            code = MADRIP_E_TAG_MBID;
+            why = N_("%s: \"%s\" is not a MusicBrainz ID (a UUID)");
+        }
     }
     if (why) {
         free(buf);
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "%s: \"%s\" is not %s", key, value, why);
+        return invalid(err, code, why, key, value);
     }
     if (out)
         memcpy(out, buf, strlen(buf) + 1);

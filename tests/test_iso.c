@@ -107,7 +107,7 @@ int main(int argc, char **argv)
     CHECK(madrip_iso_relocate("iso-work.iso", 1000, &rel, &err) ==
           MADRIP_ERR_PARSE);
     CHECK(!rel);
-    CHECK(strstr(err.message, "directory record"));
+    CHECK(err.code == MADRIP_E_ISO);
     CHECK(same("iso-work.iso", broken));
     /* No file system at all. */
     FILE *f = fopen("iso-work.iso", "wb");

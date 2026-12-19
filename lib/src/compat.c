@@ -280,16 +280,15 @@ madrip_status madrip_path_make_parents(const char *file, madrip_error *err)
         char sep = *c;
         *c = '\0';
         int r = madrip_mkdir(p);
-        *c = sep;
         if (r != 0) {
-            int error = errno;
-            madrip_status st = madrip_set_error(
-                err, madrip_errno_status(error, MADRIP_ERR_WRITE),
-                "cannot create the directory %.*s: %s", (int)(c - p), p,
-                MADRIP_STRERROR(error));
+            /* The directory, @p cut at it; madrip_mkdir()'s errno. */
+            madrip_status st =
+                madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_CREATE,
+                                 N_("%s: cannot create"), p);
             free(p);
             return st;
         }
+        *c = sep;
     }
     free(p);
     madrip_clear_error(err);

@@ -59,8 +59,8 @@ madrip_provider *madrip_provider_new(madrip_ctx *ctx, const char *name,
     }
     const madrip_provider_class *c = find(name);
     if (!c) {
-        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                         "unknown metadata provider \"%s\"", name ? name : "");
+        madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_UNKNOWN_PROVIDER,
+                    N_("unknown metadata provider \"%s\""), name ? name : "");
         return NULL;
     }
     if (!c->info.available) {
@@ -185,13 +185,14 @@ static madrip_releases *provider_search_in(madrip_provider *provider,
     if (title && !*title)
         title = NULL;
     if (!artist && !title) {
-        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                         "a search needs an artist or a title");
+        madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_SEARCH_EMPTY,
+                    N_("a search needs an artist or a title"));
         return NULL;
     }
     if (!provider->cls->search) {
-        madrip_set_error(err, MADRIP_ERR_UNSUPPORTED, "%s cannot search",
-                         provider->cls->info.name);
+        madrip_fail(err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_CANNOT_SEARCH,
+                    N_("%s cannot search; musicbrainz can"),
+                    provider->cls->info.name);
         return NULL;
     }
 

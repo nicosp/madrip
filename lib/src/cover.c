@@ -33,10 +33,7 @@ madrip_status madrip_cover_art_fetch(madrip_ctx *ctx,
     *data = NULL;
     *length = 0;
     if (size != 0 && size != 250 && size != 500 && size != 1200)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "cover art comes 250, 500 or 1200 pixels "
-                                "wide, or as it is (0), not %d",
-                                size);
+        return madrip_fail_arguments(err, __func__);
     /* MusicBrainz's releases have one; others are not there. */
     const char *mbid = madrip_tags_get(madrip_release_album_tags(release),
                                        "MUSICBRAINZ_ALBUMID");

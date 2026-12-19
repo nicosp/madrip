@@ -248,12 +248,15 @@ static int block_out(void *id, void *data, int32_t bcount)
     return !s->failed;
 }
 
+/* libwavpack's own English, which says what went wrong, or @what it
+ * was doing. */
 static madrip_status wv_error(madrip_error *err, WavpackContext *wpc,
                               const char *what)
 {
     const char *why = wpc ? WavpackGetErrorMessage(wpc) : NULL;
-    return madrip_set_error(err, MADRIP_ERR_WRITE, "wavpack: %s%s%s", what,
-                            why && *why ? ": " : "", why ? why : "");
+    return madrip_fail(err, MADRIP_ERR_WRITE, MADRIP_E_ENCODER_SAYS,
+                       N_("%s: cannot encode (%s)"), "wavpack",
+                       why && *why ? why : what);
 }
 
 static madrip_status wv_open(void *stream, const void *settings, FILE *file,
@@ -348,10 +351,10 @@ static madrip_status wv_finish(void *stream, madrip_error *err)
             fwrite(s->first, 1, (size_t)s->first_size, s->file) !=
                 (size_t)s->first_size ||
             madrip_fseek64(s->file, end, SEEK_SET) != 0)
-            return madrip_set_error(err, MADRIP_ERR_WRITE,
-                                    "wavpack: the first block gives the "
-                                    "wrong length, and the output cannot "
-                                    "be rewound to fix it");
+            return madrip_fail(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_REWIND,
+                               N_("%s: the header gives the wrong length, and "
+                                  "the output cannot be rewound to fix it"),
+                               "wavpack");
     }
     return MADRIP_OK;
 }

@@ -367,10 +367,17 @@ static const unsigned char *find_meta(const unsigned char *moov, size_t n,
     return NULL;
 }
 
-static madrip_status fail(madrip_error *err, madrip_status st, const char *path,
-                          const char *what)
+/* An error: @fmt is N_() marked. */
+static madrip_status fail(madrip_error *err, madrip_status st, madrip_code code,
+                          const char *fmt, ...) MADRIP_PRINTF(4, 5);
+static madrip_status fail(madrip_error *err, madrip_status st, madrip_code code,
+                          const char *fmt, ...)
 {
-    return madrip_set_error(err, st, "%s: %s", path, what);
+    va_list ap;
+    va_start(ap, fmt);
+    madrip_vfail(err, st, code, fmt, ap);
+    va_end(ap);
+    return st;
 }
 
 /* The MP4 file @f's moov: read into *@moov (*@size bytes, to be freed),
@@ -381,7 +388,8 @@ static madrip_status read_moov(FILE *f, const char *path, unsigned char **moov,
 {
     int64_t size;
     if (madrip_fseek64(f, 0, SEEK_END) != 0 || (size = madrip_ftell64(f)) < 0)
-        return fail(err, MADRIP_ERR_READ, path, "cannot seek");
+        return fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
+                    N_("%s: cannot read"), path);
 
     /* The top-level atoms: where moov is, and whether it is the last. */
     int64_t at = -1, n_moov = 0, pos = 0;
@@ -389,21 +397,26 @@ static madrip_status read_moov(FILE *f, const char *path, unsigned char **moov,
     while (pos + 8 <= size) {
         unsigned char h[16];
         if (madrip_fseek64(f, pos, SEEK_SET) != 0 || fread(h, 1, 8, f) != 8)
-            return fail(err, MADRIP_ERR_READ, path, "cannot read");
+            return fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
+                        N_("%s: cannot read"), path);
         int64_t n = be32(h);
         if (n == 1) {
             if (fread(h + 8, 1, 8, f) != 8 || be64(h + 8) > INT64_MAX)
-                return fail(err, MADRIP_ERR_PARSE, path, "not an MP4 file");
+                return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_FORMAT,
+                                   N_("%s: not a %s file madrip can read"),
+                                   path, "MP4");
             n = (int64_t)be64(h + 8);
         } else if (n == 0) {
             n = size - pos;
         }
         if (n < 8 || n > size - pos || (pos == 0 && memcmp(h + 4, "ftyp", 4)))
-            return fail(err, MADRIP_ERR_PARSE, path, "not an MP4 file");
+            return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_FORMAT,
+                               N_("%s: not a %s file madrip can read"), path,
+                               "MP4");
         if (memcmp(h + 4, "moov", 4) == 0) {
             if (at >= 0)
-                return fail(err, MADRIP_ERR_PARSE, path,
-                            "an MP4 file with two moov atoms");
+                return fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_DAMAGED,
+                            N_("%s: cut short or damaged"), path);
             at = pos;
             n_moov = n;
         }
@@ -411,17 +424,19 @@ static madrip_status read_moov(FILE *f, const char *path, unsigned char **moov,
         *last = at >= 0 && pos == size && at + n_moov == size;
     }
     if (at < 0)
-        return fail(err, MADRIP_ERR_PARSE, path, "an MP4 file without moov");
+        return fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_DAMAGED,
+                    N_("%s: cut short or damaged"), path);
     if (n_moov > (int64_t)MAX_MOOV)
-        return fail(err, MADRIP_ERR_UNSUPPORTED, path,
-                    "an MP4 file whose moov is too large");
+        return fail(err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_FILE_TOO_LARGE,
+                    N_("%s: too large a file with these tags"), path);
     unsigned char *old = malloc((size_t)n_moov);
     if (!old)
         return madrip_fail_memory(err);
     if (madrip_fseek64(f, at, SEEK_SET) != 0 ||
         fread(old, 1, (size_t)n_moov, f) != (size_t)n_moov) {
         free(old);
-        return fail(err, MADRIP_ERR_READ, path, "cannot read");
+        return fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
+                    N_("%s: cannot read"), path);
     }
     *moov = old;
     *moov_at = at;
@@ -446,7 +461,8 @@ static madrip_status replace_meta(FILE *f, const char *path,
     bool parsed = new_moov(old, (size_t)moov_size, meta, meta_len, &b);
     free(old);
     if (!parsed)
-        st = fail(err, MADRIP_ERR_PARSE, path, "an MP4 file's moov is damaged");
+        st = fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_DAMAGED,
+                  N_("%s: cut short or damaged"), path);
     else if (b.failed)
         st = madrip_fail_memory(err);
     if (st != MADRIP_OK) {

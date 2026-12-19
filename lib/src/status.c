@@ -145,8 +145,10 @@ madrip_status madrip_pcm_feed(madrip_pcm_sink sink, void *sink_data,
     if (st == MADRIP_OK)
         return MADRIP_OK;
     if (e.status == MADRIP_OK || !e.message[0])
-        return madrip_set_error(err, st, "%s", madrip_status_string(st));
-    return madrip_set_error(err, st, "%s", e.message);
+        return madrip_fail(err, st, MADRIP_E_SINK,
+                           N_("the audio's receiver failed: %s"),
+                           madrip_status_string(st));
+    return madrip_error_forward(err, &e);
 }
 
 void madrip_fetch_options_init_sized(madrip_fetch_options *options, size_t size)

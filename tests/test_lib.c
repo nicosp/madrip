@@ -791,15 +791,16 @@ static void check_not_audio(const char *mixed, const char *enhanced)
     unready.track_count = 7;
     CHECK(madrip_read_toc(drive, &unready, &err) ==
               MADRIP_ERR_INVALID_ARGUMENT &&
-          strstr(err.message, "madrip_toc_init()") && unready.track_count == 7);
+          err.code == MADRIP_E_INVALID_ARGUMENTS && unready.track_count == 7);
     madrip_toc_init(&unready);
     CHECK(unready.size == sizeof(unready) && unready.track_count == 0);
     CHECK(madrip_read_audio(drive, 0, 10, &o, NULL, &err) ==
               MADRIP_ERR_NOT_AUDIO &&
-          strstr(err.message, "sector 0 is track 1's") != NULL);
+          err.code == MADRIP_E_SECTOR_NOT_AUDIO &&
+          strstr(err.message, "sector 0 ") != NULL);
     CHECK(madrip_read_audio(drive, audio - 5, 10, &o, NULL, &err) ==
               MADRIP_ERR_NOT_AUDIO &&
-          strstr(err.message, "track 1's") != NULL);
+          err.code == MADRIP_E_SECTOR_NOT_AUDIO);
     CHECK(frames == 0);
     CHECK_OK(madrip_read_audio(drive, audio, 10, &o, NULL, &err), err);
     CHECK(frames == 10 * MADRIP_FRAMES_PER_SECTOR);
@@ -850,7 +851,7 @@ static void check_not_audio(const char *mixed, const char *enhanced)
     o.offset = 0;
     CHECK(madrip_read_audio(drive, data, 100, &o, NULL, &err) ==
               MADRIP_ERR_NOT_AUDIO &&
-          strstr(err.message, "track 4's, which holds data") != NULL);
+          err.code == MADRIP_E_SECTOR_NOT_AUDIO);
     CHECK(madrip_read_audio(drive, data - 5, 10, &o, NULL, &err) ==
               MADRIP_ERR_NOT_AUDIO &&
           strstr(err.message, "sector ") != NULL);

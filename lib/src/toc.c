@@ -112,9 +112,7 @@ static madrip_status read_toc_in(madrip_drive *drive, madrip_toc *toc,
         return madrip_fail_arguments(err, __func__);
     size_t size = toc->size;
     if (size < TOC_FIRST)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "a TOC that madrip_toc_init() did not make "
-                                "ready, or of a size madrip does not know");
+        return madrip_fail_arguments(err, __func__);
     /* Every field is the first version's: what a newer caller has past
      * them is left empty. */
     memset(toc, 0, size);
@@ -124,19 +122,19 @@ static madrip_status read_toc_in(madrip_drive *drive, madrip_toc *toc,
     track_t count = cdio_get_num_tracks(drive->cdio);
     if (first == CDIO_INVALID_TRACK || count == CDIO_INVALID_TRACK ||
         count == 0)
-        return madrip_set_error(err, MADRIP_ERR_NO_DISC,
-                                "%s: no disc, or no table of contents",
-                                drive->device);
+        return madrip_fail(err, MADRIP_ERR_NO_DISC, MADRIP_E_NO_DISC,
+                           N_("%s: no disc, or no table of contents"),
+                           drive->device);
     if (first < 1 || first + count - 1 > MADRIP_MAX_TRACKS)
-        return madrip_set_error(err, MADRIP_ERR_NO_DISC,
-                                "%s: invalid tracks %d to %d", drive->device,
-                                first, first + count - 1);
+        return madrip_fail(err, MADRIP_ERR_NO_DISC, MADRIP_E_TOC_BAD,
+                           N_("%s: the table of contents cannot be used"),
+                           drive->device);
 
     lsn_t leadout = cdio_get_track_lsn(drive->cdio, CDIO_CDROM_LEADOUT_TRACK);
     if (leadout == CDIO_INVALID_LSN)
-        return madrip_set_error(err, MADRIP_ERR_NO_DISC,
-                                "%s: no lead-out in the table of contents",
-                                drive->device);
+        return madrip_fail(err, MADRIP_ERR_NO_DISC, MADRIP_E_TOC_BAD,
+                           N_("%s: the table of contents cannot be used"),
+                           drive->device);
 
     toc->first_track = first;
     toc->track_count = count;
@@ -147,9 +145,9 @@ static madrip_status read_toc_in(madrip_drive *drive, madrip_toc *toc,
         madrip_track *track = &toc->tracks[i];
         lsn_t start = cdio_get_track_lsn(drive->cdio, t);
         if (start == CDIO_INVALID_LSN)
-            return madrip_set_error(err, MADRIP_ERR_NO_DISC,
-                                    "%s: track %d has no start", drive->device,
-                                    t);
+            return madrip_fail(err, MADRIP_ERR_NO_DISC, MADRIP_E_TOC_BAD,
+                               N_("%s: the table of contents cannot be used"),
+                               drive->device);
         track->number = t;
         track->start = start;
         track->audio =
@@ -183,9 +181,9 @@ static madrip_status read_toc_in(madrip_drive *drive, madrip_toc *toc,
             end - track->start > MADRIP_SESSION_GAP)
             end -= MADRIP_SESSION_GAP;
         if (end <= track->start)
-            return madrip_set_error(err, MADRIP_ERR_NO_DISC,
-                                    "%s: track %d ends before it starts",
-                                    drive->device, track->number);
+            return madrip_fail(err, MADRIP_ERR_NO_DISC, MADRIP_E_TOC_BAD,
+                               N_("%s: the table of contents cannot be used"),
+                               drive->device);
         track->length = end - track->start;
     }
 

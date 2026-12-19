@@ -141,14 +141,15 @@ static madrip_drive *drive_open_in(madrip_ctx *ctx, const char *device,
     if (!cdio) {
         int error = madrip_system_error();
         if (!device)
-            madrip_set_error(err, MADRIP_ERR_OPEN, "no CD drive found");
+            madrip_fail(err, MADRIP_ERR_OPEN, MADRIP_E_NO_DRIVE,
+                        N_("no CD drive found"));
         else if (error)
-            madrip_set_error(err, madrip_errno_status(error, MADRIP_ERR_OPEN),
-                             "cannot open \"%s\": %s", device,
-                             MADRIP_STRERROR(error));
+            (errno = error,
+             madrip_fail_file(err, MADRIP_ERR_OPEN, MADRIP_E_FILE_OPEN,
+                              N_("%s: cannot open"), device));
         else
-            madrip_set_error(err, MADRIP_ERR_OPEN, "cannot open \"%s\"",
-                             device);
+            madrip_fail(err, MADRIP_ERR_OPEN, MADRIP_E_FILE_OPEN,
+                        N_("%s: cannot open"), device);
         return NULL;
     }
 
@@ -244,8 +245,8 @@ madrip_status madrip_drive_eject(madrip_ctx *ctx, const char *device,
         return madrip_error_forward(err, &e);
     madrip_status st;
     if (d->is_image) {
-        st = madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                              "%s is a disc image: it has no tray", d->device);
+        st = madrip_fail(err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_DISC_IMAGE,
+                         N_("%s is a disc image, not a drive"), d->device);
         madrip_drive_close(d);
         return st;
     }
@@ -257,8 +258,8 @@ madrip_status madrip_drive_eject(madrip_ctx *ctx, const char *device,
         cdio_destroy(cdio);
     st = r == DRIVER_OP_SUCCESS
              ? MADRIP_OK
-             : madrip_set_error(err, MADRIP_ERR_OPEN, "%s: cannot eject: %s",
-                                d->device, cdio_driver_errmsg(r));
+             : madrip_fail(err, MADRIP_ERR_OPEN, MADRIP_E_EJECT,
+                           N_("%s: cannot eject"), d->device);
     madrip_drive_close(d);
     if (st == MADRIP_OK)
         madrip_clear_error(err);
@@ -276,18 +277,18 @@ static madrip_status drive_set_speed_in(madrip_drive *drive, int speed,
     if (!drive || speed < 0)
         return madrip_fail_arguments(err, __func__);
     if (drive->is_image)
-        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                "%s: a disc image has no speed", drive->device);
+        return madrip_fail(err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_DISC_IMAGE,
+                           N_("%s is a disc image, not a drive"),
+                           drive->device);
     /* 0 is the fastest to Linux's CDROM_SELECT_SPEED, and to libcdio's
      * MMC SET CD SPEED (0xFFFF). */
     driver_return_code_t rc = cdio_set_speed(drive->cdio, speed);
     if (rc == DRIVER_OP_UNSUPPORTED || rc == DRIVER_OP_NOT_PERMITTED)
-        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                "%s: cannot set the read speed", drive->device);
+        return madrip_fail(err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_SPEED,
+                           N_("%s: cannot set the read speed"), drive->device);
     if (rc != DRIVER_OP_SUCCESS)
-        return madrip_set_error(err, MADRIP_ERR_READ,
-                                "%s: the drive refused the read speed %s%d",
-                                drive->device, speed ? "" : "max ", speed);
+        return madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_SPEED,
+                           N_("%s: cannot set the read speed"), drive->device);
     madrip_clear_error(err);
     return MADRIP_OK;
 }
@@ -306,18 +307,14 @@ madrip_status madrip_drive_set_max_read(madrip_drive *drive, int sectors,
 {
     if (!drive || sectors < 0 || sectors > MADRIP_MAX_READ_SECTORS ||
         (sectors > 0 && sectors < MADRIP_MIN_READ_SECTORS))
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no drive, or not %d to %d sectors a read",
-                                MADRIP_MIN_READ_SECTORS,
-                                MADRIP_MAX_READ_SECTORS);
+        return madrip_fail_arguments(err, __func__);
     if (drive->system_max &&
         (long)sectors * MADRIP_SECTOR_BYTES > drive->system_max)
-        return madrip_set_error(
-            err, MADRIP_ERR_INVALID_ARGUMENT,
-            "%s: %d sectors (%ld bytes) is more than the system passes the "
-            "drive in one command, %ld bytes: %ld sectors at most",
-            drive->device, sectors, (long)sectors * MADRIP_SECTOR_BYTES,
-            drive->system_max, drive->system_max / MADRIP_SECTOR_BYTES);
+        return madrip_fail(
+            err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_READ_TOO_BIG,
+            N_("%s: %d sectors are more than the system passes the drive in "
+               "one command: %ld at most"),
+            drive->device, sectors, drive->system_max / MADRIP_SECTOR_BYTES);
     drive->max_read = sectors;
     madrip_clear_error(err);
     return MADRIP_OK;
@@ -408,8 +405,8 @@ static madrip_status drive_get_info_in(madrip_drive *drive,
 
     cdio_hwinfo_t hw;
     if (!cdio_get_hwinfo(drive->cdio, &hw))
-        return madrip_set_error(err, MADRIP_ERR_READ,
-                                "%s did not identify itself", drive->device);
+        return madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_DRIVE_UNIDENTIFIED,
+                           N_("%s did not identify itself"), drive->device);
     copy_field(info->vendor, sizeof(info->vendor), hw.psz_vendor);
     copy_field(info->model, sizeof(info->model), hw.psz_model);
     copy_field(info->revision, sizeof(info->revision), hw.psz_revision);

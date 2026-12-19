@@ -79,10 +79,10 @@ static madrip_status key_of(const madrip_tags *tags, const char *key, char **k,
     if (!tags)
         return madrip_fail_arguments(err, __func__);
     if (!valid_key(key))
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "\"%s\" is not a tag's name: printable "
-                                "ASCII, without '='",
-                                key ? key : "(null)");
+        return madrip_fail(
+            err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_TAG_NAME,
+            N_("\"%s\" is not a tag's name: printable ASCII, without '='"),
+            key ? key : "(null)");
     if (!(*k = normalize_key(key)))
         return madrip_fail_memory(err);
     return MADRIP_OK;
