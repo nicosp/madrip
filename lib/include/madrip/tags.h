@@ -14,6 +14,11 @@
  * TRACKTOTAL, DISCNUMBER, DATE, ISRC, BARCODE, MUSICBRAINZ_*,
  * REPLAYGAIN_*).  Encoders for other formats map them to their own
  * fields.
+ *
+ * A madrip_tags takes any value for any key.  What is checked against
+ * MusicBrainz's vocabulary (madrip/vocab.h) is the tags given to a rip
+ * (madrip_rip_options.tags, madrip_rip_set_album_tags()), and a
+ * configuration file's [tags].
  */
 
 #ifndef MADRIP_TAGS_H

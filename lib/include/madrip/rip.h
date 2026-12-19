@@ -131,7 +131,8 @@ typedef enum madrip_track_result {
 typedef struct madrip_rip_track {
     int number;              /**< on the disc; 0: what is before track 1 */
     /** Each format's file, in the order of the formats: "-" for
-     * standard output. */
+     * standard output, and in a test (madrip_rip_options.test), where no
+     * file is written and nothing goes to standard output either. */
     const char *const *paths;
     size_t path_count;       /**< how many paths: one per format */
     /** Of the read kept: a pointer, as the struct may grow. */
@@ -441,7 +442,10 @@ typedef struct madrip_rip_options {
      * ever.  It takes no selection of tracks. */
     bool single_file;
     /** Tags over the release's for every track (the command line's), or
-     * NULL. */
+     * NULL.  A tag with a MusicBrainz vocabulary (madrip/vocab.h), GENRE
+     * say, takes only its values, spelt as MusicBrainz spells them:
+     * madrip_rip_new() and madrip_rip_set_options() refuse another
+     * (MADRIP_ERR_INVALID_ARGUMENT). */
     const madrip_tags *tags;
     bool replaygain; /**< measure ReplayGain and tag it */
     bool true_peak; /**< tag the true peak, not the sample peak */
@@ -514,10 +518,12 @@ typedef struct madrip_rip_options {
  */
 MADRIP_API void madrip_rip_options_init_sized(madrip_rip_options *options,
                                               size_t size);
-/** The defaults: the default drive, auto offset, flac, ReplayGain with
- * true peaks, MusicBrainz and CD-Text, verification by
- * MADRIP_VERIFY_DEFAULT, cover art of 500 pixels embedded and saved as
- * "cover". */
+/** The defaults: the default drive, its offset looked up, flac,
+ * ReplayGain with true peaks, the providers "musicbrainz,cdtext,ctdb"
+ * (those this build lacks left out), verification by
+ * MADRIP_VERIFY_DEFAULT, a known track read plainly first, secure reads
+ * by MADRIP_SECURE_REREAD, repair from the CTDB, and cover art of 500
+ * pixels embedded and saved as "cover". */
 #define madrip_rip_options_init(options)                                       \
     madrip_rip_options_init_sized((options), sizeof *(options))
 
@@ -541,10 +547,12 @@ MADRIP_API void madrip_rip_free(madrip_rip *rip);
 /**
  * Stop what @p rip is doing, from any thread: a read, a lookup, the rip.
  * The call it is in returns MADRIP_ERR_CANCELLED soon after (a read
- * stops after its sector, a network request when it next looks).  The
- * one exception to a session's calls being made from one thread; it
- * must not race madrip_rip_free().  It lasts: the session's later calls
- * are cancelled too, so make a new session to go on.
+ * stops after its sector, a network request within a tenth of a second,
+ * connecting included).  The one exception to a session's calls being
+ * made from one thread; it must not race madrip_rip_free().  It only
+ * sets a flag, without a lock or memory allocated: a signal handler may
+ * call it (SIGINT's, say).  It lasts: the session's later calls are
+ * cancelled too, so make a new session to go on.
  */
 MADRIP_API void madrip_rip_cancel(madrip_rip *rip);
 
@@ -619,7 +627,9 @@ MADRIP_API const char *madrip_rip_musicbrainz_url(const madrip_rip *rip);
  * track's, the cue sheet's and log's name's, and the disc's one file's;
  * for a track, that track's (0: what is before track 1).  A tag whose
  * value is "" is taken out.  @p tags is copied; NULL takes back what was
- * set.  For the runs after.
+ * set.  For the runs after.  As for madrip_rip_options.tags, a tag with
+ * a MusicBrainz vocabulary (madrip/vocab.h) takes only its values, spelt
+ * as it spells them: MADRIP_ERR_INVALID_ARGUMENT for another.
  */
 MADRIP_API madrip_status madrip_rip_set_album_tags(madrip_rip *rip,
                                                    const madrip_tags *tags,

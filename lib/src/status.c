@@ -38,7 +38,7 @@ const char *madrip_status_string(madrip_status status)
     case MADRIP_ERR_PARSE:
         return "unexpected answer";
     case MADRIP_ERR_UNSUPPORTED:
-        return "not supported by this build";
+        return "not supported";
     case MADRIP_ERR_PERMISSION:
         return "permission denied";
     case MADRIP_ERR_NOT_FOUND:

@@ -67,7 +67,10 @@ typedef enum madrip_status {
                                stopped it. */
     MADRIP_ERR_NETWORK, /**< A server could not be reached, or failed. */
     MADRIP_ERR_PARSE, /**< A server's answer, or a file, made no sense. */
-    /** Built without what this needs, or the system has not got it. */
+    /** Not something this can do: built without what it needs, the
+     * system has not got it, or what it is done to cannot (a disc
+     * image's tray or speed, a lossy file's audio checked bit for bit).
+     * The error's message says which. */
     MADRIP_ERR_UNSUPPORTED,
     /** The system refused access to a drive, file or directory. */
     MADRIP_ERR_PERMISSION,
@@ -172,9 +175,11 @@ typedef enum madrip_log_level {
 } madrip_log_level;
 
 /** Receives libmadrip's messages, and libcdio's.  It is called from the
- * thread making the libmadrip call that logs, and must not call libmadrip
- * itself: libcdio, whose message it may be receiving, aborts the process
- * if its log handler logs again on the same thread. */
+ * thread making the libmadrip call that logs, or from a thread of the
+ * library's own that logs (a madrip_watch's: watch.h), so it must take
+ * messages from any thread.  It must not call libmadrip itself: libcdio,
+ * whose message it may be receiving, aborts the process if its log
+ * handler logs again on the same thread. */
 typedef void (*madrip_log_cb)(void *callback_data, madrip_log_level level,
                               const char *message);
 
