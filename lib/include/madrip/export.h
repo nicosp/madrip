@@ -6,7 +6,8 @@
 /**
  * @file export.h
  * What marks libmadrip's functions: exported, and the version that added
- * or deprecated each (CONTRIBUTING.md).
+ * or deprecated each (the rules are madrip's CONTRIBUTING.md, in its
+ * sources: https://github.com/nicosp/madrip/blob/main/CONTRIBUTING.md).
  *
  * @def MADRIP_API
  * Marks the functions libmadrip exports, those of its first version, 0.1.
@@ -27,9 +28,12 @@
  * before @p major.@p minor, which added it: a warning where it does.
  *
  * @def MADRIP_AVAILABLE_IN_0_1
- * In place of MADRIP_API, on what 0.1 added: MADRIP_UNAVAILABLE() if
- * MADRIP_VERSION_MAX_ALLOWED is before it.  Each minor version has its
- * own, MADRIP_AVAILABLE_IN_0_2 and on.
+ * In place of MADRIP_API, on what a version added: MADRIP_UNAVAILABLE()
+ * if MADRIP_VERSION_MAX_ALLOWED is before it.  0.1 is the first version,
+ * so nothing is marked with this one: its functions are MADRIP_API, and
+ * MADRIP_VERSION_MAX_ALLOWED changes nothing yet.  It is the pattern of
+ * the macros each later minor version brings, MADRIP_AVAILABLE_IN_0_2
+ * and on, which mark what it adds.
  * @def MADRIP_DEPRECATED_IN_0_1
  * In place of MADRIP_API, on what 0.1 deprecated: MADRIP_DEPRECATED if
  * MADRIP_VERSION_MIN_REQUIRED is 0.1 or later, else nothing (a program

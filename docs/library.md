@@ -54,9 +54,93 @@ drives, the TOC and reading. See `lib/include/madrip/madrip.h`. In short:
   `madrip_ctx_set_application()`;
 - MP3 files carry an ID3v2.4 tag with the frames Picard writes, and LAME's
   Info frame, so they play gapless;
-- a format is one file in `lib/src/` implementing the interface in
-  `lib/src/encoder.h`, and a metadata provider one implementing
-  `lib/src/provider.h`.
+- the formats and metadata providers are built in: there is no plug-in
+  interface. In madrip's sources, a format is one file in `lib/src/`
+  implementing the interface in `lib/src/encoder.h`, and a provider one
+  implementing `lib/src/provider.h`.
+
+## A first program
+
+A whole rip in one session: the disc in a drive (or a disc image, a cue
+sheet) to FLAC, named as madrip names its files, checked against
+AccurateRip and the CTDB, with a cue sheet and a log. Every call that
+can fail says why in a `madrip_error`.
+
+<!-- tests/meson.build builds and runs this program: keep it whole. -->
+```c
+#include <stdio.h>
+#include <string.h>
+
+#include <madrip/madrip.h>
+
+static void on_message(void *data, madrip_log_level level, const char *text)
+{
+    (void)data;
+    printf("%s%s\n", level >= MADRIP_LOG_WARNING ? "warning: " : "", text);
+}
+
+static void on_track(void *data, const madrip_rip_track *track)
+{
+    (void)data;
+    printf("track %d: %s\n", track->number, track->paths[0]);
+}
+
+int main(int argc, char **argv)
+{
+    /* myripper [DRIVE-OR-CUE [DIRECTORY [--offline]]] */
+    madrip_error err;
+    madrip_ctx *ctx = madrip_ctx_new(&err);
+    if (!ctx) {
+        fprintf(stderr, "%s\n", err.message);
+        return 1;
+    }
+    /* The application, in the cue sheet and log; MusicBrainz wants a
+     * way to reach whoever runs it. */
+    madrip_ctx_set_application(ctx, "myripper", "1.0", NULL);
+    madrip_ctx_set_user_agent(
+        ctx, "myripper/1.0 ( https://example.org/myripper )", NULL);
+    if (argc > 3 && strcmp(argv[3], "--offline") == 0)
+        madrip_ctx_set_offline(ctx, true);
+
+    madrip_rip_options options;
+    madrip_rip_options_init(&options);
+    options.device = argc > 1 ? argv[1] : NULL; /* NULL: the default drive */
+    options.directory = argc > 2 ? argv[2] : ".";
+    options.formats = "flac";
+
+    madrip_rip_callbacks callbacks;
+    madrip_rip_callbacks_init(&callbacks);
+    callbacks.message = on_message;
+    callbacks.track_done = on_track;
+
+    madrip_status st = MADRIP_OK;
+    madrip_rip *rip = madrip_rip_new(ctx, &options, &callbacks, &err);
+    if (!rip)
+        st = err.status;
+    if (st == MADRIP_OK) /* the drive, the TOC, the read offset */
+        st = madrip_rip_open(rip, &err);
+    if (st == MADRIP_OK) /* the release, from MusicBrainz and CD-Text */
+        st = madrip_rip_lookup(rip, &err);
+    if (st == MADRIP_OK) /* every track */
+        st = madrip_rip_run(rip, NULL, 0, &err);
+    if (st == MADRIP_OK) {
+        const madrip_rip_summary *s = madrip_rip_summary_get(rip);
+        printf("%d of %d tracks verified; %s\n", s->verified, s->tracks,
+               s->ok ? "a good rip" : "see the log");
+    } else {
+        fprintf(stderr, "%s\n", err.message);
+    }
+    madrip_rip_free(rip);
+    madrip_ctx_free(ctx);
+    return st == MADRIP_OK ? 0 : 1;
+}
+```
+
+Built as below, `./myripper /dev/cdrom ~/Music` rips the disc there.
+The session's other calls choose another release
+(`madrip_rip_choose()`), rip some tracks only, or test a disc without
+writing anything; the lower-level calls (`madrip_read_track()`, a
+`madrip_writer`, `madrip_cue_sheet_new()`) do it all by hand.
 
 ## Building a program against it
 

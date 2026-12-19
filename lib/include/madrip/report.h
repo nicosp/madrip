@@ -96,9 +96,8 @@ typedef enum madrip_cue_kind {
  * @return the sheet, which madrip_cue_sheet_free() frees, or NULL: why in
  *   @p err.
  */
-MADRIP_API madrip_cue_sheet *madrip_cue_sheet_new(madrip_ctx *ctx,
-                                                  const madrip_toc *toc,
-                                                  madrip_error *err);
+MADRIP_API madrip_cue_sheet *
+madrip_cue_sheet_new(madrip_ctx *ctx, const madrip_toc *toc, madrip_error *err);
 /** Free @p cue; NULL does nothing. */
 MADRIP_API void madrip_cue_sheet_free(madrip_cue_sheet *cue);
 
@@ -120,12 +119,9 @@ MADRIP_API madrip_status madrip_cue_sheet_set_album(madrip_cue_sheet *cue,
  * MADRIP_ERR_INVALID_ARGUMENT for a track the disc does not have, a kind
  * it is not, or a data track in a later session.
  */
-MADRIP_API madrip_status madrip_cue_sheet_add_track(madrip_cue_sheet *cue,
-                                                    int number,
-                                                    const char *path,
-                                                    madrip_cue_kind kind,
-                                                    const madrip_tags *tags,
-                                                    madrip_error *err);
+MADRIP_API madrip_status madrip_cue_sheet_add_track(
+    madrip_cue_sheet *cue, int number, const char *path, madrip_cue_kind kind,
+    const madrip_tags *tags, madrip_error *err);
 
 /**
  * The disc ripped to one file, @p path (relative to the cue sheet's

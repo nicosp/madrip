@@ -76,7 +76,7 @@ typedef enum madrip_status {
     MADRIP_ERR_PERMISSION,
     /** No such drive, file or directory. */
     MADRIP_ERR_NOT_FOUND,
-    /** Writing one of madrip's own files failed (the disk full, an I/O
+    /** Writing one of the library's own files failed (the disk full, an I/O
      * error...); not a caller's sink, which is MADRIP_ERR_SINK. */
     MADRIP_ERR_WRITE,
     /** A file to be written is there already, and is not to be written

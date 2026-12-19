@@ -36,11 +36,11 @@ extern "C" {
 /* Disc identifiers                                                    */
 /* ------------------------------------------------------------------ */
 
-/** A disc's identifiers, from madrip_disc_ids_compute().  libmadrip
- * makes it, and later versions add fields only at its end. */
 /** Room for madrip_disc_ids.ctdb_toc, its NUL included. */
 #define MADRIP_CTDB_TOC_SIZE 1024
 
+/** A disc's identifiers, from madrip_disc_ids_compute().  libmadrip
+ * makes it, and later versions add fields only at its end. */
 typedef struct madrip_disc_ids {
     /** The library's sizeof: a field newer than the libmadrip running is
      * there only if MADRIP_HAS_FIELD() says so. */
@@ -253,17 +253,17 @@ typedef struct madrip_cdtext madrip_cdtext;
 
 /** CD-Text's fields, for the disc (track 0) or a track. */
 typedef enum madrip_cdtext_field {
-    MADRIP_CDTEXT_TITLE = 0,  /**< the album's title, or the track's */
-    MADRIP_CDTEXT_PERFORMER,  /**< the performers */
+    MADRIP_CDTEXT_TITLE = 0, /**< the album's title, or the track's */
+    MADRIP_CDTEXT_PERFORMER, /**< the performers */
     MADRIP_CDTEXT_SONGWRITER, /**< the songwriters (Picard's WRITER) */
-    MADRIP_CDTEXT_COMPOSER,   /**< the composers */
-    MADRIP_CDTEXT_MESSAGE,    /**< a message from the label or artist */
-    MADRIP_CDTEXT_ARRANGER,   /**< the arrangers */
-    MADRIP_CDTEXT_ISRC,       /**< a track's ISRC */
-    MADRIP_CDTEXT_UPC_EAN,    /**< the disc's barcode */
+    MADRIP_CDTEXT_COMPOSER, /**< the composers */
+    MADRIP_CDTEXT_MESSAGE, /**< a message from the label or artist */
+    MADRIP_CDTEXT_ARRANGER, /**< the arrangers */
+    MADRIP_CDTEXT_ISRC, /**< a track's ISRC */
+    MADRIP_CDTEXT_UPC_EAN, /**< the disc's barcode */
     /** The disc's genre, as text: madrip_cdtext_genre() has its code. */
     MADRIP_CDTEXT_GENRE,
-    MADRIP_CDTEXT_DISC_ID,    /**< the label's own disc identifier */
+    MADRIP_CDTEXT_DISC_ID, /**< the label's own disc identifier */
 } madrip_cdtext_field;
 
 /**

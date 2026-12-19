@@ -8,6 +8,12 @@
 doxygen = find_program('doxygen', required: get_option('docs'))
 if doxygen.found()
   api_dir = meson.current_build_dir() / 'api'
+  # A Doxygen that knows Mermaid puts a script from a CDN in every page,
+  # which no page needs and which an offline reader cannot load: it is
+  # told to render diagrams with a program instead, which none has.  An
+  # older one does not know the tag, and is not given it.
+  template = run_command(doxygen, '-g', '-', check: false).stdout()
+  mermaid = template.contains('MERMAID_RENDER_MODE') ? 'MERMAID_RENDER_MODE = CLI' : ''
   doxyfile = configure_file(
     input: 'Doxyfile.in',
     output: 'Doxyfile',
@@ -17,6 +23,7 @@ if doxygen.found()
       'BUILD': meson.project_build_root(),
       'OUTPUT': api_dir,
       'WARN_AS_ERROR': get_option('docs-werror') ? 'FAIL_ON_WARNINGS' : 'NO',
+      'MERMAID': mermaid,
     },
   )
   custom_target('api-docs',

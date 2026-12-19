@@ -108,11 +108,11 @@ typedef enum madrip_track_result {
     /** A database vouches for it (madrip_rip_track.verified_by): the
      * audio is as other people's rips of the disc. */
     MADRIP_TRACK_VERIFIED,
-    /** Read exactly, as far as madrip can tell, but no database vouches
+    /** Read exactly, as far as the library can tell, but no database vouches
      * for it: none knows the track, or none was asked.  A data track read
      * without errors is this too. */
     MADRIP_TRACK_UNVERIFIED,
-    /** Read exactly, as far as madrip can tell, but a database knows the
+    /** Read exactly, as far as the library can tell, but a database knows the
      * track and none of its rips matches: a sign of a misread. */
     MADRIP_TRACK_CONTRADICTED,
     /** Not exact: sectors skipped, its reads never agreeing as often as
@@ -445,9 +445,9 @@ typedef struct madrip_rip_options {
      * session, tagged as the album, its tracks checked one by one as
      * ever.  It takes no selection of tracks. */
     bool single_file;
-    /** Tags over the release's for every track (the command line's), or
-     * NULL.  A tag with a MusicBrainz vocabulary (madrip/vocab.h), GENRE
-     * say, takes only its values, spelt as MusicBrainz spells them:
+    /** Tags over the release's for every track (a user's, given with
+     * the rip), or NULL.  A tag with a MusicBrainz vocabulary (madrip/vocab.h),
+     * GENRE say, takes only its values, spelt as MusicBrainz spells them:
      * madrip_rip_new() and madrip_rip_set_options() refuse another
      * (MADRIP_ERR_INVALID_ARGUMENT). */
     const madrip_tags *tags;
@@ -724,8 +724,7 @@ typedef struct madrip_rip_summary {
      * with at least one track ripped, every track exact, none
      * contradicted by a database, every data track read without errors.
      * False after a run that was cancelled or failed (MADRIP_ERR_EXISTS
-     * included), whatever the tracks it did rip say.  The command line's
-     * exit status and the "after" hooks' MADRIP_EXIT say the same. */
+     * included), whatever the tracks it did rip say. */
     bool ok;
     /** Of the tracks AccurateRip checked, besides @c accurate, those its
      * rips matched with their samples shifted: another pressing's, or a

@@ -35,7 +35,8 @@
 #define MADRIP_VERSION_ENCODE(major, minor) (((major) << 16) | ((minor) << 8))
 
 /** The minor versions there have been, each its own macro.  A release of
- * a new minor version adds its own (CONTRIBUTING.md). */
+ * a new minor version adds its own (madrip's CONTRIBUTING.md, in its
+ * sources). */
 #define MADRIP_VERSION_0_1 MADRIP_VERSION_ENCODE(0, 1)
 
 /** These headers' minor version. */
@@ -55,7 +56,8 @@
 /**
  * The newest libmadrip whose API a program may use, which it may define
  * as MADRIP_VERSION_MIN_REQUIRED is: what a later version added warns.
- * These headers' version if not defined: nothing warns.
+ * These headers' version if not defined: nothing warns.  As 0.1 is the
+ * first version, there is nothing yet for it to warn of.
  */
 #ifndef MADRIP_VERSION_MAX_ALLOWED
 #define MADRIP_VERSION_MAX_ALLOWED MADRIP_VERSION_CUR
@@ -68,7 +70,7 @@
 /** madrip's copyright years, for --version and About.  "Copyright (C) "
  * and "Copyright \u00a9 " are the programs' to add. */
 #define MADRIP_COPYRIGHT_YEARS "2026"
-/** Whose: its authors, as AUTHORS lists them. */
+/** Whose: its authors, as the AUTHORS file of its sources lists them. */
 #define MADRIP_COPYRIGHT_HOLDER "the madrip authors"
 
 #endif

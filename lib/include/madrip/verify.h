@@ -9,8 +9,8 @@
  *
  * A cue sheet says where each track is in its files (FLAC, WAV, or raw
  * PCM, as a BINARY image has it), in EAC's "gaps appended" layout or one
- * file for the disc, as madrip writes them.  The disc's TOC, which
- * AccurateRip's and the CTDB's IDs come from, is madrip's rip log's when
+ * file for the disc, as a rip session writes them.  The disc's TOC, which
+ * AccurateRip's and the CTDB's IDs come from, is the session's rip log's when
  * there is one: only it knows an Enhanced CD's data session.  Without one
  * the disc is taken to be what the cue sheet has.
  *
@@ -81,7 +81,7 @@ typedef struct madrip_verify_options {
     const char *cue;     /**< the cue sheet; its files beside it */
     const char *log;     /**< the rip log, or NULL */
     /** Without @c log: the one beside the cue sheet, named alike
-     * ("Album.cue", "Album.log"), as madrip writes them, if there is
+     * ("Album.cue", "Album.log"), as a rip session writes them, if there is
      * one. */
     bool find_log;
     /** AccurateRip and the CTDB, in order, until one vouches for a

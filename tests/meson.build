@@ -54,6 +54,19 @@ test_lib = executable('test_lib', 'test_lib.c', dependencies: madrip_dep,
   override_options: strict_options)
 test('lib', test_lib, args: [image[0], image[1], image[18], image[10], image[8]])
 
+# docs/library.md's first program, as the page has it: built with the
+# public headers alone, and run on the test image, offline.
+example_c = custom_target('example-c',
+  input: [files('example.py'), meson.project_source_root() / 'docs' / 'library.md'],
+  output: 'example.c',
+  command: [python, '@INPUT0@', 'extract', '@INPUT1@', '@OUTPUT@'],
+)
+example = executable('example', example_c, dependencies: madrip_dep,
+  override_options: strict_options)
+test('example', python,
+  args: [files('example.py'), 'run', example, image[0],
+         meson.current_build_dir() / 'example-work'])
+
 # The watch's logic, lib/src/watch.c built alone with what it takes from
 # the rest of the library stood in for: no drive touched.
 watch_headers = []
