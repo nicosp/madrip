@@ -395,6 +395,14 @@ static void test_drive_offsets(const char *server)
     snprintf(url, sizeof(url), "%s/unknown-ar", server);
     CHECK(madrip_offset_lookup(ctx, &info, &fo, &found, &offset, NULL, &err) ==
           MADRIP_ERR_NETWORK);
+    /* A disc image's empty information: not asked, so not the server's
+     * failure. */
+    madrip_drive_info none;
+    memset(&none, 0, sizeof(none));
+    found = true;
+    CHECK_OK(madrip_offset_lookup(ctx, &none, &fo, &found, &offset, NULL, &err),
+             err);
+    CHECK(!found);
     /* Cancelled, by its options; and options of a size not known. */
     fo.cancel = cancel_now;
     CHECK(madrip_offset_lookup(ctx, &info, &fo, &found, &offset, NULL, &err) ==

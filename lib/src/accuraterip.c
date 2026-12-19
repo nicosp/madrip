@@ -318,6 +318,12 @@ madrip_status madrip_offset_lookup(madrip_ctx *ctx,
     *found = false;
     if (!server)
         server = MADRIP_ACCURATERIP_SERVER;
+    /* A drive that names neither its maker nor its model (a disc image)
+     * is in no list: nothing to ask for. */
+    if (!info->vendor[0] && !info->model[0]) {
+        madrip_clear_error(err);
+        return MADRIP_OK;
+    }
 
     /* In the cache?  The lock is never held over a request, which takes
      * it too (for the User-Agent), and would hold up the context. */

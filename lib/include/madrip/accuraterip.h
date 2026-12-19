@@ -108,6 +108,8 @@ madrip_accuraterip_verify(const madrip_accuraterip *db, int number,
 /**
  * Look the drive up in AccurateRip's list of drive offsets, which the
  * context fetches once.  @p *found is false for a drive it does not list.
+ * A drive that gives neither its maker nor its model (a disc image's
+ * empty madrip_drive_info) is in no list: false, without asking.
  * @param ctx which keeps the list, and whose HTTP connections are used.
  * @param info the drive's, from madrip_drive_get_info().
  * @param options the server (NULL for MADRIP_ACCURATERIP_SERVER) and cancel
