@@ -164,7 +164,10 @@ directory, whose run paths point into the build tree.
 
 What madrip's own programs share, the command line and the window, is a second library over libmadrip, `libmadrip-app`
 (`app/include/madrip-app/`), so that libmadrip stays free of it for
-programs that keep their settings their own way:
+programs that keep their settings their own way. It is madrip's own,
+not a library for other rippers: the file it finds is madrip's, its
+schema is madrip's options and a program cannot add its own; another
+program fills `madrip_rip_options` itself:
 
 - the configuration file (`config.h`): where it is looked for, reading
   and saving it as it was but for what changed, and a schema of every

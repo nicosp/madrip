@@ -92,7 +92,9 @@ madrip_settings_options_init_sized(madrip_settings_options *options,
 
 /**
  * Settings from @p options (NULL: the defaults, which read the file
- * madrip_config_find() finds); @p ctx checks the values (formats' and
+ * madrip_config_find() finds: the user's own madrip.conf, as madrip
+ * would, so a program that is not madrip gives a path of its own, or
+ * no_file); @p ctx checks the values (formats' and
  * providers' options), then and as madrip_settings_save() saves one: it
  * must outlive the settings, and those saved from them.
  * @return the settings, which madrip_settings_free() frees, or NULL: why
@@ -138,8 +140,8 @@ MADRIP_APP_API void madrip_settings_drive_setup(const madrip_settings *settings,
  * everything made with the context afterwards, a rip or not; call it
  * again with new settings.
  */
-MADRIP_APP_API void madrip_settings_network_setup(const madrip_settings *settings,
-                                                  madrip_ctx *ctx);
+MADRIP_APP_API void
+madrip_settings_network_setup(const madrip_settings *settings, madrip_ctx *ctx);
 
 /**
  * Save @p value (NULL: none) for [@p section] @p key, as madrip config
@@ -210,7 +212,10 @@ MADRIP_APP_API madrip_status madrip_settings_rip_options_sized(
  * checked here, so that an error names its line); the directory, names
  * and tags; ReplayGain; the providers and their options
  * ([metadata.NAME]); AccurateRip.  What they point to is @p settings',
- * as long as they last.  Fails as madrip_settings_rip_options_sized().
+ * as long as they last.  Not a rip's, so not here: [output] after, which
+ * the program runs as the rip ends (madrip_app_after_run()), and the
+ * network's settings (madrip_settings_network_setup()).  Fails as
+ * madrip_settings_rip_options_sized().
  */
 #define madrip_settings_rip_options(settings, options, err)                    \
     madrip_settings_rip_options_sized((settings), (options),                   \

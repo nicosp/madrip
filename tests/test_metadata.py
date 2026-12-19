@@ -1184,6 +1184,11 @@ def main():
                 else '2 of 2 the same\n')
         assert pp.stderr.count(same) == \
             (3 if which == 'badar' else 0), (which, reread, pp.stderr)
+        # Read again sector by sector: no whole-read count, nor a blank
+        # line after the sectors' own.
+        if reread:
+            assert ' the same\n' not in pp.stderr and \
+                'times\n\n' not in pp.stderr, pp.stderr
         kind = 'plain' if reread else 'paranoia'
         if which == 'badar':
             assert pp.stderr.count(f'({kind}, kept)') == 3, pp.stderr
