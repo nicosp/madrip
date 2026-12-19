@@ -1,11 +1,11 @@
 # libcdio's main, which has the Meson build (libcdio-C#138), the exported
 # symbols marked in the headers (#147) and the static and shared
-# dependencies (#161), not yet in a release;
+# dependencies (#161) and UTF-8 sources (#163), not yet in a release;
 # pinned: a commit, so that a build is the same whenever it is made.
 # Update with the Flatpak's.
 [wrap-git]
 url = https://github.com/libcdio/libcdio-C.git
-revision = b4d38cf192d0d0352b5ba8e37771d5c7b53251cb
+revision = 04eff54b21c285052715b8d0f136c3254a133364
 depth = 1
 
 [provide]
