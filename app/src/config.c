@@ -1091,8 +1091,10 @@ static madrip_status unknown_name(madrip_error *err, bool format,
                     N_("unknown metadata provider \"%s\""), name);
 }
 
-static madrip_status check_list(const char *value, bool formats,
-                                madrip_error *err)
+/* @value, a list of formats (@ctx's: a program's own too) or of
+ * providers. */
+static madrip_status check_list(const madrip_ctx *ctx, const char *value,
+                                bool formats, madrip_error *err)
 {
     if (!formats && same(value, "none"))
         return MADRIP_OK;
@@ -1106,7 +1108,7 @@ static madrip_status check_list(const char *value, bool formats,
                             N_("\"%s\" is not a list of names"), value);
         memcpy(name, p, n);
         name[n] = '\0';
-        if (formats ? !madrip_encoder_find(NULL, name)
+        if (formats ? !madrip_encoder_find(ctx, name)
                     : !madrip_provider_find(name))
             return unknown_name(err, formats, name);
         for (const char *q = value; q < p; q++) {
@@ -1122,7 +1124,8 @@ static madrip_status check_list(const char *value, bool formats,
     }
 }
 
-static madrip_status check_schema_value(const madrip_config_key *k,
+static madrip_status check_schema_value(const madrip_ctx *ctx,
+                                        const madrip_config_key *k,
                                         const char *value, madrip_error *err)
 {
     char words[128];
@@ -1177,9 +1180,9 @@ static madrip_status check_schema_value(const madrip_config_key *k,
         return MADRIP_OK;
     }
     case MADRIP_CONFIG_TYPE_FORMATS:
-        return check_list(value, true, err);
+        return check_list(ctx, value, true, err);
     case MADRIP_CONFIG_TYPE_PROVIDERS:
-        return check_list(value, false, err);
+        return check_list(ctx, value, false, err);
     case MADRIP_CONFIG_TYPE_LIST:
         return check_word_list(k, value, err);
     }
@@ -1221,15 +1224,15 @@ madrip_status madrip_config_check_value(madrip_ctx *ctx, const char *section,
     const madrip_config_key *k = madrip_config_schema_find(section, key);
     madrip_status st = MADRIP_OK;
     if (k) {
-        st = check_schema_value(k, value, err);
+        st = check_schema_value(ctx, k, value, err);
     } else if (starts_with(section, "format.")) {
         const char *name = after_dot(section);
-        const madrip_encoder_info *info = madrip_encoder_find(NULL, name);
+        const madrip_encoder_info *info = madrip_encoder_find(ctx, name);
         if (!info)
             return unknown_name(err, true, name);
         if (info->available) {
             madrip_error e;
-            madrip_output *out = madrip_output_new(NULL, info->name, &e);
+            madrip_output *out = madrip_output_new(ctx, info->name, &e);
             st = out ? madrip_output_set_option(out, key, value, err)
                      : app_error_forward(err, &e);
             madrip_output_free(out);
@@ -1253,7 +1256,7 @@ madrip_status madrip_config_check_value(madrip_ctx *ctx, const char *section,
                                     : NULL;
         if (!k)
             return not_drive_setting(err, section, key);
-        st = check_schema_value(k, value, err);
+        st = check_schema_value(ctx, k, value, err);
     } else if (same(section, "tags")) {
         madrip_tags *tags = madrip_tags_new(NULL);
         if (!tags)
@@ -1307,7 +1310,7 @@ madrip_status madrip_config_validate(const madrip_config *c, madrip_ctx *ctx,
             bool bad = false;
             if (starts_with(l->section, "format.")) {
                 known = true;
-                bad = !madrip_encoder_find(NULL, after_dot(l->section)) &&
+                bad = !madrip_encoder_find(ctx, after_dot(l->section)) &&
                       unknown_name(&e, true, after_dot(l->section));
             } else if (starts_with(l->section, "drive.")) {
                 known = true; /* a drive's own: any model */
@@ -1343,7 +1346,7 @@ madrip_status madrip_config_validate(const madrip_config *c, madrip_ctx *ctx,
             continue;
         }
         if ((starts_with(l->section, "format.") &&
-             !madrip_encoder_find(NULL, after_dot(l->section))) ||
+             !madrip_encoder_find(ctx, after_dot(l->section))) ||
             (starts_with(l->section, "metadata.") &&
              !madrip_provider_find(after_dot(l->section))) ||
             (!schema_section(l->section) && !same(l->section, "tags") &&

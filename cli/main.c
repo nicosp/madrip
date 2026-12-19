@@ -484,10 +484,10 @@ static int cmd_drives(const struct options *o)
     return EXIT_SUCCESS;
 }
 
-static int cmd_formats(void)
+static int cmd_formats(const struct options *o)
 {
     const madrip_encoder_info *e;
-    for (size_t i = 0; (e = madrip_encoder_get(NULL, i)); i++) {
+    for (size_t i = 0; (e = madrip_encoder_get(o->ctx, i)); i++) {
         printf("%-6s %s%s%s\n", e->name, e->description,
                e->tags ? "" : _(" (no tags)"),
                e->available ? "" : _(" (not built)"));
@@ -2759,7 +2759,7 @@ static int run(int argc, char **argv, struct options *o)
     if (strcmp(command, "drives") == 0)
         return cmd_drives(o);
     if (strcmp(command, "formats") == 0)
-        return cmd_formats();
+        return cmd_formats(o);
     if (strcmp(command, "toc") == 0)
         return cmd_toc(o);
     if (strcmp(command, "eject") == 0)

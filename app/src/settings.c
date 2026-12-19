@@ -332,7 +332,7 @@ const char *madrip_settings_get(const madrip_settings *s, const char *section,
     }
     if (k && k == madrip_config_schema_find("output", "format")) {
         /* The one default that depends on the build. */
-        const madrip_encoder_info *flac = madrip_encoder_find(NULL, "flac");
+        const madrip_encoder_info *flac = madrip_encoder_find(s->ctx, "flac");
         return flac && flac->available ? "flac" : "wav";
     }
     return k ? k->fallback : NULL;

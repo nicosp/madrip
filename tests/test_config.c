@@ -467,6 +467,32 @@ static void test_validate(madrip_ctx *ctx)
         CHECK(strstr(err.message, "t.conf:5: [drive] paranoia:") != NULL);
         madrip_config_free(c);
     }
+
+    /* The context's formats, not libmadrip's: one it was left without is
+     * unknown there. */
+    madrip_ctx *without = madrip_ctx_new(&err);
+    CHECK(without != NULL);
+    if (!without)
+        return;
+    CHECK_OK(madrip_ctx_remove_encoder(without, "wav", &err), err);
+    CHECK_OK(madrip_config_check_value(ctx, "output", "format", "wav", &err),
+             err);
+    CHECK(madrip_config_check_value(without, "output", "format", "wav", &err) ==
+              MADRIP_ERR_INVALID_ARGUMENT &&
+          err.code == MADRIP_E_UNKNOWN_FORMAT);
+    CHECK(madrip_config_check_value(without, "format.wav", "tags", "true",
+                                    &err) == MADRIP_ERR_INVALID_ARGUMENT);
+    if ((c = parse("[format.wav]\ntags = true\n"))) {
+        warnings = 0;
+        CHECK_OK(madrip_config_validate(c, ctx, count_warning, NULL, &err),
+                 err);
+        CHECK(warnings == 0);
+        CHECK_OK(madrip_config_validate(c, without, count_warning, NULL, &err),
+                 err);
+        CHECK(warnings == 1);
+        madrip_config_free(c);
+    }
+    madrip_ctx_free(without);
 }
 
 #ifdef _WIN32
