@@ -130,6 +130,14 @@ Windows and macOS.
 - **Packages:** for Windows a zip and an installer (MSI), for macOS an
   app on a disk image, for Linux a Flatpak; and the source with the
   libraries it needs that are not released yet.
+- **Languages:** the command line, the libraries and the window speak
+  the user's language where madrip has a translation (gettext's for the
+  first two, the locale's or `LANGUAGE`; Qt's for the window, whose
+  `[gui] language` the libraries' messages follow too), and English
+  where it has none; the window has a draft Greek one.  What is written
+  to files stays English in every language, numbers with a `.`: the log,
+  where each error has its code (`[file-open]`) for anyone to look up,
+  the cue sheet and the tags.
 - **The libraries:** `libmadrip`, and `libmadrip-app` for the settings
   madrip's programs share; each header can be included alone.  A rip
   session (`madrip_rip`) copies its options, plain values all (each
@@ -143,7 +151,11 @@ Windows and macOS.
   (`madrip_rip_callbacks.status`: the track, its phase and read speed,
   the rip's sectors done of all it has to read, re-reads included, and
   what the track's reads met), and fails a call made out of order with
-  `MADRIP_ERR_STATE`.  A program can add its own encoders and
+  `MADRIP_ERR_STATE`.  Every error and message has a code, the same in
+  every language and version (`madrip/codes.h`, `madrip-app/codes.h`),
+  that a program tells them apart by, and a message in the process's
+  language (gettext's `libmadrip` and `libmadrip-app` domains).  A
+  program can add its own encoders and
   decoders to a context, replace libmadrip's or remove them
   (`madrip/codec.h`); verifying reads only lossless ones.  A reference
   made with Doxygen

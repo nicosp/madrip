@@ -37,6 +37,8 @@ On Debian and Ubuntu:
 ```sh
 sudo apt install meson ninja-build libflac-dev libmp3lame-dev libopusenc-dev \
   libwavpack-dev libebur128-dev libcjson-dev libcurl4-openssl-dev libudev-dev
+# The translations of the libraries and the command line:
+sudo apt install gettext
 # The window, and its translations:
 sudo apt install qt6-base-dev qt6-base-dev-tools qt6-l10n-tools qt6-multimedia-dev
 ```
@@ -88,6 +90,51 @@ UndefinedBehaviorSanitizer, as CI runs them:
 meson setup build-asan -Db_sanitize=address,undefined -Dstrict=true
 meson test -C build-asan
 ```
+
+## Translations
+
+madrip is translated in four places, each with its own catalogues:
+
+| What | Catalogues | Made with |
+|---|---|---|
+| libmadrip's messages | `po/libmadrip/LANG.po` | gettext |
+| libmadrip-app's messages | `po/libmadrip-app/LANG.po` | gettext |
+| the command line's | `po/madrip/LANG.po` | gettext |
+| the window's | `gui/translations/madrip_LANG.ts` | Qt Linguist |
+
+gettext's need its libintl (glibc's own on Linux) and its tools
+(`gettext` on Debian, Homebrew and MSYS2); the window's need Qt 6's
+Linguist tools. A build without them is in English;
+`-Dtranslations=enabled` insists on both, and `disabled` leaves them
+out. MSVC builds have no libintl, so their libraries and command line
+are English.
+
+A language for one of gettext's, DOMAIN being `libmadrip`,
+`libmadrip-app` or `madrip`:
+
+```sh
+meson compile -C build DOMAIN-pot      # po/DOMAIN/DOMAIN.pot, from the sources
+msginit -i po/DOMAIN/DOMAIN.pot -l el_GR.UTF-8 -o po/DOMAIN/el.po
+echo el >> po/DOMAIN/LINGUAS
+# translate po/DOMAIN/el.po, with Poedit, Lokalize or an editor; then
+msgfmt --check --check-format -o /dev/null po/DOMAIN/el.po
+```
+
+`meson compile -C build DOMAIN-update-po` brings every LANG.po up to the
+sources after they change. The build makes each into
+`LANG/LC_MESSAGES/DOMAIN.mo`, which `meson install` puts under
+`share/locale`, where the libraries look for them by themselves (on
+Windows, `..\share\locale` beside the DLL or program). To try one,
+`LANGUAGE=el madrip toc`. A message is a whole sentence with its
+plural forms, never one put together from pieces, and a translator sees
+where each is said (its `#:` lines).
+
+The window's is `gui/translations/madrip_LANG.ts`, listed in that
+directory's `madrip_translations.qrc` and in `gui/meson.build`'s
+`translation_languages`; `meson compile -C build madrip-lupdate` brings
+the .ts files up to date with the sources, and Qt Linguist edits them.
+They are built into the window itself. The window sets the libraries'
+language to its own (`[gui] language`).
 
 ## The libraries' reference
 

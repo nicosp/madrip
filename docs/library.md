@@ -191,9 +191,50 @@ are shown as they are, not translated.
 the context's encoder of its decoder's name, and the tags its decoder
 reads; without one it fails, `MADRIP_E_REPAIR_ENCODER`. libmadrip's own
 formats it writes again its own way, even with their encoders replaced
-or removed. libmadrip-app checks its settings' formats against
-libmadrip's own: a program with formats of its own uses libmadrip
-directly.
+or removed. libmadrip-app checks its settings' formats against the
+context it is given, so that `output.format` and `[format.NAME]` take a
+program's own formats and refuse those it removed.
+
+## Errors, codes and languages
+
+A `madrip_error` says which error it is twice over: for a program, its
+`status` (`MADRIP_ERR_*`, what kind of failure) and its `code`, and for a
+person, its `message`.
+
+- **Codes** (`madrip/codes.h`) are one for each message: `MADRIP_E_*` for
+  libmadrip's errors, and `MADRIP_M_*` for the messages a rip tells
+  (`madrip_rip_message.code`), which are not errors. libmadrip-app's own
+  errors have codes from 1001 on (`madrip-app/codes.h`,
+  `MADRIP_APP_E_*`); the errors it shares with libmadrip, such as a file
+  that cannot be opened, have libmadrip's. A code is the same in every
+  language and version: a program tells errors apart by it, never by
+  the message. `madrip_code_name()` (or `madrip_app_code_name()`, which
+  knows both) gives its name, `file-open` for `MADRIP_E_FILE_OPEN`, for
+  a log or a bug report. Each code's English is in its header.
+- **Messages** are in the process's language, by gettext: the locale's
+  `LC_MESSAGES`, or `LANGUAGE` before it, where libmadrip has a
+  translation, and English where it has none. The libraries never call
+  `setlocale()`: a program that wants its users' language calls
+  `setlocale(LC_ALL, "")` once at its start, as madrip does (Qt does it
+  for a Qt program). libmadrip's messages are gettext's `libmadrip`
+  domain and libmadrip-app's its `libmadrip-app` domain, as UTF-8; each library
+  finds its translations by itself, in the install's locale directory, or
+  on Windows in `..\share\locale` beside its DLL (or the program it is
+  linked into). A build without
+  gettext (`-Dtranslations=disabled`, or MSVC, which has no libintl)
+  says everything in English.
+- **What is written to files is English**, whatever the language: the
+  rip log, which people compare and paste into forums, says each error
+  in English with its code, `x.flac: cannot open [file-open]`; the cue
+  sheet, the tags and the files' names are the same in every language.
+  Numbers in them are written with a `.` and letters' case changed by
+  ASCII, whatever the locale's `LC_NUMERIC` and `LC_CTYPE` say.
+- `madrip_status_string()` says a status in the process's language too.
+  An encoder's or decoder's own errors (`madrip_error_set()`) are a
+  program's, and libmadrip says them as they are given.
+- libmadrip-app's configuration warnings (`madrip_config_warning_cb`)
+  are errors too, with their codes: `MADRIP_APP_E_SETTING_UNKNOWN` for
+  a key no madrip knows, say.
 
 ## Building a program against it
 

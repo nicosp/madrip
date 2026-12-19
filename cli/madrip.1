@@ -740,6 +740,15 @@ needs, or the kernel not polling the drives).
 Stopped (Ctrl-C).
 .SH ENVIRONMENT
 .TP
+.BR LANGUAGE ", " LC_ALL ", " LC_MESSAGES ", " LANG
+The language madrip speaks, where it has a translation, else English
+(LANGUAGE=en keeps it English).
+What it writes to files is English in every language: the log, which
+gives each error's code in brackets, the cue sheet and the tags; so are
+the lines
+.B watch
+writes, option names and settings.
+.TP
 .BR XDG_CONFIG_HOME ", " XDG_CONFIG_DIRS ", " HOME
 Where the configuration file is looked for; on Windows,
 .B APPDATA
