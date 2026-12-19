@@ -40,7 +40,10 @@ extern "C" {
 #define MADRIP_CTDB_TOC_SIZE 1024
 
 /** A disc's identifiers, from madrip_disc_ids_compute().  libmadrip
- * makes it, and later versions add fields only at its end. */
+ * makes it, and later versions add fields only at its end.  They are of
+ * the disc: a later session that the TOC has right after the one before
+ * it (a disc image's) is counted after the gap between them (11400
+ * sectors), as a drive's TOC has it. */
 typedef struct madrip_disc_ids {
     /** The library's sizeof: a field newer than the libmadrip running is
      * there only if MADRIP_HAS_FIELD() says so. */

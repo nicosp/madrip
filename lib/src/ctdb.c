@@ -75,12 +75,14 @@ madrip_status madrip_ctdb_toc(const madrip_toc *toc, char *buf, size_t size,
     size_t n = 0;
     for (int i = 0; i <= toc->track_count; i++) {
         int w;
+        /* Where it is on the disc: a disc image's data session after
+         * the gap its TOC lacks, as CUETools has it. */
+        long at = (long)madrip_toc_disc_start(toc, i);
         if (i < toc->track_count)
             w = snprintf(buf + n, size - n,
-                         "%s%ld:", toc->tracks[i].audio ? "" : "-",
-                         (long)toc->tracks[i].start);
+                         "%s%ld:", toc->tracks[i].audio ? "" : "-", at);
         else
-            w = snprintf(buf + n, size - n, "%ld", (long)toc->leadout);
+            w = snprintf(buf + n, size - n, "%ld", at);
         if (w < 0 || (size_t)w >= size - n)
             return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                     "no room for the CTDB's TOC");

@@ -146,9 +146,9 @@ static uint32_t cddb_id(const madrip_toc *toc, int first, int last,
 {
     int sum = 0;
     for (int i = first; i <= last; i++)
-        sum += digit_sum((toc->tracks[i].start + LEADIN) / 75);
-    int seconds =
-        (leadout + LEADIN) / 75 - (toc->tracks[first].start + LEADIN) / 75;
+        sum += digit_sum((madrip_toc_disc_start(toc, i) + LEADIN) / 75);
+    int seconds = (leadout + LEADIN) / 75 -
+                  (madrip_toc_disc_start(toc, first) + LEADIN) / 75;
     return (uint32_t)(sum % 0xFF) << 24 | (uint32_t)seconds << 8 |
            (uint32_t)(last - first + 1);
 }
@@ -226,15 +226,18 @@ madrip_status madrip_disc_ids_compute_into(const madrip_toc *toc,
         sum_weighted += (offset ? offset : 1) * (uint32_t)count;
     }
     ids->audio_tracks = count;
-    ids->accuraterip_id1 = sum_offsets + (uint32_t)toc->leadout;
+    /* The disc's lead-out: after the gap before a data session, which a
+     * disc image's TOC lacks. */
+    int32_t disc_leadout = madrip_toc_disc_start(toc, toc->track_count);
+    ids->accuraterip_id1 = sum_offsets + (uint32_t)disc_leadout;
     ids->accuraterip_id2 =
-        sum_weighted + (uint32_t)toc->leadout * (uint32_t)(count + 1);
+        sum_weighted + (uint32_t)disc_leadout * (uint32_t)(count + 1);
     ids->accuraterip_session_id1 = sum_offsets + (uint32_t)leadout;
     ids->accuraterip_session_id2 =
         sum_weighted + (uint32_t)leadout * (uint32_t)(count + 1);
 
     /* freedb: every track, and the disc's own lead-out. */
-    uint32_t cddb = cddb_id(toc, 0, toc->track_count - 1, toc->leadout);
+    uint32_t cddb = cddb_id(toc, 0, toc->track_count - 1, disc_leadout);
     snprintf(ids->freedb, sizeof(ids->freedb), "%08x", cddb);
     ids->accuraterip_cddb = cddb;
     ids->accuraterip_session_cddb = cddb_id(toc, first, last, leadout);

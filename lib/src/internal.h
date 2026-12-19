@@ -113,6 +113,13 @@ void madrip_ctx_application(madrip_ctx *ctx, bool library, char *out,
  * (toc.c). */
 void madrip_toc_guess_sessions(madrip_toc *toc);
 
+/* Where track @i of @toc is on the disc (@i == track_count: the
+ * lead-out): its start, with the gap before each later session that the
+ * TOC lacks put back.  A drive's TOC has it, as has a cue sheet's with
+ * REM SESSION; a disc image's has its data session right after the
+ * audio.  The disc's IDs are of the disc. */
+int32_t madrip_toc_disc_start(const madrip_toc *toc, int i);
+
 /* madrip_read_audio() and madrip_read_track(), counting into @stats
  * (NULL: not counted) as they read, which the rip session shows as it
  * goes. */

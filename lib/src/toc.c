@@ -58,6 +58,19 @@ void madrip_toc_init_sized(madrip_toc *toc, size_t size)
 /* Sessions where nothing says: data tracks after the last audio track
  * are an Enhanced CD's second session (the TOC of a disc image, or one
  * from a log or cue sheet); everything else the first. */
+int32_t madrip_toc_disc_start(const madrip_toc *toc, int i)
+{
+    int32_t shift = 0;
+    for (int k = 1; k <= i && k < toc->track_count; k++) {
+        const madrip_track *prev = &toc->tracks[k - 1], *t = &toc->tracks[k];
+        int32_t end = prev->start + prev->length + shift;
+        if (t->session > prev->session &&
+            t->start + shift < end + MADRIP_SESSION_GAP)
+            shift = end + MADRIP_SESSION_GAP - t->start;
+    }
+    return (i < toc->track_count ? toc->tracks[i].start : toc->leadout) + shift;
+}
+
 void madrip_toc_guess_sessions(madrip_toc *toc)
 {
     int last_audio = -1;

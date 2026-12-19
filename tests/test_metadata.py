@@ -764,6 +764,13 @@ def check_enhanced_cue(madrip, cue, work, base):
                       b'BINARY\r\n  TRACK 04 MODE2/2352\r\n'
                       b'    INDEX 01 00:00:00\r\n')
     assert sheet.index(b'TRACK 03 AUDIO') < two, sheet
+    # With the log, a disc image's TOC: its data session right after the
+    # audio, which the disc's IDs put after the gap, as on the disc.
+    with_log = os.path.join(out, 'with-log.cue')
+    shutil.copy(os.path.join(out, 'X - Y.log'),
+                os.path.join(out, 'with-log.log'))
+    with open(with_log, 'wb') as f:
+        f.write(sheet)
     os.remove(os.path.join(out, 'X - Y.log'))
     # madrip's, then as IsoBuster writes it, with REM SESSION 01 first:
     # the same disc.
@@ -771,7 +778,7 @@ def check_enhanced_cue(madrip, cue, work, base):
     with open(isobuster, 'wb') as f:
         f.write(sheet.replace(b'FILE "01.pcm"',
                               b'REM SESSION 01\r\nFILE "01.pcm"', 1))
-    for path in (os.path.join(out, 'X - Y.cue'), isobuster):
+    for path in (with_log, os.path.join(out, 'X - Y.cue'), isobuster):
         Handler.requests.clear()
         p = subprocess.run([madrip, '--no-config', 'verify', '--verify',
                             'ctdb', '--ctdb-server', f'{base}/unknown-ctdb',
@@ -779,6 +786,8 @@ def check_enhanced_cue(madrip, cue, work, base):
                            encoding='utf-8')
         assert 'Track 04: data, Mode 2, raw' in p.stderr, p.stderr
         assert 'audio-only' not in p.stderr, p.stderr
+        assert ('TOC:         from the log' in p.stderr) == \
+            (path == with_log), p.stderr
         tocs = [urllib.parse.parse_qs(q)['toc'] for u, q, _, _ in
                 Handler.requests if u.endswith('/lookup2.php')]
         # The audio as disc.cue's, its data track 11400 sectors after

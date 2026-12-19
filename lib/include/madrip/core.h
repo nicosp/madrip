@@ -464,7 +464,9 @@ MADRIP_API void madrip_toc_init_sized(madrip_toc *toc, size_t size);
  * ends 11400 sectors before the data track starts: that gap is the first
  * session's lead-out and the second session's lead-in, which hold no audio.
  * Disc images leave the gap out, so there the track runs up to the data
- * track.
+ * track, which starts where it is in the image.  The disc's IDs
+ * (madrip_disc_ids_compute()) put the gap back, so that an image's are
+ * the disc's.
  */
 MADRIP_API madrip_status madrip_read_toc(madrip_drive *drive, madrip_toc *toc,
                                          madrip_error *err);
