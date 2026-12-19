@@ -412,9 +412,7 @@ madrip_status madrip_read_data_track_into(madrip_drive *d,
     madrip_data_options o;
     madrip_data_options_init(&o);
     if (!madrip_sized_in(&o, sizeof(o), options, DATA_OPTIONS_FIRST))
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no data options, or of a size madrip does "
-                                "not know");
+        return madrip_fail_arguments(err, __func__);
     madrip_ctx *saved = madrip_use_ctx(d ? d->ctx : NULL);
     madrip_status ret = read_data_track_in(d, toc, number, &o, result, err);
     madrip_restore_ctx(saved);

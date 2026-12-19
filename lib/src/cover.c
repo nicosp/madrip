@@ -29,8 +29,7 @@ madrip_status madrip_cover_art_fetch(madrip_ctx *ctx,
     madrip_cancel_cb cancel = fo.cancel;
     void *cancel_data = fo.cancel_data;
     if (!ctx || !release || !data || !length)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no context, release or place for the cover");
+        return madrip_fail_arguments(err, __func__);
     *data = NULL;
     *length = 0;
     if (size != 0 && size != 250 && size != 500 && size != 1200)

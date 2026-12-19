@@ -122,7 +122,7 @@ static bool copy_block(madrip_cdtext *t, size_t b, const cdtext_t *cd,
 static madrip_cdtext *read_in(madrip_drive *drive, madrip_error *err)
 {
     if (!drive) {
-        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no drive");
+        madrip_fail_arguments(err, __func__);
         return NULL;
     }
     cdtext_t *cd = cdio_get_cdtext(drive->cdio);

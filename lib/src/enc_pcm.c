@@ -43,12 +43,13 @@ static madrip_status wav_set_option(void *settings, const char *name,
     if (strcmp(name, "tags") == 0) {
         if (madrip_parse_bool(value, &s->tags))
             return MADRIP_OK;
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "wav: tags is true or false, not \"%s\"",
-                                value);
+        return madrip_fail(
+            err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_OPTION_BOOL,
+            N_("%s: %s is true or false, not \"%s\""), "wav", "tags", value);
     }
-    return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                            "wav has no option \"%s\"", name);
+    return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                       MADRIP_E_OPTION_UNKNOWN, N_("%s has no option \"%s\""),
+                       "wav", name);
 }
 
 enum container { RAW, WAV, AIFF };

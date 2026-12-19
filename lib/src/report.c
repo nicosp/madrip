@@ -140,8 +140,7 @@ madrip_status madrip_rip_log_checksum(const char *text, size_t size, char *line,
                                       size_t line_size, madrip_error *err)
 {
     if ((!text && size) || !line || !line_size)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no text or no place for the line");
+        return madrip_fail_arguments(err, __func__);
     sha256 s;
     unsigned char d[32];
     sha256_init(&s);
@@ -153,8 +152,7 @@ madrip_status madrip_rip_log_checksum(const char *text, size_t size, char *line,
     int n = snprintf(line, line_size, SIGN_PREFIX "%s" SIGN_SUFFIX, hex);
     if (n < 0 || (size_t)n >= line_size) {
         line[0] = '\0';
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no room for the checksum line");
+        return madrip_fail_arguments(err, __func__);
     }
     madrip_clear_error(err);
     return MADRIP_OK;
@@ -165,8 +163,7 @@ madrip_status madrip_rip_log_verify(const char *text, size_t size,
                                     madrip_error *err)
 {
     if ((!text && size) || !result)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no text or no place for the result");
+        return madrip_fail_arguments(err, __func__);
     *result = MADRIP_RIP_LOG_CHECK_UNSIGNED;
     /* The last line, line breaks after it aside. */
     size_t end = size;
@@ -388,8 +385,7 @@ madrip_status madrip_cue_write(const char *path, const madrip_toc *toc,
                                const char *comment, madrip_error *err)
 {
     if (!path || !toc || (!files && count))
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no path, TOC or files");
+        return madrip_fail_arguments(err, __func__);
 
     /* The files must be the audio session's tracks, in order; before them
      * may come track 0's: the audio before track 1's INDEX 01, ripped.
@@ -538,8 +534,7 @@ madrip_status madrip_cue_write_image(const char *path, const madrip_toc *toc,
                                      madrip_error *err)
 {
     if (!path || !toc || !file || (!tracks && count) || start < 0)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no path, TOC or file");
+        return madrip_fail_arguments(err, __func__);
     madrip_strbuf b = {0};
     madrip_status st = cue_header(&b, toc, album, comment, err);
     if (st != MADRIP_OK)
@@ -608,8 +603,7 @@ madrip_cue_sheet *madrip_cue_sheet_new(madrip_ctx *ctx, const madrip_toc *toc,
                                        madrip_error *err)
 {
     if (!toc || toc->track_count <= 0 || toc->track_count > MADRIP_MAX_TRACKS) {
-        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                         "no TOC, or one without tracks");
+        madrip_fail_arguments(err, __func__);
         return NULL;
     }
     madrip_cue_sheet *c = calloc(1, sizeof(*c));
@@ -649,8 +643,7 @@ madrip_status madrip_cue_sheet_set_album(madrip_cue_sheet *c,
                                          madrip_error *err)
 {
     if (!c)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no cue sheet");
+        return madrip_fail_arguments(err, __func__);
     madrip_tags *copy = NULL;
     if (album && !(copy = madrip_tags_copy(album, err)))
         return err ? err->status : MADRIP_ERR_NO_MEMORY;
@@ -671,8 +664,7 @@ madrip_status madrip_cue_sheet_add_track(madrip_cue_sheet *c, int number,
                                          madrip_error *err)
 {
     if (!c)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no cue sheet");
+        return madrip_fail_arguments(err, __func__);
     if (kind < MADRIP_CUE_AUDIO || kind > MADRIP_CUE_DATA_MODE2)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "no such kind of file: %d", (int)kind);
@@ -712,9 +704,7 @@ madrip_status madrip_cue_sheet_set_image(madrip_cue_sheet *c, const char *path,
                                          int32_t start, madrip_error *err)
 {
     if (!c || !path || start < 0)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no cue sheet, no file, or a start before "
-                                "the disc");
+        return madrip_fail_arguments(err, __func__);
     char *copy = madrip_strdup(path);
     if (!copy)
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
@@ -729,8 +719,7 @@ madrip_status madrip_cue_sheet_write(const madrip_cue_sheet *c,
                                      const char *path, madrip_error *err)
 {
     if (!c || !path)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no cue sheet or no path");
+        return madrip_fail_arguments(err, __func__);
     madrip_cue_file files[MADRIP_MAX_TRACKS + 1];
     size_t count = 0;
     if (!c->image && c->tracks[0].set && c->tracks[0].path)

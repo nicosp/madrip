@@ -45,10 +45,49 @@ madrip_status madrip_set_error(madrip_error *err, madrip_status status,
     return status;
 }
 
+madrip_status madrip_fail(madrip_error *err, madrip_status status,
+                          madrip_code code, const char *fmt, ...)
+{
+    if (err) {
+        va_list ap;
+        err->status = status;
+        err->code = code;
+        va_start(ap, fmt);
+        vsnprintf(err->message, sizeof(err->message), fmt, ap);
+        va_end(ap);
+    }
+    return status;
+}
+
+madrip_status madrip_fail_arguments(madrip_error *err, const char *function)
+{
+    return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                       MADRIP_E_INVALID_ARGUMENTS, "%s(): invalid arguments",
+                       function);
+}
+
+madrip_status madrip_wrap(madrip_error *err, const madrip_error *from,
+                          const char *fmt, ...)
+{
+    if (err && from) {
+        char prefix[256];
+        va_list ap;
+        va_start(ap, fmt);
+        vsnprintf(prefix, sizeof(prefix), fmt, ap);
+        va_end(ap);
+        madrip_error inner = *from;
+        *err = inner;
+        snprintf(err->message, sizeof(err->message), "%.255s: %.700s", prefix,
+                 inner.message);
+    }
+    return from ? from->status : MADRIP_ERR_INVALID_ARGUMENT;
+}
+
 void madrip_clear_error(madrip_error *err)
 {
     if (err) {
         err->status = MADRIP_OK;
+        err->code = MADRIP_CODE_NONE;
         err->message[0] = '\0';
     }
 }

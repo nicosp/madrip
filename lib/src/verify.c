@@ -432,9 +432,7 @@ madrip_verify_report *madrip_verify_files(madrip_ctx *ctx,
         madrip_sized_in(&own, sizeof(own), caller, VERIFY_OPTIONS_FIRST) ? &own
                                                                          : NULL;
     if (!ctx || !o || !o->cue) {
-        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                         "no context, options (of a size madrip knows) or "
-                         "cue sheet");
+        madrip_fail_arguments(err, __func__);
         return NULL;
     }
     madrip_verify_report *report = NULL;

@@ -39,28 +39,29 @@ static madrip_status flac_set_option(void *settings, const char *name,
     if (strcmp(name, "compression-level") == 0) {
         if (madrip_parse_int(value, 0, 8, &s->compression_level))
             return MADRIP_OK;
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "flac: compression-level is 0 to 8, not "
-                                "\"%s\"",
-                                value);
+        return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                           MADRIP_E_OPTION_RANGE,
+                           N_("%s: %s is %d to %d, not \"%s\""), "flac",
+                           "compression-level", 0, 8, value);
     }
     if (strcmp(name, "padding") == 0) {
         if (madrip_parse_int(value, 0, 1 << 24, &s->padding))
             return MADRIP_OK;
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "flac: padding is 0 to 16777216 bytes, not "
-                                "\"%s\"",
-                                value);
+        return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                           MADRIP_E_OPTION_RANGE,
+                           N_("%s: %s is %d to %d, not \"%s\""), "flac",
+                           "padding", 0, 16777216, value);
     }
     if (strcmp(name, "verify") == 0) {
         if (madrip_parse_bool(value, &s->verify))
             return MADRIP_OK;
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "flac: verify is true or false, not \"%s\"",
-                                value);
+        return madrip_fail(
+            err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_OPTION_BOOL,
+            N_("%s: %s is true or false, not \"%s\""), "flac", "verify", value);
     }
-    return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                            "flac has no option \"%s\"", name);
+    return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                       MADRIP_E_OPTION_UNKNOWN, N_("%s has no option \"%s\""),
+                       "flac", name);
 }
 
 /* --------------------------------------------------------------------- */

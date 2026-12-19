@@ -202,8 +202,7 @@ madrip_status madrip_vocab_check(const char *key, const char *value, char *out,
                                  size_t size, madrip_error *err)
 {
     if (!key || !value)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no tag or value");
+        return madrip_fail_arguments(err, __func__);
     size_t n = strlen(value);
     if (out && size <= n)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,

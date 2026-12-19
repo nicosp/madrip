@@ -77,7 +77,7 @@ static madrip_status key_of(const madrip_tags *tags, const char *key, char **k,
                             madrip_error *err)
 {
     if (!tags)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no tags");
+        return madrip_fail_arguments(err, __func__);
     if (!valid_key(key))
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "\"%s\" is not a tag's name: printable "
@@ -143,8 +143,7 @@ madrip_status madrip_tags_add(madrip_tags *tags, const char *key,
                               const char *value, madrip_error *err)
 {
     if (!value)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no value to add");
+        return madrip_fail_arguments(err, __func__);
     char *k;
     madrip_status st = key_of(tags, key, &k, err);
     if (st != MADRIP_OK)
@@ -161,7 +160,7 @@ madrip_status madrip_tags_merge(madrip_tags *tags, const madrip_tags *src,
                                 madrip_error *err)
 {
     if (!tags || !src)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no tags");
+        return madrip_fail_arguments(err, __func__);
     /* Drop the keys src has first, so that its multiple values survive. */
     for (size_t i = 0; i < src->count; i++)
         remove_key(tags, src->entries[i].key);

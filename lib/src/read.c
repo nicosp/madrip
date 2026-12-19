@@ -521,9 +521,7 @@ static madrip_status read_range_in(madrip_drive *drive, int32_t start,
     const madrip_read_options *options =
         madrip_read_options_in(caller, &own) ? &own : NULL;
     if (!drive || !options || !options->sink)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no drive, options (of a size madrip "
-                                "knows) or sink");
+        return madrip_fail_arguments(err, __func__);
     if (options->offset < -MADRIP_MAX_OFFSET ||
         options->offset > MADRIP_MAX_OFFSET)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
@@ -689,7 +687,7 @@ madrip_status madrip_read_audio_into(madrip_drive *drive, int32_t start,
                                      madrip_error *err)
 {
     if (!drive)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no drive");
+        return madrip_fail_arguments(err, __func__);
     lsn_t leadout = cdio_get_track_lsn(drive->cdio, CDIO_CDROM_LEADOUT_TRACK);
     if (leadout == CDIO_INVALID_LSN)
         return madrip_set_error(err, MADRIP_ERR_NO_DISC, "%s: no disc",

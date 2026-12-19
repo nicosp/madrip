@@ -50,17 +50,19 @@ static madrip_status mp3_set_option(void *settings, const char *name,
         else if (strcmp(value, "cbr") == 0 || strcmp(value, "CBR") == 0)
             s->mode = MP3_MODE_CBR;
         else
-            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                    "mp3: mode is vbr or cbr, not \"%s\"",
-                                    value);
+            return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                               MADRIP_E_OPTION_CHOICE,
+                               N_("%s: %s is one of %s, not \"%s\""), "mp3",
+                               "mode", "vbr, cbr", value);
         return MADRIP_OK;
     }
     if (strcmp(name, "vbr-quality") == 0) {
         if (madrip_parse_int(value, 0, 9, &s->vbr_quality))
             return MADRIP_OK;
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "mp3: vbr-quality is 0 to 9, not \"%s\"",
-                                value);
+        return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                           MADRIP_E_OPTION_RANGE,
+                           N_("%s: %s is %d to %d, not \"%s\""), "mp3",
+                           "vbr-quality", 0, 9, value);
     }
     if (strcmp(name, "bitrate") == 0) {
         static const long rates[] = {0,   32,  40,  48,  56,  64,  80, 96,
@@ -72,21 +74,23 @@ static madrip_status mp3_set_option(void *settings, const char *name,
                     s->bitrate = r;
                     return MADRIP_OK;
                 }
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "mp3: bitrate is an MP3 bitrate from 32 to "
-                                "320 kbit/s, not \"%s\"",
-                                value);
+        return madrip_fail(
+            err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_OPTION_CHOICE,
+            N_("%s: %s is one of %s, not \"%s\""), "mp3", "bitrate",
+            "32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320",
+            value);
     }
     if (strcmp(name, "padding") == 0) {
         if (madrip_parse_int(value, 0, 1 << 20, &s->padding))
             return MADRIP_OK;
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "mp3: padding is 0 to 1048576 bytes, not "
-                                "\"%s\"",
-                                value);
+        return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                           MADRIP_E_OPTION_RANGE,
+                           N_("%s: %s is %d to %d, not \"%s\""), "mp3",
+                           "padding", 0, 1048576, value);
     }
-    return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                            "mp3 has no option \"%s\"", name);
+    return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                       MADRIP_E_OPTION_UNKNOWN, N_("%s has no option \"%s\""),
+                       "mp3", name);
 }
 
 /* --------------------------------------------------------------------- */

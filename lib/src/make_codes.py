@@ -77,6 +77,7 @@ def make(codes, found):
          ' * madrip_code_name() gives its name for a log or a bug report.',
          ' * Later versions add codes at the end; none is renumbered.', ' */',
          '#ifndef MADRIP_CODES_H', '#define MADRIP_CODES_H', '',
+         '/* clang-format off */', '',
          '#include <madrip/export.h>', '', '#ifdef __cplusplus',
          'extern "C" {', '#endif', '',
          '/** An error\'s or a message\'s code. */',
@@ -87,7 +88,7 @@ def make(codes, found):
         text = texts[0] if texts else ''
         h.append(f"    /** \"{doc(text)}\" */" if text else "    /** */")
         h.append(f'    MADRIP_{code} = {i},')
-    h += ['} madrip_code;', '',
+    h += ['} madrip_code;', '/* clang-format on */', '',
           '/** The name of @p code, for a log or a bug report:',
           ' * "cue-track-order" for MADRIP_E_CUE_TRACK_ORDER; NULL for one this',
           ' * libmadrip does not know. */',
@@ -95,10 +96,11 @@ def make(codes, found):
           '#ifdef __cplusplus', '}', '#endif', '', '#endif', '']
     n = ['/* Made by lib/src/make_codes.py from codes.txt: do not edit it.',
          ' * madrip_code_name()\'s names, by code. */',
+         '/* clang-format off */',
          'static const char *const code_names[] = {', '    NULL,']
     for code in codes:
         n.append('    "%s",' % code[2:].lower().replace('_', '-'))
-    n += ['};', '']
+    n += ['};', '/* clang-format on */', '']
     return '\n'.join(h), '\n'.join(n)
 
 

@@ -47,24 +47,29 @@ static madrip_status wv_set_option(void *settings, const char *name,
     if (strcmp(name, "level") == 0) {
         if (madrip_parse_int(value, 0, 3, &s->level))
             return MADRIP_OK;
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "wavpack: level is 0 to 3, not \"%s\"", value);
+        return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                           MADRIP_E_OPTION_RANGE,
+                           N_("%s: %s is %d to %d, not \"%s\""), "wavpack",
+                           "level", 0, 3, value);
     }
     if (strcmp(name, "extra") == 0) {
         if (madrip_parse_int(value, 0, 6, &s->extra))
             return MADRIP_OK;
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "wavpack: extra is 0 to 6, not \"%s\"", value);
+        return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                           MADRIP_E_OPTION_RANGE,
+                           N_("%s: %s is %d to %d, not \"%s\""), "wavpack",
+                           "extra", 0, 6, value);
     }
     if (strcmp(name, "md5") == 0) {
         if (madrip_parse_bool(value, &s->md5))
             return MADRIP_OK;
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "wavpack: md5 is true or false, not \"%s\"",
-                                value);
+        return madrip_fail(
+            err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_OPTION_BOOL,
+            N_("%s: %s is true or false, not \"%s\""), "wavpack", "md5", value);
     }
-    return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                            "wavpack has no option \"%s\"", name);
+    return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                       MADRIP_E_OPTION_UNKNOWN, N_("%s has no option \"%s\""),
+                       "wavpack", name);
 }
 
 /* --------------------------------------------------------------------- */

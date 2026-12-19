@@ -312,8 +312,7 @@ madrip_status madrip_iso_relocate_into(const char *path, int32_t start,
     if (result)
         *result = res;
     if (!path || start < 0)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no file, or a start before the disc");
+        return madrip_fail_arguments(err, __func__);
     struct walk w = {0};
     w.f = madrip_fopen(path, "rb+");
     if (!w.f)
@@ -646,8 +645,7 @@ madrip_status madrip_iso_extract_into(const char *iso_path,
     if (result)
         *result = res;
     if (!iso_path || !directory)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no ISO or directory");
+        return madrip_fail_arguments(err, __func__);
     /* Rock Ridge's names first: they are the whole name, as made; else
      * Joliet's; else ISO 9660's. */
     iso9660_t *iso = iso9660_open_ext(iso_path, ISO_EXTENSION_ROCK_RIDGE);

@@ -51,10 +51,10 @@ static madrip_status mb_set_option(void *settings, const char *name,
     if (strcmp(name, "server") == 0) {
         if (strncmp(value, "http://", 7) != 0 &&
             strncmp(value, "https://", 8) != 0)
-            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                    "musicbrainz: server is an http:// or "
-                                    "https:// URL, not \"%s\"",
-                                    value);
+            return madrip_fail(
+                err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_OPTION_URL,
+                N_("%s: %s is an http:// or https:// URL, not \"%s\""),
+                "musicbrainz", "server", value);
         char *copy = madrip_strdup(value);
         if (!copy)
             return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
@@ -68,21 +68,22 @@ static madrip_status mb_set_option(void *settings, const char *name,
     if (strcmp(name, "interval") == 0) {
         if (madrip_parse_int(value, 0, 60000, &s->interval_ms))
             return MADRIP_OK;
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "musicbrainz: interval is 0 to 60000 ms, "
-                                "not \"%s\"",
-                                value);
+        return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                           MADRIP_E_OPTION_RANGE,
+                           N_("%s: %s is %d to %d, not \"%s\""), "musicbrainz",
+                           "interval", 0, 60000, value);
     }
     if (strcmp(name, "fuzzy") == 0) {
         if (madrip_parse_bool(value, &s->fuzzy))
             return MADRIP_OK;
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "musicbrainz: fuzzy is true or false, not "
-                                "\"%s\"",
-                                value);
+        return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                           MADRIP_E_OPTION_BOOL,
+                           N_("%s: %s is true or false, not \"%s\""),
+                           "musicbrainz", "fuzzy", value);
     }
-    return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                            "musicbrainz has no option \"%s\"", name);
+    return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                       MADRIP_E_OPTION_UNKNOWN, N_("%s has no option \"%s\""),
+                       "musicbrainz", name);
 }
 
 /* --------------------------------------------------------------------- */

@@ -186,6 +186,10 @@ const char *madrip_tr_n(const char *singular, const char *plural,
 madrip_status madrip_fail(madrip_error *err, madrip_status status,
                           madrip_code code, const char *fmt, ...)
     MADRIP_PRINTF(4, 5);
+/* A programmer's error, with MADRIP_ERR_INVALID_ARGUMENT: a handle or
+ * pointer NULL, a value out of range, a struct of a size this libmadrip
+ * does not know; @function, __func__, says where. */
+madrip_status madrip_fail_arguments(madrip_error *err, const char *function);
 /* madrip_fail() with a message that has a plural (NN_()), for @n. */
 madrip_status madrip_fail_n(madrip_error *err, madrip_status status,
                             madrip_code code, unsigned long n,

@@ -152,7 +152,7 @@ madrip_status madrip_ctx_set_user_agent(madrip_ctx *ctx, const char *agent,
                                         madrip_error *err)
 {
     if (!ctx)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no context");
+        return madrip_fail_arguments(err, __func__);
     char *copy = NULL;
     if (agent && *agent && !(copy = madrip_strdup(agent)))
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
@@ -179,7 +179,7 @@ madrip_status madrip_ctx_set_application(madrip_ctx *ctx, const char *name,
                                          const char *version, madrip_error *err)
 {
     if (!ctx)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no context");
+        return madrip_fail_arguments(err, __func__);
     if (name && !app_text(name, MADRIP_APP_NAME_MAX))
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "an application name of 1 to %d bytes, "
@@ -223,7 +223,7 @@ madrip_status madrip_ctx_set_network_timeout(madrip_ctx *ctx, int seconds,
                                              madrip_error *err)
 {
     if (!ctx)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no context");
+        return madrip_fail_arguments(err, __func__);
     if (seconds < 0 || seconds > MADRIP_NETWORK_TIMEOUT_MAX)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                                 "a network timeout of %d s: 1 to %d, or 0 "

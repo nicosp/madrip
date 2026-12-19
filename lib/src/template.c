@@ -367,7 +367,7 @@ static bool parse_list(parser *ps, list *out, char close, bool in_args)
 madrip_template *madrip_template_parse(const char *text, madrip_error *err)
 {
     if (!text) {
-        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no template");
+        madrip_fail_arguments(err, __func__);
         return NULL;
     }
     madrip_template *t = calloc(1, sizeof(*t));
@@ -940,8 +940,7 @@ static madrip_status run(const madrip_template *tmpl, const madrip_tags *tags,
                          bool path, char **text, madrip_error *err)
 {
     if (!tmpl || !text)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no template or no place for the text");
+        return madrip_fail_arguments(err, __func__);
     *text = NULL;
     madrip_tags *empty = NULL;
     if (!tags && !(tags = empty = madrip_tags_new(NULL)))

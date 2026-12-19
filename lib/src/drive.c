@@ -22,7 +22,7 @@
 static char **drive_list_in(madrip_ctx *ctx, madrip_error *err)
 {
     if (!ctx) {
-        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no context");
+        madrip_fail_arguments(err, __func__);
         return NULL;
     }
 
@@ -125,7 +125,7 @@ static madrip_drive *drive_open_in(madrip_ctx *ctx, const char *device,
                                    madrip_error *err)
 {
     if (!ctx) {
-        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no context");
+        madrip_fail_arguments(err, __func__);
         return NULL;
     }
     if (device && !*device)
@@ -274,8 +274,7 @@ static madrip_status drive_set_speed_in(madrip_drive *drive, int speed,
                                         madrip_error *err)
 {
     if (!drive || speed < 0)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no drive, or a speed below 0");
+        return madrip_fail_arguments(err, __func__);
     if (drive->is_image)
         return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
                                 "%s: a disc image has no speed", drive->device);
@@ -400,8 +399,7 @@ static madrip_status drive_get_info_in(madrip_drive *drive,
                                        madrip_error *err)
 {
     if (!drive || !info)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no drive or no place for its information");
+        return madrip_fail_arguments(err, __func__);
     memset(info, 0, sizeof(*info));
     if (drive->is_image) {
         madrip_clear_error(err);

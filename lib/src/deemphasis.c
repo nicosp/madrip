@@ -38,7 +38,7 @@ madrip_deemphasis *madrip_deemphasis_new(madrip_pcm_sink next, void *next_data,
                                          madrip_error *err)
 {
     if (!next) {
-        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no next sink");
+        madrip_fail_arguments(err, __func__);
         return NULL;
     }
     madrip_deemphasis *d = malloc(sizeof(*d));

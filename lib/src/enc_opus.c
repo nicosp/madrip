@@ -51,35 +51,37 @@ static madrip_status opus_set_option(void *settings, const char *name,
     if (strcmp(name, "bitrate") == 0) {
         if (madrip_parse_int(value, 6, 510, &s->bitrate))
             return MADRIP_OK;
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "opus: bitrate is 6 to 510 kbit/s, not "
-                                "\"%s\"",
-                                value);
+        return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                           MADRIP_E_OPTION_RANGE,
+                           N_("%s: %s is %d to %d, not \"%s\""), "opus",
+                           "bitrate", 6, 510, value);
     }
     if (strcmp(name, "complexity") == 0) {
         if (madrip_parse_int(value, 0, 10, &s->complexity))
             return MADRIP_OK;
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "opus: complexity is 0 to 10, not \"%s\"",
-                                value);
+        return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                           MADRIP_E_OPTION_RANGE,
+                           N_("%s: %s is %d to %d, not \"%s\""), "opus",
+                           "complexity", 0, 10, value);
     }
     if (strcmp(name, "vbr") == 0) {
         if (madrip_parse_bool(value, &s->vbr))
             return MADRIP_OK;
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "opus: vbr is true or false, not \"%s\"",
-                                value);
+        return madrip_fail(
+            err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_OPTION_BOOL,
+            N_("%s: %s is true or false, not \"%s\""), "opus", "vbr", value);
     }
     if (strcmp(name, "padding") == 0) {
         if (madrip_parse_int(value, 0, 1 << 20, &s->padding))
             return MADRIP_OK;
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "opus: padding is 0 to 1048576 bytes, not "
-                                "\"%s\"",
-                                value);
+        return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                           MADRIP_E_OPTION_RANGE,
+                           N_("%s: %s is %d to %d, not \"%s\""), "opus",
+                           "padding", 0, 1048576, value);
     }
-    return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                            "opus has no option \"%s\"", name);
+    return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                       MADRIP_E_OPTION_UNKNOWN, N_("%s has no option \"%s\""),
+                       "opus", name);
 }
 
 /* --------------------------------------------------------------------- */

@@ -77,10 +77,10 @@ static madrip_status ctdb_set_option(void *settings, const char *name,
     if (strcmp(name, "server") == 0) {
         if (strncmp(value, "http://", 7) != 0 &&
             strncmp(value, "https://", 8) != 0)
-            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                    "ctdb: server is an http:// or https:// "
-                                    "URL, not \"%s\"",
-                                    value);
+            return madrip_fail(
+                err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_OPTION_URL,
+                N_("%s: %s is an http:// or https:// URL, not \"%s\""), "ctdb",
+                "server", value);
         char *copy = madrip_strdup(value);
         if (!copy)
             return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
@@ -96,12 +96,13 @@ static madrip_status ctdb_set_option(void *settings, const char *name,
             continue;
         if (madrip_parse_bool(value, &s->sources[i]))
             return MADRIP_OK;
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "ctdb: %s is true or false, not \"%s\"", name,
-                                value);
+        return madrip_fail(
+            err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_OPTION_BOOL,
+            N_("%s: %s is true or false, not \"%s\""), "ctdb", name, value);
     }
-    return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                            "ctdb has no option \"%s\"", name);
+    return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                       MADRIP_E_OPTION_UNKNOWN, N_("%s has no option \"%s\""),
+                       "ctdb", name);
 }
 
 /* --------------------------------------------------------------------- */

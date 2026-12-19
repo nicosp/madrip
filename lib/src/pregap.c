@@ -255,9 +255,7 @@ static madrip_status read_pregaps_in(madrip_drive *drive, madrip_toc *toc,
     const madrip_read_options *options =
         caller && madrip_read_options_in(caller, &own) ? &own : NULL;
     if (!drive || !toc || (caller && !options))
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no drive or TOC, or options of a size "
-                                "madrip does not know");
+        return madrip_fail_arguments(err, __func__);
     int retries =
         options && options->max_retries > 0 ? options->max_retries : 5;
 

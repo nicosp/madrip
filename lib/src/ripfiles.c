@@ -339,8 +339,7 @@ madrip_status madrip_log_parse_into(const void *data, size_t size,
                                     madrip_rip_log *log, madrip_error *err)
 {
     if (!log || (!data && size))
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no log or no place for what it says");
+        return madrip_fail_arguments(err, __func__);
     memset(log, 0, sizeof(*log));
     char *text = log_text(data, size);
     if (!text)

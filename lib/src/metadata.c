@@ -54,7 +54,7 @@ madrip_provider *madrip_provider_new(madrip_ctx *ctx, const char *name,
                                      madrip_error *err)
 {
     if (!ctx) {
-        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no context");
+        madrip_fail_arguments(err, __func__);
         return NULL;
     }
     const madrip_provider_class *c = find(name);
@@ -108,11 +108,11 @@ madrip_status madrip_provider_set_option(madrip_provider *provider,
                                          madrip_error *err)
 {
     if (!provider || !name || !value)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no provider, option or value");
+        return madrip_fail_arguments(err, __func__);
     if (!provider->cls->set_option)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "%s has no options", provider->cls->info.name);
+        return madrip_fail(
+            err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_OPTION_UNKNOWN,
+            N_("%s has no option \"%s\""), provider->cls->info.name, name);
     madrip_status st =
         provider->cls->set_option(provider->settings, name, value, err);
     if (st == MADRIP_OK)
@@ -135,8 +135,7 @@ static madrip_releases *provider_lookup_in(madrip_provider *provider,
                                            madrip_error *err)
 {
     if (!provider || !toc) {
-        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                         "no provider or TOC");
+        madrip_fail_arguments(err, __func__);
         return NULL;
     }
 
@@ -179,8 +178,7 @@ static madrip_releases *provider_search_in(madrip_provider *provider,
                                            const char *title, madrip_error *err)
 {
     if (!provider || !toc) {
-        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                         "no provider or TOC");
+        madrip_fail_arguments(err, __func__);
         return NULL;
     }
     if (artist && !*artist)

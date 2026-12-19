@@ -109,8 +109,7 @@ static madrip_status read_toc_in(madrip_drive *drive, madrip_toc *toc,
                                  madrip_error *err)
 {
     if (!drive || !toc)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no drive or no place for the TOC");
+        return madrip_fail_arguments(err, __func__);
     size_t size = toc->size;
     if (size < TOC_FIRST)
         return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,

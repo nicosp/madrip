@@ -121,7 +121,7 @@ madrip_status madrip_output_set_picture(madrip_output *output,
                                         madrip_error *err)
 {
     if (!output)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no output");
+        return madrip_fail_arguments(err, __func__);
     unsigned char *data = NULL;
     char *mime = NULL;
     if (picture && picture->size) {
@@ -160,12 +160,11 @@ madrip_status madrip_output_set_option(madrip_output *output, const char *name,
                                        const char *value, madrip_error *err)
 {
     if (!output || !name || !value)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no output, option or value");
+        return madrip_fail_arguments(err, __func__);
     if (!output->encoder->set_option)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "%s has no options",
-                                output->encoder->info.name);
+        return madrip_fail(
+            err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_OPTION_UNKNOWN,
+            N_("%s has no option \"%s\""), output->encoder->info.name, name);
     madrip_status st =
         output->encoder->set_option(output->settings, name, value, err);
     if (st == MADRIP_OK)
@@ -179,8 +178,7 @@ madrip_status madrip_output_update_tags(const madrip_output *output,
                                         madrip_error *err)
 {
     if (!output || !path || !tags)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no output, path or tags");
+        return madrip_fail_arguments(err, __func__);
     madrip_status st = MADRIP_OK;
     if (output->encoder->update_tags && strcmp(path, "-") != 0)
         st = output->encoder->update_tags(output->settings, path, tags,
@@ -230,8 +228,7 @@ madrip_writer *madrip_writer_open(size_t count, madrip_output *const *outputs,
                                   madrip_error *err)
 {
     if (!count || !outputs || !paths) {
-        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                         "no outputs to write");
+        madrip_fail_arguments(err, __func__);
         return NULL;
     }
 
@@ -310,7 +307,7 @@ madrip_status madrip_writer_sink(void *opaque, const int16_t *samples,
 madrip_status madrip_writer_finish(madrip_writer *writer, madrip_error *err)
 {
     if (!writer)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no writer");
+        return madrip_fail_arguments(err, __func__);
     madrip_status st = MADRIP_OK;
     for (size_t i = 0; i < writer->count; i++) {
         struct stream *s = &writer->streams[i];

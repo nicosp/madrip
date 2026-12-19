@@ -103,9 +103,7 @@ static madrip_watch *watch_new_in(madrip_ctx *ctx,
     madrip_watch_options_init(&o);
     if (!ctx || !madrip_sized_in(&o, sizeof(o), options, WATCH_OPTIONS_FIRST) ||
         !o.callback) {
-        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                         "no context, options (of a size madrip knows) or "
-                         "callback");
+        madrip_fail_arguments(err, __func__);
         return NULL;
     }
     /* The methods asked for, or every one, in order. */

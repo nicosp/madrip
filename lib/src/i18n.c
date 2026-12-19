@@ -187,6 +187,15 @@ madrip_status madrip_fail(madrip_error *err, madrip_status status,
     return status;
 }
 
+madrip_status madrip_fail_arguments(madrip_error *err, const char *function)
+{
+    return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                       MADRIP_E_INVALID_ARGUMENTS,
+                       N_("%s(): an argument is missing, out of range, or of "
+                          "a size this libmadrip does not know"),
+                       function);
+}
+
 madrip_status madrip_fail_n(madrip_error *err, madrip_status status,
                             madrip_code code, unsigned long n,
                             const char *singular, const char *plural, ...)

@@ -267,7 +267,7 @@ int madrip_mkdir(const char *path)
 madrip_status madrip_path_make_parents(const char *file, madrip_error *err)
 {
     if (!file)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no path");
+        return madrip_fail_arguments(err, __func__);
     char *p = madrip_strdup(file);
     if (!p)
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");

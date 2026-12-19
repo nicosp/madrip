@@ -120,7 +120,7 @@ madrip_accuraterip *madrip_accuraterip_parse(const void *data, size_t size,
                                              madrip_error *err)
 {
     if (!data && size) {
-        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no data");
+        madrip_fail_arguments(err, __func__);
         return NULL;
     }
     madrip_accuraterip *d = calloc(1, sizeof(*d));
@@ -174,7 +174,7 @@ madrip_accuraterip_fetch(madrip_ctx *ctx, const madrip_toc *toc,
     madrip_cancel_cb cancel = fo.cancel;
     void *cancel_data = fo.cancel_data;
     if (!ctx || !toc) {
-        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no context or TOC");
+        madrip_fail_arguments(err, __func__);
         return NULL;
     }
     madrip_disc_ids ids;
@@ -313,8 +313,7 @@ madrip_status madrip_offset_lookup(madrip_ctx *ctx,
     madrip_cancel_cb cancel = fo.cancel;
     void *cancel_data = fo.cancel_data;
     if (!ctx || !info || !found)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no context or drive information");
+        return madrip_fail_arguments(err, __func__);
     *found = false;
     if (!server)
         server = MADRIP_ACCURATERIP_SERVER;
@@ -445,9 +444,7 @@ madrip_status madrip_offset_detect(madrip_drive *drive, const madrip_toc *toc,
                                    size_t max, size_t *count, madrip_error *err)
 {
     if (!drive || !toc || !db || !count || (max && !candidates))
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no drive, TOC, entries or place for the "
-                                "result");
+        return madrip_fail_arguments(err, __func__);
     *count = 0;
 
     collect c;
@@ -482,8 +479,7 @@ madrip_status madrip_offset_detect(madrip_drive *drive, const madrip_toc *toc,
         if (!options)
             madrip_read_options_init(&o);
         else if (!madrip_read_options_in(options, &o)) {
-            st = madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                  "options of a size madrip does not know");
+            st = madrip_fail_arguments(err, __func__);
             break;
         }
         o.offset = 0;

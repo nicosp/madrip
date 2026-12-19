@@ -167,7 +167,6 @@ bool madrip_fetch_options_in(const madrip_fetch_options *options,
     if (!options ||
         madrip_sized_in(out, sizeof(*out), options, FETCH_OPTIONS_FIRST))
         return true;
-    madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                     "fetch options of a size madrip does not know");
+    madrip_fail_arguments(err, __func__);
     return false;
 }

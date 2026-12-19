@@ -158,8 +158,7 @@ madrip_status madrip_disc_ids_compute_into(const madrip_toc *toc,
                                            madrip_error *err)
 {
     if (!toc || !ids || toc->track_count < 1)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no table of contents");
+        return madrip_fail_arguments(err, __func__);
     memset(ids, 0, sizeof(*ids));
     ids->size = sizeof(*ids);
 

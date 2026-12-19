@@ -61,8 +61,7 @@ madrip_status madrip_replaygain_start_track(madrip_replaygain *rg,
                                             madrip_error *err)
 {
     if (!rg)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no ReplayGain state");
+        return madrip_fail_arguments(err, __func__);
     /* A track started and never ended does not count. */
     destroy(&rg->current);
     /* Not EBUR128_MODE_HISTOGRAM: it rounds block loudness to bins; the
@@ -170,8 +169,7 @@ madrip_status madrip_gain_to_tags(const madrip_gain *gain, bool album,
                                   madrip_error *err)
 {
     if (!gain || !tags)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no gain or no tags");
+        return madrip_fail_arguments(err, __func__);
     const char *gain_key =
         album ? "REPLAYGAIN_ALBUM_GAIN" : "REPLAYGAIN_TRACK_GAIN";
     const char *peak_key =

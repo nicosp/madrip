@@ -792,9 +792,7 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
         madrip_sized_in(&own, sizeof(own), caller, REPAIR_OPTIONS_FIRST) ? &own
                                                                          : NULL;
     if (!ctx || !o || !o->cue || !o->out_dir) {
-        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                         "no context, options (of a size madrip knows), "
-                         "cue sheet or directory");
+        madrip_fail_arguments(err, __func__);
         return NULL;
     }
     madrip_repair_report *report = NULL;

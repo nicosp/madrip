@@ -18,6 +18,8 @@
 #ifndef MADRIP_CODES_H
 #define MADRIP_CODES_H
 
+/* clang-format off */
+
 #include <madrip/export.h>
 
 #ifdef __cplusplus
@@ -37,7 +39,20 @@ typedef enum madrip_code {
     MADRIP_E_FILE_WRITE = 4,
     /** "%s: cannot replace it" */
     MADRIP_E_FILE_REPLACE = 5,
+    /** "%s(): an argument is missing, out of range, or of a size this libmadrip does not know" */
+    MADRIP_E_INVALID_ARGUMENTS = 6,
+    /** "%s: %s is %d to %d, not "%s"" */
+    MADRIP_E_OPTION_RANGE = 7,
+    /** "%s: %s is true or false, not "%s"" */
+    MADRIP_E_OPTION_BOOL = 8,
+    /** "%s has no option "%s"" */
+    MADRIP_E_OPTION_UNKNOWN = 9,
+    /** "%s: %s is an http:// or https:// URL, not "%s"" */
+    MADRIP_E_OPTION_URL = 10,
+    /** "%s: %s is one of %s, not "%s"" */
+    MADRIP_E_OPTION_CHOICE = 11,
 } madrip_code;
+/* clang-format on */
 
 /** The name of @p code, for a log or a bug report:
  * "cue-track-order" for MADRIP_E_CUE_TRACK_ORDER; NULL for one this

@@ -281,8 +281,7 @@ madrip_status madrip_verify_parse(const char *list,
                                   size_t *count, madrip_error *err)
 {
     if (!methods || !count)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no place for the methods");
+        return madrip_fail_arguments(err, __func__);
     *count = 0;
     if (!list || !*list || strcmp(list, "none") == 0) {
         madrip_clear_error(err);
@@ -575,9 +574,7 @@ madrip_rip *madrip_rip_new(madrip_ctx *ctx, const madrip_rip_options *caller,
     madrip_rip_callbacks cb;
     madrip_rip_callbacks_init(&cb);
     if (!ctx || !options || (callbacks && !rip_callbacks_in(callbacks, &cb))) {
-        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                         "no context or options, or options or callbacks of "
-                         "a size madrip does not know");
+        madrip_fail_arguments(err, __func__);
         return NULL;
     }
     madrip_rip *r = calloc(1, sizeof(*r));
@@ -640,9 +637,7 @@ madrip_status madrip_rip_set_options(madrip_rip *r,
     const madrip_rip_options *options =
         rip_options_in(caller, &own) ? &own : NULL;
     if (!r || !options)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no rip, or no options of a size madrip "
-                                "knows");
+        return madrip_fail_arguments(err, __func__);
     if (check_idle(r, err) != MADRIP_OK)
         return MADRIP_ERR_STATE;
 #ifndef MADRIP_HAVE_ISO9660
@@ -843,7 +838,7 @@ static madrip_status own_settings(const madrip_rip *r, named_drive *own,
 static madrip_status rip_open_in(madrip_rip *r, madrip_error *err)
 {
     if (!r)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no rip");
+        return madrip_fail_arguments(err, __func__);
     if (check_cancel(r, err) != MADRIP_OK)
         return MADRIP_ERR_CANCELLED;
     if (r->drive)
@@ -974,7 +969,7 @@ static madrip_status rip_search_in(madrip_rip *r, const char *artist,
     if (found)
         *found = 0;
     if (!r)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no rip");
+        return madrip_fail_arguments(err, __func__);
     if (!r->drive)
         return madrip_set_error(err, MADRIP_ERR_STATE,
                                 "no disc to search for: madrip_rip_open() "
@@ -1038,7 +1033,7 @@ madrip_status madrip_rip_search(madrip_rip *r, const char *artist,
 static madrip_status rip_lookup_in(madrip_rip *r, madrip_error *err)
 {
     if (!r)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no rip");
+        return madrip_fail_arguments(err, __func__);
     if (!r->drive)
         return madrip_set_error(err, MADRIP_ERR_STATE,
                                 "no disc to look up: madrip_rip_open() "
@@ -1135,7 +1130,7 @@ madrip_status madrip_rip_lookup(madrip_rip *r, madrip_error *err)
 madrip_status madrip_rip_choose(madrip_rip *r, size_t index, madrip_error *err)
 {
     if (!r)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no rip");
+        return madrip_fail_arguments(err, __func__);
     if (check_idle(r, err) != MADRIP_OK)
         return MADRIP_ERR_STATE;
     if (index == SIZE_MAX) {
@@ -1210,7 +1205,7 @@ madrip_status madrip_rip_set_album_tags(madrip_rip *r, const madrip_tags *tags,
                                         madrip_error *err)
 {
     if (!r)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no rip");
+        return madrip_fail_arguments(err, __func__);
     if (check_idle(r, err) != MADRIP_OK)
         return MADRIP_ERR_STATE;
     return set_edits(&r->album_edits, tags, err);
@@ -5076,7 +5071,7 @@ static madrip_status rip_run_in(madrip_rip *r, const int *tracks, size_t count,
                                 madrip_error *err)
 {
     if (!r)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no rip");
+        return madrip_fail_arguments(err, __func__);
     if (!r->drive)
         return madrip_set_error(err, MADRIP_ERR_STATE,
                                 "no disc to rip: madrip_rip_open() first");
@@ -5087,8 +5082,7 @@ static madrip_status rip_run_in(madrip_rip *r, const int *tracks, size_t count,
     /* What is refused before anything is read leaves the session to run
      * again: another selection, or overwrite set. */
     if (!tracks != !count)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no tracks to rip: NULL and 0 for all");
+        return madrip_fail_arguments(err, __func__);
     bool chosen[MADRIP_MAX_TRACKS + 1] = {false};
     for (size_t i = 0; i < count; i++) {
         if (tracks[i] < 1 || tracks[i] > MADRIP_MAX_TRACKS)

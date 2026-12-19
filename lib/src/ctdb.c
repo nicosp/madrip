@@ -70,8 +70,7 @@ madrip_status madrip_ctdb_toc(const madrip_toc *toc, char *buf, size_t size,
 {
     if (!toc || !buf || !size || toc->track_count < 1 ||
         toc->track_count > MADRIP_MAX_TRACKS)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no TOC, or no room for its string");
+        return madrip_fail_arguments(err, __func__);
     size_t n = 0;
     for (int i = 0; i <= toc->track_count; i++) {
         int w;
@@ -84,8 +83,7 @@ madrip_status madrip_ctdb_toc(const madrip_toc *toc, char *buf, size_t size,
         else
             w = snprintf(buf + n, size - n, "%ld", at);
         if (w < 0 || (size_t)w >= size - n)
-            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                    "no room for the CTDB's TOC");
+            return madrip_fail_arguments(err, __func__);
         n += (size_t)w;
     }
     madrip_clear_error(err);
@@ -328,7 +326,7 @@ static bool parse_entry(const char *p, const char *end, ctdb_entry *e)
 madrip_ctdb *madrip_ctdb_parse(const char *xml, size_t size, madrip_error *err)
 {
     if (!xml && size) {
-        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no answer");
+        madrip_fail_arguments(err, __func__);
         return NULL;
     }
     const char *end = xml + size;
@@ -380,7 +378,7 @@ static madrip_ctdb *fetch(madrip_ctx *ctx, const madrip_toc *toc,
                           madrip_error *err)
 {
     if (!ctx || !toc) {
-        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no context or TOC");
+        madrip_fail_arguments(err, __func__);
         return NULL;
     }
     char tocs[MADRIP_CTDB_TOC_SIZE];
@@ -532,7 +530,7 @@ madrip_ctdb_result *madrip_ctdb_verify(const madrip_ctdb *db, int number,
                                        madrip_error *err)
 {
     if (!sums) {
-        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no checksums");
+        madrip_fail_arguments(err, __func__);
         return NULL;
     }
     madrip_ctdb_result r;
