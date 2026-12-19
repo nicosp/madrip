@@ -319,7 +319,8 @@ static madrip_status copy_file(const char *from, const char *to,
     if (fclose(out) != 0)
         written = false;
     if (!read)
-        return madrip_set_error(err, MADRIP_ERR_READ, "%s: cannot read", from);
+        return madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
+                           N_("%s: cannot read"), from);
     return written
                ? MADRIP_OK
                : madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
@@ -414,7 +415,8 @@ static madrip_status reencode_feed(void *opaque, const int16_t *samples,
         samples += 2 * n;
         frames -= n;
     }
-    return r->failed ? madrip_set_error(err, MADRIP_ERR_WRITE, "cannot encode")
+    return r->failed ? madrip_fail(err, MADRIP_ERR_WRITE, MADRIP_E_ENCODE,
+                                   N_("%s: cannot encode"), "flac")
                      : MADRIP_OK;
 }
 
@@ -429,11 +431,11 @@ static madrip_status reencode_flac(const madrip_repair_options *o,
     FLAC__StreamMetadata *blocks[64];
     unsigned nblocks = 0;
     if (!chain)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     if (!FLAC__metadata_chain_read(chain, cf->path)) {
         FLAC__metadata_chain_delete(chain);
-        return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                "%s: cannot read its metadata", cf->path);
+        return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_READ,
+                           N_("%s: cannot read"), cf->path);
     }
     FLAC__Metadata_Iterator *it = FLAC__metadata_iterator_new();
     if (it) {
@@ -455,7 +457,7 @@ static madrip_status reencode_flac(const madrip_repair_options *o,
     struct reencode *r = calloc(1, sizeof(*r));
     FILE *out = r ? madrip_fopen(path, "w+b") : NULL;
     if (!r)
-        st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        st = madrip_fail_memory(err);
     else if (!out)
         st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_CREATE,
                               N_("%s: cannot create"), path);
@@ -476,8 +478,8 @@ static madrip_status reencode_flac(const madrip_repair_options *o,
              !FLAC__stream_encoder_set_metadata(e, blocks, nblocks)) ||
             FLAC__stream_encoder_init_FILE(e, out, NULL, NULL) !=
                 FLAC__STREAM_ENCODER_INIT_STATUS_OK) {
-            st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot encode",
-                                  path);
+            st = madrip_fail(err, MADRIP_ERR_WRITE, MADRIP_E_ENCODE,
+                             N_("%s: cannot encode"), path);
             if (e)
                 FLAC__stream_encoder_delete(e);
             r->enc = NULL;
@@ -489,9 +491,8 @@ static madrip_status reencode_flac(const madrip_repair_options *o,
         st = ripfiles_read_file(cf, reencode_feed, r, err);
         bool finished = FLAC__stream_encoder_finish(r->enc); /* closes */
         if (r->failed || (st == MADRIP_OK && !finished))
-            st = madrip_set_error(
-                err, MADRIP_ERR_WRITE, "%s: cannot encode (%s)", path,
-                FLAC__stream_encoder_get_resolved_state_string(r->enc));
+            st = madrip_fail(err, MADRIP_ERR_WRITE, MADRIP_E_ENCODE,
+                             N_("%s: cannot encode"), path);
         FLAC__stream_encoder_delete(r->enc);
     }
     if (out)
@@ -561,7 +562,7 @@ static madrip_status reencode_with(const madrip_repair_options *o,
     void *stream = r ? calloc(1, e->stream_size) : NULL;
     FILE *out = stream ? madrip_fopen(path, "w+b") : NULL;
     if (!stream)
-        st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        st = madrip_fail_memory(err);
     else if (!out)
         st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_CREATE,
                               N_("%s: cannot create"), path);
@@ -607,7 +608,7 @@ static madrip_status reencode_wavpack(const madrip_repair_options *o,
     const madrip_encoder *e = &madrip_encoder_wavpack;
     void *settings = calloc(1, e->settings_size);
     if (!settings)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     e->init(settings);
     madrip_status st = madrip_wavpack_settings_of(cf->path, settings, err);
     if (st == MADRIP_OK)
@@ -678,13 +679,13 @@ static madrip_status write_rip(const madrip_repair_options *o,
     madrip_status st = MADRIP_OK;
     char *cue_out = join(o->out_dir, relative(o->cue, o->cue));
     if (!cue_out)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     /* Nothing written over, and none twice. */
     for (int i = -1; i < c->file_count && st == MADRIP_OK; i++) {
         char *p = i < 0 ? madrip_strdup(cue_out)
                         : join(o->out_dir, relative(o->cue, c->files[i].path));
         if (!p)
-            st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            st = madrip_fail_memory(err);
         else if (exists(p))
             st = madrip_set_error(err, MADRIP_ERR_EXISTS,
                                   "%s is there already: the repaired rip "
@@ -697,14 +698,14 @@ static madrip_status write_rip(const madrip_repair_options *o,
          (st = copy_file(o->cue, cue_out, err)) != MADRIP_OK ||
          !add_written(r, cue_out)))
         if (st == MADRIP_OK)
-            st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            st = madrip_fail_memory(err);
     free(cue_out);
 
     for (int i = 0; i < c->file_count && st == MADRIP_OK; i++) {
         struct cue_file *cf = &c->files[i];
         char *path = join(o->out_dir, relative(o->cue, cf->path));
         if (!path) {
-            st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            st = madrip_fail_memory(err);
             break;
         }
         /* Its frames' words, counted from the disc's audio's start. */
@@ -741,7 +742,7 @@ static madrip_status write_rip(const madrip_repair_options *o,
                                 err);
         }
         if (!add_written(r, path) && st == MADRIP_OK)
-            st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            st = madrip_fail_memory(err);
         free(path);
     }
 
@@ -750,7 +751,7 @@ static madrip_status write_rip(const madrip_repair_options *o,
         struct ripfiles out;
         char *cue = join(o->out_dir, relative(o->cue, o->cue));
         st = cue ? ripfiles_load(cue, NULL, false, &out, err)
-                 : madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+                 : madrip_fail_memory(err);
         free(cue);
         if (st == MADRIP_OK) {
             uint64_t words = ctdbfix_words(fix);
@@ -812,7 +813,7 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
     uint32_t entry_crc = 0;
     madrip_status st = MADRIP_OK;
     if (!r || !d) {
-        st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        st = madrip_fail_memory(err);
         goto done;
     }
     if ((st = ripfiles_load(o->cue, o->log, o->find_log, &rf, err)) !=
@@ -823,7 +824,7 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
     r->toc_from_log = rf.toc_from_log;
     r->log_foreign = rf.foreign_log;
     if (rf.log_path && !(r->log_path = madrip_strdup(rf.log_path))) {
-        st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        st = madrip_fail_memory(err);
         goto done;
     }
     r->outcome = MADRIP_REPAIR_NOT_REPAIRABLE;
@@ -853,7 +854,7 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
     }
     order = calloc(r->entries, sizeof(*order));
     if (!order) {
-        st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        st = madrip_fail_memory(err);
         goto done;
     }
     char toc[MADRIP_CTDB_TOC_SIZE] = "";
@@ -895,7 +896,7 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
     if (!offsets || !found) {
         free(offsets);
         free(found);
-        st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        st = madrip_fail_memory(err);
         goto done;
     }
     bool any_parity = false;

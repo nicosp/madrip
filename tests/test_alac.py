@@ -136,7 +136,7 @@ def main():
                         '-ac', '2', '-i', raw, '-c:a', 'aac', aac],
                        check=True, env=TOOL_ENV)
         p = run([tool, 'decode', aac, aac + '.pcm'], expect=3)
-        assert b'not ALAC' in p.stderr, p.stderr
+        assert b'not lossless' in p.stderr, p.stderr
     if afconvert:
         wav = path('disc.wav')
         with open(wav, 'wb') as f:

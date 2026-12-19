@@ -78,10 +78,9 @@ madrip_output *madrip_output_new(const char *encoder, madrip_error *err)
         return NULL;
     }
     if (!e->info.available) {
-        madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                         "this madrip was built without %s, which the %s "
-                         "format needs",
-                         e->info.library, e->info.name);
+        madrip_fail(err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_BUILT_WITHOUT,
+                    N_("%s needs %s, and this madrip was built without it"),
+                    e->info.name, e->info.library);
         return NULL;
     }
 
@@ -91,7 +90,7 @@ madrip_output *madrip_output_new(const char *encoder, madrip_error *err)
         o = NULL;
     }
     if (!o) {
-        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        madrip_fail_memory(err);
         return NULL;
     }
     o->encoder = e;
@@ -133,7 +132,7 @@ madrip_status madrip_output_set_picture(madrip_output *output,
         if (!data || !mime) {
             free(data);
             free(mime);
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            return madrip_fail_memory(err);
         }
         memcpy(data, picture->data, picture->size);
     }
@@ -254,7 +253,7 @@ madrip_writer *madrip_writer_open(size_t count, madrip_output *const *outputs,
         w = NULL;
     }
     if (!w) {
-        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        madrip_fail_memory(err);
         return NULL;
     }
     w->count = count;
@@ -267,7 +266,7 @@ madrip_writer *madrip_writer_open(size_t count, madrip_output *const *outputs,
         s->is_stdout = strcmp(paths[i], "-") == 0;
         if (!(s->path = madrip_strdup(paths[i])) ||
             (e->stream_size && !(s->state = calloc(1, e->stream_size)))) {
-            st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            st = madrip_fail_memory(err);
             break;
         }
         /* Read too: ALAC's writer reads back what it wrote. */
@@ -315,8 +314,8 @@ madrip_status madrip_writer_finish(madrip_writer *writer, madrip_error *err)
         madrip_status r = s->output->encoder->finish(s->state, &e);
         if (r == MADRIP_OK &&
             (s->is_stdout ? fflush(s->file) : ferror(s->file))) {
-            r = madrip_set_error(&e, MADRIP_ERR_WRITE, "%s: cannot write",
-                                 s->path);
+            r = madrip_fail(&e, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                            N_("%s: cannot write"), s->path);
         }
         if (r == MADRIP_OK && !s->is_stdout) {
             int closed = fclose(s->file);

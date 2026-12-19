@@ -97,7 +97,7 @@ static madrip_status deliver(shaper *sh, const int16_t *s)
     if (o->progress)
         o->progress(o->progress_data, sh->done, sh->total);
     if (o->cancel && o->cancel(o->cancel_data))
-        return madrip_set_error(sh->err, MADRIP_ERR_CANCELLED, "cancelled");
+        return madrip_fail_cancelled(sh->err);
     return MADRIP_OK;
 }
 
@@ -320,10 +320,7 @@ static madrip_status read_direct(madrip_drive *drive, int32_t start,
         const int32_t chunk = madrip_drive_chunk(drive, C2_CHUNK, C2_SECTOR);
         unsigned char *raw = malloc((size_t)chunk * C2_SECTOR);
         int16_t *samples = malloc((size_t)chunk * MADRIP_SECTOR_BYTES);
-        madrip_status st =
-            raw && samples
-                ? MADRIP_OK
-                : madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        madrip_status st = raw && samples ? MADRIP_OK : madrip_fail_memory(err);
         int32_t flagged = 0;
         int32_t done = 0;
         int32_t size = chunk;
@@ -365,7 +362,7 @@ static madrip_status read_direct(madrip_drive *drive, int32_t start,
         madrip_drive_chunk(drive, DIRECT_CHUNK, MADRIP_SECTOR_BYTES);
     int16_t *buf = malloc((size_t)chunk * MADRIP_SECTOR_BYTES);
     if (!buf)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
 
     madrip_status st = MADRIP_OK;
     int32_t size = chunk;
@@ -438,9 +435,8 @@ static madrip_status open_cdda(madrip_drive *drive, madrip_error *err)
     cdrom_drive_t *cdda =
         cdio_cddap_identify_cdio(drive->cdio, CDDA_MESSAGE_LOGIT, &msg);
     if (!cdda) {
-        madrip_status st =
-            madrip_set_error(err, MADRIP_ERR_OPEN, "%s: cannot read audio%s%s",
-                             drive->device, msg ? ": " : "", msg ? msg : "");
+        madrip_status st = madrip_fail(err, MADRIP_ERR_OPEN, MADRIP_E_FILE_READ,
+                                       N_("%s: cannot read"), drive->device);
         cdio_cddap_free_messages(msg);
         return st;
     }
@@ -559,7 +555,7 @@ static madrip_status read_range_in(madrip_drive *drive, int32_t start,
                              MADRIP_FRAMES_PER_SECTOR);
     shaper *sh = calloc(1, sizeof(*sh));
     if (!sh)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     sh->o = options;
     sh->stats = stats;
     sh->err = err;
@@ -758,7 +754,7 @@ static madrip_status new_stats(madrip_read_stats **out,
         return MADRIP_OK;
     *out = NULL;
     if (!(*stats = malloc(sizeof(**stats))))
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     madrip_read_stats_init(*stats);
     *out = *stats;
     return MADRIP_OK;

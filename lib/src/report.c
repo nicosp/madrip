@@ -360,7 +360,7 @@ static madrip_status save_cue(const char *path, madrip_strbuf *b,
 {
     if (b->failed) {
         madrip_strbuf_free(b);
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     }
     FILE *out = madrip_fopen(path, "wb");
     madrip_status st = MADRIP_OK;
@@ -608,7 +608,7 @@ madrip_cue_sheet *madrip_cue_sheet_new(madrip_ctx *ctx, const madrip_toc *toc,
     }
     madrip_cue_sheet *c = calloc(1, sizeof(*c));
     if (!c) {
-        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        madrip_fail_memory(err);
         return NULL;
     }
     /* The first version's fields, which are all there are: a smaller
@@ -692,7 +692,7 @@ madrip_status madrip_cue_sheet_add_track(madrip_cue_sheet *c, int number,
     if ((path && !(e.path = madrip_strdup(path))) ||
         (tags && !(e.tags = madrip_tags_copy(tags, NULL)))) {
         entry_clear(&e);
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     }
     entry_clear(&c->tracks[slot]);
     c->tracks[slot] = e;
@@ -707,7 +707,7 @@ madrip_status madrip_cue_sheet_set_image(madrip_cue_sheet *c, const char *path,
         return madrip_fail_arguments(err, __func__);
     char *copy = madrip_strdup(path);
     if (!copy)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     free(c->image);
     c->image = copy;
     c->image_start = start;

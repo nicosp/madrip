@@ -270,7 +270,7 @@ madrip_status madrip_path_make_parents(const char *file, madrip_error *err)
         return madrip_fail_arguments(err, __func__);
     char *p = madrip_strdup(file);
     if (!p)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     /* Each directory on the way, but not a root or a drive ("C:\"). */
     for (char *c = p + 1; *c; c++) {
         if (*c != '/' && *c != '\\')

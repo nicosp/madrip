@@ -57,7 +57,7 @@ static madrip_status mb_set_option(void *settings, const char *name,
                 "musicbrainz", "server", value);
         char *copy = madrip_strdup(value);
         if (!copy)
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            return madrip_fail_memory(err);
         size_t n = strlen(copy);
         while (n > 0 && copy[n - 1] == '/')
             copy[--n] = '\0';
@@ -410,7 +410,7 @@ static madrip_status parse_release(const cJSON *rel, const madrip_lookup *l,
 
     madrip_release *r = madrip_releases_add(out, "musicbrainz");
     if (!r)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     bool medium_exact = false;
     if (exact) {
         /* Every medium carrying the ID is exact; one found by its track
@@ -442,8 +442,7 @@ static madrip_status parse_release(const cJSON *rel, const madrip_lookup *l,
     }
     if (ok)
         ok = describe(r, album);
-    return ok ? MADRIP_OK
-              : madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    return ok ? MADRIP_OK : madrip_fail_memory(err);
 }
 
 static madrip_status parse(const char *body, const madrip_lookup *l,
@@ -452,8 +451,9 @@ static madrip_status parse(const char *body, const madrip_lookup *l,
     cJSON *root = cJSON_Parse(body);
     if (!root || !cJSON_IsObject(root)) {
         cJSON_Delete(root);
-        return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                "musicbrainz: the answer is not JSON");
+        return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_ANSWER_UNREADABLE,
+                           N_("%s: the answer is not one madrip can read"),
+                           "MusicBrainz");
     }
     /* A disc ID match is the disc itself, with its releases; a TOC match
      * is a list of releases. */
@@ -500,10 +500,10 @@ static madrip_status mb_lookup(void *settings, const madrip_lookup *l,
 {
     const mb_settings *s = settings;
     if (!s->server)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     char *toc = s->fuzzy ? madrip_url_escape(l->ids->musicbrainz_toc) : NULL;
     if (s->fuzzy && !toc)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
 
     madrip_strbuf url = {0};
     madrip_strbuf_addf(&url, "%s/ws/2/discid/%s?", s->server,
@@ -516,7 +516,7 @@ static madrip_status mb_lookup(void *settings, const madrip_lookup *l,
     free(toc);
     if (url.failed) {
         madrip_strbuf_free(&url);
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     }
 
     madrip_http_response res = {0};
@@ -525,9 +525,9 @@ static madrip_status mb_lookup(void *settings, const madrip_lookup *l,
         if (res.status == 404) {
             /* Unknown disc, and no TOC close to it. */
         } else if (res.status != 200) {
-            st = madrip_set_error(err, MADRIP_ERR_NETWORK,
-                                  "musicbrainz: %s answered %ld", s->server,
-                                  res.status);
+            st = madrip_fail(err, MADRIP_ERR_NETWORK, MADRIP_E_SERVER_ANSWER,
+                             N_("%s: %s answered %ld"), "MusicBrainz",
+                             s->server, res.status);
         } else {
             st = parse(res.body, l, out, err);
         }
@@ -592,7 +592,7 @@ static madrip_status mb_search(void *settings, const madrip_lookup *l,
 {
     const mb_settings *s = settings;
     if (!s->server)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
 
     /* Releases by that artist and title, with a medium of as many tracks:
      * the search gives their media, not their tracks. */
@@ -615,23 +615,24 @@ static madrip_status mb_search(void *settings, const madrip_lookup *l,
     free(query);
     if (!query || url.failed) {
         madrip_strbuf_free(&url);
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     }
     madrip_http_response res = {0};
     madrip_status st = get(s, l, url.s, &res, err);
     madrip_strbuf_free(&url);
     if (st == MADRIP_OK && res.status != 200)
-        st = madrip_set_error(err, MADRIP_ERR_NETWORK,
-                              "musicbrainz: %s answered %ld to a search",
-                              s->server, res.status);
+        st = madrip_fail(err, MADRIP_ERR_NETWORK, MADRIP_E_SERVER_ANSWER,
+                         N_("%s: %s answered %ld"), "MusicBrainz", s->server,
+                         res.status);
     cJSON *found = st == MADRIP_OK ? cJSON_Parse(res.body) : NULL;
     madrip_http_response_free(&res);
     if (st != MADRIP_OK)
         return st;
     if (!found || !cJSON_IsObject(found)) {
         cJSON_Delete(found);
-        return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                "musicbrainz: the search's answer is not JSON");
+        return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_ANSWER_UNREADABLE,
+                           N_("%s: the answer is not one madrip can read"),
+                           "MusicBrainz");
     }
 
     /* Each that fits, in the search's order, whole: its tracks too. */
@@ -650,9 +651,7 @@ static madrip_status mb_search(void *settings, const madrip_lookup *l,
                            "artist-credits%%2Blabels%%2Brecordings"
                            "%%2Brelease-groups%%2Bisrcs",
                            s->server, id);
-        st = url.failed
-                 ? madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory")
-                 : get(s, l, url.s, &res, err);
+        st = url.failed ? madrip_fail_memory(err) : get(s, l, url.s, &res, err);
         madrip_strbuf_free(&url);
         if (st == MADRIP_OK && res.status == 200) {
             cJSON *one = cJSON_Parse(res.body);
@@ -660,9 +659,9 @@ static madrip_status mb_search(void *settings, const madrip_lookup *l,
                 st = parse_release(one, l, false, out, err);
             cJSON_Delete(one);
         } else if (st == MADRIP_OK && res.status != 404) {
-            st = madrip_set_error(err, MADRIP_ERR_NETWORK,
-                                  "musicbrainz: %s answered %ld", s->server,
-                                  res.status);
+            st = madrip_fail(err, MADRIP_ERR_NETWORK, MADRIP_E_SERVER_ANSWER,
+                             N_("%s: %s answered %ld"), "MusicBrainz",
+                             s->server, res.status);
         }
         madrip_http_response_free(&res);
     }

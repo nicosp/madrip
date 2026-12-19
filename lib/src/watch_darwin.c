@@ -82,7 +82,7 @@ madrip_status madrip_watch_start(madrip_watch *w, madrip_watch_method method,
     (void)method; /* the one this system has: madrip_watch_new() asks */
     struct darwin_watch *d = calloc(1, sizeof(*d));
     if (!d)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     d->session = DASessionCreate(kCFAllocatorDefault);
     d->queue = dispatch_queue_create("madrip.watch", DISPATCH_QUEUE_SERIAL);
     /* CDs, whole: not their sessions' partitions. */

@@ -169,9 +169,9 @@ static madrip_status opus_open(void *stream, const void *settings, FILE *file,
     s->file = file;
 
     if (!(s->comments = ope_comments_create()))
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     if (tags && !each_comment(tags, add_to_comments, s->comments))
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     /* The front cover: libopusenc makes the METADATA_BLOCK_PICTURE. */
     if (picture && picture->size) {
         int r = ope_comments_add_picture_from_memory(
@@ -210,8 +210,8 @@ static madrip_status opus_write(void *stream, const int16_t *samples,
         int n = frames > 65536 ? 65536 : (int)frames;
         int r = ope_encoder_write(s->enc, samples, n);
         if (s->write_failed)
-            return madrip_set_error(err, MADRIP_ERR_WRITE,
-                                    "opus: cannot write");
+            return madrip_fail(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                               N_("%s: cannot write"), "opus");
         if (r != OPE_OK)
             return ope_failed("cannot encode", r, err);
         samples += (size_t)n * MADRIP_CHANNELS;
@@ -225,7 +225,8 @@ static madrip_status opus_finish(void *stream, madrip_error *err)
     opus_stream *s = stream;
     int r = ope_encoder_drain(s->enc);
     if (s->write_failed)
-        return madrip_set_error(err, MADRIP_ERR_WRITE, "opus: cannot write");
+        return madrip_fail(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                           N_("%s: cannot write"), "opus");
     if (r != OPE_OK)
         return ope_failed("cannot finish", r, err);
     return MADRIP_OK;
@@ -537,7 +538,7 @@ static madrip_status opus_update_tags(const void *settings, const char *path,
     if (!build_comments(old, packet_size, tags, 0, &packet)) {
         free(d);
         free(old);
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     }
     size_t room = packet.len + (size_t)cfg->padding;
     free(packet.data);
@@ -574,7 +575,7 @@ static madrip_status opus_update_tags(const void *settings, const char *path,
     char *tmp = malloc(pl + 5);
     if (!tmp) {
         free(file.data);
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     }
     memcpy(tmp, path, pl);
     memcpy(tmp + pl, ".tmp", 5);

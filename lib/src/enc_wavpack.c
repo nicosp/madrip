@@ -266,16 +266,16 @@ static madrip_status wv_open(void *stream, const void *settings, FILE *file,
     s->file = file;
     s->frames_expected = frames;
     if (tags && !(s->tags = madrip_tags_copy(tags, NULL)))
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     if (picture && picture->size) {
         if (!(s->cover = malloc(picture->size)))
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            return madrip_fail_memory(err);
         memcpy(s->cover, picture->data, picture->size);
         s->picture = *picture;
         s->picture.data = s->cover;
     }
     if (!(s->wpc = WavpackOpenFileOutput(block_out, s, NULL)))
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     WavpackConfig c;
     memset(&c, 0, sizeof(c));
     c.bits_per_sample = MADRIP_BITS_PER_SAMPLE;
@@ -479,9 +479,9 @@ static madrip_status in_open(wv_in *in, const char *path, const char *mode,
     char why[80] = "";
     if (!(in->wpc = WavpackOpenFileInputEx64(&reader, &in->file, NULL, why,
                                              flags, 0)))
-        return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                "%s: not a WavPack file madrip can read%s%s",
-                                path, *why ? ": " : "", why);
+        return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_FORMAT,
+                           N_("%s: not a %s file madrip can read"), path,
+                           "WavPack");
     return MADRIP_OK;
 }
 
@@ -491,23 +491,23 @@ static madrip_status in_check(wv_in *in, const char *path, uint64_t *frames,
 {
     int mode = WavpackGetMode(in->wpc);
     if (!(mode & MODE_LOSSLESS))
-        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                "%s: lossy WavPack (hybrid, without its "
-                                "correction file): not the disc's audio",
-                                path);
+        return madrip_fail(err, MADRIP_ERR_UNSUPPORTED,
+                           MADRIP_E_FILE_NOT_LOSSLESS,
+                           N_("%s: not lossless audio madrip can read (a lossy "
+                              "file's audio is "
+                              "not the disc's, and cannot be verified)"),
+                           path);
     if ((mode & MODE_FLOAT) || WavpackGetNumChannels(in->wpc) != 2 ||
         WavpackGetBitsPerSample(in->wpc) != 16 ||
         WavpackGetSampleRate(in->wpc) != MADRIP_SAMPLE_RATE)
-        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                "%s: not CD audio (16-bit stereo at "
-                                "44100 Hz)",
-                                path);
+        return madrip_fail(
+            err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_FILE_NOT_CD_AUDIO,
+            N_("%s: not CD audio (16-bit stereo at 44100 Hz)"), path);
     int64_t n = WavpackGetNumSamples64(in->wpc);
     if (n < 0)
-        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                "%s: a WavPack file that does not say how "
-                                "long it is",
-                                path);
+        return madrip_fail(err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_FILE_NO_LENGTH,
+                           N_("%s: a %s file that does not say how long it is"),
+                           path, "WavPack");
     *frames = (uint64_t)n;
     return MADRIP_OK;
 }
@@ -537,7 +537,7 @@ madrip_status madrip_wavpack_read(const char *path, madrip_pcm_sink sink,
     madrip_md5 hash;
     madrip_md5_init(&hash);
     if (st == MADRIP_OK && !pcm)
-        st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        st = madrip_fail_memory(err);
     while (st == MADRIP_OK) {
         uint32_t n = WavpackUnpackSamples(in.wpc, buf, CHUNK);
         if (!n)
@@ -549,18 +549,16 @@ madrip_status madrip_wavpack_read(const char *path, madrip_pcm_sink sink,
         st = madrip_pcm_feed(sink, opaque, pcm, n, err);
     }
     if (st == MADRIP_OK && (got != frames || WavpackGetNumErrors(in.wpc)))
-        st = madrip_set_error(err, MADRIP_ERR_PARSE,
-                              "%s: cut short, or damaged (a block's "
-                              "checksum is wrong)",
-                              path);
+        st = madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_DAMAGED,
+                         N_("%s: cut short or damaged"), path);
     unsigned char stored[16], digest[16];
     if (st == MADRIP_OK && WavpackGetMD5Sum(in.wpc, stored)) {
         madrip_md5_final(&hash, digest);
         if (memcmp(stored, digest, 16) != 0)
-            st = madrip_set_error(err, MADRIP_ERR_PARSE,
-                                  "%s: its audio is not what its MD5 says: "
-                                  "the file is damaged",
-                                  path);
+            st = madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_MD5,
+                             N_("%s: its audio is not what its MD5 says: the "
+                                "file is damaged"),
+                             path);
     }
     free(buf);
     free(pcm);
@@ -625,7 +623,7 @@ static madrip_status wv_update_tags(const void *settings, const char *path,
         int n = 0;
         char **names = item_names(in.wpc, binary, &n);
         if (!names) {
-            st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            st = madrip_fail_memory(err);
             break;
         }
         for (int i = 0; i < n; i++) {
@@ -637,9 +635,8 @@ static madrip_status wv_update_tags(const void *settings, const char *path,
     }
     if (st == MADRIP_OK &&
         (!put_tags(in.wpc, tags, picture) || !WavpackWriteTag(in.wpc)))
-        st = madrip_set_error(err, MADRIP_ERR_WRITE,
-                              "%s: cannot write the tags: %s", path,
-                              WavpackGetErrorMessage(in.wpc));
+        st = madrip_fail(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                         N_("%s: cannot write"), path);
     if (st == MADRIP_OK && fflush(in.file.f) != 0)
         st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
                               N_("%s: cannot write"), path);
@@ -664,8 +661,8 @@ madrip_status madrip_wavpack_copy_tags(const char *from_path, FILE *to,
     int64_t size = -1, start, end;
     unsigned char b[128];
     if (madrip_fseek64(f, 0, SEEK_END) != 0 || (size = madrip_ftell64(f)) < 0)
-        st = madrip_set_error(err, MADRIP_ERR_READ, "%s: cannot seek",
-                              from_path);
+        st = madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
+                         N_("%s: cannot read"), from_path);
     /* An ID3v1 tag last, and an APEv2 tag before it, with its footer
      * and perhaps a header. */
     start = end = size;
@@ -678,8 +675,8 @@ madrip_status madrip_wavpack_copy_tags(const char *from_path, FILE *to,
         fread(b, 1, 32, f) == 32 && memcmp(b, "APETAGEX", 8) == 0) {
         int64_t n = le32(b + 12) + (le32(b + 20) & 0x80000000u ? 32 : 0);
         if (n > start)
-            st = madrip_set_error(err, MADRIP_ERR_PARSE,
-                                  "%s: its APEv2 tag is damaged", from_path);
+            st = madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_DAMAGED,
+                             N_("%s: cut short or damaged"), from_path);
         else
             start -= n;
     }
@@ -687,11 +684,11 @@ madrip_status madrip_wavpack_copy_tags(const char *from_path, FILE *to,
         size_t n = (size_t)(end - start);
         unsigned char *tag = malloc(n);
         if (!tag)
-            st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            st = madrip_fail_memory(err);
         else if (madrip_fseek64(f, start, SEEK_SET) != 0 ||
                  fread(tag, 1, n, f) != n)
-            st = madrip_set_error(err, MADRIP_ERR_READ, "%s: cannot read",
-                                  from_path);
+            st = madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
+                             N_("%s: cannot read"), from_path);
         else if (madrip_fseek64(to, 0, SEEK_END) != 0 ||
                  fwrite(tag, 1, n, to) != n || fflush(to) != 0)
             st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,

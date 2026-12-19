@@ -119,7 +119,7 @@ static madrip_status cdtext_lookup(void *settings, const madrip_lookup *l,
     madrip_release *r = madrip_releases_add(out, "cdtext");
     if (!r) {
         madrip_cdtext_free(text);
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     }
     madrip_release_set_exact(r, true);
 
@@ -159,7 +159,7 @@ static madrip_status cdtext_lookup(void *settings, const madrip_lookup *l,
     }
     madrip_cdtext_free(text);
     if (!ok)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
 
     if (!found) {
         /* CD-Text with nothing in it: no release.  It is the last added. */
@@ -178,7 +178,7 @@ static madrip_status cdtext_lookup(void *settings, const madrip_lookup *l,
     ok = !d.failed && madrip_release_set_description(r, d.s);
     madrip_strbuf_free(&d);
     if (!ok)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     return MADRIP_OK;
 }
 

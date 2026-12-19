@@ -351,7 +351,7 @@ madrip_status madrip_watch_start(madrip_watch *w, madrip_watch_method method,
 {
     struct linux_watch *b = calloc(1, sizeof(*b));
     if (!b)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     b->wake[0] = b->wake[1] = b->kernel = -1;
     madrip_status st;
 #ifdef MADRIP_HAVE_UDEV

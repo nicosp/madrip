@@ -64,8 +64,9 @@ madrip_status madrip_cover_art_fetch(madrip_ctx *ctx,
     if (r.status != 200 || !r.size) {
         long status = r.status;
         madrip_http_response_free(&r);
-        return madrip_set_error(err, MADRIP_ERR_NETWORK,
-                                "the Cover Art Archive answered %ld", status);
+        return madrip_fail(err, MADRIP_ERR_NETWORK, MADRIP_E_SERVER_ANSWER,
+                           N_("%s: %s answered %ld"), "Cover Art Archive",
+                           "coverartarchive.org", status);
     }
     *data = (unsigned char *)r.body; /* ours now */
     *length = r.size;

@@ -190,6 +190,10 @@ madrip_status madrip_fail(madrip_error *err, madrip_status status,
  * pointer NULL, a value out of range, a struct of a size this libmadrip
  * does not know; @function, __func__, says where. */
 madrip_status madrip_fail_arguments(madrip_error *err, const char *function);
+/* Out of memory (MADRIP_ERR_NO_MEMORY), or cancelled
+ * (MADRIP_ERR_CANCELLED). */
+madrip_status madrip_fail_memory(madrip_error *err);
+madrip_status madrip_fail_cancelled(madrip_error *err);
 /* madrip_fail() with a message that has a plural (NN_()), for @n. */
 madrip_status madrip_fail_n(madrip_error *err, madrip_status status,
                             madrip_code code, unsigned long n,

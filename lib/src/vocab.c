@@ -210,7 +210,7 @@ madrip_status madrip_vocab_check(const char *key, const char *value, char *out,
                                 value);
     char *buf = malloc(n + 1);
     if (!buf)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     memcpy(buf, value, n + 1);
 
     const struct vocabulary *v = find(key);

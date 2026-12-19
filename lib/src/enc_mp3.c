@@ -139,7 +139,7 @@ static madrip_status mp3_open(void *stream, const void *settings, FILE *file,
     s->file = file;
 
     if (!(s->lame = lame_init()))
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     lame_set_num_channels(s->lame, MADRIP_CHANNELS);
     lame_set_in_samplerate(s->lame, MADRIP_SAMPLE_RATE);
     lame_set_out_samplerate(s->lame, MADRIP_SAMPLE_RATE);
@@ -165,7 +165,7 @@ static madrip_status mp3_open(void *stream, const void *settings, FILE *file,
     size_t size;
     unsigned char *tag = build_tag(tags, picture, (size_t)cfg->padding, &size);
     if (!tag)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     madrip_status st = write_all(file, tag, size, err);
     free(tag);
     s->audio_start = (int64_t)size;
@@ -214,8 +214,8 @@ static madrip_status mp3_finish(void *stream, madrip_error *err)
         if (madrip_fseek64(s->file, s->audio_start, SEEK_SET) != 0 ||
             fwrite(s->mp3, 1, n, s->file) != n ||
             madrip_fseek64(s->file, end, SEEK_SET) != 0)
-            return madrip_set_error(err, MADRIP_ERR_WRITE,
-                                    "mp3: cannot write the Info frame");
+            return madrip_fail(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                               N_("%s: cannot write"), "mp3");
     }
     return MADRIP_OK;
 }
@@ -238,7 +238,8 @@ static madrip_status copy_rest(FILE *from, FILE *to, madrip_error *err)
             return madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
                                     N_("%s: cannot write"), "mp3");
     if (ferror(from))
-        return madrip_set_error(err, MADRIP_ERR_READ, "mp3: cannot read");
+        return madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
+                           N_("%s: cannot read"), "mp3");
     return MADRIP_OK;
 }
 
@@ -257,9 +258,7 @@ static madrip_status mp3_update_tags(const void *settings, const char *path,
 
     size_t size;
     unsigned char *tag = madrip_id3_build(tags, picture, old, &size);
-    madrip_status st =
-        tag ? MADRIP_OK
-            : madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    madrip_status st = tag ? MADRIP_OK : madrip_fail_memory(err);
     if (st == MADRIP_OK && old && size == old) {
         /* It fits the old tag's room: rewrite it in place. */
         if (madrip_fseek64(f, 0, SEEK_SET) != 0 ||
@@ -285,7 +284,7 @@ static madrip_status mp3_update_tags(const void *settings, const char *path,
     if (!tmp) {
         free(tag);
         fclose(f);
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     }
     memcpy(tmp, path, n);
     memcpy(tmp + n, ".tmp", 5);
@@ -296,7 +295,8 @@ static madrip_status mp3_update_tags(const void *settings, const char *path,
     if (st == MADRIP_OK)
         st = write_all(out, tag, size, err);
     if (st == MADRIP_OK && madrip_fseek64(f, (int64_t)old, SEEK_SET) != 0)
-        st = madrip_set_error(err, MADRIP_ERR_READ, "%s: cannot read", path);
+        st = madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
+                         N_("%s: cannot read"), path);
     if (st == MADRIP_OK)
         st = copy_rest(f, out, err);
     free(tag);

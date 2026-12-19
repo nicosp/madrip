@@ -23,7 +23,7 @@ madrip_tags *madrip_tags_new(madrip_error *err)
 {
     madrip_tags *tags = calloc(1, sizeof(madrip_tags));
     if (!tags)
-        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        madrip_fail_memory(err);
     else
         madrip_clear_error(err);
     return tags;
@@ -84,7 +84,7 @@ static madrip_status key_of(const madrip_tags *tags, const char *key, char **k,
                                 "ASCII, without '='",
                                 key ? key : "(null)");
     if (!(*k = normalize_key(key)))
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     return MADRIP_OK;
 }
 
@@ -133,7 +133,7 @@ madrip_status madrip_tags_set(madrip_tags *tags, const char *key,
         free(k);
     } else if (!append(tags, k, value)) {
         free(k);
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     }
     madrip_clear_error(err);
     return MADRIP_OK;
@@ -150,7 +150,7 @@ madrip_status madrip_tags_add(madrip_tags *tags, const char *key,
         return st;
     if (!append(tags, k, value)) {
         free(k);
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     }
     madrip_clear_error(err);
     return MADRIP_OK;

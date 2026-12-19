@@ -287,7 +287,7 @@ static madrip_status read_pregaps_in(madrip_drive *drive, madrip_toc *toc,
         if (options && options->progress)
             options->progress(options->progress_data, i, toc->track_count);
         if (options && options->cancel && options->cancel(options->cancel_data))
-            return madrip_set_error(err, MADRIP_ERR_CANCELLED, "cancelled");
+            return madrip_fail_cancelled(err);
         if (!t->audio)
             continue;
         /* Pre-emphasis the TOC does not flag, the track's own Q frames
@@ -375,7 +375,7 @@ static madrip_status read_pregaps_in(madrip_drive *drive, madrip_toc *toc,
         if (options && options->progress)
             options->progress(options->progress_data, i, toc->track_count);
         if (options && options->cancel && options->cancel(options->cancel_data))
-            return madrip_set_error(err, MADRIP_ERR_CANCELLED, "cancelled");
+            return madrip_fail_cancelled(err);
         lsn_t end = t->start + t->length;
         if (i + 1 < toc->track_count) {
             const madrip_track *next = &toc->tracks[i + 1];

@@ -269,7 +269,7 @@ static madrip_status read_data_track_in(madrip_drive *d, const madrip_toc *toc,
     if (!buf || !out) {
         free(buf);
         free(out);
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     }
 
     /* Raw, where the drive or image gives it; an ISO from plain reads
@@ -378,7 +378,7 @@ static madrip_status read_data_track_in(madrip_drive *d, const madrip_toc *toc,
         if (st == MADRIP_OK && o->progress)
             o->progress(o->progress_data, lsn - t->start, res.length);
         if (st == MADRIP_OK && o->cancel && o->cancel(o->cancel_data))
-            st = madrip_set_error(err, MADRIP_ERR_CANCELLED, "cancelled");
+            st = madrip_fail_cancelled(err);
     }
 
 done:
@@ -429,7 +429,7 @@ madrip_status madrip_read_data_track(madrip_drive *d, const madrip_toc *toc,
     if (result) {
         *result = NULL;
         if (!(res = malloc(sizeof(*res))))
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            return madrip_fail_memory(err);
     }
     madrip_status st =
         madrip_read_data_track_into(d, toc, number, options, res, err);

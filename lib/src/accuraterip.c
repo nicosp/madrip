@@ -83,25 +83,26 @@ static madrip_status add_dbar(madrip_accuraterip *db, const unsigned char *p,
     size_t pos = 0;
     while (pos < size) {
         if (size - pos < 13)
-            return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                    "AccurateRip: a truncated entry");
+            return madrip_fail(
+                err, MADRIP_ERR_PARSE, MADRIP_E_ANSWER_UNREADABLE,
+                N_("%s: the answer is not one madrip can read"), "AccurateRip");
         int tracks = p[pos];
         size_t need = 13 + (size_t)tracks * 9;
         if (tracks == 0 || size - pos < need)
-            return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                    "AccurateRip: a truncated entry");
+            return madrip_fail(
+                err, MADRIP_ERR_PARSE, MADRIP_E_ANSWER_UNREADABLE,
+                N_("%s: the answer is not one madrip can read"), "AccurateRip");
         if (db->count == db->capacity) {
             size_t cap = db->capacity ? db->capacity * 2 : 8;
             ar_pressing *n = realloc(db->pressings, cap * sizeof(*n));
             if (!n)
-                return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                        "out of memory");
+                return madrip_fail_memory(err);
             db->pressings = n;
             db->capacity = cap;
         }
         ar_entry *e = calloc((size_t)tracks, sizeof(*e));
         if (!e)
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            return madrip_fail_memory(err);
         const unsigned char *t = p + pos + 13;
         for (int i = 0; i < tracks; i++, t += 9) {
             e[i].confidence = t[0];
@@ -125,7 +126,7 @@ madrip_accuraterip *madrip_accuraterip_parse(const void *data, size_t size,
     }
     madrip_accuraterip *d = calloc(1, sizeof(*d));
     if (!d) {
-        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        madrip_fail_memory(err);
         return NULL;
     }
     if (add_dbar(d, data, size, err) != MADRIP_OK) {
@@ -156,9 +157,9 @@ static madrip_status fetch_one(madrip_ctx *ctx, madrip_accuraterip *db,
     if (res.status == 200)
         st = add_dbar(db, (const unsigned char *)res.body, res.size, err);
     else if (res.status != 404)
-        st = madrip_set_error(err, MADRIP_ERR_NETWORK,
-                              "AccurateRip: %s answered %ld", server,
-                              res.status);
+        st = madrip_fail(err, MADRIP_ERR_NETWORK, MADRIP_E_SERVER_ANSWER,
+                         N_("%s: %s answered %ld"), "AccurateRip", server,
+                         res.status);
     madrip_http_response_free(&res);
     return st;
 }
@@ -185,7 +186,7 @@ madrip_accuraterip_fetch(madrip_ctx *ctx, const madrip_toc *toc,
 
     madrip_accuraterip *d = calloc(1, sizeof(*d));
     if (!d) {
-        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        madrip_fail_memory(err);
         return NULL;
     }
     madrip_status st = fetch_one(
@@ -343,13 +344,12 @@ madrip_status madrip_offset_lookup(madrip_ctx *ctx,
     madrip_status st =
         madrip_http_get(ctx, url, NULL, cancel, cancel_data, &res, err);
     if (st == MADRIP_OK && res.status != 200)
-        st = madrip_set_error(err, MADRIP_ERR_NETWORK,
-                              "AccurateRip: %s answered %ld for the drive "
-                              "offsets",
-                              server, res.status);
+        st = madrip_fail(err, MADRIP_ERR_NETWORK, MADRIP_E_SERVER_ANSWER,
+                         N_("%s: %s answered %ld"), "AccurateRip", server,
+                         res.status);
     char *copy = st == MADRIP_OK ? madrip_strdup(server) : NULL;
     if (st == MADRIP_OK && !copy)
-        st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        st = madrip_fail_memory(err);
     if (st != MADRIP_OK) {
         madrip_http_response_free(&res);
         return st;
@@ -415,7 +415,7 @@ static madrip_status add_candidate(madrip_offset_candidate **list,
         size_t n = *cap ? *cap * 2 : 16;
         madrip_offset_candidate *l = realloc(*list, n * sizeof(*l));
         if (!l)
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            return madrip_fail_memory(err);
         *list = l;
         *cap = n;
     }
@@ -451,7 +451,7 @@ madrip_status madrip_offset_detect(madrip_drive *drive, const madrip_toc *toc,
     c.words = malloc((size_t)SPAN_SECTORS * MADRIP_FRAMES_PER_SECTOR *
                      sizeof(uint32_t));
     if (!c.words)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
 
     madrip_offset_candidate *found = NULL;
     size_t found_count = 0, found_cap = 0;

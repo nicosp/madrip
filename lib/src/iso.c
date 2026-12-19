@@ -320,7 +320,8 @@ madrip_status madrip_iso_relocate_into(const char *path, int32_t start,
                                 N_("%s: cannot open"), path);
     madrip_status st = MADRIP_OK;
     if (fseek(w.f, 0, SEEK_END) != 0 || (w.size = ftell(w.f)) < 0) {
-        st = madrip_set_error(err, MADRIP_ERR_READ, "%s: cannot read", path);
+        st = madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
+                         N_("%s: cannot read"), path);
         goto done;
     }
 
@@ -422,8 +423,8 @@ madrip_status madrip_iso_relocate_into(const char *path, int32_t start,
         unsigned char b[4];
         bool be = w.p[i].big_endian;
         if (!get(&w, w.p[i].offset, b, 4)) {
-            st =
-                madrip_set_error(err, MADRIP_ERR_READ, "%s: cannot read", path);
+            st = madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
+                             N_("%s: cannot read"), path);
             break;
         }
         uint32_t v = (be ? be32(b) : le32(b)) - w.shift;
@@ -549,8 +550,8 @@ static madrip_status copy_dir(struct extract *x, const char *iso_path,
                                 N_("%s: cannot create"), dir);
     CdioISO9660FileList_t *list = iso9660_ifs_readdir(x->iso, iso_path);
     if (!list)
-        return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                "%s: cannot read the directory", iso_path);
+        return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_READ,
+                           N_("%s: cannot read"), iso_path);
     madrip_status st = MADRIP_OK;
     /* The names made here: two the same once made safe, the first is
      * kept (what was there before is written over). */
@@ -592,7 +593,7 @@ static madrip_status copy_dir(struct extract *x, const char *iso_path,
         }
         if (!path || (s->type == _STAT_DIR && !inner_dir) ||
             (!twice && made_count == made_cap)) {
-            st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            st = madrip_fail_memory(err);
         } else if (twice) {
             x->res->skipped++;
         } else if (s->type == _STAT_DIR) {
@@ -691,9 +692,9 @@ madrip_status madrip_iso_extract_into(const char *iso_path,
         memset(result, 0, sizeof(*result));
         result->size = sizeof(*result);
     }
-    return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                            "this madrip was built without libiso9660, "
-                            "which copies files out of an ISO");
+    return madrip_fail(err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_BUILT_WITHOUT,
+                       N_("%s needs %s, and this madrip was built without it"),
+                       "madrip_iso_extract_into()", "libiso9660");
 }
 
 #endif
@@ -706,7 +707,7 @@ madrip_status madrip_iso_relocate(const char *path, int32_t start,
     if (result) {
         *result = NULL;
         if (!(res = malloc(sizeof(*res))))
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            return madrip_fail_memory(err);
     }
     madrip_iso_relocation own;
     madrip_status st =
@@ -726,7 +727,7 @@ madrip_status madrip_iso_extract(const char *iso_path, const char *directory,
     if (result) {
         *result = NULL;
         if (!(res = malloc(sizeof(*res))))
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            return madrip_fail_memory(err);
     }
     madrip_iso_extraction own;
     madrip_status st =

@@ -101,7 +101,7 @@ madrip_ctx *madrip_ctx_new(madrip_error *err)
 {
     madrip_ctx *c = calloc(1, sizeof(*c));
     if (!c) {
-        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        madrip_fail_memory(err);
         return NULL;
     }
     madrip_mutex_init(&c->lock);
@@ -155,7 +155,7 @@ madrip_status madrip_ctx_set_user_agent(madrip_ctx *ctx, const char *agent,
         return madrip_fail_arguments(err, __func__);
     char *copy = NULL;
     if (agent && *agent && !(copy = madrip_strdup(agent)))
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     madrip_mutex_lock(&ctx->lock);
     free(ctx->user_agent);
     ctx->user_agent = copy;

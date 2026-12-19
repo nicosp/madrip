@@ -277,7 +277,7 @@ madrip_disc_ids *madrip_disc_ids_compute(const madrip_toc *toc,
 {
     madrip_disc_ids *ids = malloc(sizeof(*ids));
     if (!ids) {
-        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        madrip_fail_memory(err);
         return NULL;
     }
     if (madrip_disc_ids_compute_into(toc, ids, err) != MADRIP_OK) {

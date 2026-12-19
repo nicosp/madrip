@@ -34,14 +34,14 @@ static char **drive_list_in(madrip_ctx *ctx, madrip_error *err)
     char **list = calloc(n + 1, sizeof(*list));
     if (!list) {
         cdio_free_device_list(found);
-        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        madrip_fail_memory(err);
         return NULL;
     }
     for (size_t i = 0; i < n; i++) {
         if (!(list[i] = madrip_strdup(found[i]))) {
             madrip_drive_list_free(list);
             cdio_free_device_list(found);
-            madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            madrip_fail_memory(err);
             return NULL;
         }
     }
@@ -165,7 +165,7 @@ static madrip_drive *drive_open_in(madrip_ctx *ctx, const char *device,
     if (!d || !d->device) {
         free(d);
         cdio_destroy(cdio);
-        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        madrip_fail_memory(err);
         return NULL;
     }
 

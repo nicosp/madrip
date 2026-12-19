@@ -64,10 +64,9 @@ madrip_provider *madrip_provider_new(madrip_ctx *ctx, const char *name,
         return NULL;
     }
     if (!c->info.available) {
-        madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                         "this madrip was built without libcurl, which the "
-                         "%s provider needs",
-                         c->info.name);
+        madrip_fail(err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_BUILT_WITHOUT,
+                    N_("%s needs %s, and this madrip was built without it"),
+                    c->info.name, "libcurl");
         return NULL;
     }
     madrip_provider *p = calloc(1, sizeof(*p));
@@ -76,7 +75,7 @@ madrip_provider *madrip_provider_new(madrip_ctx *ctx, const char *name,
         p = NULL;
     }
     if (!p) {
-        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        madrip_fail_memory(err);
         return NULL;
     }
     p->ctx = ctx;
@@ -145,7 +144,7 @@ static madrip_releases *provider_lookup_in(madrip_provider *provider,
 
     madrip_releases *list = madrip_releases_new();
     if (!list) {
-        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        madrip_fail_memory(err);
         return NULL;
     }
 
@@ -201,7 +200,7 @@ static madrip_releases *provider_search_in(madrip_provider *provider,
         return NULL;
     madrip_releases *list = madrip_releases_new();
     if (!list) {
-        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        madrip_fail_memory(err);
         return NULL;
     }
     madrip_lookup lookup = {

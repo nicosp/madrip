@@ -417,7 +417,7 @@ static madrip_status read_moov(FILE *f, const char *path, unsigned char **moov,
                     "an MP4 file whose moov is too large");
     unsigned char *old = malloc((size_t)n_moov);
     if (!old)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     if (madrip_fseek64(f, at, SEEK_SET) != 0 ||
         fread(old, 1, (size_t)n_moov, f) != (size_t)n_moov) {
         free(old);
@@ -448,7 +448,7 @@ static madrip_status replace_meta(FILE *f, const char *path,
     if (!parsed)
         st = fail(err, MADRIP_ERR_PARSE, path, "an MP4 file's moov is damaged");
     else if (b.failed)
-        st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        st = madrip_fail_memory(err);
     if (st != MADRIP_OK) {
         free(b.data);
         return st;
@@ -495,10 +495,9 @@ madrip_status madrip_mp4_write_tags(FILE *f, const char *path,
 {
     madrip_bytes meta = {0};
     put_meta(&meta, tags, picture);
-    madrip_status st =
-        meta.failed
-            ? madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory")
-            : replace_meta(f, path, meta.data, meta.len, err);
+    madrip_status st = meta.failed
+                           ? madrip_fail_memory(err)
+                           : replace_meta(f, path, meta.data, meta.len, err);
     free(meta.data);
     return st;
 }

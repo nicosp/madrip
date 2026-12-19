@@ -50,8 +50,7 @@ madrip_status ripfiles_read_whole(const char *path, char **out, size_t *size,
             if (!grown) {
                 free(buf);
                 fclose(f);
-                return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                        "out of memory");
+                return madrip_fail_memory(err);
             }
             buf = grown;
         }
@@ -64,7 +63,8 @@ madrip_status ripfiles_read_whole(const char *path, char **out, size_t *size,
     fclose(f);
     if (bad) {
         free(buf);
-        return madrip_set_error(err, MADRIP_ERR_READ, "%s: cannot read", path);
+        return madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
+                           N_("%s: cannot read"), path);
     }
     buf[len] = '\0';
     *out = buf;
@@ -343,7 +343,7 @@ madrip_status madrip_log_parse_into(const void *data, size_t size,
     memset(log, 0, sizeof(*log));
     char *text = log_text(data, size);
     if (!text)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     if (!madrip_log_header(text)) {
         free(text);
         return madrip_set_error(err, MADRIP_ERR_PARSE,
@@ -360,7 +360,7 @@ madrip_rip_log *madrip_log_parse(const void *data, size_t size,
 {
     madrip_rip_log *log = malloc(sizeof(*log));
     if (!log) {
-        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        madrip_fail_memory(err);
         return NULL;
     }
     if (madrip_log_parse_into(data, size, log, err) != MADRIP_OK) {
@@ -459,8 +459,7 @@ static madrip_status cue_parse(const char *path, char *text, struct cue *c,
             memset(f, 0, sizeof(*f));
             f->path = beside(path, arg);
             if (!f->path)
-                return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                        "out of memory");
+                return madrip_fail_memory(err);
             snprintf(f->type, sizeof(f->type), "%s", kind);
             c->file_count++;
         } else if (strcmp(word, "TRACK") == 0) {
@@ -592,10 +591,12 @@ static madrip_status file_size(FILE *f, const char *path, uint64_t *size,
                                madrip_error *err)
 {
     if (fseek(f, 0, SEEK_END) != 0)
-        return madrip_set_error(err, MADRIP_ERR_READ, "%s: cannot seek", path);
+        return madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
+                           N_("%s: cannot read"), path);
     long n = ftell(f);
     if (n < 0 || fseek(f, 0, SEEK_SET) != 0)
-        return madrip_set_error(err, MADRIP_ERR_READ, "%s: cannot seek", path);
+        return madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
+                           N_("%s: cannot read"), path);
     *size = (uint64_t)n;
     return MADRIP_OK;
 }
@@ -608,44 +609,41 @@ static madrip_status wav_probe(FILE *f, struct cue_file *cf, madrip_error *err)
     if (st != MADRIP_OK)
         return st;
     if (fread(h, 1, 12, f) != 12 || memcmp(h + 8, "WAVE", 4) != 0)
-        return madrip_set_error(err, MADRIP_ERR_PARSE, "%s: not a WAV file",
-                                cf->path);
+        return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_FORMAT,
+                           N_("%s: not a %s file madrip can read"), cf->path,
+                           "WAV");
     bool fmt_ok = false;
     uint64_t pos = 12;
     for (;;) {
         unsigned char c[8];
         if (fread(c, 1, 8, f) != 8)
-            return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                    "%s: a WAV file without its samples",
-                                    cf->path);
+            return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_DAMAGED,
+                               N_("%s: cut short or damaged"), cf->path);
         uint64_t len = le32(c + 4);
         pos += 8;
         if (memcmp(c, "fmt ", 4) == 0) {
             unsigned char b[40] = {0};
             size_t want = len < sizeof(b) ? (size_t)len : sizeof(b);
             if (len < 16 || fread(b, 1, want, f) != want)
-                return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                        "%s: a WAV file's format is cut "
-                                        "short",
-                                        cf->path);
+                return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_DAMAGED,
+                                   N_("%s: cut short or damaged"), cf->path);
             unsigned format = le16(b);
             if (format == 0xFFFE && len >= 40)
                 format = le16(b + 24); /* WAVE_FORMAT_EXTENSIBLE's */
             fmt_ok = format == 1 && le16(b + 2) == 2 && le32(b + 4) == 44100 &&
                      le16(b + 14) == 16;
             if (!fmt_ok)
-                return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                        "%s: not CD audio (16-bit stereo "
-                                        "PCM at 44100 Hz)",
-                                        cf->path);
+                return madrip_fail(
+                    err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_FILE_NOT_CD_AUDIO,
+                    N_("%s: not CD audio (16-bit stereo at 44100 Hz)"),
+                    cf->path);
             if (fseek(f, (long)(pos + len + (len & 1)), SEEK_SET) != 0)
-                return madrip_set_error(err, MADRIP_ERR_READ, "%s: cannot seek",
-                                        cf->path);
+                return madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
+                                   N_("%s: cannot read"), cf->path);
         } else if (memcmp(c, "data", 4) == 0) {
             if (!fmt_ok)
-                return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                        "%s: samples before their format",
-                                        cf->path);
+                return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_DAMAGED,
+                                   N_("%s: cut short or damaged"), cf->path);
             if (len > size - pos)
                 len = size - pos; /* streamed: a size not filled in */
             cf->data_offset = pos;
@@ -653,8 +651,8 @@ static madrip_status wav_probe(FILE *f, struct cue_file *cf, madrip_error *err)
             cf->kind = FILE_WAV;
             return MADRIP_OK;
         } else if (fseek(f, (long)(pos + len + (len & 1)), SEEK_SET) != 0) {
-            return madrip_set_error(err, MADRIP_ERR_READ, "%s: cannot seek",
-                                    cf->path);
+            return madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
+                               N_("%s: cannot read"), cf->path);
         }
         pos += len + (len & 1);
     }
@@ -737,7 +735,7 @@ static madrip_status flac_run(struct cue_file *cf, struct flac_client *c,
     FLAC__StreamDecoder *d = FLAC__stream_decoder_new();
     if (!d) {
         fclose(f);
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     }
     FLAC__stream_decoder_set_md5_checking(d, c->sink != NULL);
     /* The decoder closes @f. */
@@ -745,8 +743,9 @@ static madrip_status flac_run(struct cue_file *cf, struct flac_client *c,
                                        flac_error, c) !=
         FLAC__STREAM_DECODER_INIT_STATUS_OK) {
         FLAC__stream_decoder_delete(d);
-        return madrip_set_error(err, MADRIP_ERR_PARSE, "%s: not a FLAC file",
-                                cf->path);
+        return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_FORMAT,
+                           N_("%s: not a %s file madrip can read"), cf->path,
+                           "FLAC");
     }
     madrip_status st = MADRIP_OK;
     bool ok = c->sink ? FLAC__stream_decoder_process_until_end_of_stream(d)
@@ -762,10 +761,10 @@ static madrip_status flac_run(struct cue_file *cf, struct flac_client *c,
             cf->path);
     bool md5_ok = FLAC__stream_decoder_finish(d);
     if (st == MADRIP_OK && c->sink && !md5_ok)
-        st = madrip_set_error(err, MADRIP_ERR_PARSE,
-                              "%s: its audio is not what its MD5 says: the "
-                              "file is damaged",
-                              cf->path);
+        st = madrip_fail(
+            err, MADRIP_ERR_PARSE, MADRIP_E_FILE_MD5,
+            N_("%s: its audio is not what its MD5 says: the file is damaged"),
+            cf->path);
     FLAC__stream_decoder_delete(d);
     return st;
 }
@@ -788,18 +787,16 @@ static madrip_status aiff_probe(FILE *f, struct cue_file *cf, madrip_error *err)
     if (st != MADRIP_OK)
         return st;
     if (fread(h, 1, 12, f) != 12 || memcmp(h + 8, "AIFF", 4) != 0)
-        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                "%s: not an AIFF file (AIFF-C's are not "
-                                "read)",
-                                cf->path);
+        return madrip_fail(err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_FILE_FORMAT,
+                           N_("%s: not a %s file madrip can read"), cf->path,
+                           "AIFF");
     bool comm_ok = false;
     uint64_t pos = 12;
     for (;;) {
         unsigned char c[8];
         if (fread(c, 1, 8, f) != 8)
-            return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                    "%s: an AIFF file without its samples",
-                                    cf->path);
+            return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_DAMAGED,
+                               N_("%s: cut short or damaged"), cf->path);
         uint64_t len = be32(c + 4);
         pos += 8;
         if (memcmp(c, "COMM", 4) == 0) {
@@ -807,40 +804,37 @@ static madrip_status aiff_probe(FILE *f, struct cue_file *cf, madrip_error *err)
                                                    0,    0,    0,    0,    0};
             unsigned char b[18];
             if (len < 18 || fread(b, 1, 18, f) != 18)
-                return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                        "%s: an AIFF file's format is cut "
-                                        "short",
-                                        cf->path);
+                return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_DAMAGED,
+                                   N_("%s: cut short or damaged"), cf->path);
             comm_ok = b[0] == 0 && b[1] == 2 && b[6] == 0 && b[7] == 16 &&
                       memcmp(b + 8, rate, 10) == 0;
             if (!comm_ok)
-                return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                        "%s: not CD audio (16-bit stereo "
-                                        "PCM at 44100 Hz)",
-                                        cf->path);
+                return madrip_fail(
+                    err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_FILE_NOT_CD_AUDIO,
+                    N_("%s: not CD audio (16-bit stereo at 44100 Hz)"),
+                    cf->path);
         } else if (memcmp(c, "SSND", 4) == 0) {
             unsigned char b[8];
             if (!comm_ok)
-                return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                        "%s: samples before their format",
-                                        cf->path);
+                return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_DAMAGED,
+                                   N_("%s: cut short or damaged"), cf->path);
             if (len < 8 || fread(b, 1, 8, f) != 8)
-                return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                        "%s: an AIFF file cut short", cf->path);
+                return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_DAMAGED,
+                                   N_("%s: cut short or damaged"), cf->path);
             if (len > size - pos)
                 len = size - pos; /* streamed: a size not filled in */
             uint64_t offset = be32(b);
             if (offset > len - 8)
-                return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                        "%s: an AIFF file cut short", cf->path);
+                return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_DAMAGED,
+                                   N_("%s: cut short or damaged"), cf->path);
             cf->data_offset = pos + 8 + offset;
             cf->frames = (len - 8 - offset) / 4;
             cf->kind = FILE_RAW_BE;
             return MADRIP_OK;
         }
         if (fseek(f, (long)(pos + len + (len & 1)), SEEK_SET) != 0)
-            return madrip_set_error(err, MADRIP_ERR_READ, "%s: cannot seek",
-                                    cf->path);
+            return madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
+                               N_("%s: cannot read"), cf->path);
         pos += len + (len & 1);
     }
 }
@@ -886,9 +880,10 @@ static madrip_status file_probe(struct cue_file *cf, madrip_error *err)
         cf->kind = FILE_WAVPACK;
         return MADRIP_OK;
 #else
-        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                "%s: this build of madrip reads no WavPack",
-                                cf->path);
+        return madrip_fail(
+            err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_BUILT_WITHOUT,
+            N_("%s needs %s, and this madrip was built without it"), cf->path,
+            "libwavpack");
 #endif
     }
     if (got == 4 && memcmp(magic, "FORM", 4) == 0) {
@@ -904,17 +899,18 @@ static madrip_status file_probe(struct cue_file *cf, madrip_error *err)
         if ((st = flac_run(cf, &c, err)) != MADRIP_OK)
             return st;
         if (!c.total)
-            return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                    "%s: a FLAC file that does not say how "
-                                    "long it is",
-                                    cf->path);
+            return madrip_fail(
+                err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_FILE_NO_LENGTH,
+                N_("%s: a %s file that does not say how long it is"), cf->path,
+                "FLAC");
         cf->kind = FILE_FLAC;
         cf->frames = c.total;
         return MADRIP_OK;
 #else
-        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                "%s: this build of madrip reads no FLAC",
-                                cf->path);
+        return madrip_fail(
+            err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_BUILT_WITHOUT,
+            N_("%s needs %s, and this madrip was built without it"), cf->path,
+            "libFLAC");
 #endif
     }
     unsigned char ftyp[4];
@@ -927,8 +923,8 @@ static madrip_status file_probe(struct cue_file *cf, madrip_error *err)
     }
     if (fseek(f, 4, SEEK_SET) != 0) {
         fclose(f);
-        return madrip_set_error(err, MADRIP_ERR_READ, "%s: cannot seek",
-                                cf->path);
+        return madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
+                           N_("%s: cannot read"), cf->path);
     }
     bool binary = strcmp(cf->type, "BINARY") == 0;
     if (binary || strcmp(cf->type, "MOTOROLA") == 0) {
@@ -940,11 +936,10 @@ static madrip_status file_probe(struct cue_file *cf, madrip_error *err)
         return st;
     }
     fclose(f);
-    return madrip_set_error(
-        err, MADRIP_ERR_UNSUPPORTED,
-        "%s: not WAV, AIFF, FLAC, ALAC, WavPack or raw audio (a lossy file's "
-        "audio is not the disc's, and cannot be "
-        "verified)",
+    return madrip_fail(
+        err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_FILE_NOT_LOSSLESS,
+        N_("%s: not lossless audio madrip can read (a lossy file's audio is "
+           "not the disc's, and cannot be verified)"),
         cf->path);
 }
 
@@ -984,8 +979,8 @@ madrip_status ripfiles_read_file(struct cue_file *cf, madrip_pcm_sink sink,
                                 N_("%s: cannot open"), cf->path);
     if (cf->data_offset && fseek(f, (long)cf->data_offset, SEEK_SET) != 0) {
         fclose(f);
-        return madrip_set_error(err, MADRIP_ERR_READ, "%s: cannot seek",
-                                cf->path);
+        return madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
+                           N_("%s: cannot read"), cf->path);
     }
     enum { CHUNK = 4096 };
     unsigned char raw[CHUNK * 4];
@@ -996,8 +991,8 @@ madrip_status ripfiles_read_file(struct cue_file *cf, madrip_pcm_sink sink,
         size_t want = left < CHUNK ? (size_t)left : CHUNK;
         size_t got = fread(raw, 4, want, f);
         if (got != want) {
-            st = madrip_set_error(err, MADRIP_ERR_READ, "%s: cut short",
-                                  cf->path);
+            st = madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_DAMAGED,
+                             N_("%s: cut short or damaged"), cf->path);
             break;
         }
         for (size_t i = 0; i < got * 2; i++) {
@@ -1077,7 +1072,7 @@ madrip_status ripfiles_load(const char *cue, const char *log_path,
     if (!c || !parsed) {
         free(parsed);
         parsed = NULL;
-        st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        st = madrip_fail_memory(err);
         goto fail;
     }
 

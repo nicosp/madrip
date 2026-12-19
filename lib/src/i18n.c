@@ -196,6 +196,18 @@ madrip_status madrip_fail_arguments(madrip_error *err, const char *function)
                        function);
 }
 
+madrip_status madrip_fail_memory(madrip_error *err)
+{
+    return madrip_fail(err, MADRIP_ERR_NO_MEMORY, MADRIP_E_NO_MEMORY,
+                       N_("out of memory"));
+}
+
+madrip_status madrip_fail_cancelled(madrip_error *err)
+{
+    return madrip_fail(err, MADRIP_ERR_CANCELLED, MADRIP_E_CANCELLED,
+                       N_("cancelled"));
+}
+
 madrip_status madrip_fail_n(madrip_error *err, madrip_status status,
                             madrip_code code, unsigned long n,
                             const char *singular, const char *plural, ...)

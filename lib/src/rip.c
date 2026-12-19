@@ -238,7 +238,7 @@ static void say(const madrip_rip *r, madrip_log_level level, const char *fmt,
 static madrip_status check_cancel(madrip_rip *r, madrip_error *err)
 {
     if (madrip_flag_get(&r->cancel))
-        return madrip_set_error(err, MADRIP_ERR_CANCELLED, "cancelled");
+        return madrip_fail_cancelled(err);
     return MADRIP_OK;
 }
 
@@ -559,7 +559,7 @@ static madrip_status setup_outputs(madrip_rip *r, madrip_error *err)
                          ? madrip_strdup(base)
                          : join_dir(base, name);
         if (!r->dirs[i])
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            return madrip_fail_memory(err);
     }
     return MADRIP_OK;
 }
@@ -579,7 +579,7 @@ madrip_rip *madrip_rip_new(madrip_ctx *ctx, const madrip_rip_options *caller,
     }
     madrip_rip *r = calloc(1, sizeof(*r));
     if (!r) {
-        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        madrip_fail_memory(err);
         return NULL;
     }
     r->summary = &r->summary_storage;
@@ -588,7 +588,7 @@ madrip_rip *madrip_rip_new(madrip_ctx *ctx, const madrip_rip_options *caller,
     test_options(&r->o);
     if (!copy_strings(&r->o, r->option_strings)) {
         free(r);
-        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        madrip_fail_memory(err);
         return NULL;
     }
     r->cap_track = -1;
@@ -604,9 +604,9 @@ madrip_rip *madrip_rip_new(madrip_ctx *ctx, const madrip_rip_options *caller,
 #ifndef MADRIP_HAVE_ISO9660
     if (options->data_tracks == MADRIP_DATA_DIRECTORY) {
         madrip_rip_free(r);
-        madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                         "this madrip was built without libiso9660, which "
-                         "copies a data track's files out");
+        madrip_fail(err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_BUILT_WITHOUT,
+                    N_("%s needs %s, and this madrip was built without it"),
+                    "MADRIP_DATA_DIRECTORY", "libiso9660");
         return NULL;
     }
 #endif
@@ -642,9 +642,10 @@ madrip_status madrip_rip_set_options(madrip_rip *r,
         return MADRIP_ERR_STATE;
 #ifndef MADRIP_HAVE_ISO9660
     if (options->data_tracks == MADRIP_DATA_DIRECTORY)
-        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                "this madrip was built without libiso9660, "
-                                "which copies a data track's files out");
+        return madrip_fail(
+            err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_BUILT_WITHOUT,
+            N_("%s needs %s, and this madrip was built without it"),
+            "MADRIP_DATA_DIRECTORY", "libiso9660");
 #endif
     if (!options->offset_auto && (options->offset < -MADRIP_MAX_OFFSET ||
                                   options->offset > MADRIP_MAX_OFFSET))
@@ -661,7 +662,7 @@ madrip_status madrip_rip_set_options(madrip_rip *r,
      * as it was. */
     madrip_rip *t = calloc(1, sizeof(*t));
     if (!t)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     t->ctx = r->ctx;
     t->o = *options;
     t->o.device = r->o.device; /* the drive open */
@@ -669,7 +670,7 @@ madrip_status madrip_rip_set_options(madrip_rip *r,
     madrip_tags *tags = NULL;
     madrip_status st = MADRIP_OK;
     if (!copy_strings(&t->o, t->option_strings))
-        st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        st = madrip_fail_memory(err);
     if (st == MADRIP_OK && options->tags)
         st = checked_copy(options->tags, &tags, err);
     if (st == MADRIP_OK)
@@ -971,9 +972,8 @@ static madrip_status rip_search_in(madrip_rip *r, const char *artist,
     if (!r)
         return madrip_fail_arguments(err, __func__);
     if (!r->drive)
-        return madrip_set_error(err, MADRIP_ERR_STATE,
-                                "no disc to search for: madrip_rip_open() "
-                                "first");
+        return madrip_fail(err, MADRIP_ERR_STATE, MADRIP_E_CALL_FIRST,
+                           N_("%s(): %s() first"), __func__, "madrip_rip_open");
     if (check_cancel(r, err) != MADRIP_OK)
         return MADRIP_ERR_CANCELLED;
     /* The first provider of the list that can search, and is built. */
@@ -1035,9 +1035,8 @@ static madrip_status rip_lookup_in(madrip_rip *r, madrip_error *err)
     if (!r)
         return madrip_fail_arguments(err, __func__);
     if (!r->drive)
-        return madrip_set_error(err, MADRIP_ERR_STATE,
-                                "no disc to look up: madrip_rip_open() "
-                                "first");
+        return madrip_fail(err, MADRIP_ERR_STATE, MADRIP_E_CALL_FIRST,
+                           N_("%s(): %s() first"), __func__, "madrip_rip_open");
     if (check_cancel(r, err) != MADRIP_OK)
         return MADRIP_ERR_CANCELLED;
     for (size_t i = 0; i < r->list_count; i++)
@@ -1168,16 +1167,15 @@ static madrip_status checked_copy(const madrip_tags *tags, madrip_tags **out,
     *out = NULL;
     madrip_tags *copy = madrip_tags_new(NULL);
     if (!copy)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     const char *key, *value;
     for (size_t i = 0; madrip_tags_at(tags, i, &key, &value); i++) {
         char *spelt = malloc(strlen(value) + 1);
-        madrip_status st =
-            !spelt
-                ? madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory")
-                : madrip_vocab_check(key, value, spelt, strlen(value) + 1, err);
+        madrip_status st = !spelt ? madrip_fail_memory(err)
+                                  : madrip_vocab_check(key, value, spelt,
+                                                       strlen(value) + 1, err);
         if (st == MADRIP_OK && !tags_add(copy, key, spelt))
-            st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            st = madrip_fail_memory(err);
         free(spelt);
         if (st != MADRIP_OK) {
             madrip_tags_free(copy);
@@ -1556,7 +1554,7 @@ static madrip_status save_cover(madrip_rip *r, const char *dir, bool partial,
     size_t n = strlen(dir) + strlen(r->o.cover_file) + 8;
     char *path = malloc(n);
     if (!path)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     snprintf(path, n, "%s/%s.%s", dir, r->o.cover_file, ext);
     /* One there already (a rip's of some of the tracks, or the user's
      * own) is kept, unless overwrite. */
@@ -2062,7 +2060,7 @@ static madrip_status track_path(const madrip_rip *r, size_t i,
     *path = NULL;
     if (r->to_stdout) {
         if (!(*path = madrip_strdup("-")))
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            return madrip_fail_memory(err);
         return MADRIP_OK;
     }
     /* For the name only: %codec% (foobar2000's) and %format%
@@ -2078,7 +2076,7 @@ static madrip_status track_path(const madrip_rip *r, size_t i,
         !tags_set(naming_tags, "FORMAT", codec) ||
         !add_naming_tags(r, naming_tags)) {
         madrip_tags_free(naming_tags);
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     }
     char *name = NULL;
     madrip_status st = madrip_template_path(r->naming, naming_tags, &name, err);
@@ -2089,8 +2087,7 @@ static madrip_status track_path(const madrip_rip *r, size_t i,
     if ((*path = malloc(n)))
         snprintf(*path, n, "%s/%s.%s", r->dirs[i], name, enc->extension);
     free(name);
-    return *path ? MADRIP_OK
-                 : madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    return *path ? MADRIP_OK : madrip_fail_memory(err);
 }
 
 /* Each format's file for track @n, made from the naming template. */
@@ -2261,7 +2258,7 @@ static madrip_status sector_tap_sink(void *opaque, const int16_t *samples,
         if (!secure_sectors_add(tap->s, tap->next, crc, flagged, audio,
                                 tap->base)) {
             tap->failed = true;
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            return madrip_fail_memory(err);
         }
         tap->next++;
     }
@@ -2315,7 +2312,7 @@ static madrip_status track_sinks(madrip_rip *r, int n, uint64_t frames,
     if (n && (verifies_by(r, MADRIP_VERIFY_ACCURATERIP) ||
               verifies_by(r, MADRIP_VERIFY_CTDB))) {
         if (!r->cap && !(r->cap = calloc(1, sizeof(*r->cap))))
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            return madrip_fail_memory(err);
         shift_capture_free(r->cap);
         uint64_t skip_start, skip_end;
         madrip_ctdb_track_window(&r->toc, ar_number(&r->toc, n), &skip_start,
@@ -2323,7 +2320,7 @@ static madrip_status track_sinks(madrip_rip *r, int n, uint64_t frames,
         if (shift_capture_init(r->cap, frames, n == r->first_audio,
                                n == r->last_audio, skip_start,
                                skip_end) != MADRIP_OK)
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            return madrip_fail_memory(err);
         r->cap_track = n;
         madrip_tee_add(tee, shift_capture_sink, r->cap);
     }
@@ -2342,7 +2339,7 @@ static madrip_status read_once(madrip_rip *r, int n, const madrip_track *t,
     size_t len = beside ? strlen(beside) + sizeof(READ_SUFFIX) + 8 : 0;
     if (!beside || !(tr->path = malloc(len))) {
         free(beside);
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     }
     snprintf(tr->path, len, "%s.%02d" READ_SUFFIX "%d", beside, n, which);
     free(beside);
@@ -2583,10 +2580,10 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
     wire_track(done);
     pub->number = n;
     if (!(done->tags = track_tags(r, t)))
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     if (n == 0 && !madrip_tags_get(done->tags, "TITLE") &&
         !tags_set(done->tags, "TITLE", "Hidden track"))
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     r->ripped_count++; /* from here on, madrip_rip_free() frees it */
 
     madrip_status st = MADRIP_OK;
@@ -2594,8 +2591,7 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
         /* Into the disc's one file. */
         for (size_t i = 0; i < r->output_count && st == MADRIP_OK; i++)
             if (!(done->paths[i] = madrip_strdup(r->image_paths[i])))
-                st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                      "out of memory");
+                st = madrip_fail_memory(err);
     } else {
         st = track_paths(r, done, err);
     }
@@ -2619,7 +2615,7 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
     struct track_read first = {0};
     char *beside = reads_beside(r, done);
     if (!beside)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     remove_stale_reads(r, beside, n);
     free(beside);
     /* Re-read: each sector's CRC32 and C2 flag kept, should it be read
@@ -2630,7 +2626,7 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
         if (!(done->sectors = secure_sectors_new(t->length, passes)) ||
             !sector_tap_start(r, &tap, done->sectors, t, 0, t->length, false,
                               false))
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            return madrip_fail_memory(err);
     }
     st = read_once(r, n, t, done, frames,
                    plain ? MADRIP_PARANOIA_OFF : r->o.paranoia, 1, &progress,
@@ -2891,15 +2887,15 @@ static madrip_status rescan(madrip_rip *r, int n, const madrip_track *t,
     enum { CHUNK = 4096 };
     int16_t *buf = malloc(CHUNK * 4);
     if (!buf)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     if (fflush(tr->f) != 0 || fseek(tr->f, 0, SEEK_SET) != 0)
-        st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot read back",
-                              tr->path);
+        st = madrip_fail(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_READ,
+                         N_("%s: cannot read"), tr->path);
     for (uint64_t left = frames; st == MADRIP_OK && left;) {
         size_t want = left < CHUNK ? (size_t)left : CHUNK;
         if (fread(buf, 4, want, tr->f) != want)
-            st = madrip_set_error(err, MADRIP_ERR_READ, "%s: cut short",
-                                  tr->path);
+            st = madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_DAMAGED,
+                             N_("%s: cut short or damaged"), tr->path);
         else
             st = madrip_tee_sink(&tee, buf, want, err);
         left -= want;
@@ -2960,7 +2956,7 @@ static madrip_status reread_round(madrip_rip *r, struct ripped *d,
         if (cancelled(r))
             return madrip_set_error(err, MADRIP_ERR_CANCELLED, "stopped");
         if (!sector_tap_start(r, &tap, s, t, 0, t->length, true, false))
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            return madrip_fail_memory(err);
         struct progress progress = {r, n, 0, 1, true};
         st = read_once(r, n, t, d, frames, MADRIP_PARANOIA_OFF, 2, &progress,
                        &d->base, &tap, err);
@@ -2972,7 +2968,7 @@ static madrip_status reread_round(madrip_rip *r, struct ripped *d,
         size_t count;
         secure_range *ranges = ranges_of(s, SECTOR_OPEN, REREAD_GAP, &count);
         if (count == (size_t)-1)
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            return madrip_fail_memory(err);
         for (size_t k = 0; k < count && st == MADRIP_OK; k++) {
             space_reads(r, d, t, ranges[k].first);
             if (cancelled(r)) {
@@ -2981,8 +2977,7 @@ static madrip_status reread_round(madrip_rip *r, struct ripped *d,
             }
             if (!sector_tap_start(r, &tap, s, t, ranges[k].first,
                                   ranges[k].count, false, true)) {
-                st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                      "out of memory");
+                st = madrip_fail_memory(err);
                 break;
             }
             madrip_read_stats stats;
@@ -3008,7 +3003,7 @@ static madrip_status reread_round(madrip_rip *r, struct ripped *d,
     size_t count;
     secure_range *ranges = ranges_of(s, SECTOR_EXHAUSTED, 0, &count);
     if (count == (size_t)-1)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     if (count)
         say(r, MADRIP_LOG_INFO,
             "track %d: %d sectors were not read alike often enough: read "
@@ -3271,15 +3266,15 @@ static madrip_status write_track(madrip_rip *r, struct ripped *done,
     enum { CHUNK = 4096 };
     int16_t *buf = malloc(CHUNK * 4);
     if (!buf)
-        st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        st = madrip_fail_memory(err);
     else if (fflush(use->f) != 0 || fseek(use->f, 0, SEEK_SET) != 0)
-        st = madrip_set_error(err, MADRIP_ERR_WRITE, "%s: cannot read back",
-                              use->path);
+        st = madrip_fail(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_READ,
+                         N_("%s: cannot read"), use->path);
     for (uint64_t left = frames; st == MADRIP_OK && left;) {
         size_t want = left < CHUNK ? (size_t)left : CHUNK;
         if (fread(buf, 4, want, use->f) != want)
-            st = madrip_set_error(err, MADRIP_ERR_READ, "%s: cut short",
-                                  use->path);
+            st = madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_DAMAGED,
+                             N_("%s: cut short or damaged"), use->path);
         else if (madrip_pcm_feed(to, to_opaque, buf, want, &e) != MADRIP_OK)
             /* The files' writer's error, or ReplayGain's. */
             st = madrip_set_error(err, e.status, "track %d: %s", n, e.message);
@@ -3423,7 +3418,7 @@ static madrip_status rip_image(madrip_rip *r, madrip_error *err)
              before ? "in the file, as track 1's pregap" : "none");
 
     if (!(r->image_tags = album_tags(r)))
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     /* Named as the album: the cue sheet and log are beside it, so named. */
     madrip_error e;
     char *name = NULL;
@@ -3431,11 +3426,10 @@ static madrip_status rip_image(madrip_rip *r, madrip_error *err)
         r->o.album_naming ? r->o.album_naming : MADRIP_TEMPLATE_ALBUM_DEFAULT,
         &e);
     madrip_tags *named = madrip_tags_copy(r->image_tags, NULL);
-    madrip_status st =
-        !naming ? madrip_error_forward(err, &e)
-        : !named || !add_naming_tags(r, named)
-            ? madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory")
-            : madrip_template_path(naming, named, &name, err);
+    madrip_status st = !naming ? madrip_error_forward(err, &e)
+                       : !named || !add_naming_tags(r, named)
+                           ? madrip_fail_memory(err)
+                           : madrip_template_path(naming, named, &name, err);
     madrip_tags_free(named);
     madrip_template_free(naming);
     for (size_t i = 0; i < r->output_count && st == MADRIP_OK; i++) {
@@ -3455,7 +3449,7 @@ static madrip_status rip_image(madrip_rip *r, madrip_error *err)
             free(dir);
         }
         if (!r->image_paths[i])
-            st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            st = madrip_fail_memory(err);
         else if (!r->to_stdout)
             st = madrip_path_make_parents(r->image_paths[i], err);
     }
@@ -4203,7 +4197,7 @@ static madrip_status album_file_name(const madrip_rip *r, char **name,
                             : album_tags(r);
     st = tags && add_naming_tags(r, tags)
              ? madrip_template_path(naming, tags, name, err)
-             : madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+             : madrip_fail_memory(err);
     madrip_tags_free(tags);
     madrip_template_free(naming);
     return st;
@@ -4214,7 +4208,8 @@ static madrip_status write_data(void *opaque, const void *data, size_t size,
 {
     return fwrite(data, 1, size, opaque) == size
                ? MADRIP_OK
-               : madrip_set_error(err, MADRIP_ERR_WRITE, "cannot write");
+               : madrip_fail(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                             N_("%s: cannot write"), "data");
 }
 
 static madrip_status file_crc32(const char *path, uint32_t *crc,
@@ -4232,10 +4227,10 @@ static madrip_status file_crc32(const char *path, uint32_t *crc,
     bool ok = buf && !ferror(f);
     fclose(f);
     free(buf);
-    return ok ? MADRIP_OK
-           : buf
-               ? madrip_set_error(err, MADRIP_ERR_READ, "%s: cannot read", path)
-               : madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    return ok    ? MADRIP_OK
+           : buf ? madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
+                               N_("%s: cannot read"), path)
+                 : madrip_fail_memory(err);
 }
 
 /* The files of the ISO at @*path into a directory of the same name, the
@@ -4252,7 +4247,7 @@ static madrip_status extract_data(madrip_rip *r, int n, char **path,
     if (!slash || !target || !iso) {
         free(target);
         free(iso);
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     }
     size_t at = (size_t)(slash - *path) + 1;
     memcpy(target, *path, at);
@@ -4345,7 +4340,7 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
     if (!path) {
         free(dir);
         free(name);
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     }
     /* A hybrid's HFS side: madrip cannot read its files.  Where its
      * volume counts from the track, as Toast made them, an ISO keeps
@@ -4535,7 +4530,7 @@ static madrip_status write_reports(madrip_rip *r, bool whole, madrip_error *err)
         free(note);
         if (!log_name) {
             free(name);
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            return madrip_fail_memory(err);
         }
     }
 
@@ -4547,7 +4542,7 @@ static madrip_status write_reports(madrip_rip *r, bool whole, madrip_error *err)
         free(name);
         free(log_name);
         free(log.s);
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     }
 
     char comment[MADRIP_APP_NAME_MAX + MADRIP_APP_VERSION_MAX + 2];
@@ -4562,7 +4557,7 @@ static madrip_status write_reports(madrip_rip *r, bool whole, madrip_error *err)
         char *path = dir ? malloc(n) : NULL;
         if (!path) {
             free(dir);
-            st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            st = madrip_fail_memory(err);
             break;
         }
 
@@ -4580,7 +4575,7 @@ static madrip_status write_reports(madrip_rip *r, bool whole, madrip_error *err)
             st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
                                   N_("%s: cannot write"), path);
         if (st == MADRIP_OK && k == 0 && !(r->log_path = madrip_strdup(path)))
-            st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            st = madrip_fail_memory(err);
         if (st == MADRIP_OK)
             st = save_cover(r, dir, !whole, err);
 
@@ -4600,8 +4595,7 @@ static madrip_status write_reports(madrip_rip *r, bool whole, madrip_error *err)
             st = file ? madrip_cue_write_image(path, &r->toc, r->image_tags,
                                                file, r->image_start, files,
                                                (size_t)count, comment, err)
-                      : madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                         "out of memory");
+                      : madrip_fail_memory(err);
             free(file);
             r->cue_sheet = st == MADRIP_OK;
         } else if (st == MADRIP_OK && whole) {
@@ -4641,8 +4635,7 @@ static madrip_status write_reports(madrip_rip *r, bool whole, madrip_error *err)
             }
             snprintf(path, n, "%s/%s.cue", dir, name);
             if (count != wanted)
-                st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                      "out of memory");
+                st = madrip_fail_memory(err);
             else
                 st = madrip_cue_write(path, &r->toc, r->ripped[0].tags, files,
                                       (size_t)count, comment, err);
@@ -4727,7 +4720,7 @@ static madrip_status check_unwritten(madrip_rip *r, const bool *chosen,
         free(note);
         if (!log_name) {
             free(name);
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            return madrip_fail_memory(err);
         }
     }
     /* Track 0, ripped (and kept unless silent) with track 1. */
@@ -4768,8 +4761,7 @@ static madrip_status check_unwritten(madrip_rip *r, const bool *chosen,
             }
             char *path = NULL;
             st = tags ? track_path(r, i, tags, &path, err)
-                      : madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                         "out of memory");
+                      : madrip_fail_memory(err);
             madrip_tags_free(tags);
             if (st == MADRIP_OK && n > 0 && !beside)
                 beside = madrip_strdup(path);
@@ -4921,7 +4913,7 @@ static madrip_status repair_rip(madrip_rip *r, bool whole, madrip_error *err)
             free(dir);
             free(cue);
             free(tmp);
-            st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            st = madrip_fail_memory(err);
             break;
         }
         snprintf(cue, n, "%s/%s.cue", dir, name);
@@ -5021,7 +5013,7 @@ static madrip_status repair_rip(madrip_rip *r, bool whole, madrip_error *err)
     if (!cue) {
         free(dir);
         free(name);
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     }
     snprintf(cue, n, "%s/%s.cue", dir, name);
     madrip_verify_options vo;
@@ -5073,8 +5065,8 @@ static madrip_status rip_run_in(madrip_rip *r, const int *tracks, size_t count,
     if (!r)
         return madrip_fail_arguments(err, __func__);
     if (!r->drive)
-        return madrip_set_error(err, MADRIP_ERR_STATE,
-                                "no disc to rip: madrip_rip_open() first");
+        return madrip_fail(err, MADRIP_ERR_STATE, MADRIP_E_CALL_FIRST,
+                           N_("%s(): %s() first"), __func__, "madrip_rip_open");
     r->completed = false;
     if (check_cancel(r, err) != MADRIP_OK)
         return MADRIP_ERR_CANCELLED;

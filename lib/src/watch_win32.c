@@ -139,7 +139,7 @@ madrip_status madrip_watch_start(madrip_watch *w, madrip_watch_method method,
     (void)method; /* the one this system has: madrip_watch_new() asks */
     struct win32_watch *b = calloc(1, sizeof(*b));
     if (!b)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     w->backend = b;
     b->stop = CreateEventW(NULL, TRUE, FALSE, NULL);
     b->ready = CreateEventW(NULL, TRUE, FALSE, NULL);

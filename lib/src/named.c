@@ -104,7 +104,7 @@ madrip_status named_apply(const char *text, const char *name, named_set set,
         /* The key and the value, each ending in a NUL. */
         char *key = malloc(line.key_len + line.value_len + 2);
         if (!key)
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            return madrip_fail_memory(err);
         char *value = key + line.key_len + 1;
         memcpy(key, line.key, line.key_len);
         key[line.key_len] = '\0';

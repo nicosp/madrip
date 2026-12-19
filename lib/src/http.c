@@ -82,8 +82,9 @@ madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
     (void)cancel;
     (void)opaque;
     memset(response, 0, sizeof(*response));
-    return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                            "madrip was built without libcurl");
+    return madrip_fail(err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_BUILT_WITHOUT,
+                       N_("%s needs %s, and this madrip was built without it"),
+                       "the network", "libcurl");
 }
 
 #else
@@ -125,7 +126,7 @@ madrip_status madrip_http_new(madrip_http **http, madrip_error *err)
     madrip_http *h = calloc(1, sizeof(*h));
     if (!h) {
         curl_global_cleanup();
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     }
     for (int i = 0; i < CURL_LOCK_DATA_LAST; i++)
         madrip_mutex_init(&h->locks[i]);
@@ -238,7 +239,7 @@ madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
 
     CURL *curl = curl_easy_init();
     if (!curl)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
 
     char agent[256];
     madrip_mutex_lock(&ctx->lock);
@@ -285,13 +286,13 @@ madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
     CURLcode rc = perform(curl, cancel, opaque, &cancelled);
     madrip_status st = MADRIP_OK;
     if (cancelled) {
-        st = madrip_set_error(err, MADRIP_ERR_CANCELLED, "cancelled");
+        st = madrip_fail_cancelled(err);
     } else if (body.too_big) {
-        st = madrip_set_error(err, MADRIP_ERR_NETWORK,
-                              "%s: the answer is over %u MiB", url,
-                              MAX_BODY >> 20);
+        st = madrip_fail(err, MADRIP_ERR_NETWORK, MADRIP_E_ANSWER_TOO_BIG,
+                         N_("%s: the answer is over %u MiB"), url,
+                         MAX_BODY >> 20);
     } else if (body.bytes.failed) {
-        st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        st = madrip_fail_memory(err);
     } else if (rc != CURLE_OK) {
         st = madrip_set_error(err, MADRIP_ERR_NETWORK, "%s: %s", url,
                               errbuf[0] ? errbuf : curl_easy_strerror(rc));
@@ -299,7 +300,7 @@ madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
         curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &response->status);
         madrip_bytes_put(&body.bytes, "", 1);
         if (body.bytes.failed)
-            st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            st = madrip_fail_memory(err);
     }
 
     if (st == MADRIP_OK) {

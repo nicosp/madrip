@@ -283,8 +283,9 @@ static madrip_status open_common(pcm_stream *s, FILE *file, uint64_t frames,
     s->kind = kind;
     s->frames_expected = frames;
     if (kind != RAW && !write_header(s, frames))
-        return madrip_set_error(err, MADRIP_ERR_WRITE, "cannot write the %s",
-                                kind == AIFF ? "AIFF header" : "WAV header");
+        return madrip_fail(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                           N_("%s: cannot write"),
+                           kind == AIFF ? "aiff" : "wav");
     return MADRIP_OK;
 }
 
@@ -310,7 +311,7 @@ static madrip_status wav_open(void *stream, const void *settings, FILE *file,
         madrip_bytes b = {0};
         if (!put_tags(&b, WAV, tags, picture)) {
             free(b.data);
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            return madrip_fail_memory(err);
         }
         s->tail = b.data;
         s->tail_size = b.len;
@@ -328,7 +329,7 @@ static madrip_status aiff_open(void *stream, const void *settings, FILE *file,
     madrip_bytes b = {0};
     if (!put_tags(&b, AIFF, tags, picture)) {
         free(b.data);
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     }
     s->tail = b.data;
     s->tail_size = b.len;
@@ -348,7 +349,9 @@ static madrip_status pcm_write(void *stream, const int16_t *samples,
             madrip_samples_to_le(samples, n * MADRIP_CHANNELS, s->buf);
         }
         if (fwrite(s->buf, 4, n, s->file) != n)
-            return madrip_set_error(err, MADRIP_ERR_WRITE, "cannot write");
+            return madrip_fail(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                               N_("%s: cannot write"),
+                               s->kind == AIFF ? "aiff" : "wav");
         s->frames_written += n;
         samples += n * MADRIP_CHANNELS;
         frames -= n;
@@ -372,8 +375,9 @@ static madrip_status wav_finish(void *stream, madrip_error *err)
     const char *name = s->kind == AIFF ? "AIFF" : "WAV";
     if (s->tail_size &&
         fwrite(s->tail, 1, s->tail_size, s->file) != s->tail_size)
-        return madrip_set_error(err, MADRIP_ERR_WRITE,
-                                "cannot write the %s file's tags", name);
+        return madrip_fail(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                           N_("%s: cannot write"),
+                           s->kind == AIFF ? "aiff" : "wav");
     if (s->frames_written == s->frames_expected)
         return MADRIP_OK;
     int64_t end = madrip_ftell64(s->file);
@@ -478,8 +482,7 @@ static madrip_status update_tags(enum container kind, const char *path,
             size_t n = (size_t)(next - pos);
             unsigned char *chunk = malloc(n);
             if (!chunk) {
-                st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                      "out of memory");
+                st = madrip_fail_memory(err);
                 break;
             }
             if (madrip_fseek64(f, pos, SEEK_SET) != 0 ||
@@ -494,7 +497,7 @@ static madrip_status update_tags(enum container kind, const char *path,
 
     if (st == MADRIP_OK &&
         (keep.failed || !put_tags(&keep, kind, tags, picture)))
-        st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        st = madrip_fail_memory(err);
     int64_t end = data_end + (int64_t)keep.len;
     if (st == MADRIP_OK && end - 8 > (int64_t)UINT32_MAX)
         st = wav_error(err, MADRIP_ERR_WRITE, path,

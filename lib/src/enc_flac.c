@@ -148,7 +148,7 @@ static madrip_status flac_open(void *stream, const void *settings, FILE *file,
     s->file = file;
 
     if (!(s->encoder = FLAC__stream_encoder_new()))
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
 
     FLAC__stream_encoder_set_channels(s->encoder, MADRIP_CHANNELS);
     FLAC__stream_encoder_set_bits_per_sample(s->encoder,
@@ -173,7 +173,7 @@ static madrip_status flac_open(void *stream, const void *settings, FILE *file,
         FLAC__StreamMetadata *pic =
             FLAC__metadata_object_new(FLAC__METADATA_TYPE_PICTURE);
         if (!pic)
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            return madrip_fail_memory(err);
         s->metadata[s->metadata_count++] = pic;
         pic->data.picture.type = FLAC__STREAM_METADATA_PICTURE_TYPE_FRONT_COVER;
         pic->data.picture.width = (uint32_t)picture->width;
@@ -194,7 +194,7 @@ static madrip_status flac_open(void *stream, const void *settings, FILE *file,
         FLAC__StreamMetadata *padding =
             FLAC__metadata_object_new(FLAC__METADATA_TYPE_PADDING);
         if (!padding)
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            return madrip_fail_memory(err);
         padding->length = (uint32_t)cfg->padding;
         s->metadata[s->metadata_count++] = padding;
     }
@@ -295,7 +295,7 @@ static madrip_status flac_update_tags(const void *settings, const char *path,
     char *tmp_path = NULL;
 
     if (!chain || !it) {
-        st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        st = madrip_fail_memory(err);
         goto out;
     }
     if (!(f = madrip_fopen(path, "r+b"))) {
@@ -328,7 +328,7 @@ static madrip_status flac_update_tags(const void *settings, const char *path,
         if (!comments ||
             !FLAC__metadata_iterator_insert_block_after(it, comments)) {
             FLAC__metadata_object_delete(comments);
-            st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            st = madrip_fail_memory(err);
             goto out;
         }
     }
@@ -346,7 +346,7 @@ static madrip_status flac_update_tags(const void *settings, const char *path,
         /* They outgrew it: write a new file and replace the old one. */
         size_t n = strlen(path);
         if (!(tmp_path = malloc(n + 5))) {
-            st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            st = madrip_fail_memory(err);
             goto out;
         }
         memcpy(tmp_path, path, n);

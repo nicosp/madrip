@@ -83,7 +83,7 @@ static madrip_status ctdb_set_option(void *settings, const char *name,
                 "server", value);
         char *copy = madrip_strdup(value);
         if (!copy)
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            return madrip_fail_memory(err);
         size_t n = strlen(copy);
         while (n > 0 && copy[n - 1] == '/')
             copy[--n] = '\0';
@@ -448,7 +448,7 @@ static madrip_status parse_meta(const meta *m, const madrip_lookup *l,
 
     madrip_release *r = madrip_releases_add(out, "ctdb");
     if (!r)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     madrip_release_set_exact(r, m->relevance == 100 && fits && count > 0);
     madrip_tags *album = madrip_release_album(r);
     bool ok = album && album_tags(album, m, count);
@@ -477,8 +477,7 @@ static madrip_status parse_meta(const meta *m, const madrip_lookup *l,
     }
     if (ok)
         ok = describe(r, album, m->source);
-    return ok ? MADRIP_OK
-              : madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    return ok ? MADRIP_OK : madrip_fail_memory(err);
 }
 
 madrip_status ctdb_meta_parse(const char *xml, size_t size,
@@ -487,8 +486,9 @@ madrip_status ctdb_meta_parse(const char *xml, size_t size,
 {
     const char *end = xml + size;
     if (!xml || !ctdb_find(xml, size, "<ctdb"))
-        return madrip_set_error(err, MADRIP_ERR_PARSE,
-                                "ctdb: the answer is not its XML");
+        return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_ANSWER_UNREADABLE,
+                           N_("%s: the answer is not one madrip can read"),
+                           "CTDB");
     meta *metas = NULL;
     size_t n = 0, cap = 0;
     const char *attrs, *close;
@@ -520,8 +520,7 @@ madrip_status ctdb_meta_parse(const char *xml, size_t size,
             meta *grown = realloc(metas, want * sizeof(*grown));
             if (!grown) {
                 free(metas);
-                return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                        "out of memory");
+                return madrip_fail_memory(err);
             }
             metas = grown;
             cap = want;
@@ -567,7 +566,7 @@ static madrip_status ctdb_lookup(void *settings, const madrip_lookup *l,
                        server, toc);
     if (url.failed) {
         madrip_strbuf_free(&url);
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     }
     madrip_http_response res = {0};
     st = madrip_http_get(l->ctx, url.s, "application/xml", l->cancel,
@@ -577,8 +576,9 @@ static madrip_status ctdb_lookup(void *settings, const madrip_lookup *l,
         if (res.status == 404) {
             /* A disc it knows nothing of. */
         } else if (res.status != 200) {
-            st = madrip_set_error(err, MADRIP_ERR_NETWORK,
-                                  "ctdb: %s answered %ld", server, res.status);
+            st = madrip_fail(err, MADRIP_ERR_NETWORK, MADRIP_E_SERVER_ANSWER,
+                             N_("%s: %s answered %ld"), "CTDB", server,
+                             res.status);
         } else {
             st = ctdb_meta_parse(res.body, res.size, s->sources, l, out, err);
         }

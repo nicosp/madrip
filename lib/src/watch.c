@@ -131,7 +131,7 @@ static madrip_watch *watch_new_in(madrip_ctx *ctx,
 
     madrip_watch *w = calloc(1, sizeof(*w));
     if (!w) {
-        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        madrip_fail_memory(err);
         return NULL;
     }
     w->ctx = ctx;

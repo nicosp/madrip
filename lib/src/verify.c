@@ -172,7 +172,7 @@ static madrip_status check_data(const struct ripfiles *rf,
             d->path = madrip_strdup(c->files[t->file1].path);
         }
         if (!d->path)
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            return madrip_fail_memory(err);
         if (d->extracted)
             continue;
         check_data_file(d);
@@ -448,7 +448,7 @@ madrip_verify_report *madrip_verify_files(madrip_ctx *ctx,
     madrip_ctdb *ctdb = NULL;
     madrip_status st = MADRIP_OK;
     if (!r || !spans) {
-        st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        st = madrip_fail_memory(err);
         goto done;
     }
 
@@ -463,7 +463,7 @@ madrip_verify_report *madrip_verify_files(madrip_ctx *ctx,
     r->log_foreign = rf.foreign_log;
     r->log_check = rf.log_path ? rf.log_check : MADRIP_RIP_LOG_CHECK_UNSIGNED;
     if (rf.log_path && !(r->log_path = madrip_strdup(rf.log_path))) {
-        st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        st = madrip_fail_memory(err);
         goto done;
     }
 
@@ -498,7 +498,7 @@ madrip_verify_report *madrip_verify_files(madrip_ctx *ctx,
         ft->number = t->number;
         ft->path = madrip_strdup(c->files[t->file1].path);
         if (!ft->path) {
-            st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            st = madrip_fail_memory(err);
             goto done;
         }
         if (log) {
@@ -521,7 +521,7 @@ madrip_verify_report *madrip_verify_files(madrip_ctx *ctx,
                                t->number == last_audio, skip_start,
                                skip_end) != MADRIP_OK) {
             count++;
-            st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            st = madrip_fail_memory(err);
             goto done;
         }
         count++;

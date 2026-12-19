@@ -93,7 +93,7 @@ static madrip_status write_frame(alac_stream *s, const int16_t *samples,
         size_t cap = s->cap_sizes ? s->cap_sizes * 2 : 1024;
         uint32_t *p = realloc(s->sizes, cap * sizeof(*p));
         if (!p)
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            return madrip_fail_memory(err);
         s->sizes = p;
         s->cap_sizes = cap;
     }
@@ -130,11 +130,11 @@ static madrip_status alac_open(void *stream, const void *settings, FILE *file,
     if (!(s->tags =
               tags ? madrip_tags_copy(tags, NULL) : madrip_tags_new(NULL)) ||
         !(s->enc = malloc(sizeof(*s->enc))))
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     alac_encoder_init(s->enc);
     if (picture && picture->size) {
         if (!(s->cover = malloc(picture->size)))
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            return madrip_fail_memory(err);
         memcpy(s->cover, picture->data, picture->size);
         s->picture = *picture;
         s->picture.data = s->cover;
@@ -150,7 +150,8 @@ static madrip_status alac_open(void *stream, const void *settings, FILE *file,
               fwrite(o.data, 1, o.len, file) == o.len;
     free(o.data);
     if (!ok)
-        return madrip_set_error(err, MADRIP_ERR_WRITE, "alac: cannot write");
+        return madrip_fail(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                           N_("%s: cannot write"), "alac");
     return MADRIP_OK;
 }
 
@@ -337,7 +338,7 @@ static madrip_status alac_finish(void *stream, madrip_error *err)
                              (unsigned char)(mdat >> 16),
                              (unsigned char)(mdat >> 8), (unsigned char)mdat};
     if (o.failed)
-        st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        st = madrip_fail_memory(err);
     else if (madrip_fseek64(s->file, AUDIO_AT - 8, SEEK_SET) != 0 ||
              fwrite(size, 1, 4, s->file) != 4 ||
              madrip_fseek64(s->file, 0, SEEK_END) != 0 ||
@@ -485,9 +486,8 @@ typedef struct track {
 
 static madrip_status not_mp4(madrip_error *err, const char *path)
 {
-    return madrip_set_error(err, MADRIP_ERR_PARSE,
-                            "%s: not an M4A file of ALAC madrip can read",
-                            path);
+    return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_FORMAT,
+                       N_("%s: not a %s file madrip can read"), path, "ALAC");
 }
 
 /* @f's audio track: ALAC of CD audio, its sample tables. */
@@ -525,11 +525,12 @@ static madrip_status open_track(FILE *f, const char *path, track *t,
             !atom(stsd + 8, slen - 8, &entry, &entry_len, &esize))
             return not_mp4(err, path);
         if (memcmp(stsd + 12, "alac", 4) != 0)
-            return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                    "%s: not ALAC (a lossy file's audio is "
-                                    "not the disc's, and cannot be "
-                                    "verified)",
-                                    path);
+            return madrip_fail(err, MADRIP_ERR_UNSUPPORTED,
+                               MADRIP_E_FILE_NOT_LOSSLESS,
+                               N_("%s: not lossless audio madrip can read (a "
+                                  "lossy file's audio is "
+                                  "not the disc's, and cannot be verified)"),
+                               path);
         break;
     }
     if (!entry)
@@ -549,10 +550,9 @@ static madrip_status open_track(FILE *f, const char *path, track *t,
     if (!cookie || clen < 4 + ALAC_COOKIE_SIZE ||
         !alac_cookie_parse(cookie + 4, clen - 4, &t->config) ||
         rd32(cookie + 4 + 20) != MADRIP_SAMPLE_RATE)
-        return madrip_set_error(err, MADRIP_ERR_UNSUPPORTED,
-                                "%s: not CD audio (16-bit stereo at "
-                                "44100 Hz)",
-                                path);
+        return madrip_fail(
+            err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_FILE_NOT_CD_AUDIO,
+            N_("%s: not CD audio (16-bit stereo at 44100 Hz)"), path);
 
     uint32_t count = 0;
     if (!(t->stts = table(stbl, stbl_len, "stts", 0, 8, &t->n_stts)) ||
@@ -616,7 +616,7 @@ madrip_status madrip_alac_read(const char *path, madrip_pcm_sink sink,
                             !(d.u = malloc(fl * sizeof(int32_t))) ||
                             !(d.v = malloc(fl * sizeof(int32_t))) ||
                             !(pcm = malloc(fl * 2 * sizeof(int16_t)))))
-        st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        st = madrip_fail_memory(err);
 
     /* Chunk by chunk, each's samples one after another. */
     uint64_t got = 0;
@@ -649,8 +649,7 @@ madrip_status madrip_alac_read(const char *path, madrip_pcm_sink sink,
             if (size > buf_cap) {
                 unsigned char *b = realloc(buf, size);
                 if (!b) {
-                    st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
-                                          "out of memory");
+                    st = madrip_fail_memory(err);
                     break;
                 }
                 buf = b;
@@ -658,14 +657,13 @@ madrip_status madrip_alac_read(const char *path, madrip_pcm_sink sink,
             }
             size_t frames = 0;
             if (fread(buf, 1, size, f) != size) {
-                st = madrip_set_error(err, MADRIP_ERR_PARSE, "%s: cut short",
-                                      path);
+                st = madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_DAMAGED,
+                                 N_("%s: cut short or damaged"), path);
                 break;
             }
             if (!alac_decode_frame(&d, &t.config, buf, size, pcm, &frames)) {
-                st = madrip_set_error(err, MADRIP_ERR_PARSE,
-                                      "%s: damaged (frame %u)", path,
-                                      (unsigned)sample + 1);
+                st = madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_DAMAGED,
+                                 N_("%s: cut short or damaged"), path);
                 break;
             }
             got += frames;
@@ -675,8 +673,8 @@ madrip_status madrip_alac_read(const char *path, madrip_pcm_sink sink,
         }
     }
     if (st == MADRIP_OK && (sample != t.n_samples || got != t.frames))
-        st = madrip_set_error(err, MADRIP_ERR_PARSE,
-                              "%s: cut short, or damaged", path);
+        st = madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_DAMAGED,
+                         N_("%s: cut short or damaged"), path);
     free(buf);
     free(pcm);
     free(d.pc);

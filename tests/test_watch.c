@@ -66,6 +66,12 @@ madrip_status madrip_fail_arguments(madrip_error *err, const char *function)
                        function);
 }
 
+madrip_status madrip_fail_memory(madrip_error *err)
+{
+    return madrip_fail(err, MADRIP_ERR_NO_MEMORY, MADRIP_E_NO_MEMORY,
+                       "out of memory");
+}
+
 madrip_status madrip_wrap(madrip_error *err, const madrip_error *from,
                           const char *fmt, ...)
 {

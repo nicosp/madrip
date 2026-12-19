@@ -103,7 +103,7 @@ void *madrip_result_dup(const void *result, size_t size, madrip_error *err)
 {
     void *copy = malloc(size);
     if (!copy) {
-        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        madrip_fail_memory(err);
         return NULL;
     }
     memcpy(copy, result, size);

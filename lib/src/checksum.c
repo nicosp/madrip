@@ -105,7 +105,7 @@ madrip_checksum *madrip_checksum_new(uint64_t frames, bool first, bool last,
 {
     madrip_checksum *c = malloc(sizeof(*c));
     if (!c) {
-        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        madrip_fail_memory(err);
         return NULL;
     }
     madrip_checksum_init(c, frames, first, last);

@@ -133,7 +133,7 @@ static madrip_cdtext *read_in(madrip_drive *drive, madrip_error *err)
     }
     madrip_cdtext *t = calloc(1, sizeof(*t));
     if (!t) {
-        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        madrip_fail_memory(err);
         return NULL;
     }
     /* Each block in turn; then the one selected before again, as the
@@ -174,7 +174,7 @@ static madrip_cdtext *read_in(madrip_drive *drive, madrip_error *err)
                 }
     if (!ok) {
         madrip_cdtext_free(t);
-        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        madrip_fail_memory(err);
         return NULL;
     }
     if (!any) {

@@ -332,13 +332,13 @@ madrip_ctdb *madrip_ctdb_parse(const char *xml, size_t size, madrip_error *err)
     const char *end = xml + size;
     const char *root = ctdb_find(xml, size, "<ctdb");
     if (!root) {
-        madrip_set_error(err, MADRIP_ERR_PARSE,
-                         "CTDB: the answer is not its XML");
+        madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_ANSWER_UNREADABLE,
+                    N_("%s: the answer is not one madrip can read"), "CTDB");
         return NULL;
     }
     madrip_ctdb *d = calloc(1, sizeof(*d));
     if (!d) {
-        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        madrip_fail_memory(err);
         return NULL;
     }
     const char *p = root;
@@ -362,7 +362,7 @@ madrip_ctdb *madrip_ctdb_parse(const char *xml, size_t size, madrip_error *err)
             realloc(d->entries, (d->count + 1) * sizeof(*grown));
         if (!grown) {
             madrip_ctdb_free(d);
-            madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            madrip_fail_memory(err);
             return NULL;
         }
         d->entries = grown;
@@ -401,8 +401,8 @@ static madrip_ctdb *fetch(madrip_ctx *ctx, const madrip_toc *toc,
     else if (res.status == 404)
         db = madrip_ctdb_parse("<ctdb/>", 7, err);
     else
-        madrip_set_error(err, MADRIP_ERR_NETWORK, "CTDB: %s answered %ld",
-                         server, res.status);
+        madrip_fail(err, MADRIP_ERR_NETWORK, MADRIP_E_SERVER_ANSWER,
+                    N_("%s: %s answered %ld"), "CTDB", server, res.status);
     madrip_http_response_free(&res);
     return db;
 }
@@ -442,8 +442,8 @@ madrip_status ctdb_fetch_parity(madrip_ctx *ctx, const ctdb_entry *e,
     /* npar syndromes a column, syndrome-major, little-endian. */
     size_t words = (size_t)e->npar * CTDB_STRIDE_SAMPLES * 2;
     if (res.status != 200)
-        st = madrip_set_error(err, MADRIP_ERR_NETWORK, "CTDB: %s answered %ld",
-                              url, res.status);
+        st = madrip_fail(err, MADRIP_ERR_NETWORK, MADRIP_E_SERVER_ANSWER,
+                         N_("%s: %s answered %ld"), "CTDB", url, res.status);
     else if (res.size != words * 2)
         st = madrip_set_error(err, MADRIP_ERR_PARSE,
                               "CTDB: entry %lu's parity is %zu bytes, not "
@@ -451,7 +451,7 @@ madrip_status ctdb_fetch_parity(madrip_ctx *ctx, const ctdb_entry *e,
                               (unsigned long)e->id, res.size, words * 2);
     uint16_t *s = st == MADRIP_OK ? malloc(words * sizeof(*s)) : NULL;
     if (st == MADRIP_OK && !s)
-        st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        st = madrip_fail_memory(err);
     if (s) {
         const unsigned char *b = (const unsigned char *)res.body;
         for (size_t i = 0; i < words; i++)

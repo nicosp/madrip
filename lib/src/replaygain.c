@@ -39,7 +39,7 @@ madrip_replaygain *madrip_replaygain_new(madrip_error *err)
 {
     madrip_replaygain *rg = calloc(1, sizeof(*rg));
     if (!rg) {
-        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        madrip_fail_memory(err);
         return NULL;
     }
     madrip_clear_error(err);
@@ -69,7 +69,7 @@ madrip_status madrip_replaygain_start_track(madrip_replaygain *rg,
     rg->current = ebur128_init(MADRIP_CHANNELS, MADRIP_SAMPLE_RATE,
                                EBUR128_MODE_I | EBUR128_MODE_TRUE_PEAK);
     if (!rg->current)
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     madrip_clear_error(err);
     return MADRIP_OK;
 }
@@ -79,9 +79,9 @@ madrip_status madrip_replaygain_sink(void *opaque, const int16_t *samples,
 {
     madrip_replaygain *rg = opaque;
     if (!rg->current)
-        return madrip_set_error(err, MADRIP_ERR_STATE,
-                                "no track started: "
-                                "madrip_replaygain_start_track() first");
+        return madrip_fail(err, MADRIP_ERR_STATE, MADRIP_E_CALL_FIRST,
+                           N_("%s(): %s() first"), __func__,
+                           "madrip_replaygain_start_track");
     if (ebur128_add_frames_short(rg->current, samples, frames) !=
         EBUR128_SUCCESS)
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY,
@@ -119,9 +119,12 @@ static void set_gain(madrip_gain *g, double loudness, double peak,
 madrip_status madrip_replaygain_end_track(madrip_replaygain *rg,
                                           madrip_gain *track, madrip_error *err)
 {
-    if (!rg || !rg->current || !track)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no track being measured");
+    if (!rg || !track)
+        return madrip_fail_arguments(err, __func__);
+    if (!rg->current)
+        return madrip_fail(err, MADRIP_ERR_STATE, MADRIP_E_CALL_FIRST,
+                           N_("%s(): %s() first"), __func__,
+                           "madrip_replaygain_start_track");
     double loudness, peak, true_peak;
     if (ebur128_loudness_global(rg->current, &loudness) != EBUR128_SUCCESS ||
         !peaks(rg->current, &peak, &true_peak))
@@ -132,7 +135,7 @@ madrip_status madrip_replaygain_end_track(madrip_replaygain *rg,
         size_t cap = rg->capacity ? rg->capacity * 2 : 32;
         ebur128_state **t = realloc(rg->tracks, cap * sizeof(*t));
         if (!t)
-            return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            return madrip_fail_memory(err);
         rg->tracks = t;
         rg->capacity = cap;
     }
@@ -151,9 +154,12 @@ madrip_status madrip_replaygain_end_track(madrip_replaygain *rg,
 madrip_status madrip_replaygain_album(madrip_replaygain *rg, madrip_gain *album,
                                       madrip_error *err)
 {
-    if (!rg || !album || !rg->count)
-        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                "no tracks measured");
+    if (!rg || !album)
+        return madrip_fail_arguments(err, __func__);
+    if (!rg->count)
+        return madrip_fail(err, MADRIP_ERR_STATE, MADRIP_E_CALL_FIRST,
+                           N_("%s(): %s() first"), __func__,
+                           "madrip_replaygain_end_track");
     double loudness;
     if (ebur128_loudness_global_multiple(rg->tracks, rg->count, &loudness) !=
         EBUR128_SUCCESS)
@@ -179,7 +185,7 @@ madrip_status madrip_gain_to_tags(const madrip_gain *gain, bool album,
     snprintf(p, sizeof(p), "%.6f", true_peak ? gain->true_peak : gain->peak);
     if (!tags_set(tags, gain_key, gain->valid ? g : NULL) ||
         !tags_set(tags, peak_key, gain->valid ? p : NULL))
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     madrip_clear_error(err);
     return MADRIP_OK;
 }

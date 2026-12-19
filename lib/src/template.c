@@ -95,8 +95,7 @@ static bool fail(parser *ps, const char *what)
 static bool no_memory(parser *ps)
 {
     if (ps->st == MADRIP_OK)
-        ps->st =
-            madrip_set_error(ps->err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        ps->st = madrip_fail_memory(ps->err);
     return false;
 }
 
@@ -372,7 +371,7 @@ madrip_template *madrip_template_parse(const char *text, madrip_error *err)
     }
     madrip_template *t = calloc(1, sizeof(*t));
     if (!t) {
-        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        madrip_fail_memory(err);
         return NULL;
     }
     parser ps = {text, text, err, MADRIP_OK};
@@ -944,17 +943,17 @@ static madrip_status run(const madrip_template *tmpl, const madrip_tags *tags,
     *text = NULL;
     madrip_tags *empty = NULL;
     if (!tags && !(tags = empty = madrip_tags_new(NULL)))
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     eval e = {tags, path, false};
     value out = {{0}, false};
     eval_list(&e, &tmpl->root, &out);
     madrip_tags_free(empty);
     if (e.failed) {
         madrip_strbuf_free(&out.s);
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     }
     if (!out.s.s && !(out.s.s = calloc(1, 1)))
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     *text = out.s.s;
     madrip_clear_error(err);
     return MADRIP_OK;
@@ -1061,7 +1060,7 @@ madrip_status madrip_template_path(const madrip_template *tmpl,
         madrip_strbuf_add(&b, "_");
     if (b.failed) {
         madrip_strbuf_free(&b);
-        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return madrip_fail_memory(err);
     }
     *path = b.s;
     madrip_clear_error(err);
