@@ -50,6 +50,16 @@
 extern "C" {
 #endif
 
+/* Its format checked as printf's (MinGW's GCC: as C99's, not
+ * Microsoft's). */
+#if defined(__MINGW32__) && !defined(__clang__)
+#define MADRIP_CODEC_PRINTF_ __attribute__((format(gnu_printf, 4, 5)))
+#elif defined(__GNUC__)
+#define MADRIP_CODEC_PRINTF_ __attribute__((format(printf, 4, 5)))
+#else
+#define MADRIP_CODEC_PRINTF_
+#endif
+
 /**
  * Record an error in @p err (which may be NULL) for libmadrip, from an
  * encoder's or decoder's callback: @p status, @p code (MADRIP_CODE_NONE,
@@ -60,7 +70,8 @@ extern "C" {
 MADRIP_API madrip_status madrip_error_set(madrip_error *err,
                                           madrip_status status,
                                           madrip_code code, const char *fmt,
-                                          ...);
+                                          ...) MADRIP_CODEC_PRINTF_;
+#undef MADRIP_CODEC_PRINTF_
 
 /** A file libmadrip has opened for an encoder: a track's, or standard
  * output, which cannot seek or be read. */

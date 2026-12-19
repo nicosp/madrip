@@ -422,11 +422,13 @@ madrip_status madrip_error_set(madrip_error *err, madrip_status status,
 {
     if (!err)
         return status;
-    va_list ap;
-    va_start(ap, fmt);
-    char text[sizeof(err->message)];
-    vsnprintf(text, sizeof(text), fmt ? fmt : "", ap);
-    va_end(ap);
+    char text[sizeof(err->message)] = "";
+    if (fmt) {
+        va_list ap;
+        va_start(ap, fmt);
+        vsnprintf(text, sizeof(text), fmt, ap);
+        va_end(ap);
+    }
     /* Its message is a program's, as it is: no translation of madrip's. */
     return madrip_fail(err, status, code, "%s", text);
 }

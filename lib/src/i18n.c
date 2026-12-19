@@ -51,6 +51,12 @@ static madrip_once bound = MADRIP_ONCE_INIT;
 /* Where the translations are: the install's locale directory, or on
  * Windows the one beside the DLL (or program) libmadrip is in,
  * ..\share\locale, wherever it was put. */
+#if defined(_WIN32) && defined(LIBINTL_VERSION) && LIBINTL_VERSION >= 0x001400
+/* An address in libmadrip, for the module it is in: a function's cannot
+ * be an object pointer in ISO C. */
+static const char in_module;
+#endif
+
 static void bind_domain(void)
 {
 #if defined(_WIN32) && defined(LIBINTL_VERSION) && LIBINTL_VERSION >= 0x001400
@@ -59,7 +65,7 @@ static void bind_domain(void)
     DWORD n = 0;
     if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
                                GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                           (LPCWSTR)(void *)bind_domain, &module))
+                           (LPCWSTR)(const void *)&in_module, &module))
         n = GetModuleFileNameW(module, path, MAX_PATH);
     wchar_t *slash = n && n < MAX_PATH ? wcsrchr(path, L'\\') : NULL;
     if (slash) {
