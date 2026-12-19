@@ -432,11 +432,12 @@ static void test_schema(madrip_ctx *ctx)
 }
 
 static int warnings;
+static madrip_code last_warning; /* its code */
 
-static void count_warning(void *opaque, const char *message)
+static void count_warning(void *opaque, const madrip_error *warning)
 {
     (void)opaque;
-    (void)message;
+    last_warning = warning->code;
     warnings++;
 }
 
@@ -483,13 +484,14 @@ static void test_validate(madrip_ctx *ctx)
     CHECK(madrip_config_check_value(without, "format.wav", "tags", "true",
                                     &err) == MADRIP_ERR_INVALID_ARGUMENT);
     if ((c = parse("[format.wav]\ntags = true\n"))) {
+        last_warning = 0;
         warnings = 0;
         CHECK_OK(madrip_config_validate(c, ctx, count_warning, NULL, &err),
                  err);
         CHECK(warnings == 0);
         CHECK_OK(madrip_config_validate(c, without, count_warning, NULL, &err),
                  err);
-        CHECK(warnings == 1);
+        CHECK(warnings == 1 && last_warning == MADRIP_E_UNKNOWN_FORMAT);
         madrip_config_free(c);
     }
     madrip_ctx_free(without);

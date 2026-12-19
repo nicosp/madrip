@@ -2053,10 +2053,10 @@ static const char *lowered(const char *s, char *out, size_t size)
     return out;
 }
 
-static void config_warning(void *opaque, const char *message)
+static void config_warning(void *opaque, const madrip_error *warning)
 {
     (void)opaque;
-    fprintf(stderr, _("madrip: warning: %s\n"), message);
+    fprintf(stderr, _("madrip: warning: %s\n"), warning->message);
 }
 
 /* A copy of @s, malloc'd; NULL for NULL. */

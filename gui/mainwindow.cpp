@@ -104,10 +104,10 @@ void logHandler(void *opaque, madrip_log_level level, const char *message)
                                                 QString::fromUtf8(message));
 }
 
-void settingsWarning(void *opaque, const char *message)
+void settingsWarning(void *opaque, const madrip_error *warning)
 {
-    static_cast<MainWindow *>(opaque)->post(MADRIP_LOG_WARNING,
-                                            QString::fromUtf8(message));
+    static_cast<MainWindow *>(opaque)->post(
+        MADRIP_LOG_WARNING, QString::fromUtf8(warning->message));
 }
 
 QString duration(int sectors)

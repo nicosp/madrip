@@ -1292,7 +1292,7 @@ static void warn_error(madrip_config_warning_cb warn, void *opaque,
         return;
     madrip_error w;
     app_wrap(&w, e, N_("%s:%d"), name, line);
-    warn(opaque, w.message);
+    warn(opaque, &w);
 }
 
 madrip_status madrip_config_validate(const madrip_config *c, madrip_ctx *ctx,

@@ -213,11 +213,14 @@ MADRIP_APP_API const madrip_config_key *madrip_config_schema_get(size_t index);
 MADRIP_APP_API const madrip_config_key *
 madrip_config_schema_find(const char *section, const char *key);
 
-/** A message about something the configuration holds that is not used:
- * an unknown key, section, format or provider (from a newer madrip,
- * perhaps), or one this build lacks. */
+/** Something the configuration holds that is not used: an unknown key,
+ * section, format or provider (from a newer madrip, perhaps), or one this
+ * build lacks.  @p warning says which, as an error would: its code
+ * (madrip_app_code_name(), MADRIP_APP_E_SETTING_UNKNOWN, say), and its
+ * message, translated, with the file and line.  Valid during the call
+ * only. */
 typedef void (*madrip_config_warning_cb)(void *callback_data,
-                                         const char *message);
+                                         const madrip_error *warning);
 
 /**
  * Check one value as madrip_config_validate() does, before setting it

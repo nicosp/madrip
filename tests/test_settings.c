@@ -62,11 +62,12 @@ static bool is(const char *got, const char *want)
 }
 
 static int warnings;
+static madrip_code last_warning; /* its code */
 
-static void count_warning(void *opaque, const char *message)
+static void count_warning(void *opaque, const madrip_error *warning)
 {
     (void)opaque;
-    (void)message;
+    last_warning = warning->code;
     warnings++;
 }
 
@@ -160,6 +161,7 @@ int main(void)
     warnings = 0;
     CHECK_NEW(s, make(ctx, FILE_NAME, NULL, NULL, &err), err);
     CHECK(warnings == 1); /* [elsewhere] */
+    CHECK(last_warning == (madrip_code)MADRIP_APP_E_SECTION_UNKNOWN);
     madrip_config_place place = MADRIP_CONFIG_PLACE_USER;
     CHECK(is(madrip_settings_path(s, &place), FILE_NAME) &&
           place == MADRIP_CONFIG_PLACE_GIVEN);
