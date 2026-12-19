@@ -1147,6 +1147,7 @@ static int cmd_repair(struct options *o)
         break;
     case MADRIP_REPAIR_UNKNOWN:
     case MADRIP_REPAIR_NO_PARITY:
+    case MADRIP_REPAIR_NOT_REPAIRABLE:
         fprintf(stderr, "Cannot repair: %s\n", r->why);
         code = EXIT_CANNOT;
         break;

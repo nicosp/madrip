@@ -417,6 +417,16 @@ def check_repair(madrip, cue, disc, work, base, nocaa):
     err = run('repair', worse_wav, '-o', out, *server, expect=3)
     assert 'too much is damaged' in err, err
     assert not os.path.exists(out) or not os.listdir(out)
+    # A track written de-emphasised (track 2, pre-emphasised, with
+    # the default --deemphasis auto): not the disc's audio, so the rip
+    # cannot be repaired as it is, and the CTDB is not asked.
+    deemph = os.path.join(work, 'deemph-wav')
+    run('rip', '-q', '-d', bad, '-f', 'wav', '-m', 'none', *nocaa,
+        '--verify', 'none', '-n', '%tracknumber%', '-o', deemph)
+    deemph = glob.glob(os.path.join(deemph, '*.cue'))[0]
+    err = run('repair', deemph, '-o', out, '--ctdb-server',
+              f'{base}/no-such-server', expect=4)
+    assert 'Cannot repair: track 2 was written de-emphasised' in err, err
     # It needs -o.
     err = run('repair', bad_wav, *server, expect=2)
     assert '-o DIR' in err, err

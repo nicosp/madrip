@@ -83,7 +83,12 @@ typedef enum madrip_repair_outcome {
     MADRIP_REPAIR_NO_PARITY,
     /** No entry's parity data could repair it: too much is damaged, or
      * it is no entry's rip.  @c why says which. */
-    MADRIP_REPAIR_FAILED
+    MADRIP_REPAIR_FAILED,
+    /** The rip cannot be repaired as it is, whatever the CTDB has, which
+     * is not asked: a track not in the cue sheet or not where the disc
+     * has it, a track written de-emphasised, files that end before the
+     * disc's audio does.  @c why says which. */
+    MADRIP_REPAIR_NOT_REPAIRABLE
 } madrip_repair_outcome;
 
 /** An audio track of the rip, as repaired: madrip_repair_track_at().

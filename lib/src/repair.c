@@ -813,7 +813,7 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
         st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
         goto done;
     }
-    r->outcome = MADRIP_REPAIR_FAILED;
+    r->outcome = MADRIP_REPAIR_NOT_REPAIRABLE;
     if (!find_disc(&rf, d, r->why, sizeof(r->why)))
         goto report;
     for (int i = 0; i < d->count; i++)
@@ -825,6 +825,7 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
                  "the disc's audio is too short to repair");
         goto report;
     }
+    r->outcome = MADRIP_REPAIR_FAILED;
 
     /* The CTDB first: no reading if it does not know the disc.  Its fuzzy
      * lookup: other TOCs' entries of the same audio can repair it too. */
