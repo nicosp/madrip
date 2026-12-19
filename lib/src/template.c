@@ -184,8 +184,105 @@ static bool parse_field(parser *ps, list *out)
     return true;
 }
 
+/* The functions call() knows, with the arguments each takes: a template
+ * naming another, or giving one too few or too many, is refused when it
+ * is parsed rather than giving "[UNKNOWN FUNCTION]" in a file name.
+ * MAX_ARGS is what call() can hold. */
+#define MAX_ARGS 16
+enum { ODD = 1 }; /* $replace(s,a,b,...): pairs after the text */
+static const struct function_arity {
+    const char *name;
+    unsigned char min, max, flags;
+} functions[] = {
+    {"if", 2, 3, 0},
+    {"if2", 2, 2, 0},
+    {"if3", 2, MAX_ARGS, 0},
+    {"ifequal", 4, 4, 0},
+    {"ifgreater", 4, 4, 0},
+    {"iflonger", 4, 4, 0},
+    {"select", 2, MAX_ARGS, 0},
+    {"and", 0, MAX_ARGS, 0},
+    {"or", 0, MAX_ARGS, 0},
+    {"xor", 0, MAX_ARGS, 0},
+    {"not", 1, 1, 0},
+    {"greater", 2, 2, 0},
+    {"longer", 2, 2, 0},
+    {"strcmp", 2, 2, 0},
+    {"stricmp", 2, 2, 0},
+    {"add", 1, MAX_ARGS, 0},
+    {"sub", 1, MAX_ARGS, 0},
+    {"mul", 1, MAX_ARGS, 0},
+    {"div", 1, MAX_ARGS, 0},
+    {"min", 1, MAX_ARGS, 0},
+    {"max", 1, MAX_ARGS, 0},
+    {"mod", 2, 2, 0},
+    {"num", 2, 2, 0},
+    {"left", 2, 2, 0},
+    {"cut", 2, 2, 0},
+    {"right", 2, 2, 0},
+    {"substr", 3, 3, 0},
+    {"len", 1, 1, 0},
+    {"pad", 2, 3, 0},
+    {"pad_right", 2, 3, 0},
+    {"padcut", 2, 2, 0},
+    {"repeat", 2, 2, 0},
+    {"insert", 3, 3, 0},
+    {"replace", 3, MAX_ARGS, ODD},
+    {"trim", 1, 1, 0},
+    {"lower", 1, 1, 0},
+    {"upper", 1, 1, 0},
+    {"caps", 1, 1, 0},
+    {"caps2", 1, 1, 0},
+    {"strchr", 2, 2, 0},
+    {"strrchr", 2, 2, 0},
+    {"strstr", 2, 2, 0},
+    {"meta", 1, 2, 0},
+    {"meta_sep", 2, 3, 0},
+    {"meta_num", 1, 1, 0},
+    {"meta_test", 1, MAX_ARGS, 0},
+};
+
+/* @n has just been parsed, from the '$' at @at. */
+static bool check_function(parser *ps, const node *n, const char *at)
+{
+    const struct function_arity *f = NULL;
+    for (size_t i = 0; i < sizeof(functions) / sizeof(*functions); i++)
+        if (strcmp(functions[i].name, n->text) == 0)
+            f = &functions[i];
+    const char *end = ps->p;
+    ps->p = at;
+    char what[160];
+    if (!f) {
+        snprintf(what, sizeof(what), "no function is called $%s", n->text);
+        return fail(ps, what);
+    }
+    size_t k = n->nargs;
+    if (k < f->min || k > f->max || ((f->flags & ODD) && k % 2 == 0)) {
+        if (k > MAX_ARGS)
+            snprintf(what, sizeof(what),
+                     "$%s takes at most %u arguments, not %lu", n->text,
+                     MAX_ARGS, (unsigned long)k);
+        else if (f->min == f->max)
+            snprintf(what, sizeof(what), "$%s takes %u argument%s, not %lu",
+                     n->text, f->min, f->min == 1 ? "" : "s", (unsigned long)k);
+        else if (f->max == MAX_ARGS)
+            snprintf(what, sizeof(what),
+                     "$%s takes %s%u argument%s or more, not %lu", n->text,
+                     f->flags & ODD ? "an odd number, " : "", f->min,
+                     f->min == 1 ? "" : "s", (unsigned long)k);
+        else
+            snprintf(what, sizeof(what),
+                     "$%s takes %u to %u arguments, not %lu", n->text, f->min,
+                     f->max, (unsigned long)k);
+        return fail(ps, what);
+    }
+    ps->p = end;
+    return true;
+}
+
 static bool parse_function(parser *ps, list *out)
 {
+    const char *at = ps->p;
     const char *start = ++ps->p;
     while (isalnum((unsigned char)*ps->p) || *ps->p == '_')
         ps->p++;
@@ -203,7 +300,7 @@ static bool parse_function(parser *ps, list *out)
     ps->p++; /* ( */
     if (*ps->p == ')') {
         ps->p++;
-        return true;
+        return check_function(ps, n, at);
     }
     for (;;) {
         list *args = realloc(n->args, (n->nargs + 1) * sizeof(*args));
@@ -220,7 +317,7 @@ static bool parse_function(parser *ps, list *out)
         }
         if (*ps->p == ')') {
             ps->p++;
-            return true;
+            return check_function(ps, n, at);
         }
         return fail(ps, "a function that is not closed with ')'");
     }
@@ -517,9 +614,9 @@ static bool call(eval *e, const node *n, value *out)
 {
     const char *f = n->text;
     size_t k = n->nargs;
-    value v[16];
-    bool done[16];
-    if (k > 16)
+    value v[MAX_ARGS];
+    bool done[MAX_ARGS];
+    if (k > MAX_ARGS)
         return false;
     memset(v, 0, sizeof(v));
     memset(done, 0, sizeof(done));
@@ -822,7 +919,9 @@ static void eval_list(eval *e, const list *l, value *out)
         case N_FUNC: {
             value r = {{0}, false};
             if (!call(e, n, &r)) {
-                /* foobar2000 shows an unknown function this way. */
+                /* foobar2000 shows an unknown function this way;
+                 * madrip_template_parse() refuses one, so this is only
+                 * a guard. */
                 madrip_strbuf_addf(&out->s, "[UNKNOWN FUNCTION]");
             } else {
                 madrip_strbuf_add(&out->s, vstr(&r));

@@ -167,9 +167,6 @@ int main(void)
     TEXT("$if($meta_test(genre,title),both)", "both");
     TEXT("$if($meta_test(genre,label),both,no)", "no");
 
-    /* Unknown functions, as foobar2000 shows them. */
-    TEXT("$frobnicate(x)", "[UNKNOWN FUNCTION]");
-
     /* Paths: the template's '/' separates; a value's does not. */
     /* Without a format (a rip sets it) or a media: "[CD]". */
     PATH(MADRIP_TEMPLATE_DEFAULT, "Five - Invincible (1999) [CD]/07 - Mr Z");
@@ -259,6 +256,21 @@ int main(void)
     bad("$", "function");
     bad("$ if(x)", "function");
     bad("'open", "quote");
+    /* A function that is not one, or with the wrong number of arguments,
+     * where foobar2000 would put "[UNKNOWN FUNCTION]" in the name. */
+    bad("ab$frobnicate(x)", "character 3: no function is called $frobnicate");
+    bad("$nosuchfn()", "no function is called $nosuchfn");
+    bad("$if(%title%)", "$if takes 2 to 3 arguments, not 1");
+    bad("$left(%title%)", "$left takes 2 arguments, not 1");
+    bad("$not()", "$not takes 1 argument, not 0");
+    bad("$if3(a)", "$if3 takes 2 arguments or more, not 1");
+    bad("$replace(a,b,c,d)", "an odd number, 3 arguments or more, not 4");
+    bad("[$upper(a,b)]", "character 2");
+    bad("$if($len(),a)", "character 5: $len takes 1 argument");
+    bad("$and(a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q)",
+        "$and takes at most 16 arguments, not 17");
+    /* Names have no case; functions with no arguments are fine. */
+    TEXT("$UPPER(a)$and()", "A");
 
     /* Directories. */
     char base[] = "template-dirs";

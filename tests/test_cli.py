@@ -1374,6 +1374,13 @@ COMMENT = from the config
     config('set', 'format.wav.x', '1', expect=2)  # wav takes no options
     config('set', 'output.format', 'ogg', expect=2)
     config('set', 'nodot', '1', expect=2)
+    # A template with a function that is not one, or given the wrong
+    # number of arguments, is refused, not put in file names as
+    # "[UNKNOWN FUNCTION]".
+    p = config('set', 'output.naming', '$nosuchfn(%title%)', expect=2)
+    assert b'no function is called $nosuchfn' in p.stderr, p.stderr
+    p = config('set', 'output.naming', '$left(%title%)', expect=2)
+    assert b'$left takes 2 arguments, not 1' in p.stderr, p.stderr
     assert read_file(edited).decode() == (
         '# Mine.\n[output]\n# the formats\nformat = flac,wav\n\n'
         '[drive]\noffset = -48\n\n[tags]\nGENRE = Pop\nGENRE = Dance\n'), \

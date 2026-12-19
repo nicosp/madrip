@@ -89,7 +89,11 @@ extern "C" {
 typedef struct madrip_template madrip_template;
 
 /**
- * Parse @p text; a syntax error says where.
+ * Parse @p text; a syntax error says where.  So does a function that is
+ * not one of MADRIP_TEMPLATE_FUNCTIONS, or that is given too few or too
+ * many arguments (at most 16), where foobar2000 would put
+ * "[UNKNOWN FUNCTION]" in the text.  Errors: MADRIP_ERR_INVALID_ARGUMENT,
+ * MADRIP_ERR_NO_MEMORY.
  * @return the template, which madrip_template_free() frees, or NULL: why
  *   in @p err.
  */

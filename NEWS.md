@@ -38,7 +38,9 @@ Windows and macOS.
   PCM, several at once; ReplayGain 2.0; tags as MusicBrainz Picard writes them, from
   MusicBrainz, CD-Text, or the Discogs and freedb releases the CTDB has
   for the TOC; cover art from the Cover Art Archive; file
-  names from templates.
+  names from templates, foobar2000's title formatting, a function that
+  is not one or given the wrong number of arguments refused where it is
+  set.
 - **Offline:** `--offline` asks nothing of the network (CD-Text and a
   drive's own offset only); `--timeout` sets how long a server is waited
   for; every request can be cancelled, connecting too
