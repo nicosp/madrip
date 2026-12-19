@@ -65,26 +65,23 @@
 #endif
 #define N_(text) text
 
-/* The process's language for messages, and its translations' place: the
- * install's locale directory, or on Windows ..\share\locale beside the
- * program, wherever it was put.  Numbers and letters' case in what
- * libmadrip writes do not follow the locale (madrip_fixed()). */
+/* The process's language for messages, and its translations' place:
+ * libmadrip's (madrip_translations_dir()), beside it in a package.
+ * Numbers and letters' case in what libmadrip writes do not follow the
+ * locale (madrip_fixed()). */
 static void use_locale(void)
 {
     setlocale(LC_ALL, "");
 #ifdef MADRIP_CLI_NLS
+    const char *dir = madrip_translations_dir();
 #if defined(_WIN32) && defined(LIBINTL_VERSION) && LIBINTL_VERSION >= 0x001400
-    wchar_t path[MAX_PATH + 32];
-    DWORD n = GetModuleFileNameW(NULL, path, MAX_PATH);
-    wchar_t *slash = n && n < MAX_PATH ? wcsrchr(path, L'\\') : NULL;
-    if (slash) {
-        wcscpy(slash, L"\\..\\share\\locale");
-        wbindtextdomain("madrip", path);
-    } else {
-        bindtextdomain("madrip", MADRIP_LOCALEDIR);
-    }
+    wchar_t wide[MAX_PATH + 32];
+    if (MultiByteToWideChar(CP_UTF8, 0, dir, -1, wide, MAX_PATH + 32) > 0)
+        wbindtextdomain("madrip", wide);
+    else
+        bindtextdomain("madrip", dir);
 #else
-    bindtextdomain("madrip", MADRIP_LOCALEDIR);
+    bindtextdomain("madrip", dir);
 #endif
     bind_textdomain_codeset("madrip", "UTF-8");
 #endif

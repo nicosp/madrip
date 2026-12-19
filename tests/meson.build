@@ -54,6 +54,12 @@ test_lib = executable('test_lib', 'test_lib.c', dependencies: madrip_dep,
   override_options: strict_options)
 test('lib', test_lib, args: [image[0], image[1], image[18], image[10], image[8]])
 
+# Where the translations are found: beside libmadrip on Windows and macOS,
+# the install's locale directory elsewhere.
+test_translations = executable('test_translations', 'test_translations.c',
+  dependencies: madrip_dep, override_options: strict_options)
+test('translations', test_translations, args: [localedir])
+
 # docs/library.md's first program, as the page has it: built with the
 # public headers alone, and run on the test image, offline.
 example_c = custom_target('example-c',

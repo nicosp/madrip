@@ -9,8 +9,7 @@ endif
 # "madrip" domain, as the libraries' are theirs.
 cli_args = []
 if nls
-  cli_args += ['-DMADRIP_CLI_NLS',
-               '-DMADRIP_LOCALEDIR="' + localedir + '"']
+  cli_args += ['-DMADRIP_CLI_NLS']
   cli_deps += nls_dep
 endif
 madrip_exe = executable('madrip', 'main.c', 'watchqueue.c', madrip_win_resources,

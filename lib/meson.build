@@ -82,10 +82,13 @@ if not get_option('translations').disabled()
   nls = intl_dep.found() and have_msgfmt
 endif
 localedir = get_option('prefix') / get_option('localedir')
+# The catalogues' place, where madrip_translations_dir() finds none beside
+# libmadrip.
+lib_args += '-DMADRIP_LOCALEDIR="' + localedir + '"'
 if nls
   nls_dep = intl_dep
   deps += intl_dep
-  lib_args += ['-DMADRIP_NLS', '-DMADRIP_LOCALEDIR="' + localedir + '"']
+  lib_args += '-DMADRIP_NLS'
 endif
 if get_option('test-hooks')
   lib_args += '-DMADRIP_TEST_HOOKS'

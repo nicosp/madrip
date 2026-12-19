@@ -24,8 +24,7 @@ endif
 # (po/libmadrip-app): gettext's "libmadrip-app" domain.
 app_deps = [madrip_dep]
 if nls
-  app_args += ['-DMADRIP_APP_NLS',
-               '-DMADRIP_APP_LOCALEDIR="' + localedir + '"']
+  app_args += ['-DMADRIP_APP_NLS']
   app_deps += nls_dep
 endif
 # The POSIX threads its once-only set-up needs, where it is not Windows.

@@ -111,6 +111,19 @@ typedef struct madrip_error {
  * madrip_error.message is. */
 MADRIP_API const char *madrip_status_string(madrip_status status);
 
+/**
+ * The directory libmadrip's translations are in, as gettext takes it
+ * (LANG/LC_MESSAGES/libmadrip.mo), in UTF-8: beside libmadrip where it
+ * was put on Windows (@c share/locale in its folder, or
+ * @c ../share/locale, with Windows' backslashes) and on macOS (an app's
+ * @c Contents/Resources/locale, or the same two),
+ * else the install's locale directory.  libmadrip-app's and madrip's own
+ * catalogues are there too, and a program's may be: it binds its domain
+ * there (bindtextdomain(), or on Windows wbindtextdomain()).  The same
+ * for the process's life; there whether this build translates or not.
+ */
+MADRIP_API const char *madrip_translations_dir(void);
+
 /** The libmadrip version, as MADRIP_VERSION_STRING was when it was built. */
 MADRIP_API const char *madrip_version(void);
 

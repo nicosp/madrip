@@ -20,9 +20,13 @@
 
 #ifdef MADRIP_NLS
 #include <libintl.h>
+#endif
 #ifdef _WIN32
 #include <windows.h>
-#endif
+#elif defined(__APPLE__)
+#include <dlfcn.h>
+#include <limits.h> /* PATH_MAX */
+#include <sys/stat.h>
 #endif
 
 #include "codes_names.h"
@@ -45,21 +49,26 @@ const char *madrip_code_name(madrip_code code)
                : NULL;
 }
 
-#ifdef MADRIP_NLS
-static madrip_once bound = MADRIP_ONCE_INIT;
-
-/* Where the translations are: the install's locale directory, or on
- * Windows the one beside the DLL (or program) libmadrip is in,
- * ..\share\locale, wherever it was put. */
-#if defined(_WIN32) && defined(LIBINTL_VERSION) && LIBINTL_VERSION >= 0x001400
+/* Where the catalogues are: beside libmadrip, wherever it was put, on
+ * Windows (share\locale in a package's folder, or ..\share\locale from an
+ * install's bin) and on macOS (an app's Contents/Resources/locale, or the
+ * same two); else the install's locale directory. */
+#ifndef MADRIP_LOCALEDIR /* a test's own build of this file */
+#define MADRIP_LOCALEDIR ""
+#endif
+#if defined(_WIN32) || defined(__APPLE__)
 /* An address in libmadrip, for the module it is in: a function's cannot
  * be an object pointer in ISO C. */
 static const char in_module;
 #endif
+static char translations[4096];
+static madrip_once translations_once = MADRIP_ONCE_INIT;
 
-static void bind_domain(void)
+static void find_translations(void)
 {
-#if defined(_WIN32) && defined(LIBINTL_VERSION) && LIBINTL_VERSION >= 0x001400
+#ifdef _WIN32
+    static const wchar_t *const beside[] = {L"\\share\\locale",
+                                            L"\\..\\share\\locale"};
     HMODULE module = NULL;
     wchar_t path[MAX_PATH + 32];
     DWORD n = 0;
@@ -68,14 +77,53 @@ static void bind_domain(void)
                            (LPCWSTR)(const void *)&in_module, &module))
         n = GetModuleFileNameW(module, path, MAX_PATH);
     wchar_t *slash = n && n < MAX_PATH ? wcsrchr(path, L'\\') : NULL;
-    if (slash) {
-        wcscpy(slash, L"\\..\\share\\locale");
-        wbindtextdomain(MADRIP_GETTEXT_DOMAIN, path);
-    } else {
-        bindtextdomain(MADRIP_GETTEXT_DOMAIN, MADRIP_LOCALEDIR);
+    for (size_t i = 0; slash && i < sizeof(beside) / sizeof(*beside); i++) {
+        wcscpy(slash, beside[i]);
+        DWORD a = GetFileAttributesW(path);
+        if (a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY) &&
+            WideCharToMultiByte(CP_UTF8, 0, path, -1, translations,
+                                (int)sizeof(translations), NULL, NULL) > 0)
+            return;
     }
+#elif defined(__APPLE__)
+    static const char *const beside[] = {"/../Resources/locale",
+                                         "/share/locale", "/../share/locale"};
+    Dl_info info;
+    char real[PATH_MAX];
+    const char *slash;
+    if (dladdr(&in_module, &info) && info.dli_fname &&
+        realpath(info.dli_fname, real) && (slash = strrchr(real, '/')))
+        for (size_t i = 0; i < sizeof(beside) / sizeof(*beside); i++) {
+            struct stat st;
+            snprintf(translations, sizeof(translations), "%.*s%s",
+                     (int)(slash - real), real, beside[i]);
+            if (stat(translations, &st) == 0 && S_ISDIR(st.st_mode))
+                return;
+        }
+#endif
+    snprintf(translations, sizeof(translations), "%s", MADRIP_LOCALEDIR);
+}
+
+const char *madrip_translations_dir(void)
+{
+    madrip_call_once(&translations_once, find_translations);
+    return translations;
+}
+
+#ifdef MADRIP_NLS
+static madrip_once bound = MADRIP_ONCE_INIT;
+
+static void bind_domain(void)
+{
+    const char *dir = madrip_translations_dir();
+#if defined(_WIN32) && defined(LIBINTL_VERSION) && LIBINTL_VERSION >= 0x001400
+    wchar_t wide[MAX_PATH + 32];
+    if (MultiByteToWideChar(CP_UTF8, 0, dir, -1, wide, MAX_PATH + 32) > 0)
+        wbindtextdomain(MADRIP_GETTEXT_DOMAIN, wide);
+    else
+        bindtextdomain(MADRIP_GETTEXT_DOMAIN, dir);
 #else
-    bindtextdomain(MADRIP_GETTEXT_DOMAIN, MADRIP_LOCALEDIR);
+    bindtextdomain(MADRIP_GETTEXT_DOMAIN, dir);
 #endif
     bind_textdomain_codeset(MADRIP_GETTEXT_DOMAIN, "UTF-8");
 }

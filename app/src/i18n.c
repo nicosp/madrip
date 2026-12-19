@@ -52,34 +52,19 @@ static INIT_ONCE bound = INIT_ONCE_STATIC_INIT;
 static pthread_once_t bound = PTHREAD_ONCE_INIT;
 #endif
 
-#if defined(_WIN32) && defined(LIBINTL_VERSION) && LIBINTL_VERSION >= 0x001400
-/* An address in libmadrip-app, for the module it is in: a function's
- * cannot be an object pointer in ISO C. */
-static const char in_module;
-#endif
-
-/* Where the translations are: the install's locale directory, or on
- * Windows the one beside the DLL (or program) libmadrip-app is in,
- * ..\share\locale, wherever it was put. */
+/* Where libmadrip's translations are (madrip_translations_dir()): the
+ * catalogues are installed together. */
 static void bind_domain(void)
 {
+    const char *dir = madrip_translations_dir();
 #if defined(_WIN32) && defined(LIBINTL_VERSION) && LIBINTL_VERSION >= 0x001400
-    HMODULE module = NULL;
-    wchar_t path[MAX_PATH + 32];
-    DWORD n = 0;
-    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
-                               GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                           (LPCWSTR)(const void *)&in_module, &module))
-        n = GetModuleFileNameW(module, path, MAX_PATH);
-    wchar_t *slash = n && n < MAX_PATH ? wcsrchr(path, L'\\') : NULL;
-    if (slash) {
-        wcscpy(slash, L"\\..\\share\\locale");
-        wbindtextdomain(APP_GETTEXT_DOMAIN, path);
-    } else {
-        bindtextdomain(APP_GETTEXT_DOMAIN, MADRIP_APP_LOCALEDIR);
-    }
+    wchar_t wide[MAX_PATH + 32];
+    if (MultiByteToWideChar(CP_UTF8, 0, dir, -1, wide, MAX_PATH + 32) > 0)
+        wbindtextdomain(APP_GETTEXT_DOMAIN, wide);
+    else
+        bindtextdomain(APP_GETTEXT_DOMAIN, dir);
 #else
-    bindtextdomain(APP_GETTEXT_DOMAIN, MADRIP_APP_LOCALEDIR);
+    bindtextdomain(APP_GETTEXT_DOMAIN, dir);
 #endif
     bind_textdomain_codeset(APP_GETTEXT_DOMAIN, "UTF-8");
 }
