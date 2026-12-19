@@ -59,7 +59,7 @@ const char *madrip_code_name(madrip_code code)
 #if defined(_WIN32) || defined(__APPLE__)
 /* An address in libmadrip, for the module it is in: a function's cannot
  * be an object pointer in ISO C. */
-static const char in_module;
+static const char in_module = 0;
 #endif
 static char translations[4096];
 static madrip_once translations_once = MADRIP_ONCE_INIT;
