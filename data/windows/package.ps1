@@ -75,8 +75,22 @@ Copy-Item (Join-Path $env:VCToolsRedistDir 'x64\Microsoft.VC*.CRT\*.dll') $d
 foreach ($f in 'COPYING', 'AUTHORS', 'README.md', 'NEWS.md') {
     Copy-Item (Join-Path $top $f) $d
 }
+# The catalogues of the libraries' and the command line's messages (made by
+# the build where gettext's msgfmt is), where libmadrip looks beside the
+# programs: share\locale (madrip_translations_dir()).
+Get-ChildItem (Join-Path $Build 'po') -Recurse -Filter *.mo -ErrorAction SilentlyContinue |
+    Where-Object { $_.Directory.Name -eq 'LC_MESSAGES' } |
+    ForEach-Object {
+        $lang = $_.Directory.Parent.Name
+        $to = Join-Path $d "share\locale\$lang\LC_MESSAGES"
+        New-Item -ItemType Directory -Force $to | Out-Null
+        Copy-Item $_.FullName $to
+    }
+
 # The licences of what the package carries: madrip's, each subproject's
-# the build used (not its Meson files'), Qt's.
+# the build used (not its Meson files'), Qt's, and those of vcpkg's
+# libintl and libiconv where the build had them (VCPKG_INSTALLED_DIR,
+# vcpkg's triplet directory).
 $licences = Join-Path $d 'licences'
 New-Item -ItemType Directory $licences | Out-Null
 Copy-Item (Join-Path $top 'COPYING') $licences
@@ -90,6 +104,15 @@ foreach ($sub in Get-ChildItem (Join-Path $top 'subprojects') -Directory) {
     $to = Join-Path $licences $sub.Name
     New-Item -ItemType Directory $to | Out-Null
     $files | Copy-Item -Destination $to
+}
+if ($env:VCPKG_INSTALLED_DIR) {
+    foreach ($port in 'gettext-libintl', 'libiconv') {
+        $c = Join-Path $env:VCPKG_INSTALLED_DIR "share\$port\copyright"
+        if (-not (Test-Path $c)) { continue }
+        $to = Join-Path $licences $port
+        New-Item -ItemType Directory -Force $to | Out-Null
+        Copy-Item $c (Join-Path $to 'COPYING')
+    }
 }
 
 # Every DLL the programs, Qt's DLLs and plugins need: here, or Windows'

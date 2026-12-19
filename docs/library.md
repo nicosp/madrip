@@ -221,8 +221,9 @@ person, its `message`.
   finds its translations by itself, in the install's locale directory, or
   on Windows in `..\share\locale` beside its DLL (or the program it is
   linked into). A build without
-  gettext (`-Dtranslations=disabled`, or MSVC, which has no libintl)
-  says everything in English.
+  libintl (`-Dtranslations=disabled`, or one that finds none) says
+  everything in English. `madrip_translations_dir()` says where the
+  catalogues are, for a program's own domain to be bound there too.
 - **What is written to files is English**, whatever the language: the
   rip log, which people compare and paste into forums, says each error
   in English with its code, `x.flac: cannot open [file-open]`; the cue

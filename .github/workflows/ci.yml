@@ -125,13 +125,33 @@ jobs:
           modules: qtmultimedia
           cache: true
       - uses: ilammy/msvc-dev-cmd@v1
+      # gettext for MSVC: vcpkg's libintl and libiconv, built with it and
+      # linked statically (x64-windows-static-md: with the DLL runtime, as
+      # madrip is), its builds cached; and msgfmt, for the catalogues, from
+      # the runner's MSYS2, named in a native file (MSYS2's bin on the PATH
+      # would give Meson its link.exe for MSVC's).
+      - name: Cache vcpkg's builds
+        uses: actions/cache@v6
+        with:
+          path: vcpkg-cache
+          key: vcpkg-gettext-libintl-x64-windows-static-md-1
+      - name: Install libintl and msgfmt
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          New-Item -ItemType Directory -Force vcpkg-cache | Out-Null
+          $env:VCPKG_DEFAULT_BINARY_CACHE = "$PWD\vcpkg-cache"
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install gettext-libintl:x64-windows-static-md
+          C:\msys64\usr\bin\bash.exe -lc 'pacman -S --noconfirm --needed gettext'
+          "VCPKG_INSTALLED_DIR=$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows-static-md" >> $env:GITHUB_ENV
+          "[binaries]`nmsgfmt = 'C:/msys64/usr/bin/msgfmt.exe'" | Out-File -Encoding ascii msvc-gettext.ini
       - name: Build and test
         # Stop at the first command that fails (PowerShell 7.3 and later);
         # not bash, whose /usr/bin/link.exe Meson would take for MSVC's.
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          meson setup build -Dtest-hooks=true --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled -Dplayback=enabled
+          meson setup build -Dtest-hooks=true --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled -Dplayback=enabled --native-file msvc-gettext.ini -Dtranslations=enabled "-Dc_args=/I$env:VCPKG_INSTALLED_DIR\include" "-Dc_link_args=/LIBPATH:$env:VCPKG_INSTALLED_DIR\lib" "-Dcpp_link_args=/LIBPATH:$env:VCPKG_INSTALLED_DIR\lib"
           meson compile -C build
           meson test -C build --print-errorlogs
       # What the tests said, kept when one fails.

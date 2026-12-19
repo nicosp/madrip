@@ -104,10 +104,22 @@ madrip is translated in four places, each with its own catalogues:
 
 gettext's need its libintl (glibc's own on Linux) and its tools
 (`gettext` on Debian, Homebrew and MSYS2); the window's need Qt 6's
-Linguist tools. A build without them is in English;
-`-Dtranslations=enabled` insists on both, and `disabled` leaves them
-out. MSVC builds have no libintl, so their libraries and command line
-are English.
+Linguist tools. A build without libintl is in English, and one with
+msgfmt still makes the catalogues; `-Dtranslations=enabled` insists on
+both, and `disabled` leaves them out. Homebrew's libintl is not where
+the compiler looks: give the build its prefix,
+`-Dc_args=-I$(brew --prefix gettext)/include` and
+`-Dc_link_args=-L$(brew --prefix gettext)/lib` (`cpp_` too, for the
+window). For MSVC, vcpkg's `gettext-libintl:x64-windows-static-md`,
+linked statically, with its `include` in `c_args` and its `lib` in
+`/LIBPATH:` link arguments (libiconv's libraries are found there too),
+and msgfmt from anywhere, MSYS2's say, named in a native file
+(`[binaries] msgfmt = '...'`), as CI does.
+
+A package carries the catalogues beside its programs, where
+`madrip_translations_dir()` finds them: `share\locale` in the Windows
+zip (`data/windows/package.ps1`), `Contents/Resources/locale` in the
+macOS app (`data/macos/make-app.sh`).
 
 A language for one of gettext's, DOMAIN being `libmadrip`,
 `libmadrip-app` or `madrip`:

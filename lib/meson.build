@@ -73,10 +73,21 @@ nls = false
 # msgfmt is, even without libintl to read them here, for a package to
 # carry.
 have_msgfmt = false
+intl_extra = []
 # What i18n.c's objects need, for a test linked with them.
 nls_dep = dependency('', required: false)
 if not get_option('translations').disabled()
   intl_dep = dependency('intl', required: get_option('translations'))
+  # A static libintl for MSVC (vcpkg's gettext-libintl) needs libiconv's
+  # libraries, which nothing names.
+  if intl_dep.found() and cc.get_argument_syntax() == 'msvc'
+    foreach name : ['iconv', 'charset']
+      extra = cc.find_library(name, required: false)
+      if extra.found()
+        intl_extra += extra
+      endif
+    endforeach
+  endif
   msgfmt = find_program('msgfmt', required: get_option('translations'))
   have_msgfmt = msgfmt.found()
   nls = intl_dep.found() and have_msgfmt
@@ -86,8 +97,8 @@ localedir = get_option('prefix') / get_option('localedir')
 # libmadrip.
 lib_args += '-DMADRIP_LOCALEDIR="' + localedir + '"'
 if nls
-  nls_dep = intl_dep
-  deps += intl_dep
+  nls_dep = declare_dependency(dependencies: [intl_dep] + intl_extra)
+  deps += nls_dep
   lib_args += '-DMADRIP_NLS'
 endif
 if get_option('test-hooks')
