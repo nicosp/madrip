@@ -5,7 +5,7 @@ option('gui', type: 'feature', value: 'auto',
 option('playback', type: 'feature', value: 'auto',
        description: 'The window plays tracks before ripping, with Qt 6 Multimedia')
 option('translations', type: 'feature', value: 'auto',
-       description: 'The window in other languages, with Qt 6 lrelease')
+       description: 'madrip in other languages: the library and command line with gettext, the window with Qt 6 lrelease')
 option('flac', type: 'feature', value: 'auto',
        description: 'FLAC output, with libFLAC')
 option('opus', type: 'feature', value: 'auto',

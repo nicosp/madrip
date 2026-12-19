@@ -167,8 +167,48 @@ void madrip_log(const madrip_ctx *ctx, madrip_log_level level, const char *fmt,
 madrip_status madrip_http_new(madrip_http **http, madrip_error *err);
 void madrip_http_free(madrip_http *http);
 
-/* Record @status and a message in @err (which may be NULL); returns @status
- * so that callers can write "return madrip_set_error(err, ...);". */
+/* Messages in the process's language (i18n.c).  N_() marks a message for
+ * xgettext, NN_() a message and its plural; madrip_tr() and
+ * madrip_tr_n() give them in the process's language, where libmadrip has
+ * a translation, else as they are. */
+#define N_(text) text
+#define NN_(singular, plural) singular, plural
+#define MADRIP_GETTEXT_DOMAIN "libmadrip"
+const char *madrip_tr(const char *msgid);
+const char *madrip_tr_n(const char *singular, const char *plural,
+                        unsigned long n);
+
+/* Record in @err (which may be NULL) @status, @code and its message,
+ * @fmt (marked N_(), in English) translated, with the arguments; returns
+ * @status, so that callers can write "return madrip_fail(err, ...);".
+ * Each code has one message, wherever it is used (make_codes.py checks
+ * it). */
+madrip_status madrip_fail(madrip_error *err, madrip_status status,
+                          madrip_code code, const char *fmt, ...)
+    MADRIP_PRINTF(4, 5);
+/* madrip_fail() with a message that has a plural (NN_()), for @n. */
+madrip_status madrip_fail_n(madrip_error *err, madrip_status status,
+                            madrip_code code, unsigned long n,
+                            const char *singular, const char *plural, ...)
+    MADRIP_PRINTF(5, 7);
+/* @from's error (its status and code) in @err, after what it happened to,
+ * @fmt with the arguments: "track 3: <@from's message>".  @from may be
+ * @err. */
+madrip_status madrip_wrap(madrip_error *err, const madrip_error *from,
+                          const char *fmt, ...) MADRIP_PRINTF(3, 4);
+/* Report that @path could not be opened, made or written: @fmt ("%s:
+ * cannot create", marked N_()) with @path, then errno's reason, its
+ * status madrip_errno_status() with @otherwise.  Call it right after the
+ * call that failed. */
+madrip_status madrip_fail_file(madrip_error *err, madrip_status otherwise,
+                               madrip_code code, const char *fmt,
+                               const char *path);
+/* @err's message in English, for the rip log: as it was set on this
+ * thread, a few errors ago at most; else its message as it is. */
+const char *madrip_error_english(const madrip_error *err);
+
+/* Record @status and a message in @err (which may be NULL), without a
+ * code; returns @status.  Going: madrip_fail() takes its place. */
 madrip_status madrip_set_error(madrip_error *err, madrip_status status,
                                const char *fmt, ...) MADRIP_PRINTF(3, 4);
 
@@ -189,12 +229,6 @@ madrip_status madrip_pcm_feed(madrip_pcm_sink sink, void *sink_data,
  * directory that could not be opened or made: MADRIP_ERR_NOT_FOUND,
  * MADRIP_ERR_PERMISSION, or else @otherwise. */
 madrip_status madrip_errno_status(int error, madrip_status otherwise);
-
-/* Report that @path could not be opened, made or written, @what ("cannot
- * create") saying which, with errno's status (madrip_errno_status() with
- * @otherwise) and reason.  Call it right after the call that failed. */
-madrip_status madrip_file_error(madrip_error *err, madrip_status otherwise,
-                                const char *path, const char *what);
 
 /* Structs the caller allocates, which may grow (CONTRIBUTING.md): their
  * first field is their size as the caller was built with.  A caller

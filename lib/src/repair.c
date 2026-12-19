@@ -299,11 +299,13 @@ static madrip_status copy_file(const char *from, const char *to,
 {
     FILE *in = madrip_fopen(from, "rb");
     if (!in)
-        return madrip_file_error(err, MADRIP_ERR_OPEN, from, "cannot open");
+        return madrip_fail_file(err, MADRIP_ERR_OPEN, MADRIP_E_FILE_OPEN,
+                                N_("%s: cannot open"), from);
     FILE *out = madrip_fopen(to, "wb");
     if (!out) {
         madrip_status st =
-            madrip_file_error(err, MADRIP_ERR_WRITE, to, "cannot create");
+            madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_CREATE,
+                             N_("%s: cannot create"), to);
         fclose(in);
         return st;
     }
@@ -320,7 +322,8 @@ static madrip_status copy_file(const char *from, const char *to,
         return madrip_set_error(err, MADRIP_ERR_READ, "%s: cannot read", from);
     return written
                ? MADRIP_OK
-               : madrip_file_error(err, MADRIP_ERR_WRITE, to, "cannot write");
+               : madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                                  N_("%s: cannot write"), to);
 }
 
 /* The fixes in [@from, @to) of the disc's words: their range in @fixes. */
@@ -343,7 +346,8 @@ static madrip_status patch_file(const struct cue_file *cf, const char *path,
 {
     FILE *f = madrip_fopen(path, "r+b");
     if (!f)
-        return madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot open");
+        return madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_OPEN,
+                                N_("%s: cannot open"), path);
     bool ok = true;
     for (size_t i = 0; i < count && ok; i++) {
         uint64_t at = cf->data_offset + 2 * (fixes[i].word - first_word);
@@ -362,7 +366,8 @@ static madrip_status patch_file(const struct cue_file *cf, const char *path,
     if (fclose(f) != 0)
         ok = false;
     return ok ? MADRIP_OK
-              : madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
+              : madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                                 N_("%s: cannot write"), path);
 }
 
 /* Where a file being encoded again is in its fixes. */
@@ -452,7 +457,8 @@ static madrip_status reencode_flac(const madrip_repair_options *o,
     if (!r)
         st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     else if (!out)
-        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot create");
+        st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_CREATE,
+                              N_("%s: cannot create"), path);
     if (st == MADRIP_OK) {
         r->enc = FLAC__stream_encoder_new();
         r->o = o;
@@ -533,7 +539,8 @@ static madrip_status copy_mp4_tags(const char *from, FILE *to,
 {
     FILE *f = madrip_fopen(from, "rb");
     if (!f)
-        return madrip_file_error(err, MADRIP_ERR_OPEN, from, "cannot open");
+        return madrip_fail_file(err, MADRIP_ERR_OPEN, MADRIP_E_FILE_OPEN,
+                                N_("%s: cannot open"), from);
     madrip_status st = madrip_mp4_copy_tags(f, from, to, to_path, err);
     fclose(f);
     return st;
@@ -556,7 +563,8 @@ static madrip_status reencode_with(const madrip_repair_options *o,
     if (!stream)
         st = madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     else if (!out)
-        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot create");
+        st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_CREATE,
+                              N_("%s: cannot create"), path);
     bool opened = false;
     if (st == MADRIP_OK) {
         r->o = o;
@@ -581,7 +589,8 @@ static madrip_status reencode_with(const madrip_repair_options *o,
     if (st == MADRIP_OK)
         st = copy(cf->path, out, path, err);
     if (out && fclose(out) != 0 && st == MADRIP_OK)
-        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
+        st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                              N_("%s: cannot write"), path);
     free(stream);
     free(r);
     return st;

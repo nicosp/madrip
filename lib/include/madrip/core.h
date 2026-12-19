@@ -30,6 +30,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <madrip/codes.h>
 #include <madrip/export.h>
 #include <madrip/version.h>
 
@@ -93,11 +94,21 @@ typedef enum madrip_status {
 /** Where an error is reported.  Optional: pass NULL to ignore details. */
 typedef struct madrip_error {
     madrip_status status; /**< MADRIP_OK, or the error. */
-    /** What went wrong, in English; "" if OK.  Room for a path or two. */
+    /** Which error it is (codes.h), the same in every language and
+     * version: what a program tells errors apart by, with @c status, and
+     * what a log or a bug report names (madrip_code_name()).
+     * libmadrip-app's errors have its own codes (madrip_app_code).
+     * MADRIP_CODE_NONE if OK. */
+    madrip_code code;
+    /** What went wrong, for a person: in the language of the process's
+     * locale (LC_MESSAGES, LANGUAGE) where libmadrip has a translation,
+     * else in English; "" if OK.  Room for a path or two.  Not for a
+     * program to compare: @c status and @c code are. */
     char message[1024];
 } madrip_error;
 
-/** A short English description of @p status. */
+/** A short description of @p status, in the process's language as
+ * madrip_error.message is. */
 MADRIP_API const char *madrip_status_string(madrip_status status);
 
 /** The libmadrip version, as MADRIP_VERSION_STRING was when it was built. */

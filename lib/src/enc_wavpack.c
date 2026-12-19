@@ -469,7 +469,8 @@ static madrip_status in_open(wv_in *in, const char *path, const char *mode,
 {
     memset(in, 0, sizeof(*in));
     if (!(in->file.f = madrip_fopen(path, mode)))
-        return madrip_file_error(err, MADRIP_ERR_OPEN, path, "cannot open");
+        return madrip_fail_file(err, MADRIP_ERR_OPEN, MADRIP_E_FILE_OPEN,
+                                N_("%s: cannot open"), path);
     char why[80] = "";
     if (!(in->wpc = WavpackOpenFileInputEx64(&reader, &in->file, NULL, why,
                                              flags, 0)))
@@ -635,7 +636,8 @@ static madrip_status wv_update_tags(const void *settings, const char *path,
                               "%s: cannot write the tags: %s", path,
                               WavpackGetErrorMessage(in.wpc));
     if (st == MADRIP_OK && fflush(in.file.f) != 0)
-        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
+        st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                              N_("%s: cannot write"), path);
     in_close(&in);
     return st;
 }
@@ -651,8 +653,8 @@ madrip_status madrip_wavpack_copy_tags(const char *from_path, FILE *to,
 {
     FILE *f = madrip_fopen(from_path, "rb");
     if (!f)
-        return madrip_file_error(err, MADRIP_ERR_OPEN, from_path,
-                                 "cannot open");
+        return madrip_fail_file(err, MADRIP_ERR_OPEN, MADRIP_E_FILE_OPEN,
+                                N_("%s: cannot open"), from_path);
     madrip_status st = MADRIP_OK;
     int64_t size = -1, start, end;
     unsigned char b[128];
@@ -687,8 +689,8 @@ madrip_status madrip_wavpack_copy_tags(const char *from_path, FILE *to,
                                   from_path);
         else if (madrip_fseek64(to, 0, SEEK_END) != 0 ||
                  fwrite(tag, 1, n, to) != n || fflush(to) != 0)
-            st = madrip_file_error(err, MADRIP_ERR_WRITE, to_path,
-                                   "cannot write");
+            st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                                  N_("%s: cannot write"), to_path);
         free(tag);
     }
     fclose(f);

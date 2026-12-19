@@ -425,7 +425,8 @@ static madrip_status read_file(const char *path, unsigned char **data,
 {
     FILE *f = madrip_fopen(path, "rb");
     if (!f)
-        return madrip_file_error(err, MADRIP_ERR_OPEN, path, "cannot open");
+        return madrip_fail_file(err, MADRIP_ERR_OPEN, MADRIP_E_FILE_OPEN,
+                                N_("%s: cannot open"), path);
     madrip_bytes b = {0};
     unsigned char buf[65536];
     size_t n;
@@ -502,7 +503,8 @@ static madrip_status opus_update_tags(const void *settings, const char *path,
     if (packet.len == packet_size) {
         FILE *f = madrip_fopen(path, "r+b");
         st = f ? MADRIP_OK
-               : madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot open");
+               : madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_OPEN,
+                                  N_("%s: cannot open"), path);
         o = 0;
         for (size_t i = 0; i < count && st == MADRIP_OK; i++) {
             unsigned char *page = d + pages[i].at;
@@ -513,11 +515,13 @@ static madrip_status opus_update_tags(const void *settings, const char *path,
             set_crc(page, size);
             if (madrip_fseek64(f, (int64_t)pages[i].at, SEEK_SET) != 0 ||
                 fwrite(page, 1, size, f) != size)
-                st = madrip_file_error(err, MADRIP_ERR_WRITE, path,
-                                       "cannot write");
+                st =
+                    madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                                     N_("%s: cannot write"), path);
         }
         if (f && fclose(f) != 0 && st == MADRIP_OK)
-            st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
+            st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                                  N_("%s: cannot write"), path);
         free(d);
         free(old);
         free(packet.data);
@@ -574,14 +578,17 @@ static madrip_status opus_update_tags(const void *settings, const char *path,
     memcpy(tmp + pl, ".tmp", 5);
     FILE *f = madrip_fopen(tmp, "wb");
     if (!f)
-        st = madrip_file_error(err, MADRIP_ERR_WRITE, tmp, "cannot create");
+        st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_CREATE,
+                              N_("%s: cannot create"), tmp);
     else if (fwrite(file.data, 1, file.len, f) != file.len)
-        st = madrip_file_error(err, MADRIP_ERR_WRITE, tmp, "cannot write");
+        st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                              N_("%s: cannot write"), tmp);
     if (f && fclose(f) != 0 && st == MADRIP_OK)
-        st = madrip_file_error(err, MADRIP_ERR_WRITE, tmp, "cannot write");
+        st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                              N_("%s: cannot write"), tmp);
     if (st == MADRIP_OK && madrip_rename(tmp, path) != 0)
-        st =
-            madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot replace it");
+        st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_REPLACE,
+                              N_("%s: cannot replace it"), path);
     if (st != MADRIP_OK)
         madrip_remove(tmp);
     free(tmp);

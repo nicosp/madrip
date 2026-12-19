@@ -181,6 +181,12 @@ if not mac_curl_found
 endif
 
 subdir('lib')
+# The translations of libmadrip's messages (po/libmadrip), with gettext's
+# tools; lib/meson.build says whether this build has them (nls).
+if nls
+  i18n = import('i18n')
+  subdir('po/libmadrip')
+endif
 subdir('app')
 subdir('data')
 

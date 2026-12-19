@@ -298,7 +298,8 @@ static madrip_status flac_update_tags(const void *settings, const char *path,
         goto out;
     }
     if (!(f = madrip_fopen(path, "r+b"))) {
-        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot open");
+        st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_OPEN,
+                              N_("%s: cannot open"), path);
         goto out;
     }
     if (!FLAC__metadata_chain_read_with_callbacks(chain, f, io)) {
@@ -350,8 +351,8 @@ static madrip_status flac_update_tags(const void *settings, const char *path,
         memcpy(tmp_path, path, n);
         memcpy(tmp_path + n, ".tmp", 5);
         if (!(tmp = madrip_fopen(tmp_path, "w+b"))) {
-            st = madrip_file_error(err, MADRIP_ERR_WRITE, tmp_path,
-                                   "cannot create");
+            st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_CREATE,
+                                  N_("%s: cannot create"), tmp_path);
             goto out;
         }
         ok = FLAC__metadata_chain_write_with_callbacks_and_tempfile(
@@ -367,14 +368,15 @@ static madrip_status flac_update_tags(const void *settings, const char *path,
 
 out:
     if (f && fclose(f) != 0 && st == MADRIP_OK)
-        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
+        st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                              N_("%s: cannot write"), path);
     if (tmp) {
         if (fclose(tmp) != 0 && st == MADRIP_OK)
-            st = madrip_file_error(err, MADRIP_ERR_WRITE, tmp_path,
-                                   "cannot write");
+            st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                                  N_("%s: cannot write"), tmp_path);
         if (st == MADRIP_OK && madrip_rename(tmp_path, path) != 0)
-            st = madrip_file_error(err, MADRIP_ERR_WRITE, path,
-                                   "cannot replace it");
+            st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_REPLACE,
+                                  N_("%s: cannot replace it"), path);
         if (st != MADRIP_OK)
             madrip_remove(tmp_path);
     }

@@ -39,7 +39,8 @@ madrip_status ripfiles_read_whole(const char *path, char **out, size_t *size,
 {
     FILE *f = madrip_fopen(path, "rb");
     if (!f)
-        return madrip_file_error(err, MADRIP_ERR_OPEN, path, "cannot open");
+        return madrip_fail_file(err, MADRIP_ERR_OPEN, MADRIP_E_FILE_OPEN,
+                                N_("%s: cannot open"), path);
     char *buf = NULL;
     size_t len = 0, cap = 0;
     for (;;) {
@@ -732,7 +733,8 @@ static madrip_status flac_run(struct cue_file *cf, struct flac_client *c,
 {
     FILE *f = madrip_fopen(cf->path, "rb");
     if (!f)
-        return madrip_file_error(err, MADRIP_ERR_OPEN, cf->path, "cannot open");
+        return madrip_fail_file(err, MADRIP_ERR_OPEN, MADRIP_E_FILE_OPEN,
+                                N_("%s: cannot open"), cf->path);
     FLAC__StreamDecoder *d = FLAC__stream_decoder_new();
     if (!d) {
         fclose(f);
@@ -850,8 +852,8 @@ static madrip_status file_probe(struct cue_file *cf, madrip_error *err)
         FILE *f = madrip_fopen(cf->path, "rb");
         uint64_t size = 0;
         if (!f)
-            return madrip_file_error(err, MADRIP_ERR_OPEN, cf->path,
-                                     "cannot open");
+            return madrip_fail_file(err, MADRIP_ERR_OPEN, MADRIP_E_FILE_OPEN,
+                                    N_("%s: cannot open"), cf->path);
         madrip_status st = file_size(f, cf->path, &size, err);
         fclose(f);
         cf->kind = FILE_SKIP;
@@ -865,7 +867,8 @@ static madrip_status file_probe(struct cue_file *cf, madrip_error *err)
                                 cf->path);
     FILE *f = madrip_fopen(cf->path, "rb");
     if (!f)
-        return madrip_file_error(err, MADRIP_ERR_OPEN, cf->path, "cannot open");
+        return madrip_fail_file(err, MADRIP_ERR_OPEN, MADRIP_E_FILE_OPEN,
+                                N_("%s: cannot open"), cf->path);
     unsigned char magic[4] = {0};
     size_t got = fread(magic, 1, 4, f);
     madrip_status st = MADRIP_OK;
@@ -978,7 +981,8 @@ madrip_status ripfiles_read_file(struct cue_file *cf, madrip_pcm_sink sink,
 #endif
     FILE *f = madrip_fopen(cf->path, "rb");
     if (!f)
-        return madrip_file_error(err, MADRIP_ERR_OPEN, cf->path, "cannot open");
+        return madrip_fail_file(err, MADRIP_ERR_OPEN, MADRIP_E_FILE_OPEN,
+                                N_("%s: cannot open"), cf->path);
     if (cf->data_offset && fseek(f, (long)cf->data_offset, SEEK_SET) != 0) {
         fclose(f);
         return madrip_set_error(err, MADRIP_ERR_READ, "%s: cannot seek",

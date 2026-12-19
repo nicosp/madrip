@@ -58,11 +58,26 @@ sources = files(
   'src/toc.c',
   'src/vocab.c',
   'src/watch.c',
+  'src/i18n.c', # errors' codes, and messages translated
 )
 deps = [libcdio_dep, libcdio_cdda_dep, libcdio_paranoia_dep, libebur128_dep,
         cjson_dep, dependency('threads'),
         meson.get_compiler('c').find_library('m', required: false)]
 lib_args = ['-DMADRIP_BUILDING'] + static_args
+
+# Messages in the process's language: gettext's libintl (libc's on Linux),
+# and msgfmt for the translations (po/libmadrip).  Without them, English.
+nls = false
+if not get_option('translations').disabled()
+  intl_dep = dependency('intl', required: get_option('translations'))
+  msgfmt = find_program('msgfmt', required: get_option('translations'))
+  nls = intl_dep.found() and msgfmt.found()
+endif
+localedir = get_option('prefix') / get_option('localedir')
+if nls
+  deps += intl_dep
+  lib_args += ['-DMADRIP_NLS', '-DMADRIP_LOCALEDIR="' + localedir + '"']
+endif
 if get_option('test-hooks')
   lib_args += '-DMADRIP_TEST_HOOKS'
 endif

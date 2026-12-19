@@ -317,7 +317,8 @@ madrip_status madrip_iso_relocate_into(const char *path, int32_t start,
     struct walk w = {0};
     w.f = madrip_fopen(path, "rb+");
     if (!w.f)
-        return madrip_file_error(err, MADRIP_ERR_OPEN, path, "cannot open");
+        return madrip_fail_file(err, MADRIP_ERR_OPEN, MADRIP_E_FILE_OPEN,
+                                N_("%s: cannot open"), path);
     madrip_status st = MADRIP_OK;
     if (fseek(w.f, 0, SEEK_END) != 0 || (w.size = ftell(w.f)) < 0) {
         st = madrip_set_error(err, MADRIP_ERR_READ, "%s: cannot read", path);
@@ -431,7 +432,8 @@ madrip_status madrip_iso_relocate_into(const char *path, int32_t start,
             b[be ? 3 - k : k] = (unsigned char)(v >> (8 * k));
         if (fseek(w.f, w.p[i].offset, SEEK_SET) != 0 ||
             fwrite(b, 1, 4, w.f) != 4)
-            st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
+            st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                                  N_("%s: cannot write"), path);
     }
     if (st == MADRIP_OK) {
         res.shift = (int32_t)w.shift;
@@ -441,7 +443,8 @@ madrip_status madrip_iso_relocate_into(const char *path, int32_t start,
 
 done:
     if (fclose(w.f) != 0 && st == MADRIP_OK)
-        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
+        st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                              N_("%s: cannot write"), path);
     free(w.p);
     free(w.dirs.v);
     free(w.ces.v);
@@ -503,7 +506,8 @@ static madrip_status copy_file(struct extract *x, const iso9660_stat_t *s,
 {
     FILE *f = madrip_fopen(path, "wb");
     if (!f)
-        return madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot create");
+        return madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_CREATE,
+                                N_("%s: cannot create"), path);
     madrip_status st = MADRIP_OK;
     uint64_t left = s->total_size;
     lsn_t lsn = s->lsn;
@@ -518,12 +522,14 @@ static madrip_status copy_file(struct extract *x, const iso9660_stat_t *s,
                                   "%s: sector %ld is past the file system",
                                   path, (long)lsn);
         else if (fwrite(x->buf, 1, n, f) != n)
-            st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
+            st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                                  N_("%s: cannot write"), path);
         lsn += (lsn_t)blocks;
         left -= n;
     }
     if (fclose(f) != 0 && st == MADRIP_OK)
-        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
+        st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                              N_("%s: cannot write"), path);
     if (st == MADRIP_OK) {
         x->res->files++;
         x->res->bytes += (int64_t)s->total_size; /* libiso9660's */
@@ -540,7 +546,8 @@ static madrip_status copy_dir(struct extract *x, const char *iso_path,
                                 "%s: directories more than %d deep", iso_path,
                                 MAX_DEPTH);
     if (madrip_mkdir(dir) != 0)
-        return madrip_file_error(err, MADRIP_ERR_WRITE, dir, "cannot make it");
+        return madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_CREATE,
+                                N_("%s: cannot create"), dir);
     CdioISO9660FileList_t *list = iso9660_ifs_readdir(x->iso, iso_path);
     if (!list)
         return madrip_set_error(err, MADRIP_ERR_PARSE,

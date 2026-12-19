@@ -368,11 +368,14 @@ static madrip_status save_cue(const char *path, madrip_strbuf *b,
     FILE *out = madrip_fopen(path, "wb");
     madrip_status st = MADRIP_OK;
     if (!out)
-        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot create");
+        st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_CREATE,
+                              N_("%s: cannot create"), path);
     if (st == MADRIP_OK && fwrite(b->s, 1, b->len, out) != b->len)
-        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
+        st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                              N_("%s: cannot write"), path);
     if (out && fclose(out) != 0 && st == MADRIP_OK)
-        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
+        st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                              N_("%s: cannot write"), path);
     madrip_strbuf_free(b);
     if (st == MADRIP_OK)
         madrip_clear_error(err);

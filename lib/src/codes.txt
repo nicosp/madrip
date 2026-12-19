@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# libmadrip's codes (madrip_code), in order: errors E_, a rip's messages
+# M_.  Each is numbered by its place here, which is the ABI: add new
+# codes at the end, and never move, rename or remove one.  Each is used
+# with one message, marked N_() where it is (make_codes.py checks it, and
+# writes codes.h and codes_names.h from this list: run it after a change).
+
+# Files.
+E_FILE_CREATE
+E_FILE_OPEN
+E_FILE_READ
+E_FILE_WRITE
+E_FILE_REPLACE

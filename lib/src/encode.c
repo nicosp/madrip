@@ -276,8 +276,8 @@ madrip_writer *madrip_writer_open(size_t count, madrip_output *const *outputs,
         /* Read too: ALAC's writer reads back what it wrote. */
         s->file = s->is_stdout ? stdout : madrip_fopen(paths[i], "w+b");
         if (!s->file) {
-            st = madrip_file_error(err, MADRIP_ERR_WRITE, paths[i],
-                                   "cannot create");
+            st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_CREATE,
+                                  N_("%s: cannot create"), paths[i]);
             break;
         }
         st = e->open(s->state, outputs[i]->settings, s->file, tags,
@@ -325,8 +325,8 @@ madrip_status madrip_writer_finish(madrip_writer *writer, madrip_error *err)
             int closed = fclose(s->file);
             s->file = NULL;
             if (closed != 0)
-                r = madrip_file_error(&e, MADRIP_ERR_WRITE, s->path,
-                                      "cannot write");
+                r = madrip_fail_file(&e, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                                     N_("%s: cannot write"), s->path);
         }
         if (r != MADRIP_OK && st == MADRIP_OK) {
             st = r;

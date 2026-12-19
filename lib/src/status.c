@@ -72,17 +72,6 @@ madrip_status madrip_errno_status(int error, madrip_status otherwise)
     }
 }
 
-madrip_status madrip_file_error(madrip_error *err, madrip_status otherwise,
-                                const char *path, const char *what)
-{
-    int error = errno;
-    madrip_status st = madrip_errno_status(error, otherwise);
-    if (error)
-        return madrip_set_error(err, st, "%s: %s: %s", path, what,
-                                MADRIP_STRERROR(error));
-    return madrip_set_error(err, st, "%s: %s", path, what);
-}
-
 const char *madrip_version(void)
 {
     return MADRIP_VERSION_STRING;
@@ -95,34 +84,6 @@ bool madrip_check_version(int major, int minor, int micro)
     if (minor != MADRIP_VERSION_MINOR)
         return minor < MADRIP_VERSION_MINOR;
     return micro <= MADRIP_VERSION_MICRO;
-}
-
-madrip_status madrip_set_error(madrip_error *err, madrip_status status,
-                               const char *fmt, ...)
-{
-    if (err) {
-        va_list ap;
-        err->status = status;
-        va_start(ap, fmt);
-        vsnprintf(err->message, sizeof(err->message), fmt, ap);
-        va_end(ap);
-    }
-    return status;
-}
-
-void madrip_clear_error(madrip_error *err)
-{
-    if (err) {
-        err->status = MADRIP_OK;
-        err->message[0] = '\0';
-    }
-}
-
-madrip_status madrip_error_forward(madrip_error *err, const madrip_error *from)
-{
-    if (err && err != from)
-        *err = *from;
-    return from->status;
 }
 
 bool madrip_sized_in(void *out, size_t size, const void *in, size_t first)

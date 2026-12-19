@@ -98,7 +98,8 @@ static madrip_status write_frame(alac_stream *s, const int16_t *samples,
         s->cap_sizes = cap;
     }
     if (fwrite(s->frame, 1, len, s->file) != len)
-        return madrip_file_error(err, MADRIP_ERR_WRITE, "alac", "cannot write");
+        return madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                                N_("%s: cannot write"), "alac");
     s->sizes[s->n_sizes++] = (uint32_t)len;
     s->frames += frames;
     s->bytes += len;
@@ -341,7 +342,8 @@ static madrip_status alac_finish(void *stream, madrip_error *err)
              fwrite(size, 1, 4, s->file) != 4 ||
              madrip_fseek64(s->file, 0, SEEK_END) != 0 ||
              fwrite(o.data, 1, o.len, s->file) != o.len || fflush(s->file) != 0)
-        st = madrip_file_error(err, MADRIP_ERR_WRITE, "alac", "cannot write");
+        st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                              N_("%s: cannot write"), "alac");
     free(o.data);
     if (st != MADRIP_OK)
         return st;
@@ -366,10 +368,12 @@ static madrip_status alac_update_tags(const void *settings, const char *path,
     (void)settings;
     FILE *f = madrip_fopen(path, "r+b");
     if (!f)
-        return madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot open");
+        return madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_OPEN,
+                                N_("%s: cannot open"), path);
     madrip_status st = madrip_mp4_write_tags(f, path, tags, picture, err);
     if (fclose(f) != 0 && st == MADRIP_OK)
-        st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
+        st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                              N_("%s: cannot write"), path);
     return st;
 }
 
@@ -583,7 +587,8 @@ madrip_status madrip_alac_probe(const char *path, uint64_t *frames,
 {
     FILE *f = madrip_fopen(path, "rb");
     if (!f)
-        return madrip_file_error(err, MADRIP_ERR_OPEN, path, "cannot open");
+        return madrip_fail_file(err, MADRIP_ERR_OPEN, MADRIP_E_FILE_OPEN,
+                                N_("%s: cannot open"), path);
     track t = {0};
     madrip_status st = open_track(f, path, &t, err);
     if (st == MADRIP_OK)
@@ -598,7 +603,8 @@ madrip_status madrip_alac_read(const char *path, madrip_pcm_sink sink,
 {
     FILE *f = madrip_fopen(path, "rb");
     if (!f)
-        return madrip_file_error(err, MADRIP_ERR_OPEN, path, "cannot open");
+        return madrip_fail_file(err, MADRIP_ERR_OPEN, MADRIP_E_FILE_OPEN,
+                                N_("%s: cannot open"), path);
     track t = {0};
     madrip_status st = open_track(f, path, &t, err);
     size_t fl = t.config.frame_length;
@@ -628,7 +634,8 @@ madrip_status madrip_alac_read(const char *path, madrip_pcm_sink sink,
         uint64_t at = t.co64 ? rd64(t.stco + 8 * (chunk - 1))
                              : rd32(t.stco + 4 * (chunk - 1));
         if (at > INT64_MAX || madrip_fseek64(f, (int64_t)at, SEEK_SET) != 0) {
-            st = madrip_file_error(err, MADRIP_ERR_READ, path, "cannot read");
+            st = madrip_fail_file(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
+                                  N_("%s: cannot read"), path);
             break;
         }
         for (uint32_t i = 0; i < in_chunk && sample < t.n_samples;

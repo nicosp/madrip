@@ -16,7 +16,7 @@ version_h = configure_file(
 
 # The public headers (but version.h, generated); docs/meson.build's
 # reference reads them.
-madrip_headers = files('madrip.h', 'core.h', 'export.h', 'tags.h',
+madrip_headers = files('madrip.h', 'codes.h', 'core.h', 'export.h', 'tags.h',
                        'encode.h', 'analysis.h', 'metadata.h',
                        'accuraterip.h', 'ctdb.h', 'verify.h', 'template.h',
                        'report.h', 'rip.h', 'vocab.h', 'repair.h', 'watch.h')

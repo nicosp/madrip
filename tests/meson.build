@@ -104,7 +104,7 @@ endif
 # the library, and tried on FFmpeg's ALAC files.
 mp4tag_tool = executable('mp4tag_tool', 'mp4tag_tool.c',
   files('../lib/src/mp4tags.c', '../lib/src/bytes.c', '../lib/src/compat.c',
-        '../lib/src/status.c', '../lib/src/tags.c'),
+        '../lib/src/status.c', '../lib/src/i18n.c', '../lib/src/tags.c'),
   include_directories: [madrip_inc, include_directories('../lib/src')],
   c_args: ['-DMADRIP_BUILDING', '-DMADRIP_STATIC'],
   dependencies: watch_headers, # internal.h's: libcdio's
@@ -119,7 +119,7 @@ test('mp4tags', python,
 alac_tool = executable('alac_tool', 'alac_tool.c',
   files('../lib/src/alac.c', '../lib/src/enc_alac.c', '../lib/src/mp4tags.c',
         '../lib/src/bytes.c',
-        '../lib/src/compat.c', '../lib/src/status.c', '../lib/src/tags.c'),
+        '../lib/src/compat.c', '../lib/src/status.c', '../lib/src/i18n.c', '../lib/src/tags.c'),
   include_directories: [madrip_inc, include_directories('../lib/src')],
   c_args: ['-DMADRIP_BUILDING', '-DMADRIP_STATIC'],
   dependencies: watch_headers,
@@ -140,7 +140,7 @@ test('secure', test_secure)
 # Settings given as text, "NAME.KEY=VALUE" a line: a format's, a
 # provider's, a drive's.
 test_named = executable('test_named', 'test_named.c',
-  files('../lib/src/named.c', '../lib/src/status.c', '../lib/src/compat.c'),
+  files('../lib/src/named.c', '../lib/src/status.c', '../lib/src/i18n.c', '../lib/src/compat.c'),
   include_directories: [madrip_inc, include_directories('../lib/src')],
   c_args: ['-DMADRIP_BUILDING', '-DMADRIP_STATIC'],
   dependencies: watch_headers, # internal.h's: libcdio's
@@ -170,6 +170,13 @@ test_vocab = executable('test_vocab', 'test_vocab.c',
   override_options: strict_options,
   dependencies: madrip_dep)
 test('vocab', test_vocab)
+
+# The codes: codes.h and codes_names.h as codes.txt makes them, every code
+# used, each with one message, each message with one code.
+test('codes', python,
+  args: [meson.project_source_root() / 'lib' / 'src' / 'make_codes.py',
+         '--check', meson.project_source_root() / 'lib' / 'src',
+         meson.project_source_root() / 'lib' / 'include' / 'madrip'])
 
 # libmadrip-app's objects, for what its API leaves out (app_internal.h).
 madrip_app_internal = declare_dependency(
@@ -218,7 +225,7 @@ test('internal', test_internal, workdir: meson.current_build_dir())
 # test vectors.
 test_ctdbfix = executable('test_ctdbfix', 'test_ctdbfix.c',
   objects: libmadrip.extract_objects('src/ctdbfix.c', 'src/checksum.c',
-                                     'src/compat.c', 'src/status.c'),
+                                     'src/compat.c', 'src/status.c', 'src/i18n.c'),
   include_directories: [madrip_inc, include_directories('../lib/src')],
   c_args: ['-DMADRIP_BUILDING'] + static_args,
   dependencies: dependency('threads'),
@@ -324,7 +331,7 @@ endif
 # (where the window's C++ is built) as C++: none leans on another having
 # been included first.
 public_headers = []
-foreach h : ['core.h', 'madrip.h', 'export.h', 'tags.h', 'encode.h',
+foreach h : ['codes.h', 'core.h', 'madrip.h', 'export.h', 'tags.h', 'encode.h',
              'analysis.h', 'metadata.h', 'accuraterip.h', 'ctdb.h',
              'verify.h', 'template.h', 'report.h', 'rip.h', 'vocab.h',
              'repair.h', 'version.h']

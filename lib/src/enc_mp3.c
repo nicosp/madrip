@@ -120,7 +120,8 @@ static madrip_status write_all(FILE *f, const void *p, size_t n,
                                madrip_error *err)
 {
     if (n && fwrite(p, 1, n, f) != n)
-        return madrip_file_error(err, MADRIP_ERR_WRITE, "mp3", "cannot write");
+        return madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                                N_("%s: cannot write"), "mp3");
     return MADRIP_OK;
 }
 
@@ -230,8 +231,8 @@ static madrip_status copy_rest(FILE *from, FILE *to, madrip_error *err)
     size_t n;
     while ((n = fread(buf, 1, sizeof(buf), from)) > 0)
         if (fwrite(buf, 1, n, to) != n)
-            return madrip_file_error(err, MADRIP_ERR_WRITE, "mp3",
-                                     "cannot write");
+            return madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                                    N_("%s: cannot write"), "mp3");
     if (ferror(from))
         return madrip_set_error(err, MADRIP_ERR_READ, "mp3: cannot read");
     return MADRIP_OK;
@@ -245,7 +246,8 @@ static madrip_status mp3_update_tags(const void *settings, const char *path,
     const mp3_settings *cfg = settings;
     FILE *f = madrip_fopen(path, "r+b");
     if (!f)
-        return madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot open");
+        return madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_OPEN,
+                                N_("%s: cannot open"), path);
     unsigned char header[10];
     size_t old = fread(header, 1, 10, f) == 10 ? madrip_id3_size(header) : 0;
 
@@ -258,10 +260,12 @@ static madrip_status mp3_update_tags(const void *settings, const char *path,
         /* It fits the old tag's room: rewrite it in place. */
         if (madrip_fseek64(f, 0, SEEK_SET) != 0 ||
             fwrite(tag, 1, size, f) != size)
-            st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
+            st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                                  N_("%s: cannot write"), path);
         free(tag);
         if (fclose(f) != 0 && st == MADRIP_OK)
-            st = madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
+            st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                                  N_("%s: cannot write"), path);
         return st;
     }
     free(tag);
@@ -283,7 +287,8 @@ static madrip_status mp3_update_tags(const void *settings, const char *path,
     memcpy(tmp + n, ".tmp", 5);
     FILE *out = madrip_fopen(tmp, "wb");
     if (!out)
-        st = madrip_file_error(err, MADRIP_ERR_WRITE, tmp, "cannot create");
+        st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_CREATE,
+                              N_("%s: cannot create"), tmp);
     if (st == MADRIP_OK)
         st = write_all(out, tag, size, err);
     if (st == MADRIP_OK && madrip_fseek64(f, (int64_t)old, SEEK_SET) != 0)
@@ -293,10 +298,11 @@ static madrip_status mp3_update_tags(const void *settings, const char *path,
     free(tag);
     fclose(f);
     if (out && fclose(out) != 0 && st == MADRIP_OK)
-        st = madrip_file_error(err, MADRIP_ERR_WRITE, tmp, "cannot write");
+        st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                              N_("%s: cannot write"), tmp);
     if (st == MADRIP_OK && madrip_rename(tmp, path) != 0)
-        st =
-            madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot replace it");
+        st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_REPLACE,
+                              N_("%s: cannot replace it"), path);
     if (st != MADRIP_OK)
         madrip_remove(tmp);
     free(tmp);

@@ -483,7 +483,8 @@ static madrip_status replace_meta(FILE *f, const char *path,
     }
     free(b.data);
     if (!ok || fflush(f) != 0)
-        return madrip_file_error(err, MADRIP_ERR_WRITE, path, "cannot write");
+        return madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                                N_("%s: cannot write"), path);
     return MADRIP_OK;
 }
 

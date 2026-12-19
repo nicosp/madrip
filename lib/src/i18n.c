@@ -1,0 +1,276 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/* Errors with their codes, and messages in the process's language: gettext's
+ * "libmadrip" domain, where this build has it (MADRIP_NLS), else English.
+ * The English of each error is kept too, for the rip log, which is read
+ * back and compared between people in every language. */
+
+#include <errno.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "compat.h"
+#include "internal.h"
+#include <madrip/core.h>
+
+#ifdef MADRIP_NLS
+#include <libintl.h>
+#ifdef _WIN32
+#include <windows.h>
+#endif
+#endif
+
+#include "codes_names.h"
+
+/* The formats here are translations, never literals: each one's English
+ * is checked where it is used (MADRIP_PRINTF), and msgfmt checks that a
+ * translation takes the same arguments. */
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic ignored "-Wformat-nonliteral"
+#endif
+/* A message longer than madrip_error.message is cut short, as ever. */
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic ignored "-Wformat-truncation"
+#endif
+
+const char *madrip_code_name(madrip_code code)
+{
+    return (size_t)code < sizeof(code_names) / sizeof(code_names[0])
+               ? code_names[code]
+               : NULL;
+}
+
+#ifdef MADRIP_NLS
+static madrip_once bound = MADRIP_ONCE_INIT;
+
+/* Where the translations are: the install's locale directory, or on
+ * Windows the one beside the DLL (or program) libmadrip is in,
+ * ..\share\locale, wherever it was put. */
+static void bind_domain(void)
+{
+#if defined(_WIN32) && defined(LIBINTL_VERSION) && LIBINTL_VERSION >= 0x001400
+    HMODULE module = NULL;
+    wchar_t path[MAX_PATH + 32];
+    DWORD n = 0;
+    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                               GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           (LPCWSTR)(void *)bind_domain, &module))
+        n = GetModuleFileNameW(module, path, MAX_PATH);
+    wchar_t *slash = n && n < MAX_PATH ? wcsrchr(path, L'\\') : NULL;
+    if (slash) {
+        wcscpy(slash, L"\\..\\share\\locale");
+        wbindtextdomain(MADRIP_GETTEXT_DOMAIN, path);
+    } else {
+        bindtextdomain(MADRIP_GETTEXT_DOMAIN, MADRIP_LOCALEDIR);
+    }
+#else
+    bindtextdomain(MADRIP_GETTEXT_DOMAIN, MADRIP_LOCALEDIR);
+#endif
+    bind_textdomain_codeset(MADRIP_GETTEXT_DOMAIN, "UTF-8");
+}
+#endif
+
+const char *madrip_tr(const char *msgid)
+{
+#ifdef MADRIP_NLS
+    madrip_call_once(&bound, bind_domain);
+    return dgettext(MADRIP_GETTEXT_DOMAIN, msgid);
+#else
+    return msgid;
+#endif
+}
+
+const char *madrip_tr_n(const char *singular, const char *plural,
+                        unsigned long n)
+{
+#ifdef MADRIP_NLS
+    madrip_call_once(&bound, bind_domain);
+    return dngettext(MADRIP_GETTEXT_DOMAIN, singular, plural, n);
+#else
+    return n == 1 ? singular : plural;
+#endif
+}
+
+/* The English of the last errors this thread set, by where it set them:
+ * a few, as an error is read back (madrip_error_english()) right after
+ * the call that set it. */
+static MADRIP_THREAD_LOCAL struct english {
+    const madrip_error *err;
+    char text[sizeof(((madrip_error *)0)->message)];
+} english[8];
+static MADRIP_THREAD_LOCAL unsigned english_next;
+
+static struct english *english_slot(const madrip_error *err)
+{
+    for (unsigned i = 0; i < 8; i++)
+        if (english[i].err == err)
+            return &english[i];
+    struct english *e = &english[english_next++ % 8];
+    e->err = err;
+    return e;
+}
+
+static const struct english *english_find(const madrip_error *err)
+{
+    for (unsigned i = 0; i < 8; i++)
+        if (err && english[i].err == err)
+            return &english[i];
+    return NULL;
+}
+
+const char *madrip_error_english(const madrip_error *err)
+{
+    const struct english *e = english_find(err);
+    return e ? e->text : err ? err->message : "";
+}
+
+static madrip_status set(madrip_error *err, madrip_status status,
+                         madrip_code code, const char *english_fmt,
+                         const char *fmt, va_list ap)
+{
+    if (!err)
+        return status;
+    va_list again;
+    va_copy(again, ap);
+    err->status = status;
+    err->code = code;
+    vsnprintf(err->message, sizeof(err->message), fmt, ap);
+    struct english *e = english_slot(err);
+    vsnprintf(e->text, sizeof(e->text), english_fmt, again);
+    va_end(again);
+    return status;
+}
+
+madrip_status madrip_set_error(madrip_error *err, madrip_status status,
+                               const char *fmt, ...)
+{
+    if (err) {
+        va_list ap;
+        err->status = status;
+        err->code = MADRIP_CODE_NONE;
+        va_start(ap, fmt);
+        vsnprintf(err->message, sizeof(err->message), fmt, ap);
+        va_end(ap);
+        /* Its English is its message. */
+        struct english *e = english_slot(err);
+        snprintf(e->text, sizeof(e->text), "%s", err->message);
+    }
+    return status;
+}
+
+void madrip_clear_error(madrip_error *err)
+{
+    if (err) {
+        err->status = MADRIP_OK;
+        err->code = MADRIP_CODE_NONE;
+        err->message[0] = '\0';
+        /* Not a slot of its own: success is common, and would push the
+         * errors out. */
+        for (unsigned i = 0; i < 8; i++)
+            if (english[i].err == err)
+                english[i].text[0] = '\0';
+    }
+}
+
+madrip_status madrip_fail(madrip_error *err, madrip_status status,
+                          madrip_code code, const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    set(err, status, code, fmt, err ? madrip_tr(fmt) : fmt, ap);
+    va_end(ap);
+    return status;
+}
+
+madrip_status madrip_fail_n(madrip_error *err, madrip_status status,
+                            madrip_code code, unsigned long n,
+                            const char *singular, const char *plural, ...)
+{
+    va_list ap;
+    va_start(ap, plural);
+    const char *english_fmt = n == 1 ? singular : plural;
+    set(err, status, code, english_fmt,
+        err ? madrip_tr_n(singular, plural, n) : english_fmt, ap);
+    va_end(ap);
+    return status;
+}
+
+madrip_status madrip_wrap(madrip_error *err, const madrip_error *from,
+                          const char *fmt, ...)
+{
+    if (!err || !from)
+        return from ? from->status : MADRIP_ERR_INVALID_ARGUMENT;
+    char prefix[512], prefix_en[512];
+    va_list ap, again;
+    va_start(ap, fmt);
+    va_copy(again, ap);
+    vsnprintf(prefix, sizeof(prefix), madrip_tr(fmt), ap);
+    vsnprintf(prefix_en, sizeof(prefix_en), fmt, again);
+    va_end(again);
+    va_end(ap);
+    /* Copied first: @from may be @err. */
+    const struct english *inner = english_find(from);
+    char inner_en[sizeof(((madrip_error *)0)->message)];
+    char inner_tr[sizeof(inner_en)];
+    snprintf(inner_en, sizeof(inner_en), "%s",
+             inner ? inner->text : from->message);
+    snprintf(inner_tr, sizeof(inner_tr), "%s", from->message);
+    madrip_status status = from->status;
+    madrip_code code = from->code;
+    err->status = status;
+    err->code = code;
+    /* TRANSLATORS: an error, after what it happened to: "track 3: ..." */
+    snprintf(err->message, sizeof(err->message), madrip_tr(N_("%s: %s")),
+             prefix, inner_tr);
+    struct english *e = english_slot(err);
+    snprintf(e->text, sizeof(e->text), "%s: %s", prefix_en, inner_en);
+    return status;
+}
+
+madrip_status madrip_fail_file(madrip_error *err, madrip_status otherwise,
+                               madrip_code code, const char *fmt,
+                               const char *path)
+{
+    int error = errno;
+    madrip_status st = madrip_errno_status(error, otherwise);
+    if (!err)
+        return st;
+    char what[sizeof(err->message)], what_en[sizeof(err->message)];
+    snprintf(what, sizeof(what), madrip_tr(fmt), path);
+    snprintf(what_en, sizeof(what_en), fmt, path);
+    err->status = st;
+    err->code = code;
+    struct english *e = english_slot(err);
+    if (error) {
+        /* The system's reason, in its own language as strerror() gives
+         * it. */
+        const char *why = MADRIP_STRERROR(error);
+        snprintf(err->message, sizeof(err->message), madrip_tr(N_("%s: %s")),
+                 what, why);
+        snprintf(e->text, sizeof(e->text), "%s: %s", what_en, why);
+    } else {
+        snprintf(err->message, sizeof(err->message), "%s", what);
+        snprintf(e->text, sizeof(e->text), "%s", what_en);
+    }
+    return st;
+}
+
+madrip_status madrip_error_forward(madrip_error *err, const madrip_error *from)
+{
+    if (err && err != from) {
+        *err = *from;
+        const struct english *inner = english_find(from);
+        if (inner) {
+            char text[sizeof(inner->text)];
+            snprintf(text, sizeof(text), "%s", inner->text);
+            struct english *e = english_slot(err);
+            snprintf(e->text, sizeof(e->text), "%s", text);
+        }
+    }
+    return from->status;
+}
