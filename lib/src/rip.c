@@ -1721,8 +1721,9 @@ static void status_read(madrip_rip *r, int n, madrip_rip_phase phase, int round,
     s->phase = phase;
     s->round = round;
     s->paranoia = paranoia;
+    /* Of the read beginning: its sectors known now, before the first. */
     s->track_done = 0;
-    s->track_total = 0;
+    s->track_total = count;
     r->status_read_count = count;
     r->status_live = live;
     status_tell(r, 0, true);

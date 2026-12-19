@@ -42,7 +42,9 @@ typedef struct madrip_encoder_info {
     const char *description; /**< "FLAC (Free Lossless Audio Codec)" */
     const char *extension;   /**< "flac", without the dot */
     bool lossless;           /**< It keeps the audio exactly. */
-    bool tags;               /**< The format stores tags. */
+    /** The format can store tags: WAV only if its "tags" option is set,
+     * which is not the default. */
+    bool tags;
     /** The options madrip_output_set_option() takes, one per line, as
      * "name=default: description"; what an option takes may follow its
      * default in brackets: "name=8 (0 to 8): ..." a whole number in that

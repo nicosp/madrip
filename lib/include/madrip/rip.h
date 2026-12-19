@@ -57,7 +57,9 @@ typedef struct madrip_rip madrip_rip;
  * sub-channel's flag). */
 typedef enum madrip_rip_deemphasis {
     /** De-emphasise flagged tracks, so that they play right: few players
-     * do it themselves.  The default. */
+     * do it themselves.  The default.  Their files are then not the
+     * disc's audio, which madrip_verify_files() cannot check later; the
+     * rip itself checks the audio as read. */
     MADRIP_RIP_DEEMPHASIS_AUTO,
     /** Keep them as read, bit for bit, the cue sheet's FLAGS PRE saying
      * so (for archives, or burning back to CD). */
@@ -288,7 +290,9 @@ typedef struct madrip_rip_status {
     int round;
     bool paranoia; /**< reading with paranoia */
     /** How far the step under way is, for @c track: its read, in
-     * sectors, or writing its files; of @c track_total. */
+     * sectors, or writing its files; of @c track_total.  A read's total
+     * is known as it begins; writing's (0 until then) once the first
+     * file is under way. */
     int64_t track_done;
     int64_t track_total; /**< what @c track_done counts up to */
     /** The rip's reads, in sectors: those done, of @c sectors_total. */
@@ -459,6 +463,8 @@ typedef struct madrip_rip_options {
     /** Data tracks: not kept (the default), raw, as ISOs, or their
      * files in a directory; one file or directory each, named by
      * @p album_naming and " - Track NN", beside the first format's log.
+     * That name is fixed: @p naming and the tags are the audio's
+     * alone.
      * Without a selection of tracks, every one is kept. */
     madrip_data_mode data_tracks;
 

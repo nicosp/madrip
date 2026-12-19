@@ -940,7 +940,11 @@ static void on_status(void *opaque, const madrip_rip_status *st)
         st->elapsed_ms < s->last_elapsed || st->track_done > st->track_total ||
         st->speed < 0 || st->c2_sectors || st->skips || st->sectors_differed ||
         (st->phase == MADRIP_RIP_REREADING && st->round < 1) ||
-        (st->phase == MADRIP_RIP_READING && st->round != 0))
+        (st->phase == MADRIP_RIP_READING && st->round != 0) ||
+        /* A read's total, known from its start. */
+        ((st->phase == MADRIP_RIP_READING ||
+          st->phase == MADRIP_RIP_REREADING) &&
+         st->track_total <= 0))
         s->bad++;
     s->last_done = st->sectors_done;
     s->last_total = st->sectors_total;
