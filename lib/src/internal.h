@@ -38,11 +38,12 @@ struct madrip_ctx {
     char app_version[MADRIP_APP_VERSION_MAX + 1];
     int network_timeout; /* seconds */
     bool offline;
-    /* MusicBrainz: when this context last asked it, under its own lock,
-     * held while a request waits its turn. */
+    /* MusicBrainz: when this context may next ask it (madrip_monotonic_ms(),
+     * 0 for now), after its last request (the provider's interval) or a
+     * busy answer (Retry-After); under its own lock, held while a request
+     * waits its turn. */
     madrip_mutex musicbrainz_lock;
-    int64_t musicbrainz_last_ms;
-    bool musicbrainz_asked;
+    int64_t musicbrainz_next_ms;
     /* AccurateRip's drive offsets, fetched on first use. */
     char *offsets_server;
     char *offsets_data;

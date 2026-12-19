@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #ifdef __linux__
 #include <arpa/inet.h>
@@ -291,6 +292,45 @@ static madrip_provider *musicbrainz(const char *server, const char *path)
     CHECK_OK(madrip_provider_set_option(p, "server", url, &err), err);
     CHECK_OK(madrip_provider_set_option(p, "interval", "0", &err), err);
     return p;
+}
+
+/* Cancels from its fifth call on: once the request is answered, as the
+ * lookup waits to ask again. */
+static int cancel_calls;
+
+static bool cancel_fifth(void *opaque)
+{
+    (void)opaque;
+    return ++cancel_calls >= 5;
+}
+
+/* A lookup of @path in a context of its own, as it leaves its context
+ * unable to ask MusicBrainz for a while: what it fails with, and in how
+ * many seconds. */
+static madrip_status lookup_alone(const char *server, const char *path,
+                                  const madrip_toc *toc,
+                                  madrip_cancel_cb cancel, double *seconds,
+                                  madrip_error *err)
+{
+    madrip_error e;
+    madrip_ctx *alone = NULL;
+    madrip_provider *p = NULL;
+    char url[512];
+    snprintf(url, sizeof(url), "%s/%s", server, path);
+    CHECK_NEW(alone, madrip_ctx_new(&e), e);
+    CHECK_OK(madrip_ctx_set_user_agent(alone, "madrip-test/1.0", &e), e);
+    CHECK_NEW(p, madrip_provider_new(alone, "musicbrainz", &e), e);
+    CHECK_OK(madrip_provider_set_option(p, "server", url, &e), e);
+    if (cancel)
+        madrip_provider_set_cancel(p, cancel, NULL);
+    time_t start = time(NULL);
+    madrip_releases *found = madrip_provider_lookup(p, NULL, toc, err);
+    *seconds = difftime(time(NULL), start);
+    madrip_status st = found ? MADRIP_OK : err->status;
+    madrip_releases_free(found);
+    madrip_provider_free(p);
+    madrip_ctx_free(alone);
+    return st;
 }
 
 static void check_exact(const madrip_releases *found)
@@ -594,6 +634,17 @@ static void test_musicbrainz(const madrip_toc *toc, const char *server)
     CHECK(!(found = madrip_provider_lookup(p, NULL, toc, &err)) &&
           err.status == MADRIP_ERR_NETWORK);
     madrip_provider_free(p);
+
+    /* Busy for half a minute: cancelled as it waits, not after. */
+    double seconds;
+    CHECK(lookup_alone(server, "slow", toc, cancel_fifth, &seconds, &err) ==
+          MADRIP_ERR_CANCELLED);
+    CHECK(seconds < 10);
+    /* Busy for two minutes: not waited for, but said. */
+    CHECK(lookup_alone(server, "toolong", toc, NULL, &seconds, &err) ==
+          MADRIP_ERR_NETWORK);
+    CHECK(strstr(err.message, "503") != NULL);
+    CHECK(seconds < 10);
 }
 
 static madrip_provider *ctdb(const char *server, const char *path)

@@ -21,6 +21,9 @@ typedef struct madrip_http_response {
     long status; /* HTTP status: 200, 404... */
     char *body;  /* NUL-terminated */
     size_t size;
+    /* The answer's Retry-After, in milliseconds from when it came (in
+     * seconds or as a date, a day at most); -1 if it had none. */
+    int64_t retry_after_ms;
 } madrip_http_response;
 
 /* GET @url.  Any HTTP status is a success here; the caller looks at it.

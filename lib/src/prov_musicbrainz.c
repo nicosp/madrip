@@ -90,17 +90,45 @@ static madrip_status mb_set_option(void *settings, const char *name,
 
 /* MusicBrainz asks clients for at most one request a second: requests
  * from the context's providers wait their turn here. */
-static void wait_turn(madrip_ctx *ctx, long interval_ms)
+/* MusicBrainz busy (429 or 503): asked again after its Retry-After, or
+ * this long without one; four times at most, and not if it asks for more
+ * than a minute. */
+#define BUSY_DEFAULT_MS 2000
+#define BUSY_MAX_WAIT_MS 60000
+#define ATTEMPTS 4
+/* How often a wait polls the cancel callback, in milliseconds. */
+#define WAIT_POLL_MS 100
+
+/* Waits until @l's context may ask MusicBrainz, polling @l's cancel
+ * callback; the next request then not before @interval_ms from now.
+ * Under the context's lock: one request waits its turn at a time. */
+static madrip_status wait_turn(const madrip_lookup *l, long interval_ms,
+                               madrip_error *err)
+{
+    madrip_ctx *ctx = l->ctx;
+    madrip_mutex_lock(&ctx->musicbrainz_lock);
+    for (;;) {
+        int64_t left = ctx->musicbrainz_next_ms - madrip_monotonic_ms();
+        if (left <= 0)
+            break;
+        if (l->cancel && l->cancel(l->cancel_data)) {
+            madrip_mutex_unlock(&ctx->musicbrainz_lock);
+            return madrip_fail_cancelled(err);
+        }
+        madrip_sleep_ms(left < WAIT_POLL_MS ? left : WAIT_POLL_MS);
+    }
+    ctx->musicbrainz_next_ms = madrip_monotonic_ms() + interval_ms;
+    madrip_mutex_unlock(&ctx->musicbrainz_lock);
+    return MADRIP_OK;
+}
+
+/* A busy answer: no request before @delay_ms from now. */
+static void busy(madrip_ctx *ctx, int64_t delay_ms)
 {
     madrip_mutex_lock(&ctx->musicbrainz_lock);
-    int64_t now = madrip_monotonic_ms();
-    if (ctx->musicbrainz_asked &&
-        now < ctx->musicbrainz_last_ms + interval_ms) {
-        madrip_sleep_ms(ctx->musicbrainz_last_ms + interval_ms - now);
-        now = madrip_monotonic_ms();
-    }
-    ctx->musicbrainz_last_ms = now;
-    ctx->musicbrainz_asked = true;
+    int64_t next = madrip_monotonic_ms() + delay_ms;
+    if (next > ctx->musicbrainz_next_ms)
+        ctx->musicbrainz_next_ms = next;
     madrip_mutex_unlock(&ctx->musicbrainz_lock);
 }
 
@@ -484,12 +512,22 @@ static madrip_status get(const mb_settings *s, const madrip_lookup *l,
 {
     memset(res, 0, sizeof(*res));
     madrip_status st = madrip_http_offline(l->ctx, err);
-    for (int attempt = 0; attempt < 4 && st == MADRIP_OK; attempt++) {
-        wait_turn(l->ctx, s->interval_ms * (attempt + 1));
+    for (int attempt = 0; attempt < ATTEMPTS && st == MADRIP_OK; attempt++) {
+        st = wait_turn(l, s->interval_ms, err);
+        if (st != MADRIP_OK)
+            break;
         st = madrip_http_get(l->ctx, url, "application/json", l->cancel,
                              l->cancel_data, res, err);
-        if (st != MADRIP_OK || res->status != 503 || attempt == 3)
+        if (st != MADRIP_OK || (res->status != 429 && res->status != 503))
             break;
+        int64_t delay =
+            res->retry_after_ms >= 0 ? res->retry_after_ms : BUSY_DEFAULT_MS;
+        busy(l->ctx, delay);
+        if (attempt == ATTEMPTS - 1 || delay > BUSY_MAX_WAIT_MS)
+            break; /* the caller says what it answered */
+        madrip_log(l->ctx, MADRIP_LOG_DEBUG,
+                   "MusicBrainz: %ld, again in %lld ms", res->status,
+                   (long long)delay);
         madrip_http_response_free(res);
     }
     return st;

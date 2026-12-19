@@ -9,8 +9,10 @@ It also plays AccurateRip under /ar (knowing the test disc) and
 likewise, so that no test asks the real ones.
 
 The server answers /PATH/ws/2/discid/ID by PATH: "exact" and "toc" with
-the fixtures, "unknown" 404, "busy" 503 once then the fixture, "error" 500,
-"garbage" something that is not JSON.  It counts TCP connections, so that
+the fixtures, "unknown" 404, "busy" 503 (Retry-After: 1) and "throttled"
+429 (none) once then the fixture, "slow" and "toolong" always 503
+(Retry-After: 30 and 120), "error" 500, "garbage" something that is not
+JSON.  It counts TCP connections, so that
 the test can check the requests shared one."""
 
 import glob
@@ -23,6 +25,7 @@ import struct
 import subprocess
 import sys
 import threading
+import time
 import urllib.parse
 import zlib
 
@@ -603,7 +606,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'  # keep-alive
     connections = 0
     requests = []
-    busy_seen = False
+    busy_seen = set()  # the kinds that have been busy once
     data = None
 
     def setup(self):
@@ -613,9 +616,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-    def reply(self, status, body, content_type='application/json'):
+    def reply(self, status, body, content_type='application/json',
+              headers=()):
         body = body.encode() if isinstance(body, str) else body
         self.send_response(status)
+        for name, value in headers:
+            self.send_header(name, value)
         self.send_header('Content-Type', content_type)
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
@@ -726,10 +732,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if len(parts) != 5 or parts[1:4] != ['ws', '2', 'discid']:
             return self.reply(400, '{}')
         kind, discid = parts[0], parts[4]
-        if kind == 'busy' and not type(self).busy_seen:
-            type(self).busy_seen = True
-            return self.reply(503, '{"error": "slow down"}')
-        if kind in ('exact', 'busy'):
+        # Busy once: 503 with a Retry-After of a second, or 429 without
+        # one (madrip waits two seconds).
+        if kind in ('busy', 'throttled') and kind not in type(self).busy_seen:
+            type(self).busy_seen.add(kind)
+            if kind == 'busy':
+                return self.reply(503, '{"error": "slow down"}',
+                                  headers=[('Retry-After', '1')])
+            return self.reply(429, '{"error": "slow down"}')
+        # Always busy: for half a minute (a lookup cancelled while it
+        # waits), or for two (more than madrip waits for).
+        if kind == 'slow':
+            return self.reply(503, '{}', headers=[('Retry-After', '30')])
+        if kind == 'toolong':
+            return self.reply(503, '{}', headers=[('Retry-After', '120')])
+        if kind in ('exact', 'busy', 'throttled'):
             return self.reply(200, self.data['exact'].replace('@DISCID@',
                                                               discid))
         if kind == 'toc':
@@ -827,8 +844,9 @@ def main():
                        'accuraterip/DriveOffsets.bin')]
     assert len(offset_requests) == 1, offset_requests  # the second, cached
     # Every request but the one cancelled before it was sent, on one
-    # connection (the cancelled one may open its own).
-    assert Handler.connections <= 2, \
+    # connection (the cancelled one may open its own), and the two lookups
+    # in contexts of their own (busy for long) on theirs.
+    assert Handler.connections <= 4, \
         f'{Handler.connections} connections for {len(lib_requests)} requests'
     for path, query, agent, accept in lib_requests:
         if '/accuraterip/' in path:
@@ -871,6 +889,24 @@ def main():
     assert '4. [ctdb, disc ID] freedb: Testers \u2013 Test Disc' in out, out
     assert '5. [ctdb, close TOC] Discogs 929815: The Testers' in out, out
     assert 'cdtoc/attach' not in out, out
+    # MusicBrainz busy once: asked again after its Retry-After (1 s), or
+    # 2 s without one, even with no interval; then found.
+    # (The library's test was busy once already.)
+    Handler.busy_seen.clear()
+    for kind, least in (('busy', 1.0), ('throttled', 2.0)):
+        before = len(Handler.requests)
+        start = time.monotonic()
+        p = subprocess.run([madrip, 'lookup', '-d', cue, '-m', 'musicbrainz',
+                            '-M', f'musicbrainz:server={base}/{kind}',
+                            '-M', 'musicbrainz:interval=0'],
+                           capture_output=True, text=True, encoding='utf-8')
+        took = time.monotonic() - start
+        assert p.returncode == 0, p.stderr
+        assert '1. [musicbrainz, disc ID]' in p.stdout, p.stdout
+        asked = [r for r in Handler.requests[before:]
+                 if r[0].startswith(f'/{kind}/')]
+        assert len(asked) == 2, asked
+        assert took >= least - 0.05, (kind, took)
     # A disc MusicBrainz does not know: its page adding it.
     p = subprocess.run([madrip, 'lookup', '-d', cue, '-m', 'musicbrainz',
                         '-M', f'musicbrainz:server={base}/unknown',

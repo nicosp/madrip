@@ -5,6 +5,7 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "bytes.h"
 #include "compat.h"
@@ -81,6 +82,7 @@ madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
     (void)cancel;
     (void)opaque;
     memset(response, 0, sizeof(*response));
+    response->retry_after_ms = -1;
     return madrip_fail(err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_BUILT_WITHOUT,
                        N_("%s needs %s, and this madrip was built without it"),
                        "the network", "libcurl");
@@ -171,6 +173,62 @@ static size_t write_cb(char *ptr, size_t size, size_t n, void *opaque)
     }
     madrip_bytes_put(&b->bytes, ptr, bytes);
     return b->bytes.failed ? 0 : bytes;
+}
+
+/* Whether @s starts with @prefix, in ASCII letters of either case. */
+static bool starts_nocase(const char *s, const char *prefix)
+{
+    for (; *prefix; s++, prefix++)
+        if (madrip_ascii_tolower((unsigned char)*s) !=
+            madrip_ascii_tolower((unsigned char)*prefix))
+            return false;
+    return true;
+}
+
+/* A Retry-After of more than a day is a day. */
+#define MAX_RETRY_AFTER_MS (24 * 3600 * INT64_C(1000))
+
+/* A Retry-After header's value, in milliseconds from now: seconds, or an
+ * HTTP date; -1 if it is neither. */
+static int64_t retry_after(const char *value)
+{
+    while (*value == ' ' || *value == '\t')
+        value++;
+    if (*value >= '0' && *value <= '9') {
+        int64_t seconds = 0;
+        for (; *value >= '0' && *value <= '9'; value++) {
+            seconds = seconds * 10 + (*value - '0');
+            if (seconds > MAX_RETRY_AFTER_MS / 1000)
+                return MAX_RETRY_AFTER_MS;
+        }
+        return seconds * 1000;
+    }
+    time_t when = curl_getdate(value, NULL);
+    if (when == (time_t)-1)
+        return -1;
+    double ms = difftime(when, time(NULL)) * 1000.0;
+    if (ms <= 0)
+        return 0;
+    return ms > (double)MAX_RETRY_AFTER_MS ? MAX_RETRY_AFTER_MS : (int64_t)ms;
+}
+
+/* The answer's Retry-After: each status line (a redirect's, then the
+ * answer's) starts again without one. */
+static size_t header_cb(char *buffer, size_t size, size_t n, void *opaque)
+{
+    int64_t *retry = opaque;
+    size_t bytes = size * n;
+    char line[256];
+    size_t len = bytes < sizeof(line) - 1 ? bytes : sizeof(line) - 1;
+    memcpy(line, buffer, len);
+    line[len] = '\0';
+    while (len && (line[len - 1] == '\r' || line[len - 1] == '\n'))
+        line[--len] = '\0';
+    if (starts_nocase(line, "HTTP/"))
+        *retry = -1;
+    else if (starts_nocase(line, "Retry-After:"))
+        *retry = retry_after(line + 12);
+    return bytes;
 }
 
 /* How often a request polls its cancel callback, in milliseconds. */
@@ -277,6 +335,9 @@ madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
     curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, timeout);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_cb);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
+    int64_t retry = -1;
+    curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, header_cb);
+    curl_easy_setopt(curl, CURLOPT_HEADERDATA, &retry);
     if (headers)
         curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
 
@@ -304,6 +365,7 @@ madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
     }
 
     if (st == MADRIP_OK) {
+        response->retry_after_ms = retry;
         response->body = (char *)body.bytes.data;
         response->size = body.bytes.len - 1; /* the NUL left out */
         madrip_log(ctx, MADRIP_LOG_DEBUG, "%ld, %lu bytes", response->status,
