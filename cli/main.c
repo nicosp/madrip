@@ -204,181 +204,259 @@ static void log_message(void *opaque, madrip_log_level level,
             n && message[n - 1] == '\n' ? "" : "\n");
 }
 
-static void usage(FILE *f)
+/* After a usage error, on standard error: where the help is. */
+static void try_help(void)
 {
+    fputs(_("Try 'madrip --help' for more information.\n"), stderr);
+}
+
+/* madrip --help: on standard output, a message for each command, option
+ * and paragraph, as GNU's programs have it, for translators to take one
+ * at a time. */
+static void usage(void)
+{
+    fputs(_("Usage: madrip [OPTIONS] COMMAND\n"
+            "\n"),
+          stdout);
+    fputs(_("Commands:\n"), stdout);
+    fputs(_("  drives          list the CD drives\n"), stdout);
+    fputs(_("  toc             print the disc's table of contents\n"), stdout);
+    fputs(_("  eject           open the drive's tray\n"), stdout);
+    fputs(_("  rip             read audio tracks to files\n"), stdout);
+    fputs(_("  lookup          look the disc up and show what is found\n"),
+          stdout);
+    fputs(_("  offset          find the drive's read offset\n"), stdout);
+    fputs(_("  verify CUE      verify a rip from its files, as its cue sheet\n"
+            "                  has them, against AccurateRip and the CTDB\n"
+            "                  (the disc's TOC from the rip log beside it,\n"
+            "                  or --log's)\n"),
+          stdout);
+    fputs(_("  repair CUE -o DIR\n"
+            "                  repair a rip from the CTDB's parity data into\n"
+            "                  DIR, leaving the rip as it is\n"),
+          stdout);
+    fputs(_("  watch           print discs put in and taken out, and drives\n"
+            "                  plugged in and unplugged, as they are, till\n"
+            "                  Ctrl-C; with --rip, rip each disc put in (one\n"
+            "                  already in first) as rip does\n"),
+          stdout);
+    fputs(_("  check-log LOG.. check the checksum that ends madrip's logs\n"),
+          stdout);
+    fputs(_("  config [ACTION] show or change the configuration file: list\n"
+            "                  (the default), path, get KEY, set KEY VALUE,\n"
+            "                  add KEY VALUE (another tag), unset KEY; a KEY\n"
+            "                  is SECTION.NAME, such as output.format\n"),
+          stdout);
     fputs(
-        _("Usage: madrip [OPTIONS] COMMAND\n"
-          "\n"
-          "Commands:\n"
-          "  drives          list the CD drives\n"
-          "  toc             print the disc's table of contents\n"
-          "  eject           open the drive's tray\n"
-          "  rip             read audio tracks to files\n"
-          "  lookup          look the disc up and show what is found\n"
-          "  offset          find the drive's read offset\n"
-          "  verify CUE      verify a rip from its files, as its cue sheet\n"
-          "                  has them, against AccurateRip and the CTDB\n"
-          "                  (the disc's TOC from the rip log beside it,\n"
-          "                  or --log's)\n"
-          "  repair CUE -o DIR\n"
-          "                  repair a rip from the CTDB's parity data into\n"
-          "                  DIR, leaving the rip as it is\n"
-          "  watch           print discs put in and taken out, and drives\n"
-          "                  plugged in and unplugged, as they are, till\n"
-          "                  Ctrl-C; with --rip, rip each disc put in (one\n"
-          "                  already in first) as rip does\n"
-          "  check-log LOG.. check the checksum that ends madrip's logs\n"
-          "  config [ACTION] show or change the configuration file: list\n"
-          "                  (the default), path, get KEY, set KEY VALUE,\n"
-          "                  add KEY VALUE (another tag), unset KEY; a KEY\n"
-          "                  is SECTION.NAME, such as output.format\n"
-          "  formats         list the output formats and metadata providers,\n"
+        _("  formats         list the output formats and metadata providers,\n"
           "                  with their options\n"
           "\n"),
-        f);
-    fprintf(
-        f,
-        _("Options:\n"
-          "  -d, --device DEV      drive or disc image (.cue, .bin, .toc, "
-          ".nrg);\n"
-          "                        the default drive if not given\n"
-          "  -t, --tracks LIST     tracks to rip, such as 1,3-5 (default: all\n"
-          "                        audio tracks)\n"
-          "  -f, --format LIST     formats to write, all at once, such as\n"
+        stdout);
+    fputs(_("Options:\n"), stdout);
+    fputs(_("  -d, --device DEV      drive or disc image (.cue, .bin, .toc, "
+            ".nrg);\n"
+            "                        the default drive if not given\n"),
+          stdout);
+    fputs(
+        _("  -t, --tracks LIST     tracks to rip, such as 1,3-5 (default: all\n"
+          "                        audio tracks)\n"),
+        stdout);
+    fputs(
+        _("  -f, --format LIST     formats to write, all at once, such as\n"
           "                        flac,wav (default: flac); pcm is the audio\n"
-          "                        exactly as read\n"
-          "  -O, --option F:N=V    set format F's option N to V, such as\n"
-          "                        flac:compression-level=5\n"
-          "  -o, --output DIR      directory for the files (output.directory,\n"
+          "                        exactly as read\n"),
+        stdout);
+    fputs(_("  -O, --option F:N=V    set format F's option N to V, such as\n"
+            "                        flac:compression-level=5\n"),
+          stdout);
+    fputs(
+        _("  -o, --output DIR      directory for the files (output.directory,\n"
           "                        which has no default), with a subdirectory\n"
           "                        per format when there are several; - "
           "writes\n"
-          "                        one format to standard output\n"
-          "  -n, --naming TEMPLATE the files' names, in foobar2000's title\n"
+          "                        one format to standard output\n"),
+        stdout);
+    fputs(
+        _("  -n, --naming TEMPLATE the files' names, in foobar2000's title\n"
           "                        formatting, '/' between directories\n"
           "                        (default: Artist - Album (1998) [CD FLAC]\n"
           "                        {Label CAT 1}/07 - Title, what is not\n"
-          "                        known left out; see madrip(1))\n"
-          "      --album-naming T  the cue sheet's and log's names, next to\n"
-          "                        the first track (default: %%album artist%%\n"
-          "                        - %%album%%, or Unknown Album [disc ID])\n"
-          "      --after COMMAND   run COMMAND through the shell after each\n"
+          "                        known left out; see madrip(1))\n"),
+        stdout);
+    /* xgettext:no-c-format */
+    fputs(_("      --album-naming T  the cue sheet's and log's names, next to\n"
+            "                        the first track (default: %album artist%\n"
+            "                        - %album%, or Unknown Album [disc ID])\n"),
+          stdout);
+    fputs(
+        _("      --after COMMAND   run COMMAND through the shell after each\n"
           "                        rip, MADRIP_DIR, MADRIP_LOG, MADRIP_FILES\n"
-          "                        and more in its environment\n"
-          "      --deemphasis MODE  pre-emphasised audio: auto (the default)\n"
+          "                        and more in its environment\n"),
+        stdout);
+    fputs(
+        _("      --deemphasis MODE  pre-emphasised audio: auto (the default)\n"
           "                        de-emphasises flagged tracks, never keeps\n"
-          "                        them as read, force does every track\n"
-          "      --data-tracks MODE  data tracks: none (the default), raw\n"
+          "                        them as read, force does every track\n"),
+        stdout);
+    fputs(
+        _("      --data-tracks MODE  data tracks: none (the default), raw\n"
           "                        (every 2352-byte sector, a .bin), iso (the\n"
           "                        file system, an .iso that mounts) or\n"
-          "                        directory (its files, copied out)\n"
-          "      --[no-]single-file  one file per format for the whole disc,\n"
+          "                        directory (its files, copied out)\n"),
+        stdout);
+    fputs(
+        _("      --[no-]single-file  one file per format for the whole disc,\n"
           "                        named as the cue sheet, or one per track\n"
-          "                        (the default)\n"
-          "      --test            read and check the disc as a rip would,\n"
-          "                        secure reads included, writing nothing\n"
-          "                        (the reads' temporary files go to -o's\n"
-          "                        directory, and are removed)\n"
-          "      --[no-]overwrite  write over a rip's files already there,\n"
-          "                        or leave them, the disc not ripped (the\n"
-          "                        default)\n"
-          "      --[no-]resume     go on with a rip that was stopped: keep\n"
+          "                        (the default)\n"),
+        stdout);
+    fputs(_("      --test            read and check the disc as a rip would,\n"
+            "                        secure reads included, writing nothing\n"
+            "                        (the reads' temporary files go to -o's\n"
+            "                        directory, and are removed)\n"),
+          stdout);
+    fputs(_("      --[no-]overwrite  write over a rip's files already there,\n"
+            "                        or leave them, the disc not ripped (the\n"
+            "                        default)\n"),
+          stdout);
+    fputs(
+        _("      --[no-]resume     go on with a rip that was stopped: keep\n"
           "                        the tracks whose lossless files the\n"
-          "                        databases vouch for, rip the rest again\n"
-          "  -T, --tag KEY=VALUE   tag every track, such as ARTIST=Someone; "
-          "it\n"
-          "                        overrides what the metadata says\n"
-          "      --track-tag N:KEY=VALUE  tag track N so, over everything;\n"
-          "                        an empty VALUE takes the tag out\n"
-          "  -m, --metadata LIST   where to look the disc up, in order "
-          "(default:\n"
-          "                        musicbrainz,cdtext,ctdb), or none\n"
-          "  -M, --metadata-option P:N=V  set provider P's option N to V, "
-          "such\n"
-          "                        as musicbrainz:server=https://...\n"
-          "      --release N       use the Nth release lookup shows (default:\n"
+          "                        databases vouch for, rip the rest again\n"),
+        stdout);
+    fputs(_("  -T, --tag KEY=VALUE   tag every track, such as ARTIST=Someone; "
+            "it\n"
+            "                        overrides what the metadata says\n"),
+          stdout);
+    fputs(_("      --track-tag N:KEY=VALUE  tag track N so, over everything;\n"
+            "                        an empty VALUE takes the tag out\n"),
+          stdout);
+    fputs(_("  -m, --metadata LIST   where to look the disc up, in order "
+            "(default:\n"
+            "                        musicbrainz,cdtext,ctdb), or none\n"),
+          stdout);
+    fputs(_("  -M, --metadata-option P:N=V  set provider P's option N to V, "
+            "such\n"
+            "                        as musicbrainz:server=https://...\n"),
+          stdout);
+    fputs(
+        _("      --release N       use the Nth release lookup shows (default:\n"
           "                        asked at a terminal if several are found,\n"
-          "                        else the first that matches the disc ID)\n"
-          "      --search-artist NAME, --search-title TITLE  also search\n"
+          "                        else the first that matches the disc ID)\n"),
+        stdout);
+    fputs(
+        _("      --search-artist NAME, --search-title TITLE  also search\n"
           "                        MusicBrainz by them (lookup lists what is\n"
-          "                        found after the rest; --release picks)\n"
-          "      --offset N|auto   the drive's read offset in samples "
+          "                        found after the rest; --release picks)\n"),
+        stdout);
+    fputs(
+        _("      --offset N|auto   the drive's read offset in samples "
           "(default:\n"
           "                        auto, from AccurateRip's list of drives or\n"
-          "                        found from the disc; 0 for images)\n"
-          "      --verify LIST     how to verify each track, in order, until\n"
+          "                        found from the disc; 0 for images)\n"),
+        stdout);
+    printf(
+        _("      --verify LIST     how to verify each track, in order, until\n"
           "                        one vouches for it: accuraterip, ctdb, or\n"
           "                        none (default: %s)\n"),
         MADRIP_VERIFY_DEFAULT);
-    /* In two, for C's 4095 characters a string literal may have. */
-    fprintf(
-        f,
-        _("      --[no-]repair     repair tracks the CTDB contradicts from "
-          "its\n"
-          "                        parity data as the rip ends (default),\n"
-          "                        for lossless rips\n"
-          "  -p, --paranoia LEVEL  off, overlap or full (default: full for\n"
-          "                        drives, off for images)\n"
-          "  -r, --retries N       retries of a bad sector (default: 20)\n"
-          "      --speed N|max|auto  how fast the drive reads, in times a "
-          "CD's\n"
-          "                        speed (default: auto, as the drive is)\n"
-          "      --paranoia-speed N|max|same  how fast paranoia reads "
-          "(default:\n"
-          "                        same)\n"
-          "      --[no-]plain-first  read a track the databases know without\n"
+    fputs(_("      --[no-]repair     repair tracks the CTDB contradicts from "
+            "its\n"
+            "                        parity data as the rip ends (default),\n"
+            "                        for lossless rips\n"),
+          stdout);
+    fputs(_("  -p, --paranoia LEVEL  off, overlap or full (default: full for\n"
+            "                        drives, off for images)\n"),
+          stdout);
+    fputs(_("  -r, --retries N       retries of a bad sector (default: 20)\n"),
+          stdout);
+    fputs(_("      --speed N|max|auto  how fast the drive reads, in times a "
+            "CD's\n"
+            "                        speed (default: auto, as the drive is)\n"),
+          stdout);
+    fputs(_("      --paranoia-speed N|max|same  how fast paranoia reads "
+            "(default:\n"
+            "                        same)\n"),
+          stdout);
+    fputs(
+        _("      --[no-]plain-first  read a track the databases know without\n"
           "                        paranoia first, which is fast, and again\n"
           "                        only if they do not vouch for it (default;\n"
-          "                        re-read reads every track plainly first)\n"
-          "      --secure-read paranoia|re-read  how a track no database\n"
+          "                        re-read reads every track plainly first)\n"),
+        stdout);
+    fputs(
+        _("      --secure-read paranoia|re-read  how a track no database\n"
           "                        vouches for is read again, after the\n"
           "                        disc's first pass: with paranoia, or\n"
           "                        plainly and compared, as EAC's Test &\n"
           "                        Copy, then only the sectors that differ\n"
           "                        read again (paranoia if they never agree;\n"
-          "                        the default)\n"
-          "      --passes N|auto   reads that must agree, the first pass's\n"
+          "                        the default)\n"),
+        stdout);
+    printf(
+        _("      --passes N|auto   reads that must agree, the first pass's\n"
           "                        counted (1 to %d; auto: 1 for paranoia, 2\n"
-          "                        for re-read)\n"
-          "      --[no-]cover-art  fetch the front cover from the Cover Art\n"
-          "                        Archive (the default) or not\n"
-          "      --cover-size N    250, 500 (the default), 1200 or original\n"
-          "      --[no-]cover-embed  embed it in FLAC, Opus and MP3 (the\n"
-          "                        default) or not\n"
-          "      --cover-file NAME save it beside the log as NAME.jpg or .png\n"
-          "                        (default: cover; empty: not saved)\n"
-          "      --[no-]replaygain  measure and tag ReplayGain (the default)\n"
-          "                        or not\n"
-          "      --peak KIND       true (default) or sample: the ReplayGain\n"
-          "                        peak to tag\n"),
+          "                        for re-read)\n"),
         MADRIP_PASSES_MAX);
+    fputs(_("      --[no-]cover-art  fetch the front cover from the Cover Art\n"
+            "                        Archive (the default) or not\n"),
+          stdout);
+    fputs(
+        _("      --cover-size N    250, 500 (the default), 1200 or original\n"),
+        stdout);
+    fputs(_("      --[no-]cover-embed  embed it in FLAC, Opus and MP3 (the\n"
+            "                        default) or not\n"),
+          stdout);
+    fputs(
+        _("      --cover-file NAME save it beside the log as NAME.jpg or .png\n"
+          "                        (default: cover; empty: not saved)\n"),
+        stdout);
+    fputs(
+        _("      --[no-]replaygain  measure and tag ReplayGain (the default)\n"
+          "                        or not\n"),
+        stdout);
+    fputs(_("      --peak KIND       true (default) or sample: the ReplayGain\n"
+            "                        peak to tag\n"),
+          stdout);
     fputs(
         _("      --[no-]offline    ask nothing of the network: CD-Text and\n"
           "                        the drive's own offset only (--no-offline:\n"
-          "                        online, the default)\n"
-          "      --timeout SECONDS  how long to wait for a server, to connect\n"
-          "                        and while nothing comes (default: 30)\n"
-          "      --log FILE        verify: the rip's log, if not the one\n"
-          "                        beside the cue sheet\n"
-          "      --save            offset: save the offset found as the\n"
-          "                        drive's own, [drive.MODEL] offset\n"
-          "      --rip             watch: rip each disc put in\n"
-          "      --eject           watch --rip: eject each disc once ripped,\n"
-          "                        for the next\n"
-          "  -q, --quiet           no progress (--no-quiet: progress)\n"
-          "  -v, --verbose         more messages; twice for debugging\n"
-          "  -h, --help            this help\n"
-          "  -V, --version         the version, and the libraries'\n"
-          "      --config FILE     the configuration file to read, in place\n"
+          "                        online, the default)\n"),
+        stdout);
+    fputs(
+        _("      --timeout SECONDS  how long to wait for a server, to connect\n"
+          "                        and while nothing comes (default: 30)\n"),
+        stdout);
+    fputs(_("      --log FILE        verify: the rip's log, if not the one\n"
+            "                        beside the cue sheet\n"),
+          stdout);
+    fputs(_("      --save            offset: save the offset found as the\n"
+            "                        drive's own, [drive.MODEL] offset\n"),
+          stdout);
+    fputs(_("      --rip             watch: rip each disc put in\n"), stdout);
+    fputs(
+        _("      --eject           watch --rip: eject each disc once ripped,\n"
+          "                        for the next\n"),
+        stdout);
+    fputs(_("  -q, --quiet           no progress (--no-quiet: progress)\n"),
+          stdout);
+    fputs(_("  -v, --verbose         more messages; twice for debugging\n"),
+          stdout);
+    fputs(_("  -h, --help            this help\n"), stdout);
+    fputs(_("  -V, --version         the version, and the libraries'\n"),
+          stdout);
+    fputs(
+        _("      --config FILE     the configuration file to read, in place\n"
           "                        of the first there of madrip.conf next to\n"
           "                        madrip, yours and the system's (madrip\n"
-          "                        config path shows which)\n"
-          "      --no-config       read no configuration file\n"
-          "\n"
+          "                        config path shows which)\n"),
+        stdout);
+    fputs(_("      --no-config       read no configuration file\n"), stdout);
+    fputs(
+        _("\n"
           "Each option but -t, --release, -T, --rip and --eject has a setting\n"
           "in the configuration file, which the options given override; and\n"
           "its [tags] tag every rip, under -T.  madrip config lists them.\n"),
-        f);
+        stdout);
 }
 
 /* --------------------------------------------------------------------- */
@@ -2499,7 +2577,7 @@ static int run(int argc, char **argv, struct options *o)
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i], *v;
         if (strcmp(a, "-h") == 0 || strcmp(a, "--help") == 0) {
-            usage(stdout);
+            usage();
             return EXIT_SUCCESS;
         } else if (strcmp(a, "-V") == 0 || strcmp(a, "--version") == 0) {
             /* With the libraries, for a bug report; then, as GNU
@@ -2691,7 +2769,7 @@ static int run(int argc, char **argv, struct options *o)
             o->retries = (int)n;
         } else if (a[0] == '-' && a[1]) {
             fprintf(stderr, _("madrip: unknown option \"%s\"\n"), a);
-            usage(stderr);
+            try_help();
             return EXIT_USAGE;
         } else if (command && strcmp(command, "verify") == 0 &&
                    !o->verify_cue) {
@@ -2717,7 +2795,8 @@ static int run(int argc, char **argv, struct options *o)
     }
 
     if (!command) {
-        usage(stderr);
+        fputs(_("madrip: no command given\n"), stderr);
+        try_help();
         return EXIT_USAGE;
     }
     if (strcmp(command, "config") == 0)
@@ -2778,7 +2857,7 @@ static int run(int argc, char **argv, struct options *o)
         return cmd_watch(o);
 
     fprintf(stderr, _("madrip: unknown command \"%s\"\n"), command);
-    usage(stderr);
+    try_help();
     return EXIT_USAGE;
 }
 
