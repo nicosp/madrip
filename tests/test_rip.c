@@ -80,6 +80,7 @@ struct seen {
     int progress, done_tracks[8], done_count;
     int progress_track;
     int64_t last_done, last_total;
+    int uncoded; /* messages without a code, size or text */
     int backwards; /* progress that went back within a track */
     int stop_after; /* progress calls before stopping; 0: never */
     int stop_done;  /* tracks done before stopping; 0: never */
@@ -111,12 +112,15 @@ static bool on_cancelled(void *opaque)
            (s->stop_done && s->done_count >= s->stop_done);
 }
 
-static void on_message(void *opaque, madrip_log_level level, const char *text)
+static void on_message(void *opaque, const madrip_rip_message *m)
 {
     struct seen *s = opaque;
-    if (level == MADRIP_LOG_INFO) {
+    /* Every message has its code, and its size. */
+    if (m->code == MADRIP_CODE_NONE || m->size != sizeof(*m) || !m->text)
+        s->uncoded++;
+    if (m->level == MADRIP_LOG_INFO) {
         size_t n = strlen(s->infos);
-        snprintf(s->infos + n, sizeof(s->infos) - n, "%s\n", text);
+        snprintf(s->infos + n, sizeof(s->infos) - n, "%s\n", m->text);
     }
 }
 
@@ -915,6 +919,7 @@ static void test_verify_methods(madrip_ctx *ctx)
     CHECK(sum.tracks == 3 && sum.exact == 3 && sum.verified == 0 &&
           sum.unverified == 0 && sum.contradicted == 0 && sum.ok);
     CHECK(s.backwards == 0);
+    CHECK(s.uncoded == 0);
     CHECK(s.last_done == s.last_total);
     madrip_rip_free(rip);
 }

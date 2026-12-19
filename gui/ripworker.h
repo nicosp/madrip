@@ -187,8 +187,7 @@ class RipWorker : public QObject {
                            int64_t total);
     static void onStatus(void *opaque, const madrip_rip_status *status);
     static bool onCancelled(void *opaque);
-    static void onMessage(void *opaque, madrip_log_level level,
-                          const char *text);
+    static void onMessage(void *opaque, const madrip_rip_message *m);
     static void onTrackDone(void *opaque, const madrip_rip_track *track);
     static void onFilesProgress(void *opaque, int64_t done, int64_t total);
     /* The settings' verify methods and servers, or false and failed. */

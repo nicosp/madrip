@@ -110,7 +110,9 @@ typedef struct madrip_repair_report {
      * there only if MADRIP_HAS_FIELD() says so. */
     size_t size;
     madrip_repair_outcome outcome; /**< what came of it */
-    char why[256];             /**< for the outcomes but the first two */
+    /** Why not, for the outcomes but the first two: its code says which
+     * reason, its message says it to a person. */
+    madrip_error why;
     const madrip_toc *toc;     /**< the disc's, as read: the report's */
     bool toc_from_log;         /**< else from the cue sheet */
     const char *log_path;      /**< the log read, or NULL */

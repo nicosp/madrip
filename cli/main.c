@@ -585,7 +585,7 @@ static bool rip_cancelled(void *opaque)
     return interrupted != 0;
 }
 
-static void rip_message(void *opaque, madrip_log_level level, const char *text);
+static void rip_message(void *opaque, const madrip_rip_message *m);
 
 /* --search-artist, --search-title: MusicBrainz searched too, its
  * releases after the lookup's. */
@@ -976,8 +976,9 @@ static int cmd_verify(struct options *o)
                         "rip's\n");
     bool offline = false;
     madrip_settings_get_bool(o->rip_settings, "network", "offline", &offline);
-    print_db("AccurateRip:", r->accuraterip, r->accuraterip_problem, offline);
-    print_db("CTDB:", r->ctdb, r->ctdb_problem, offline);
+    print_db("AccurateRip:", r->accuraterip, r->accuraterip_problem.message,
+             offline);
+    print_db("CTDB:", r->ctdb, r->ctdb_problem.message, offline);
     for (size_t i = 0; i < r->count; i++) {
         const madrip_verify_track *t = madrip_verify_track_at(r, i);
         fprintf(stderr, "Track %02d: %s\n          CRC32 %08X", t->number,
@@ -1163,11 +1164,11 @@ static int cmd_repair(struct options *o)
     case MADRIP_REPAIR_UNKNOWN:
     case MADRIP_REPAIR_NO_PARITY:
     case MADRIP_REPAIR_NOT_REPAIRABLE:
-        fprintf(stderr, "Cannot repair: %s\n", r->why);
+        fprintf(stderr, "Cannot repair: %s\n", r->why.message);
         code = EXIT_CANNOT;
         break;
     case MADRIP_REPAIR_FAILED:
-        fprintf(stderr, "Cannot repair: %s\n", r->why);
+        fprintf(stderr, "Cannot repair: %s\n", r->why.message);
         code = EXIT_INEXACT;
         break;
     }
@@ -1385,24 +1386,23 @@ static void rip_status(void *opaque, const madrip_rip_status *s)
 }
 
 /* For cmd_lookup the opaque is the options; for a rip, its report. */
-static void rip_message(void *opaque, madrip_log_level level, const char *text)
+static void rip_message(void *opaque, const madrip_rip_message *m)
 {
     (void)opaque;
-    if (level < MADRIP_LOG_WARNING && log_quiet)
+    if (m->level < MADRIP_LOG_WARNING && log_quiet)
         return;
-    fprintf(stderr, "madrip: %s\n", text);
+    fprintf(stderr, "madrip: %s\n", m->text);
 }
 
 /* A rip's: under its progress line, which is redrawn after. */
-static void rip_run_message(void *opaque, madrip_log_level level,
-                            const char *text)
+static void rip_run_message(void *opaque, const madrip_rip_message *m)
 {
     struct report *p = opaque;
-    if (level < MADRIP_LOG_WARNING && log_quiet)
+    if (m->level < MADRIP_LOG_WARNING && log_quiet)
         return;
     if (p->show)
         clear_progress(p);
-    rip_message(NULL, level, text);
+    rip_message(NULL, m);
 }
 
 /* "; 40 of digital silence, ...", for the AccurateRip summary. */

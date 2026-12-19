@@ -168,7 +168,8 @@ typedef struct madrip_rip_track {
     /** An ISO's file system, its addresses made to count from the track
      * (iso->shift sectors); iso_problem says why not, if it was not. */
     const madrip_iso_relocation *iso;
-    const char *iso_problem; /**< why not relocated or extracted, or "" */
+    const madrip_error
+        *iso_problem; /**< why not relocated or extracted, or NULL */
     /** MADRIP_DATA_DIRECTORY: its files copied out (paths[0] is the
      * directory); if they could not be, paths[0] is the ISO, kept, and
      * iso_problem says why. */
@@ -321,6 +322,32 @@ typedef struct madrip_rip_status {
     int32_t skips; /**< sectors paranoia gave up on */
 } madrip_rip_status;
 
+/** A message for the person ripping, which madrip_rip_callbacks.message
+ * is called with.  libmadrip makes it, and later versions add fields
+ * only at its end. */
+typedef struct madrip_rip_message {
+    /** The library's sizeof: a field newer than the libmadrip running is
+     * there only if MADRIP_HAS_FIELD() says so. */
+    size_t size;
+    /** MADRIP_LOG_INFO for what was found or decided (the read offset,
+     * say), MADRIP_LOG_WARNING for what went wrong but did not stop the
+     * rip (a provider that failed, sectors skipped). */
+    madrip_log_level level;
+    /** Which message it is, the same in every language and version: a
+     * MADRIP_M_ code, or, for a message that is an error and nothing
+     * more, the error's code. */
+    madrip_code code;
+    /** The track it is about (0 for the hidden one before track 1), or
+     * -1 for none. */
+    int track;
+    /** The message, in the process's language where libmadrip has a
+     * translation, as madrip_error.message is. */
+    const char *text;
+    /** The error it tells of (a provider's that failed, say), which its
+     * text includes; NULL for none. */
+    const madrip_error *error;
+} madrip_rip_message;
+
 /** What a session tells its caller as it goes, for madrip_rip_new():
  * madrip_rip_callbacks_init(), then the callbacks wanted.  It may grow in
  * later versions, which is why it has its size.
@@ -345,12 +372,9 @@ typedef struct madrip_rip_callbacks {
      * stops what the session is doing with MADRIP_ERR_CANCELLED.  NULL
      * for never; madrip_rip_cancel() stops it too. */
     madrip_cancel_cb cancel;
-    /** What the person ripping is told: MADRIP_LOG_INFO for what was
-     * found or decided (the read offset, say), MADRIP_LOG_WARNING for
-     * what went wrong but did not stop the rip (a provider that failed,
-     * sectors skipped).  @p text is valid during the call only. */
-    void (*message)(void *callback_data, madrip_log_level level,
-                    const char *text);
+    /** What the person ripping is told (madrip_rip_message), valid
+     * during the call only.  NULL for nothing. */
+    void (*message)(void *callback_data, const madrip_rip_message *message);
     /** A track is done: read, written, tagged and checked. */
     void (*track_done)(void *callback_data, const madrip_rip_track *track);
     /** How the rip is going (madrip_rip_status), as madrip_rip_run()

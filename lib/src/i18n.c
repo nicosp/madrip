@@ -96,6 +96,17 @@ const char *madrip_tr_n(const char *singular, const char *plural,
 #endif
 }
 
+void madrip_vformat(char *out, size_t size, const char *fmt, va_list ap)
+{
+    vsnprintf(out, size, madrip_tr(fmt), ap);
+}
+
+void madrip_vformat_n(char *out, size_t size, const char *singular,
+                      const char *plural, unsigned long n, va_list ap)
+{
+    vsnprintf(out, size, madrip_tr_n(singular, plural, n), ap);
+}
+
 /* The English of the last errors this thread set, by where it set them:
  * a few, as an error is read back (madrip_error_english()) right after
  * the call that set it. */
@@ -269,6 +280,15 @@ madrip_status madrip_fail_file(madrip_error *err, madrip_status otherwise,
         snprintf(e->text, sizeof(e->text), "%s", what_en);
     }
     return st;
+}
+
+void madrip_error_log(const madrip_error *err, char *out, size_t size)
+{
+    const char *name = madrip_code_name(err->code);
+    if (name)
+        snprintf(out, size, "%s [%s]", madrip_error_english(err), name);
+    else
+        snprintf(out, size, "%s", madrip_error_english(err));
 }
 
 madrip_status madrip_error_forward(madrip_error *err, const madrip_error *from)

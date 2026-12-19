@@ -896,7 +896,7 @@ def check_data_tracks(madrip, cue, work):
     p = run(madrip, 'rip', '-q', '-m', 'none', '--verify', 'none',
             '--data-tracks', 'raw', '-t', '4',
             '-d', os.path.join(here, 'misread.cue'), '-o', out, expect=3)
-    assert b'1 sectors are not as their EDC says' in p.stderr, p.stderr
+    assert b'1 sector is not as its EDC says' in p.stderr, p.stderr
     log = read_file(out, f'Unknown Artist - {UA} [CD FLAC]',
                     f'Unknown Artist - {UA} (track 4).log').decode()
     assert 'EDC:          1 of ' in log and 'NOT as their EDC says' in log, log

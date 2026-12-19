@@ -177,6 +177,11 @@ void madrip_http_free(madrip_http *http);
 #define NN_(singular, plural) singular, plural
 #define MADRIP_GETTEXT_DOMAIN "libmadrip"
 const char *madrip_tr(const char *msgid);
+/* vsnprintf() of @fmt (N_() marked) translated; of @singular or @plural
+ * (NN_() marked) for @n. */
+void madrip_vformat(char *out, size_t size, const char *fmt, va_list ap);
+void madrip_vformat_n(char *out, size_t size, const char *singular,
+                      const char *plural, unsigned long n, va_list ap);
 const char *madrip_tr_n(const char *singular, const char *plural,
                         unsigned long n);
 
@@ -220,6 +225,9 @@ madrip_status madrip_fail_file(madrip_error *err, madrip_status otherwise,
 /* @err's message in English, for the rip log: as it was set on this
  * thread, a few errors ago at most; else its message as it is. */
 const char *madrip_error_english(const madrip_error *err);
+/* @err for the rip log, which is in English: its English and its code's
+ * name, "/x.flac: cannot read [file-read]". */
+void madrip_error_log(const madrip_error *err, char *out, size_t size);
 
 /* Clear @err for a call that succeeds. */
 void madrip_clear_error(madrip_error *err);

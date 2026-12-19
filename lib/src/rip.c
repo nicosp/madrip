@@ -66,7 +66,8 @@ struct ripped {
     madrip_ctdb_result ctdb;
     madrip_data_result data;
     madrip_iso_relocation iso;
-    char iso_problem[sizeof(((madrip_error *)0)->message)];
+    madrip_error iso_problem;
+    char iso_problem_log[sizeof(((madrip_error *)0)->message) + 40];
     madrip_iso_extraction files;
     madrip_rip_track_read reads[MADRIP_RIP_MAX_READS];
     int kept_from; /* pub.kept: the lossless file whose audio was checked */
@@ -105,8 +106,24 @@ static void wire_track(struct ripped *d)
     d->pub.ctdb = &d->ctdb;
     d->pub.data = &d->data;
     d->pub.iso = &d->iso;
-    d->pub.iso_problem = d->iso_problem;
+    d->pub.iso_problem = NULL;
     d->pub.files = &d->files;
+}
+
+/* Every track handed out is a struct ripped's pub. */
+static const struct ripped *ripped_pub(const madrip_rip_track *t)
+{
+    return (const struct ripped *)(const void *)((const char *)t -
+                                                 offsetof(struct ripped, pub));
+}
+
+/* Why the ISO's addresses or files were left: @e, and its English for the
+ * log. */
+static void iso_problem(struct ripped *d, const madrip_error *e)
+{
+    madrip_error_forward(&d->iso_problem, e);
+    madrip_error_log(e, d->iso_problem_log, sizeof(d->iso_problem_log));
+    d->pub.iso_problem = &d->iso_problem;
 }
 
 /* The string options a session copies. */
@@ -178,7 +195,8 @@ struct madrip_rip {
     char htoa_note[96];  /* for the log */
     /* The repair as the rip ended: what came of it, for the log ("" if
      * none was tried), and the tracks repaired. */
-    char repair_note[sizeof("failed: ") + sizeof(((madrip_error *)0)->message)];
+    char repair_note[sizeof("failed: ") + sizeof(((madrip_error *)0)->message) +
+                     40]; /* for the log, in English */
     int repaired;
     /* Data tracks kept. */
     struct ripped data[MADRIP_MAX_TRACKS];
@@ -217,10 +235,27 @@ struct madrip_rip {
 /* --------------------------------------------------------------------- */
 /* Telling                                                                */
 
-static void say(const madrip_rip *r, madrip_log_level level, const char *fmt,
-                ...) MADRIP_PRINTF(3, 4);
+static void tell(const madrip_rip *r, madrip_log_level level, int track,
+                 const madrip_error *error, madrip_code code, const char *text)
+{
+    madrip_rip_message m;
+    memset(&m, 0, sizeof(m));
+    m.size = sizeof(m);
+    m.level = level;
+    m.code = code;
+    m.track = track;
+    m.text = text;
+    m.error = error;
+    r->cb.message(r->cb.callback_data, &m);
+}
 
-static void say(const madrip_rip *r, madrip_log_level level, const char *fmt,
+/* A message, @code's: @fmt N_() marked, about @track (or -1) and @error
+ * (or NULL), which its text gives. */
+static void say(const madrip_rip *r, madrip_log_level level, int track,
+                const madrip_error *error, madrip_code code, const char *fmt,
+                ...) MADRIP_PRINTF(6, 7);
+static void say(const madrip_rip *r, madrip_log_level level, int track,
+                const madrip_error *error, madrip_code code, const char *fmt,
                 ...)
 {
     if (!r->cb.message)
@@ -228,9 +263,42 @@ static void say(const madrip_rip *r, madrip_log_level level, const char *fmt,
     char text[1024];
     va_list ap;
     va_start(ap, fmt);
-    vsnprintf(text, sizeof(text), fmt, ap);
+    madrip_vformat(text, sizeof(text), fmt, ap);
     va_end(ap);
-    r->cb.message(r->cb.callback_data, level, text);
+    tell(r, level, track, error, code, text);
+}
+
+/* say() with a plural (NN_()), for @n. */
+static void say_n(const madrip_rip *r, madrip_log_level level, int track,
+                  madrip_code code, unsigned long n, const char *singular,
+                  const char *plural, ...) MADRIP_PRINTF(6, 8);
+static void say_n(const madrip_rip *r, madrip_log_level level, int track,
+                  madrip_code code, unsigned long n, const char *singular,
+                  const char *plural, ...)
+{
+    if (!r->cb.message)
+        return;
+    char text[1024];
+    va_list ap;
+    va_start(ap, plural);
+    madrip_vformat_n(text, sizeof(text), singular, plural, n, ap);
+    va_end(ap);
+    tell(r, level, track, NULL, code, text);
+}
+
+/* @e, and nothing more, of @track (or -1): its code the message's. */
+static void say_error(const madrip_rip *r, madrip_log_level level, int track,
+                      const madrip_error *e)
+{
+    if (!r->cb.message)
+        return;
+    if (track < 0) {
+        tell(r, level, track, e, e->code, e->message);
+        return;
+    }
+    madrip_error w;
+    madrip_wrap(&w, e, N_("track %d"), track);
+    tell(r, level, track, e, e->code, w.message);
 }
 
 /* MADRIP_ERR_CANCELLED if madrip_rip_cancel() was called: a session's
@@ -852,13 +920,13 @@ static madrip_status rip_open_in(madrip_rip *r, madrip_error *err)
     }
     if (own.max_read) {
         if (madrip_drive_set_max_read(r->drive, own.max_read, &e) == MADRIP_OK)
-            say(r, MADRIP_LOG_INFO,
-                "reading at most %d sectors at a time (this drive's own "
-                "setting)",
+            say(r, MADRIP_LOG_INFO, -1, NULL, MADRIP_M_MAX_READ,
+                N_("reading at most %d sectors at a time (this drive's own "
+                   "setting)"),
                 madrip_drive_get_max_read(r->drive));
         else
-            say(r, MADRIP_LOG_WARNING, "this drive's own max-read: %s",
-                e.message);
+            say(r, MADRIP_LOG_WARNING, -1, &e, MADRIP_M_MAX_READ_BAD,
+                N_("this drive's own max-read: %s"), e.message);
     }
     madrip_toc_init(&r->toc);
     st = madrip_read_toc(r->drive, &r->toc, err);
@@ -1073,10 +1141,11 @@ static madrip_status rip_lookup_in(madrip_rip *r, madrip_error *err)
             return madrip_error_forward(err, &e);
         if (!releases) {
             if (e.status == MADRIP_ERR_OFFLINE)
-                say(r, MADRIP_LOG_INFO, "%s: not asked, offline", name);
+                say(r, MADRIP_LOG_INFO, -1, NULL, MADRIP_M_OFFLINE,
+                    N_("%s: not asked, offline"), name);
             else
-                say(r, MADRIP_LOG_WARNING, "%s: %s; going on without it", name,
-                    e.message);
+                say(r, MADRIP_LOG_WARNING, -1, &e, MADRIP_M_PROVIDER_FAILED,
+                    N_("%s: %s; going on without it"), name, e.message);
             continue;
         }
         r->lists[r->list_count++] = releases;
@@ -1093,9 +1162,9 @@ static madrip_status rip_lookup_in(madrip_rip *r, madrip_error *err)
         madrip_disc_ids_compute_into(&r->toc, &ids, &ie) == MADRIP_OK &&
         madrip_disc_ids_musicbrainz_url(&ids, NULL, r->musicbrainz_url,
                                         sizeof(r->musicbrainz_url)))
-        say(r, MADRIP_LOG_INFO,
-            "MusicBrainz does not know this disc's ID; it can be added to "
-            "its release there: %s",
+        say(r, MADRIP_LOG_INFO, -1, NULL, MADRIP_M_MUSICBRAINZ_UNKNOWN,
+            N_("MusicBrainz does not know this disc's ID; it can be added to "
+               "its release there: %s"),
             r->musicbrainz_url);
 
     /* The first that matched the disc ID; a close TOC alone is not
@@ -1105,9 +1174,9 @@ static madrip_status rip_lookup_in(madrip_rip *r, madrip_error *err)
         if (madrip_release_exact(madrip_rip_release_at(r, i)))
             r->release = madrip_rip_release_at(r, i);
     if (total && !r->release)
-        say(r, MADRIP_LOG_INFO,
-            "no release matches the disc ID, only close "
-            "ones: none is used unless one is chosen");
+        say(r, MADRIP_LOG_INFO, -1, NULL, MADRIP_M_CLOSE_RELEASES,
+            N_("no release matches the disc ID, only close ones: none is used "
+               "unless one is chosen"));
     madrip_clear_error(err);
     return MADRIP_OK;
 }
@@ -1277,7 +1346,7 @@ static void update_tags(madrip_rip *r, struct ripped *t)
         madrip_error err;
         if (madrip_output_update_tags(r->outputs[i], t->paths[i], t->tags,
                                       &err) != MADRIP_OK)
-            say(r, MADRIP_LOG_WARNING, "%s", err.message);
+            say_error(r, MADRIP_LOG_WARNING, -1, &err);
     }
 }
 
@@ -1305,12 +1374,14 @@ static madrip_status fetch_accuraterip(madrip_rip *r, madrip_error *err)
     if (!r->ar) {
         r->offline |= e.status == MADRIP_ERR_OFFLINE;
         if (e.status == MADRIP_ERR_OFFLINE)
-            say(r, MADRIP_LOG_INFO, "AccurateRip: not asked, offline");
+            say(r, MADRIP_LOG_INFO, -1, NULL, MADRIP_M_OFFLINE,
+                N_("%s: not asked, offline"), "AccurateRip");
         else
-            say(r, MADRIP_LOG_WARNING, "%s; the rip cannot be checked",
-                e.message);
+            say(r, MADRIP_LOG_WARNING, -1, &e, MADRIP_M_DB_UNREACHABLE,
+                N_("%s; the rip cannot be checked by it"), e.message);
     } else if (!madrip_accuraterip_count(r->ar)) {
-        say(r, MADRIP_LOG_INFO, "AccurateRip does not know this disc yet");
+        say(r, MADRIP_LOG_INFO, -1, NULL, MADRIP_M_DB_UNKNOWN_DISC,
+            N_("%s does not know this disc yet"), "AccurateRip");
     }
     return MADRIP_OK;
 }
@@ -1326,12 +1397,14 @@ static madrip_status fetch_ctdb(madrip_rip *r, madrip_error *err)
     if (!r->ctdb) {
         r->offline |= e.status == MADRIP_ERR_OFFLINE;
         if (e.status == MADRIP_ERR_OFFLINE)
-            say(r, MADRIP_LOG_INFO, "CTDB: not asked, offline");
+            say(r, MADRIP_LOG_INFO, -1, NULL, MADRIP_M_OFFLINE,
+                N_("%s: not asked, offline"), "CTDB");
         else
-            say(r, MADRIP_LOG_WARNING, "%s; the rip cannot be checked by it",
-                e.message);
+            say(r, MADRIP_LOG_WARNING, -1, &e, MADRIP_M_DB_UNREACHABLE,
+                N_("%s; the rip cannot be checked by it"), e.message);
     } else if (!madrip_ctdb_count(r->ctdb)) {
-        say(r, MADRIP_LOG_INFO, "The CTDB does not know this disc yet");
+        say(r, MADRIP_LOG_INFO, -1, NULL, MADRIP_M_DB_UNKNOWN_DISC,
+            N_("%s does not know this disc yet"), "CTDB");
     }
     return MADRIP_OK;
 }
@@ -1385,9 +1458,8 @@ static madrip_status resolve_offset(madrip_rip *r, madrip_error *err)
         r->offset_from = MADRIP_RIP_OFFSET_FROM_DRIVE;
         snprintf(r->offset_source, sizeof(r->offset_source),
                  "this drive's own setting");
-        say(r, MADRIP_LOG_INFO,
-            "read offset %+d samples (this drive's own "
-            "setting)",
+        say(r, MADRIP_LOG_INFO, -1, NULL, MADRIP_M_OFFSET_DRIVE,
+            N_("read offset %+d samples (this drive's own setting)"),
             r->offset);
         return MADRIP_OK;
     }
@@ -1398,19 +1470,20 @@ static madrip_status resolve_offset(madrip_rip *r, madrip_error *err)
         if (st == MADRIP_ERR_CANCELLED)
             return madrip_error_forward(err, &e);
         if (st == MADRIP_ERR_OFFLINE)
-            say(r, MADRIP_LOG_WARNING,
-                "read offset: AccurateRip's list of drives not asked, "
-                "offline");
+            say(r, MADRIP_LOG_WARNING, -1, NULL, MADRIP_M_OFFSET_OFFLINE,
+                N_("read offset: AccurateRip's list of drives not asked, "
+                   "offline"));
         else if (st != MADRIP_OK)
-            say(r, MADRIP_LOG_WARNING, "%s", e.message);
+            say_error(r, MADRIP_LOG_WARNING, -1, &e);
     }
     if (found) {
         r->offset_from = MADRIP_RIP_OFFSET_FROM_LIST;
         snprintf(r->offset_source, sizeof(r->offset_source),
                  "AccurateRip's list of drives, %u submissions", submissions);
-        say(r, MADRIP_LOG_INFO,
-            "read offset %+d samples (AccurateRip's "
-            "list, %u submissions)",
+        say_n(
+            r, MADRIP_LOG_INFO, -1, MADRIP_M_OFFSET_ACCURATERIP, submissions,
+            NN_("read offset %+d samples (AccurateRip's list, %u submission)",
+                "read offset %+d samples (AccurateRip's list, %u submissions)"),
             r->offset, submissions);
         return MADRIP_OK;
     }
@@ -1430,7 +1503,7 @@ static madrip_status resolve_offset(madrip_rip *r, madrip_error *err)
         if (st == MADRIP_ERR_CANCELLED)
             return madrip_error_forward(err, &e);
         if (st != MADRIP_OK) {
-            say(r, MADRIP_LOG_WARNING, "%s", e.message);
+            say_error(r, MADRIP_LOG_WARNING, -1, &e);
         } else if (n && c[0].tracks >= 2) {
             r->offset = c[0].offset;
             r->offset_from = n > 1 && c[1].tracks == c[0].tracks
@@ -1438,10 +1511,13 @@ static madrip_status resolve_offset(madrip_rip *r, madrip_error *err)
                                  : MADRIP_RIP_OFFSET_FROM_DISC;
             snprintf(r->offset_source, sizeof(r->offset_source),
                      "found from this disc: %d tracks agree", c[0].tracks);
-            say(r, MADRIP_LOG_INFO,
-                "read offset %+d samples (found from "
-                "this disc: %d tracks agree)",
-                r->offset, c[0].tracks);
+            say_n(r, MADRIP_LOG_INFO, -1, MADRIP_M_OFFSET_FOUND,
+                  (unsigned long)c[0].tracks,
+                  NN_("read offset %+d samples (found from this disc: %d track "
+                      "agrees)",
+                      "read offset %+d samples (found from this disc: %d "
+                      "tracks agree)"),
+                  r->offset, c[0].tracks);
             if (n > 1 && c[1].tracks == c[0].tracks) {
                 char others[256] = "";
                 size_t len = 0;
@@ -1454,18 +1530,18 @@ static madrip_status resolve_offset(madrip_rip *r, madrip_error *err)
                         break;
                     len += (size_t)w;
                 }
-                say(r, MADRIP_LOG_WARNING,
-                    "other pressings give other offsets too: %s; another "
-                    "disc tells them apart",
+                say(r, MADRIP_LOG_WARNING, -1, NULL, MADRIP_M_OFFSET_OTHERS,
+                    N_("other pressings give other offsets too: %s; another "
+                       "disc tells them apart"),
                     others);
             }
             return MADRIP_OK;
         }
     }
-    say(r, MADRIP_LOG_WARNING,
-        "the drive's read offset is unknown, so the rip uses 0 and "
-        "AccurateRip will not match: give it, or rip a disc AccurateRip "
-        "knows to find it");
+    say(r, MADRIP_LOG_WARNING, -1, NULL, MADRIP_M_OFFSET_UNKNOWN,
+        N_("the drive's read offset is unknown, so the rip uses 0 and "
+           "AccurateRip will not match: give it, or rip a disc AccurateRip "
+           "knows to find it"));
     return MADRIP_OK;
 }
 
@@ -1491,9 +1567,11 @@ static madrip_status fetch_cover(madrip_rip *r, madrip_error *err)
         return madrip_error_forward(err, &e);
     if (st != MADRIP_OK) {
         if (e.status == MADRIP_ERR_OFFLINE)
-            say(r, MADRIP_LOG_INFO, "cover art: not fetched, offline");
+            say(r, MADRIP_LOG_INFO, -1, NULL, MADRIP_M_OFFLINE,
+                N_("%s: not asked, offline"), "Cover Art Archive");
         else
-            say(r, MADRIP_LOG_WARNING, "cover art: %s; going on without it",
+            say(r, MADRIP_LOG_WARNING, -1, &e, MADRIP_M_PROVIDER_FAILED,
+                N_("%s: %s; going on without it"), "Cover Art Archive",
                 e.message);
         snprintf(r->cover_note, sizeof(r->cover_note), "could not be had");
         return MADRIP_OK;
@@ -1501,9 +1579,8 @@ static madrip_status fetch_cover(madrip_rip *r, madrip_error *err)
     if (!r->cover)
         return MADRIP_OK;
     if (!madrip_picture_probe(r->cover, size, &r->cover_picture)) {
-        say(r, MADRIP_LOG_WARNING,
-            "cover art: not a JPEG or PNG image; "
-            "going on without it");
+        say(r, MADRIP_LOG_WARNING, -1, NULL, MADRIP_M_COVER_NOT_IMAGE,
+            N_("cover art: not a JPEG or PNG image; going on without it"));
         free(r->cover);
         r->cover = NULL;
         snprintf(r->cover_note, sizeof(r->cover_note),
@@ -1516,7 +1593,9 @@ static madrip_status fetch_cover(madrip_rip *r, madrip_error *err)
     snprintf(r->cover_note, sizeof(r->cover_note),
              "%dx%d %s, from the Cover Art Archive", p->width, p->height,
              png ? "PNG" : "JPEG");
-    say(r, MADRIP_LOG_INFO, "cover art: %s", r->cover_note);
+    say(r, MADRIP_LOG_INFO, -1, NULL, MADRIP_M_COVER,
+        N_("cover art: %dx%d %s, from the Cover Art Archive"), p->width,
+        p->height, png ? "PNG" : "JPEG");
     /* And where it goes, for the log. */
     size_t len = strlen(r->cover_note);
     snprintf(r->cover_note + len, sizeof(r->cover_note) - len, "; %s%s%s%s",
@@ -1552,7 +1631,8 @@ static madrip_status save_cover(madrip_rip *r, const char *dir, bool partial,
     if (there) {
         fclose(there);
         if (!partial)
-            say(r, MADRIP_LOG_INFO, "%s is there already: kept", path);
+            say(r, MADRIP_LOG_INFO, -1, NULL, MADRIP_M_FILE_KEPT,
+                N_("%s is there already: kept"), path);
         free(path);
         return MADRIP_OK;
     }
@@ -2014,16 +2094,23 @@ static madrip_status verify_track(madrip_rip *r, int n, const madrip_track *t,
         r->unverified++;
         r->contradicted += pub->contradicted;
         if (pub->contradicted)
-            say(r, MADRIP_LOG_WARNING,
-                "track %d is not verified: a database "
-                "knows it, and none of its rips "
-                "matches",
+            say(r, MADRIP_LOG_WARNING, n, NULL, MADRIP_M_TRACK_MISMATCH,
+                N_("track %d is not verified: a database knows it, and none of "
+                   "its rips matches"),
                 n);
         else
-            say(r, MADRIP_LOG_INFO, "track %d is not verified: %s", n,
-                databases_had(r) ? "no database knows it"
-                : r->offline     ? "no database asked, offline"
-                                 : "no database could be asked");
+            (databases_had(r)
+                 ? say(r, MADRIP_LOG_INFO, n, NULL, MADRIP_M_TRACK_UNKNOWN,
+                       N_("track %d is not verified: no database knows it"), n)
+             : r->offline
+                 ? say(r, MADRIP_LOG_INFO, n, NULL, MADRIP_M_TRACK_OFFLINE,
+                       N_("track %d is not verified: no database asked, "
+                          "offline"),
+                       n)
+                 : say(r, MADRIP_LOG_INFO, n, NULL, MADRIP_M_TRACK_UNASKED,
+                       N_("track %d is not verified: no database could be "
+                          "asked"),
+                       n));
     }
     return MADRIP_OK;
 }
@@ -2159,10 +2246,11 @@ static void remove_stale_reads(madrip_rip *r, const char *beside, int n)
     madrip_dir_each(w.dir, sweep_one, &w);
     removed += w.removed;
     if (removed)
-        say(r, MADRIP_LOG_INFO,
-            "%d reads left behind by a rip that was "
-            "stopped removed",
-            removed);
+        say_n(r, MADRIP_LOG_INFO, -1, MADRIP_M_READS_REMOVED,
+              (unsigned long)removed,
+              NN_("%d read left behind by a rip that was stopped removed",
+                  "%d reads left behind by a rip that was stopped removed"),
+              removed);
     free(path);
 }
 
@@ -2373,8 +2461,8 @@ static madrip_status read_once(madrip_rip *r, int n, const madrip_track *t,
         madrip_error se;
         if (madrip_drive_set_speed(r->drive, speed, &se) != MADRIP_OK &&
             !r->speed_warned) {
-            say(r, MADRIP_LOG_WARNING, "%s; reading at the drive's own speed",
-                se.message);
+            say(r, MADRIP_LOG_WARNING, -1, &se, MADRIP_M_SPEED_FAILED,
+                N_("%s; reading at the drive's own speed"), se.message);
             r->speed_warned = true;
         }
         r->speed_set = speed;
@@ -2540,9 +2628,9 @@ static madrip_status finish_kept(madrip_rip *r, int n, const madrip_track *t,
         return madrip_fail_cancelled(err);
     if ((st = verify_track(r, n, t, done, err)) != MADRIP_OK)
         return st;
-    say(r, MADRIP_LOG_INFO,
-        "track %d: kept from the rip before: its files are there, their "
-        "audio as the databases' rips",
+    say(r, MADRIP_LOG_INFO, n, NULL, MADRIP_M_TRACK_KEPT,
+        N_("track %d: kept from the rip before: its files are there, their "
+           "audio as the databases' rips"),
         n);
     settle_track(pub);
     if (r->cb.track_done)
@@ -2641,16 +2729,17 @@ static madrip_status rip_audio(madrip_rip *r, int n, const madrip_track *t,
             pub->plain_crc32 = first.sums.crc32;
         }
         if (flagged)
-            say(r, MADRIP_LOG_INFO,
-                "track %d: the drive's C2 pointers flag "
-                "%d sectors of its plain read: read "
-                "again after the disc's first pass",
-                n, first.stats.c2_sectors);
+            say_n(r, MADRIP_LOG_INFO, n, MADRIP_M_C2_REREAD,
+                  (unsigned long)first.stats.c2_sectors,
+                  NN_("track %d: the drive's C2 pointers flag %d sector of its "
+                      "plain read: read again after the disc's first pass",
+                      "track %d: the drive's C2 pointers flag %d sectors of "
+                      "its plain read: read again after the disc's first pass"),
+                  n, first.stats.c2_sectors);
         else if (!vouched && databases_know(r))
-            say(r, MADRIP_LOG_INFO,
-                "track %d: its plain read is not as the "
-                "databases' rips: read again after the "
-                "disc's first pass",
+            say(r, MADRIP_LOG_INFO, n, NULL, MADRIP_M_PLAIN_MISMATCH,
+                N_("track %d: its plain read is not as the databases' rips: "
+                   "read again after the disc's first pass"),
                 n);
     }
     if (!vouched && reread) {
@@ -2760,8 +2849,9 @@ static void read_spacer(madrip_rip *r, int n, int32_t start, int32_t length)
     if (madrip_read_audio(r->drive, start, length, &ro, NULL, &e) == MADRIP_OK)
         r->clock += length;
     else
-        say(r, MADRIP_LOG_WARNING,
-            "track %d: other audio, read to space its reads: %s", n, e.message);
+        say(r, MADRIP_LOG_WARNING, n, &e, MADRIP_M_SPACER_FAILED,
+            N_("track %d: other audio, read to space its reads: %s"), n,
+            e.message);
 }
 
 /* Before track @t's sectors from @first are read again: other audio
@@ -2995,13 +3085,23 @@ static madrip_status reread_round(madrip_rip *r, struct ripped *d,
     if (count == (size_t)-1)
         return madrip_fail_memory(err);
     if (count)
-        say(r, MADRIP_LOG_INFO,
-            "track %d: %d sectors were not read alike often enough: read "
-            "%s",
-            n, (int)secure_sectors_count(s, SECTOR_EXHAUSTED),
-            paranoia_level(r) == MADRIP_PARANOIA_OFF
-                ? "once more, plainly (paranoia is off)"
-                : "with paranoia");
+        (paranoia_level(r) == MADRIP_PARANOIA_OFF
+             ? say_n(r, MADRIP_LOG_INFO, n, MADRIP_M_EXHAUSTED_PLAIN,
+                     (unsigned long)(int)secure_sectors_count(s,
+                                                              SECTOR_EXHAUSTED),
+                     NN_("track %d: %d sector was not read alike often enough: "
+                         "read once more, plainly (paranoia is off)",
+                         "track %d: %d sectors were not read alike often "
+                         "enough: read once more, plainly (paranoia is off)"),
+                     n, (int)secure_sectors_count(s, SECTOR_EXHAUSTED))
+             : say_n(r, MADRIP_LOG_INFO, n, MADRIP_M_EXHAUSTED_PARANOIA,
+                     (unsigned long)(int)secure_sectors_count(s,
+                                                              SECTOR_EXHAUSTED),
+                     NN_("track %d: %d sector was not read alike often enough: "
+                         "read with paranoia",
+                         "track %d: %d sectors were not read alike often "
+                         "enough: read with paranoia"),
+                     n, (int)secure_sectors_count(s, SECTOR_EXHAUSTED)));
     for (size_t k = 0; k < count && st == MADRIP_OK; k++) {
         struct patch p = {d->base.f, d->base.path,
                           (int64_t)ranges[k].first * MADRIP_SECTOR_BYTES};
@@ -3054,24 +3154,36 @@ static void reread_done(madrip_rip *r, struct ripped *d)
     pub->reads_differed = pub->sectors_differed > 0;
     pub->secure_fallback = pub->sectors_paranoia > 0;
     if (!pub->sectors_differed)
-        say(r, MADRIP_LOG_INFO, "track %d: read the same %d times (CRC32 %08X)",
-            n, passes, d->base.sums.crc32);
-    else if (pub->first_read_shift)
-        say(r, pub->sectors_paranoia ? MADRIP_LOG_WARNING : MADRIP_LOG_INFO,
-            "track %d: its first read was %+d samples off the reads kept: "
-            "%d sectors read differently, %d read again, until %d reads "
-            "agreed%s (CRC32 %08X kept)",
-            n, pub->first_read_shift, pub->sectors_differed,
-            pub->sectors_reread, passes,
-            pub->sectors_paranoia ? ", but for those read once more" : "",
+        say(r, MADRIP_LOG_INFO, n, NULL, MADRIP_M_READ_SAME,
+            N_("track %d: read the same %d times (CRC32 %08X)"), n, passes,
             d->base.sums.crc32);
-    else
-        say(r, pub->sectors_paranoia ? MADRIP_LOG_WARNING : MADRIP_LOG_INFO,
-            "track %d: %d sectors read differently: %d read again, until %d "
-            "reads agreed%s (CRC32 %08X kept)",
-            n, pub->sectors_differed, pub->sectors_reread, passes,
-            pub->sectors_paranoia ? ", but for those read once more" : "",
-            d->base.sums.crc32);
+    else {
+        if (pub->first_read_shift)
+            say(r, MADRIP_LOG_INFO, n, NULL, MADRIP_M_FIRST_READ_SHIFT,
+                N_("track %d: its first read was %+d samples off the reads "
+                   "kept"),
+                n, pub->first_read_shift);
+        if (pub->sectors_paranoia)
+            say_n(r, MADRIP_LOG_WARNING, n, MADRIP_M_DIFFERED_PARANOIA,
+                  (unsigned long)pub->sectors_differed,
+                  NN_("track %d: %d sector read differently: %d read again, "
+                      "until %d reads agreed, but for those read once more "
+                      "(CRC32 %08X kept)",
+                      "track %d: %d sectors read differently: %d read again, "
+                      "until %d reads agreed, but for those read once more "
+                      "(CRC32 %08X kept)"),
+                  n, pub->sectors_differed, pub->sectors_reread, passes,
+                  d->base.sums.crc32);
+        else
+            say_n(r, MADRIP_LOG_INFO, n, MADRIP_M_DIFFERED,
+                  (unsigned long)pub->sectors_differed,
+                  NN_("track %d: %d sector read differently: %d read again, "
+                      "until %d reads agreed (CRC32 %08X kept)",
+                      "track %d: %d sectors read differently: %d read again, "
+                      "until %d reads agreed (CRC32 %08X kept)"),
+                  n, pub->sectors_differed, pub->sectors_reread, passes,
+                  d->base.sums.crc32);
+    }
 }
 
 /* Secure reads: each track no database vouched for in the disc's first
@@ -3088,11 +3200,22 @@ static madrip_status secure_reads(madrip_rip *r, madrip_error *err)
         return MADRIP_OK;
     bool reread = r->o.secure_read == MADRIP_SECURE_REREAD;
     int passes = secure_passes(r->o.secure_read, r->o.passes);
-    say(r, MADRIP_LOG_INFO,
-        "%d track%s no database vouched for: read again%s, until %d of "
-        "the reads agree",
-        pending, pending == 1 ? "" : "s",
-        reread ? " plainly" : " with paranoia", passes);
+    if (reread)
+        say_n(r, MADRIP_LOG_INFO, -1, MADRIP_M_SECURE_PLAIN,
+              (unsigned long)pending,
+              NN_("%d track no database vouched for: read again plainly, "
+                  "until %d of the reads agree",
+                  "%d tracks no database vouched for: read again plainly, "
+                  "until %d of the reads agree"),
+              pending, passes);
+    else
+        say_n(r, MADRIP_LOG_INFO, -1, MADRIP_M_SECURE_PARANOIA,
+              (unsigned long)pending,
+              NN_("%d track no database vouched for: read again with "
+                  "paranoia, until %d of the reads agree",
+                  "%d tracks no database vouched for: read again with "
+                  "paranoia, until %d of the reads agree"),
+              pending, passes);
     while (pending) {
         for (int i = 0; i < r->ripped_count; i++) {
             struct ripped *d = &r->ripped[i];
@@ -3137,12 +3260,16 @@ static madrip_status secure_reads(madrip_rip *r, madrip_error *err)
             secure_step step = secure_next(d->reads, (int)pub->read_count,
                                            r->o.secure_read, passes);
             if (step == SECURE_AGAIN || step == SECURE_FALLBACK) {
-                if (step == SECURE_FALLBACK)
-                    say(r, MADRIP_LOG_INFO, "track %d: %s: read with paranoia",
-                        n,
-                        tr.stats.c2_sectors
-                            ? "the drive's C2 pointers flag sectors"
-                            : "its plain reads do not agree often enough");
+                if (step == SECURE_FALLBACK && tr.stats.c2_sectors)
+                    say(r, MADRIP_LOG_INFO, n, NULL, MADRIP_M_FALLBACK_C2,
+                        N_("track %d: the drive's C2 pointers flag sectors: "
+                           "read with paranoia"),
+                        n);
+                else if (step == SECURE_FALLBACK)
+                    say(r, MADRIP_LOG_INFO, n, NULL, MADRIP_M_FALLBACK,
+                        N_("track %d: its plain reads do not agree often "
+                           "enough: read with paranoia"),
+                        n);
                 d->step = step;
                 track_read_free(&tr);
                 continue;
@@ -3153,18 +3280,18 @@ static madrip_status secure_reads(madrip_rip *r, madrip_error *err)
             pub->secure_fallback = reread && paranoia;
             secure_tally(d);
             if (pub->secure_unresolved)
-                say(r, MADRIP_LOG_WARNING,
-                    "track %d: no %d of its %zu reads agree: the last kept, "
-                    "which is not exact",
+                say(r, MADRIP_LOG_WARNING, n, NULL, MADRIP_M_NO_AGREEMENT,
+                    N_("track %d: no %d of its %zu reads agree: the last kept, "
+                       "which is not exact"),
                     n, passes, pub->read_count);
             else if (pub->reads_differed)
-                say(r, MADRIP_LOG_WARNING,
-                    "track %d: %d of its %zu reads give CRC32 %08X, the one "
-                    "kept; the others differ",
+                say(r, MADRIP_LOG_WARNING, n, NULL, MADRIP_M_SOME_AGREE,
+                    N_("track %d: %d of its %zu reads give CRC32 %08X, the one "
+                       "kept; the others differ"),
                     n, pub->agreeing, pub->read_count, tr.sums.crc32);
             else if (!pub->secure_fallback)
-                say(r, MADRIP_LOG_INFO,
-                    "track %d: read the same %d times (CRC32 %08X)", n,
+                say(r, MADRIP_LOG_INFO, n, NULL, MADRIP_M_READ_SAME,
+                    N_("track %d: read the same %d times (CRC32 %08X)"), n,
                     pub->agreeing, tr.sums.crc32);
             d->held = tr;
             bool silent;
@@ -3307,17 +3434,21 @@ static madrip_status write_track(madrip_rip *r, struct ripped *done,
     if (st != MADRIP_OK)
         return st;
     if (pub->stats->cache_errors)
-        say(r, MADRIP_LOG_WARNING,
-            "track %d: paranoia found the drive "
-            "answering from its cache (%d times): "
-            "some of its checks were not of the disc",
-            n, pub->stats->cache_errors);
+        say_n(r, MADRIP_LOG_WARNING, n, MADRIP_M_CACHE,
+              (unsigned long)pub->stats->cache_errors,
+              NN_("track %d: paranoia found the drive answering from its cache "
+                  "(%d time): some of its checks were not of the disc",
+                  "track %d: paranoia found the drive answering from its cache "
+                  "(%d times): some of its checks were not of the disc"),
+              n, pub->stats->cache_errors);
     if (pub->stats->skips)
-        say(r, MADRIP_LOG_WARNING,
-            "track %d: %d sectors could not be read "
-            "back the same and were skipped: the rip "
-            "is not exact",
-            n, pub->stats->skips);
+        say_n(r, MADRIP_LOG_WARNING, n, MADRIP_M_SKIPPED,
+              (unsigned long)pub->stats->skips,
+              NN_("track %d: %d sector could not be read back the same and was "
+                  "skipped: the rip is not exact",
+                  "track %d: %d sectors could not be read back the same and "
+                  "were skipped: the rip is not exact"),
+              n, pub->stats->skips);
     settle_track(pub);
     if (r->cb.track_done)
         r->cb.track_done(r->cb.callback_data, pub);
@@ -3361,13 +3492,18 @@ static madrip_status rip_htoa(madrip_rip *r, madrip_error *err)
         snprintf(r->htoa_note, sizeof(r->htoa_note),
                  "%02d:%02d.%02d of digital silence: the cue sheet's PREGAP",
                  s / 60, s % 60, first->start % MADRIP_SECTORS_PER_SECOND);
-        say(r, MADRIP_LOG_INFO, "before track 1, %s", r->htoa_note);
+        say(r, MADRIP_LOG_INFO, 0, NULL, MADRIP_M_HTOA_SILENCE,
+            N_("before track 1, %02d:%02d.%02d of digital silence: the cue "
+               "sheet's PREGAP"),
+            s / 60, s % 60, first->start % MADRIP_SECTORS_PER_SECOND);
     } else {
         snprintf(r->htoa_note, sizeof(r->htoa_note),
                  "%02d:%02d.%02d of audio: ripped as track 0", s / 60, s % 60,
                  first->start % MADRIP_SECTORS_PER_SECOND);
-        say(r, MADRIP_LOG_INFO, "a hidden track before track 1: %s",
-            r->htoa_note);
+        say(r, MADRIP_LOG_INFO, 0, NULL, MADRIP_M_HTOA,
+            N_("a hidden track before track 1: %02d:%02d.%02d of audio: "
+               "ripped as track 0"),
+            s / 60, s % 60, first->start % MADRIP_SECTORS_PER_SECOND);
     }
     return MADRIP_OK;
 }
@@ -4052,9 +4188,9 @@ static void build_log(const madrip_rip *r, madrip_strbuf *t)
                                   : "");
         if (d->kept_as != MADRIP_DATA_RAW) {
             const madrip_iso_relocation *iso = d->iso;
-            if (d->iso_problem[0])
+            if (d->iso_problem)
                 madrip_strbuf_addf(t, "  Addresses:    left as read: %s\n",
-                                   d->iso_problem);
+                                   ripped_pub(d)->iso_problem_log);
             else if (iso->shift)
                 madrip_strbuf_addf(
                     t,
@@ -4254,11 +4390,10 @@ static madrip_status extract_data(madrip_rip *r, int n, char **path,
         *path = target;
         return MADRIP_OK;
     }
-    if (!own->iso_problem[0])
-        snprintf(own->iso_problem, sizeof(own->iso_problem), "%s", e.message);
-    say(r, MADRIP_LOG_WARNING,
-        "track %d: its files could not be copied "
-        "out (%s): kept as an ISO",
+    if (!own->pub.iso_problem)
+        iso_problem(own, &e);
+    say(r, MADRIP_LOG_WARNING, n, &e, MADRIP_M_ISO_KEPT,
+        N_("track %d: its files could not be copied out (%s): kept as an ISO"),
         n, e.message);
     free(target);
     if (madrip_rename(*path, iso) != 0) {
@@ -4342,17 +4477,15 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
     bool hfs_whole = hfs && madrip_data_track_hfs_in_track(
                                 r->drive, track->start, track->length);
     if (hfs && mode != MADRIP_DATA_RAW && hfs_whole) {
-        say(r, MADRIP_LOG_INFO,
-            "track %d has an HFS side (a Mac hybrid): "
-            "kept as an ISO, which mounts as either "
-            "side",
+        say(r, MADRIP_LOG_INFO, n, NULL, MADRIP_M_HFS,
+            N_("track %d has an HFS side (a Mac hybrid): kept as an ISO, which "
+               "mounts as either side"),
             n);
         mode = MADRIP_DATA_ISO;
     } else if (hfs && mode != MADRIP_DATA_RAW) {
-        say(r, MADRIP_LOG_WARNING,
-            "track %d has an HFS side (a Mac hybrid) "
-            "that is not where its partition map "
-            "says: it is kept raw",
+        say(r, MADRIP_LOG_WARNING, n, NULL, MADRIP_M_HFS_RAW,
+            N_("track %d has an HFS side (a Mac hybrid) that is not where its "
+               "partition map says: it is kept raw"),
             n);
         mode = MADRIP_DATA_RAW;
     }
@@ -4409,8 +4542,8 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
         madrip_error e;
         if (madrip_iso_relocate_into(path, d->data.start, &d->iso, &e) !=
             MADRIP_OK) {
-            snprintf(d->iso_problem, sizeof(d->iso_problem), "%s", e.message);
-            say(r, MADRIP_LOG_WARNING, "track %d: %s", n, e.message);
+            iso_problem(d, &e);
+            say_error(r, MADRIP_LOG_WARNING, n, &e);
         }
         if (d->iso.addresses &&
             (st = file_crc32(path, &d->data.crc32, err)) != MADRIP_OK) {
@@ -4437,17 +4570,22 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
     r->data_count++;
     if (d->data.edc_errors) {
         r->data_misread++;
-        say(r, MADRIP_LOG_WARNING,
-            "track %d: %d sectors are not as their "
-            "EDC says, read again as often as a "
-            "read error is: misread, not exact",
-            n, d->data.edc_errors);
+        say_n(r, MADRIP_LOG_WARNING, n, MADRIP_M_EDC,
+              (unsigned long)d->data.edc_errors,
+              NN_("track %d: %d sector is not as its EDC says, read again as "
+                  "often as a read error is: misread, not exact",
+                  "track %d: %d sectors are not as their EDC says, read again "
+                  "as often as a read error is: misread, not exact"),
+              n, d->data.edc_errors);
     }
     if (d->data.left_out)
-        say(r, MADRIP_LOG_INFO,
-            "track %d: its last %d sectors are run-out, "
-            "not user data: left out of the ISO",
-            n, d->data.left_out);
+        say_n(r, MADRIP_LOG_INFO, n, MADRIP_M_RUN_OUT,
+              (unsigned long)d->data.left_out,
+              NN_("track %d: its last %d sector is run-out, not user data: "
+                  "left out of the ISO",
+                  "track %d: its last %d sectors are run-out, not user data: "
+                  "left out of the ISO"),
+              n, d->data.left_out);
     settle_track(&d->pub);
     if (r->cb.track_done)
         r->cb.track_done(r->cb.callback_data, &d->pub);
@@ -4637,9 +4775,8 @@ static madrip_status write_reports(madrip_rip *r, bool whole, madrip_error *err)
         free(dir);
     }
     if (!whole)
-        say(r, MADRIP_LOG_INFO,
-            "only some tracks were ripped, so there is "
-            "no cue sheet");
+        say(r, MADRIP_LOG_INFO, -1, NULL, MADRIP_M_NO_CUE,
+            N_("only some tracks were ripped, so there is no cue sheet"));
     free(name);
     free(log_name);
     free(log.s);
@@ -4886,15 +5023,14 @@ static madrip_status repair_rip(madrip_rip *r, bool whole, madrip_error *err)
                      "not tried: %s is not lossless; madrip repair can "
                      "repair the rip's lossless files",
                      madrip_output_encoder(r->outputs[k])->name);
-            say(r, MADRIP_LOG_INFO,
-                "the CTDB contradicts some tracks; "
-                "the rip is not all lossless, so it "
-                "is not repaired");
+            say(r, MADRIP_LOG_INFO, -1, NULL, MADRIP_M_REPAIR_LOSSY,
+                N_("the CTDB contradicts some tracks; the rip is not all "
+                   "lossless, so it is not repaired"));
             return MADRIP_OK;
         }
-    say(r, MADRIP_LOG_INFO,
-        "the CTDB contradicts some tracks: repairing "
-        "them from its parity data");
+    say(r, MADRIP_LOG_INFO, -1, NULL, MADRIP_M_REPAIRING,
+        N_("the CTDB contradicts some tracks: repairing them from its parity "
+           "data"));
     char *name = NULL;
     madrip_status st = album_file_name(r, &name, err);
     if (st != MADRIP_OK)
@@ -4927,18 +5063,26 @@ static madrip_status repair_rip(madrip_rip *r, bool whole, madrip_error *err)
         if (!rep) {
             if (e.status == MADRIP_ERR_CANCELLED)
                 st = madrip_error_forward(err, &e);
-            snprintf(r->repair_note, sizeof(r->repair_note), "failed: %s",
-                     e.message);
-            say(r, MADRIP_LOG_WARNING, "repair: %s", e.message);
+            char why[sizeof(r->repair_note) - sizeof("failed: ")];
+            madrip_error_log(&e, why, sizeof(why));
+            snprintf(r->repair_note, sizeof(r->repair_note), "failed: %s", why);
+            say(r, MADRIP_LOG_WARNING, -1, &e, MADRIP_M_REPAIR_FAILED,
+                N_("the repair failed: %s"), e.message);
             madrip_rmdir(tmp);
         } else if (rep->outcome != MADRIP_REPAIR_DONE) {
-            snprintf(r->repair_note, sizeof(r->repair_note), "%s",
-                     rep->outcome == MADRIP_REPAIR_NO_PARITY
-                         ? "none: no entry near this rip has parity data"
-                     : rep->outcome == MADRIP_REPAIR_NOT_NEEDED
-                         ? "not needed: an entry's rips are this rip"
-                         : rep->why);
-            say(r, MADRIP_LOG_INFO, "repair: %s", r->repair_note);
+            if (rep->outcome == MADRIP_REPAIR_NOT_NEEDED) {
+                snprintf(r->repair_note, sizeof(r->repair_note),
+                         "not needed: an entry's rips are this rip");
+                say(r, MADRIP_LOG_INFO, -1, NULL, MADRIP_M_REPAIR_NOT_NEEDED,
+                    N_("repair: not needed: an entry's rips are this rip"));
+            } else {
+                char why[sizeof(r->repair_note) - sizeof("none: ")];
+                madrip_error_log(&rep->why, why, sizeof(why));
+                snprintf(r->repair_note, sizeof(r->repair_note), "none: %s",
+                         why);
+                say(r, MADRIP_LOG_INFO, -1, &rep->why, MADRIP_M_REPAIR_NONE,
+                    N_("no repair: %s"), rep->why.message);
+            }
             remove_repair_dir(rep, tmp);
         } else {
             /* The disc's one file over the rip's; or each repaired
@@ -5042,11 +5186,17 @@ static madrip_status repair_rip(madrip_rip *r, bool whole, madrip_error *err)
                      err);
         settle_track(pub);
         r->repaired++;
-        say(r, pub->verified ? MADRIP_LOG_INFO : MADRIP_LOG_WARNING,
-            "track %d: %" PRId64
-            " samples repaired from the CTDB's parity data%s",
-            pub->number, pub->repaired_samples,
-            pub->verified ? ": verified" : ", but it is still not verified");
+        if (pub->verified)
+            say(r, MADRIP_LOG_INFO, pub->number, NULL, MADRIP_M_REPAIRED,
+                N_("track %d: %" PRId64 " samples repaired from the CTDB's "
+                   "parity data: verified"),
+                pub->number, pub->repaired_samples);
+        else
+            say(r, MADRIP_LOG_WARNING, pub->number, NULL,
+                MADRIP_M_REPAIRED_UNVERIFIED,
+                N_("track %d: %" PRId64 " samples repaired from the CTDB's "
+                   "parity data, but it is still not verified"),
+                pub->number, pub->repaired_samples);
     }
     madrip_verify_report_free(vr);
     free(r->log_path);
@@ -5152,8 +5302,8 @@ static madrip_status rip_run_in(madrip_rip *r, const int *tracks, size_t count,
         ro.max_retries = r->o.max_retries;
         madrip_error e;
         if (madrip_read_pregaps(r->drive, &r->toc, &ro, &e) != MADRIP_OK)
-            say(r, MADRIP_LOG_WARNING, "%s; the cue sheet will lack them",
-                e.message);
+            say(r, MADRIP_LOG_WARNING, -1, &e, MADRIP_M_PREGAPS_FAILED,
+                N_("%s; the cue sheet will lack the pregaps"), e.message);
     }
 
     if (verifies_by(r, MADRIP_VERIFY_ACCURATERIP) &&
@@ -5172,9 +5322,9 @@ static madrip_status rip_run_in(madrip_rip *r, const int *tracks, size_t count,
             return madrip_error_forward(err, &e);
     }
     if (r->to_stdout && r->rg)
-        say(r, MADRIP_LOG_INFO,
-            "standard output cannot be tagged "
-            "afterwards: the ReplayGain is only shown");
+        say(r, MADRIP_LOG_INFO, -1, NULL, MADRIP_M_STDOUT_REPLAYGAIN,
+            N_("standard output cannot be tagged afterwards: the ReplayGain is "
+               "only shown"));
 
     status_start(r, chosen);
     /* Before track 1, when it is ripped (not to standard output, which
@@ -5200,17 +5350,14 @@ static madrip_status rip_run_in(madrip_rip *r, const int *tracks, size_t count,
         const madrip_track *t = madrip_toc_track(&r->toc, n);
         if (chosen[n] && !t->audio) {
             if (r->o.test) {
-                say(r, MADRIP_LOG_INFO,
-                    "track %d, data, is not read in a "
-                    "test",
-                    n);
+                say(r, MADRIP_LOG_INFO, n, NULL, MADRIP_M_DATA_TEST,
+                    N_("track %d, data, is not read in a test"), n);
                 continue;
             }
             if (r->to_stdout) {
-                say(r, MADRIP_LOG_WARNING,
-                    "track %d, data, is not kept: "
-                    "the audio goes to standard "
-                    "output",
+                say(r, MADRIP_LOG_WARNING, n, NULL, MADRIP_M_DATA_STDOUT,
+                    N_("track %d, data, is not kept: the audio goes to "
+                       "standard output"),
                     n);
                 continue;
             }
@@ -5235,7 +5382,7 @@ static madrip_status rip_run_in(madrip_rip *r, const int *tracks, size_t count,
                 madrip_error e;
                 if (madrip_output_update_tags(r->outputs[i], r->image_paths[i],
                                               r->image_tags, &e) != MADRIP_OK)
-                    say(r, MADRIP_LOG_WARNING, "%s", e.message);
+                    say_error(r, MADRIP_LOG_WARNING, -1, &e);
             }
         }
         for (int i = 0; i < r->ripped_count && !r->image_tags; i++) {
@@ -5327,11 +5474,7 @@ const madrip_rip_track_read *madrip_rip_track_read_at(const madrip_rip_track *t,
 {
     if (!t || index >= t->read_count)
         return NULL;
-    /* Every track handed out is a struct ripped's pub. */
-    const struct ripped *d =
-        (const struct ripped *)(const void *)((const char *)t -
-                                              offsetof(struct ripped, pub));
-    return &d->reads[index];
+    return &ripped_pub(t)->reads[index];
 }
 
 size_t madrip_rip_track_count(const madrip_rip *r)

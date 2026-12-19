@@ -198,8 +198,8 @@ typedef struct madrip_verify_report {
     madrip_db_state accuraterip; /**< how AccurateRip answered */
     madrip_db_state ctdb; /**< how the CTDB did */
     /** Why AccurateRip could not be asked (MADRIP_DB_UNREACHABLE). */
-    char accuraterip_problem[1024];
-    char ctdb_problem[1024]; /**< why the CTDB could not be */
+    madrip_error accuraterip_problem;
+    madrip_error ctdb_problem; /**< why the CTDB could not be */
     /** The audio tracks found in the files, in order (not track 0):
      * madrip_verify_track_at(). */
     size_t count;

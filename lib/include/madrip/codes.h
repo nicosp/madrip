@@ -97,154 +97,290 @@ typedef enum madrip_code {
     MADRIP_E_CTDB_PARITY = 33,
     /** "the repaired rip, read back, is not the entry's (CRC %08lx, not %08lx)" */
     MADRIP_E_REPAIR_CRC = 34,
+    /** "the files end before the disc's audio does" */
+    MADRIP_E_AUDIO_SHORT = 35,
+    /** "the CTDB does not know the disc" */
+    MADRIP_E_CTDB_UNKNOWN = 36,
+    /** "too much is damaged to repair it from entry %lu, or it is not its rip" */
+    MADRIP_E_REPAIR_DAMAGED = 37,
+    /** "track %d was written de-emphasised: its audio is not the disc's" */
+    MADRIP_E_REPAIR_DEEMPHASIS = 38,
+    /** "the CTDB has no parity data for this rip's entries" */
+    MADRIP_E_REPAIR_NO_PARITY = 39,
+    /** "track %d is not where the disc has it" */
+    MADRIP_E_REPAIR_PLACE = 40,
+    /** "the disc's audio is too short to repair" */
+    MADRIP_E_REPAIR_SHORT = 41,
+    /** "track %d is not in the cue sheet: repair needs the whole disc's audio" */
+    MADRIP_E_REPAIR_WHOLE = 42,
     /** "no CD drive found" */
-    MADRIP_E_NO_DRIVE = 35,
+    MADRIP_E_NO_DRIVE = 43,
     /** "%s did not identify itself" */
-    MADRIP_E_DRIVE_UNIDENTIFIED = 36,
+    MADRIP_E_DRIVE_UNIDENTIFIED = 44,
     /** "%s is a disc image, not a drive" */
-    MADRIP_E_DISC_IMAGE = 37,
+    MADRIP_E_DISC_IMAGE = 45,
     /** "%s: cannot eject" */
-    MADRIP_E_EJECT = 38,
+    MADRIP_E_EJECT = 46,
     /** "%s: cannot set the read speed" */
-    MADRIP_E_SPEED = 39,
+    MADRIP_E_SPEED = 47,
     /** "%s: %d sectors are more than the system passes the drive in one command: %ld at most" */
-    MADRIP_E_READ_TOO_BIG = 40,
+    MADRIP_E_READ_TOO_BIG = 48,
     /** "%s: no disc, or no table of contents" */
-    MADRIP_E_NO_DISC = 41,
+    MADRIP_E_NO_DISC = 49,
     /** "%s: the table of contents cannot be used" */
-    MADRIP_E_TOC_BAD = 42,
+    MADRIP_E_TOC_BAD = 50,
     /** "no audio tracks" */
-    MADRIP_E_NO_AUDIO = 43,
+    MADRIP_E_NO_AUDIO = 51,
     /** "the disc has no track %d" */
-    MADRIP_E_NO_TRACK = 44,
+    MADRIP_E_NO_TRACK = 52,
     /** "sectors %d to %d are outside the disc, which ends at %d" */
-    MADRIP_E_NO_SECTORS = 45,
+    MADRIP_E_NO_SECTORS = 53,
     /** "track %d has no sectors" */
-    MADRIP_E_TRACK_EMPTY = 46,
+    MADRIP_E_TRACK_EMPTY = 54,
     /** "track %d holds data, not audio" */
-    MADRIP_E_TRACK_NOT_AUDIO = 47,
+    MADRIP_E_TRACK_NOT_AUDIO = 55,
     /** "track %d holds audio, not data" */
-    MADRIP_E_TRACK_NOT_DATA = 48,
+    MADRIP_E_TRACK_NOT_DATA = 56,
     /** "sector %d is not audio: it is a data track's, or in the gap before one" */
-    MADRIP_E_SECTOR_NOT_AUDIO = 49,
+    MADRIP_E_SECTOR_NOT_AUDIO = 57,
     /** "%s: reading sectors %d to %d failed" */
-    MADRIP_E_READ_SECTORS = 50,
+    MADRIP_E_READ_SECTORS = 58,
     /** "%s: no CD-Text" */
-    MADRIP_E_NO_CDTEXT = 51,
+    MADRIP_E_NO_CDTEXT = 59,
     /** "%s: line %d, "%.*s", is not NAME.KEY=VALUE" */
-    MADRIP_E_NAMED_LINE = 52,
+    MADRIP_E_NAMED_LINE = 60,
     /** "track %d: its raw sectors cannot be read; it can be kept as an ISO" */
-    MADRIP_E_DATA_RAW = 53,
+    MADRIP_E_DATA_RAW = 61,
     /** "track %d: sector %ld cannot be read" */
-    MADRIP_E_DATA_SECTOR = 54,
+    MADRIP_E_DATA_SECTOR = 62,
     /** "track %d: not all its sectors are user data (Mode 2 Form 2?); it can be kept raw" */
-    MADRIP_E_DATA_NOT_USER = 55,
+    MADRIP_E_DATA_NOT_USER = 63,
     /** "%s: audio and data of 2048-byte sectors in one file" */
-    MADRIP_E_DATA_MIXED = 56,
+    MADRIP_E_DATA_MIXED = 64,
     /** "%s: not an ISO 9660 file system madrip can read" */
-    MADRIP_E_ISO = 57,
+    MADRIP_E_ISO = 65,
     /** "more than %u files" */
-    MADRIP_E_ISO_FILES = 58,
+    MADRIP_E_ISO_FILES = 66,
     /** "%s, line %d: not a cue sheet's line madrip can read" */
-    MADRIP_E_CUE_LINE = 59,
+    MADRIP_E_CUE_LINE = 67,
     /** "%s: not a cue sheet madrip can read" */
-    MADRIP_E_CUE_BAD = 60,
+    MADRIP_E_CUE_BAD = 68,
     /** "%s, line %d: madrip does not read this" */
-    MADRIP_E_CUE_UNSUPPORTED = 61,
+    MADRIP_E_CUE_UNSUPPORTED = 69,
     /** "a cue sheet needs the file of every audio track: track %d's is missing" */
-    MADRIP_E_CUE_MISSING = 62,
+    MADRIP_E_CUE_MISSING = 70,
     /** "track 0, but no audio before the first track's INDEX 01" */
-    MADRIP_E_CUE_TRACK0 = 63,
+    MADRIP_E_CUE_TRACK0 = 71,
     /** "not one of madrip's logs" */
-    MADRIP_E_LOG_NOT_OURS = 64,
+    MADRIP_E_LOG_NOT_OURS = 72,
     /** "the cue sheet and the log do not agree on track %d" */
-    MADRIP_E_LOG_CUE = 65,
+    MADRIP_E_LOG_CUE = 73,
     /** "the files end before track %d does" */
-    MADRIP_E_FILES_SHORT = 66,
+    MADRIP_E_FILES_SHORT = 74,
     /** "%s: a track too long for its file" */
-    MADRIP_E_TRACK_TOO_LONG = 67,
+    MADRIP_E_TRACK_TOO_LONG = 75,
     /** "%s: the picture cannot be stored" */
-    MADRIP_E_PICTURE = 68,
+    MADRIP_E_PICTURE = 76,
     /** ""%s" is not a tag's name: printable ASCII, without '='" */
-    MADRIP_E_TAG_NAME = 69,
+    MADRIP_E_TAG_NAME = 77,
     /** "%s: "%s" is not one of MusicBrainz's genres" */
-    MADRIP_E_TAG_GENRE = 70,
+    MADRIP_E_TAG_GENRE = 78,
     /** "%s: "%s" is not one of MusicBrainz's countries (ISO 3166-1, XW, XE)" */
-    MADRIP_E_TAG_COUNTRY = 71,
+    MADRIP_E_TAG_COUNTRY = 79,
     /** "%s: "%s" is not one of MusicBrainz's release statuses" */
-    MADRIP_E_TAG_STATUS = 72,
+    MADRIP_E_TAG_STATUS = 80,
     /** "%s: "%s" is not one of MusicBrainz's release types" */
-    MADRIP_E_TAG_TYPE = 73,
+    MADRIP_E_TAG_TYPE = 81,
     /** "%s: "%s" is not an ISO 639-3 language" */
-    MADRIP_E_TAG_LANGUAGE = 74,
+    MADRIP_E_TAG_LANGUAGE = 82,
     /** "%s: "%s" is not an ISO 15924 script" */
-    MADRIP_E_TAG_SCRIPT = 75,
+    MADRIP_E_TAG_SCRIPT = 83,
     /** */
-    MADRIP_E_TAG_DATE = 76,
+    MADRIP_E_TAG_DATE = 84,
     /** */
-    MADRIP_E_TAG_YEAR = 77,
+    MADRIP_E_TAG_YEAR = 85,
     /** */
-    MADRIP_E_TAG_ISRC = 78,
+    MADRIP_E_TAG_ISRC = 86,
     /** */
-    MADRIP_E_TAG_MBID = 79,
+    MADRIP_E_TAG_MBID = 87,
     /** "not on this system, or in this build" */
-    MADRIP_E_WATCH_UNAVAILABLE = 80,
+    MADRIP_E_WATCH_UNAVAILABLE = 88,
     /** "cannot listen to %s" */
-    MADRIP_E_WATCH_LISTEN = 81,
+    MADRIP_E_WATCH_LISTEN = 89,
     /** "the kernel does not poll %s (its events_poll_msecs is 0)" */
-    MADRIP_E_WATCH_POLL = 82,
+    MADRIP_E_WATCH_POLL = 90,
     /** "cannot start watching the drives" */
-    MADRIP_E_WATCH_START = 83,
+    MADRIP_E_WATCH_START = 91,
     /** "discs put in cannot be noticed (%s)" */
-    MADRIP_E_WATCH_NONE = 84,
+    MADRIP_E_WATCH_NONE = 92,
     /** "%s: %s is %d to %d, not "%s"" */
-    MADRIP_E_OPTION_RANGE = 85,
+    MADRIP_E_OPTION_RANGE = 93,
     /** "%s: %s is true or false, not "%s"" */
-    MADRIP_E_OPTION_BOOL = 86,
+    MADRIP_E_OPTION_BOOL = 94,
     /** "%s has no option "%s"" */
-    MADRIP_E_OPTION_UNKNOWN = 87,
+    MADRIP_E_OPTION_UNKNOWN = 95,
     /** "%s: %s is an http:// or https:// URL, not "%s"" */
-    MADRIP_E_OPTION_URL = 88,
+    MADRIP_E_OPTION_URL = 96,
     /** "%s: %s is one of %s, not "%s"" */
-    MADRIP_E_OPTION_CHOICE = 89,
+    MADRIP_E_OPTION_CHOICE = 97,
     /** "the read offset is -%d to %d samples, not %d" */
-    MADRIP_E_OFFSET_RANGE = 90,
+    MADRIP_E_OFFSET_RANGE = 98,
     /** "passes: %d to %d reads that agree, not %d" */
-    MADRIP_E_PASSES = 91,
+    MADRIP_E_PASSES = 99,
     /** ""%s" is not a list of names" */
-    MADRIP_E_BAD_LIST = 92,
+    MADRIP_E_BAD_LIST = 100,
     /** "%s is listed twice" */
-    MADRIP_E_LISTED_TWICE = 93,
+    MADRIP_E_LISTED_TWICE = 101,
     /** "unknown format "%s"" */
-    MADRIP_E_UNKNOWN_FORMAT = 94,
+    MADRIP_E_UNKNOWN_FORMAT = 102,
     /** "unknown metadata provider "%s"" */
-    MADRIP_E_UNKNOWN_PROVIDER = 95,
+    MADRIP_E_UNKNOWN_PROVIDER = 103,
     /** ""%.*s" is not a way to verify: accuraterip or ctdb" */
-    MADRIP_E_UNKNOWN_VERIFY = 96,
+    MADRIP_E_UNKNOWN_VERIFY = 104,
     /** "standard output takes one format" */
-    MADRIP_E_STDOUT_ONE = 97,
+    MADRIP_E_STDOUT_ONE = 105,
     /** "standard output takes one %s track, or several of pcm" */
-    MADRIP_E_STDOUT_TRACKS = 98,
+    MADRIP_E_STDOUT_TRACKS = 106,
     /** "%s files cannot be written to standard output" */
-    MADRIP_E_STDOUT_FORMAT = 99,
+    MADRIP_E_STDOUT_FORMAT = 107,
     /** "one file holds the whole disc: track %d cannot be left out" */
-    MADRIP_E_SINGLE_FILE_ALL = 100,
+    MADRIP_E_SINGLE_FILE_ALL = 108,
     /** "track %d is a data track, which data_tracks raw or iso keeps" */
-    MADRIP_E_TRACK_DATA_OPTION = 101,
+    MADRIP_E_TRACK_DATA_OPTION = 109,
     /** "%s without its %s" */
-    MADRIP_E_TEMPLATE_UNMATCHED = 102,
+    MADRIP_E_TEMPLATE_UNMATCHED = 110,
     /** "%%%%: a field without its name" */
-    MADRIP_E_TEMPLATE_EMPTY_FIELD = 103,
+    MADRIP_E_TEMPLATE_EMPTY_FIELD = 111,
     /** "$ must start a function, as $name(...); '$' is a dollar sign" */
-    MADRIP_E_TEMPLATE_DOLLAR = 104,
+    MADRIP_E_TEMPLATE_DOLLAR = 112,
     /** "no function is called $%s" */
-    MADRIP_E_TEMPLATE_FUNCTION = 105,
+    MADRIP_E_TEMPLATE_FUNCTION = 113,
     /** "$%s takes %u argument, not %lu" */
-    MADRIP_E_TEMPLATE_ARGUMENTS = 106,
+    MADRIP_E_TEMPLATE_ARGUMENTS = 114,
     /** "$%s takes %u to %u arguments, not %lu" */
-    MADRIP_E_TEMPLATE_ARGUMENT_RANGE = 107,
+    MADRIP_E_TEMPLATE_ARGUMENT_RANGE = 115,
     /** "$%s takes an odd number of arguments, %u to %u, not %lu" */
-    MADRIP_E_TEMPLATE_ODD_ARGUMENTS = 108,
+    MADRIP_E_TEMPLATE_ODD_ARGUMENTS = 116,
+    /** */
+    MADRIP_M_C2_REREAD = 117,
+    /** */
+    MADRIP_M_CACHE = 118,
+    /** "no release matches the disc ID, only close ones: none is used unless one is chosen" */
+    MADRIP_M_CLOSE_RELEASES = 119,
+    /** "cover art: %dx%d %s, from the Cover Art Archive" */
+    MADRIP_M_COVER = 120,
+    /** "cover art: not a JPEG or PNG image; going on without it" */
+    MADRIP_M_COVER_NOT_IMAGE = 121,
+    /** "track %d, data, is not kept: the audio goes to standard output" */
+    MADRIP_M_DATA_STDOUT = 122,
+    /** "track %d, data, is not read in a test" */
+    MADRIP_M_DATA_TEST = 123,
+    /** "%s does not know this disc yet" */
+    MADRIP_M_DB_UNKNOWN_DISC = 124,
+    /** "%s; the rip cannot be checked by it" */
+    MADRIP_M_DB_UNREACHABLE = 125,
+    /** */
+    MADRIP_M_DIFFERED = 126,
+    /** */
+    MADRIP_M_DIFFERED_PARANOIA = 127,
+    /** */
+    MADRIP_M_EDC = 128,
+    /** */
+    MADRIP_M_EXHAUSTED_PARANOIA = 129,
+    /** */
+    MADRIP_M_EXHAUSTED_PLAIN = 130,
+    /** "track %d: its plain reads do not agree often enough: read with paranoia" */
+    MADRIP_M_FALLBACK = 131,
+    /** "track %d: the drive's C2 pointers flag sectors: read with paranoia" */
+    MADRIP_M_FALLBACK_C2 = 132,
+    /** "%s is there already: kept" */
+    MADRIP_M_FILE_KEPT = 133,
+    /** "track %d: its first read was %+d samples off the reads kept" */
+    MADRIP_M_FIRST_READ_SHIFT = 134,
+    /** "track %d has an HFS side (a Mac hybrid): kept as an ISO, which mounts as either side" */
+    MADRIP_M_HFS = 135,
+    /** "track %d has an HFS side (a Mac hybrid) that is not where its partition map says: it is kept raw" */
+    MADRIP_M_HFS_RAW = 136,
+    /** "a hidden track before track 1: %02d:%02d.%02d of audio: ripped as track 0" */
+    MADRIP_M_HTOA = 137,
+    /** "before track 1, %02d:%02d.%02d of digital silence: the cue sheet's PREGAP" */
+    MADRIP_M_HTOA_SILENCE = 138,
+    /** "track %d: its files could not be copied out (%s): kept as an ISO" */
+    MADRIP_M_ISO_KEPT = 139,
+    /** "reading at most %d sectors at a time (this drive's own setting)" */
+    MADRIP_M_MAX_READ = 140,
+    /** "this drive's own max-read: %s" */
+    MADRIP_M_MAX_READ_BAD = 141,
+    /** "MusicBrainz does not know this disc's ID; it can be added to its release there: %s" */
+    MADRIP_M_MUSICBRAINZ_UNKNOWN = 142,
+    /** "track %d: no %d of its %zu reads agree: the last kept, which is not exact" */
+    MADRIP_M_NO_AGREEMENT = 143,
+    /** "only some tracks were ripped, so there is no cue sheet" */
+    MADRIP_M_NO_CUE = 144,
+    /** "%s: not asked, offline" */
+    MADRIP_M_OFFLINE = 145,
+    /** "read offset %+d samples (AccurateRip's list, %u submission)" */
+    MADRIP_M_OFFSET_ACCURATERIP = 146,
+    /** "read offset %+d samples (this drive's own setting)" */
+    MADRIP_M_OFFSET_DRIVE = 147,
+    /** */
+    MADRIP_M_OFFSET_FOUND = 148,
+    /** "read offset: AccurateRip's list of drives not asked, offline" */
+    MADRIP_M_OFFSET_OFFLINE = 149,
+    /** "other pressings give other offsets too: %s; another disc tells them apart" */
+    MADRIP_M_OFFSET_OTHERS = 150,
+    /** "the drive's read offset is unknown, so the rip uses 0 and AccurateRip will not match: give it, or rip a disc AccurateRip knows to find it" */
+    MADRIP_M_OFFSET_UNKNOWN = 151,
+    /** "track %d: its plain read is not as the databases' rips: read again after the disc's first pass" */
+    MADRIP_M_PLAIN_MISMATCH = 152,
+    /** "%s; the cue sheet will lack the pregaps" */
+    MADRIP_M_PREGAPS_FAILED = 153,
+    /** "%s: %s; going on without it" */
+    MADRIP_M_PROVIDER_FAILED = 154,
+    /** */
+    MADRIP_M_READS_REMOVED = 155,
+    /** "track %d: read the same %d times (CRC32 %08X)" */
+    MADRIP_M_READ_SAME = 156,
+    /** "track %d: %<PRId64> samples repaired from the CTDB's parity data: verified" */
+    MADRIP_M_REPAIRED = 157,
+    /** "track %d: %<PRId64> samples repaired from the CTDB's parity data, but it is still not verified" */
+    MADRIP_M_REPAIRED_UNVERIFIED = 158,
+    /** "the CTDB contradicts some tracks: repairing them from its parity data" */
+    MADRIP_M_REPAIRING = 159,
+    /** "the repair failed: %s" */
+    MADRIP_M_REPAIR_FAILED = 160,
+    /** "the CTDB contradicts some tracks; the rip is not all lossless, so it is not repaired" */
+    MADRIP_M_REPAIR_LOSSY = 161,
+    /** "no repair: %s" */
+    MADRIP_M_REPAIR_NONE = 162,
+    /** "repair: not needed: an entry's rips are this rip" */
+    MADRIP_M_REPAIR_NOT_NEEDED = 163,
+    /** */
+    MADRIP_M_RUN_OUT = 164,
+    /** */
+    MADRIP_M_SECURE_PARANOIA = 165,
+    /** */
+    MADRIP_M_SECURE_PLAIN = 166,
+    /** */
+    MADRIP_M_SKIPPED = 167,
+    /** "track %d: %d of its %zu reads give CRC32 %08X, the one kept; the others differ" */
+    MADRIP_M_SOME_AGREE = 168,
+    /** "track %d: other audio, read to space its reads: %s" */
+    MADRIP_M_SPACER_FAILED = 169,
+    /** "%s; reading at the drive's own speed" */
+    MADRIP_M_SPEED_FAILED = 170,
+    /** "standard output cannot be tagged afterwards: the ReplayGain is only shown" */
+    MADRIP_M_STDOUT_REPLAYGAIN = 171,
+    /** "track %d: kept from the rip before: its files are there, their audio as the databases' rips" */
+    MADRIP_M_TRACK_KEPT = 172,
+    /** "track %d is not verified: a database knows it, and none of its rips matches" */
+    MADRIP_M_TRACK_MISMATCH = 173,
+    /** "track %d is not verified: no database asked, offline" */
+    MADRIP_M_TRACK_OFFLINE = 174,
+    /** "track %d is not verified: no database could be asked" */
+    MADRIP_M_TRACK_UNASKED = 175,
+    /** "track %d is not verified: no database knows it" */
+    MADRIP_M_TRACK_UNKNOWN = 176,
 } madrip_code;
 /* clang-format on */
 

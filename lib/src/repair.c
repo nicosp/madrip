@@ -180,8 +180,8 @@ static void into_check(void *opaque, uint64_t frame, const int16_t *samples,
 
 /* The disc's audio on the timeline: from the first audio track's INDEX
  * 01 to the audio's end, every audio track in the cue sheet. */
-static bool find_disc(const struct ripfiles *rf, struct disc *d, char *why,
-                      size_t why_size)
+static bool find_disc(const struct ripfiles *rf, struct disc *d,
+                      madrip_error *why)
 {
     const madrip_toc *toc = &rf->toc;
     const struct cue *c = rf->cue;
@@ -194,7 +194,8 @@ static bool find_disc(const struct ripfiles *rf, struct disc *d, char *why,
             end = toc->tracks[i].start + toc->tracks[i].length;
         }
     if (first < 0) {
-        snprintf(why, why_size, "the disc has no audio");
+        madrip_fail(why, MADRIP_ERR_NOT_AUDIO, MADRIP_E_NO_AUDIO,
+                    N_("no audio tracks"));
         return false;
     }
     bool have_first = false;
@@ -208,10 +209,10 @@ static bool find_disc(const struct ripfiles *rf, struct disc *d, char *why,
             if (c->tracks[j].number == k->number && c->tracks[j].audio)
                 t = &c->tracks[j];
         if (!t) {
-            snprintf(why, why_size,
-                     "track %d is not in the cue sheet: repair needs the "
-                     "whole disc's audio",
-                     k->number);
+            madrip_fail(why, MADRIP_ERR_UNSUPPORTED, MADRIP_E_REPAIR_WHOLE,
+                        N_("track %d is not in the cue sheet: repair needs "
+                           "the whole disc's audio"),
+                        k->number);
             return false;
         }
         int32_t at = c->files[t->file1].base + t->index1;
@@ -219,15 +220,15 @@ static bool find_disc(const struct ripfiles *rf, struct disc *d, char *why,
             shift = k->start - at;
         have_first = true;
         if (k->start != at + shift) {
-            snprintf(why, why_size, "track %d is not where the disc has it",
-                     k->number);
+            madrip_fail(why, MADRIP_ERR_UNSUPPORTED, MADRIP_E_REPAIR_PLACE,
+                        N_("track %d is not where the disc has it"), k->number);
             return false;
         }
         if (rf->log && rf->log->tracks[k->number].deemphasized) {
-            snprintf(why, why_size,
-                     "track %d was written de-emphasised: its audio is not "
-                     "the disc's",
-                     k->number);
+            madrip_fail(why, MADRIP_ERR_UNSUPPORTED, MADRIP_E_REPAIR_DEEMPHASIS,
+                        N_("track %d was written de-emphasised: its audio is "
+                           "not the disc's"),
+                        k->number);
             return false;
         }
         d->tracks[d->count].number = k->number;
@@ -238,7 +239,8 @@ static bool find_disc(const struct ripfiles *rf, struct disc *d, char *why,
     d->from = (uint64_t)(first - shift) * MADRIP_FRAMES_PER_SECTOR;
     d->to = (uint64_t)(end - shift) * MADRIP_FRAMES_PER_SECTOR;
     if (end - shift > c->end) {
-        snprintf(why, why_size, "the files end before the disc's audio does");
+        madrip_fail(why, MADRIP_ERR_UNSUPPORTED, MADRIP_E_AUDIO_SHORT,
+                    N_("the files end before the disc's audio does"));
         return false;
     }
     return true;
@@ -825,15 +827,15 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
         goto done;
     }
     r->outcome = MADRIP_REPAIR_NOT_REPAIRABLE;
-    if (!find_disc(&rf, d, r->why, sizeof(r->why)))
+    if (!find_disc(&rf, d, &r->why))
         goto report;
     for (int i = 0; i < d->count; i++)
         OWN(r)->tracks[r->track_count++] = (madrip_repair_track){
             .size = sizeof(madrip_repair_track), .number = d->tracks[i].number};
     uint64_t frames = d->to - d->from;
     if (!(fix = ctdbfix_new(2 * frames))) {
-        snprintf(r->why, sizeof(r->why),
-                 "the disc's audio is too short to repair");
+        madrip_fail(&r->why, MADRIP_ERR_UNSUPPORTED, MADRIP_E_REPAIR_SHORT,
+                    N_("the disc's audio is too short to repair"));
         goto report;
     }
     r->outcome = MADRIP_REPAIR_FAILED;
@@ -846,7 +848,8 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
     r->entries = madrip_ctdb_count(db);
     if (!r->entries) {
         r->outcome = MADRIP_REPAIR_UNKNOWN;
-        snprintf(r->why, sizeof(r->why), "the CTDB does not know the disc");
+        madrip_fail(&r->why, MADRIP_ERR_NOT_FOUND, MADRIP_E_CTDB_UNKNOWN,
+                    N_("the CTDB does not know the disc"));
         goto report;
     }
     order = calloc(r->entries, sizeof(*order));
@@ -876,7 +879,8 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
         r->entries = 0;
         if (!usable) {
             r->outcome = MADRIP_REPAIR_UNKNOWN;
-            snprintf(r->why, sizeof(r->why), "the CTDB does not know the disc");
+            madrip_fail(&r->why, MADRIP_ERR_NOT_FOUND, MADRIP_E_CTDB_UNKNOWN,
+                        N_("the CTDB does not know the disc"));
             goto report;
         }
     } else {
@@ -924,10 +928,11 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
         any_parity = true;
         if (!found[i]) {
             /* Not even its first column near enough to place it. */
-            snprintf(r->why, sizeof(r->why),
-                     "too much is damaged to place it against entry %lu, "
-                     "or it is not its rip",
-                     (unsigned long)e->id);
+            madrip_fail(&r->why, MADRIP_ERR_UNSUPPORTED,
+                        MADRIP_E_REPAIR_DAMAGED,
+                        N_("too much is damaged to repair it from entry %lu, "
+                           "or it is not its rip"),
+                        (unsigned long)e->id);
             continue;
         }
         free(parity);
@@ -947,10 +952,10 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
             entry_crc = e->crc32;
             break;
         }
-        snprintf(r->why, sizeof(r->why),
-                 "too much is damaged for entry %lu's parity, or it is not "
-                 "its rip",
-                 (unsigned long)e->id);
+        madrip_fail(&r->why, MADRIP_ERR_UNSUPPORTED, MADRIP_E_REPAIR_DAMAGED,
+                    N_("too much is damaged to repair it from entry %lu, or "
+                       "it is not its rip"),
+                    (unsigned long)e->id);
     }
     free(offsets);
     free(found);
@@ -958,8 +963,8 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
         goto done;
     if (r->outcome == MADRIP_REPAIR_FAILED && !any_parity) {
         r->outcome = MADRIP_REPAIR_NO_PARITY;
-        snprintf(r->why, sizeof(r->why),
-                 "the CTDB has no parity data for this rip's entries");
+        madrip_fail(&r->why, MADRIP_ERR_NOT_FOUND, MADRIP_E_REPAIR_NO_PARITY,
+                    N_("the CTDB has no parity data for this rip's entries"));
     }
     if (r->outcome != MADRIP_REPAIR_DONE)
         goto report;

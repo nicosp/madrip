@@ -90,11 +90,10 @@ bool RipWorker::onCancelled(void *opaque)
     return static_cast<RipWorker *>(opaque)->stop_;
 }
 
-void RipWorker::onMessage(void *opaque, madrip_log_level level,
-                          const char *text)
+void RipWorker::onMessage(void *opaque, const madrip_rip_message *m)
 {
     emit static_cast<RipWorker *>(opaque)->message(
-        static_cast<int>(level), QString::fromUtf8(text));
+        static_cast<int>(m->level), QString::fromUtf8(m->text));
 }
 
 static QString tag(const madrip_tags *tags, const char *key)
@@ -772,7 +771,7 @@ void RipWorker::repairRip(const QString &cue, const QString &dir)
         summary = tr("Repaired from %1, into %2").arg(entry, dir);
         break;
     default:
-        summary = tr("Cannot repair: %1").arg(QString::fromUtf8(r->why));
+        summary = tr("Cannot repair: %1").arg(QString::fromUtf8(r->why.message));
         ok = false;
         break;
     }

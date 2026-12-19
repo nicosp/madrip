@@ -73,10 +73,11 @@ can fail says why in a `madrip_error`.
 
 #include <madrip/madrip.h>
 
-static void on_message(void *data, madrip_log_level level, const char *text)
+static void on_message(void *data, const madrip_rip_message *m)
 {
     (void)data;
-    printf("%s%s\n", level >= MADRIP_LOG_WARNING ? "warning: " : "", text);
+    printf("%s%s\n", m->level >= MADRIP_LOG_WARNING ? "warning: " : "",
+           m->text);
 }
 
 static void on_track(void *data, const madrip_rip_track *track)

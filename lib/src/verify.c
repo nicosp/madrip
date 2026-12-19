@@ -275,8 +275,7 @@ static madrip_status ask_databases(madrip_ctx *ctx,
                                  ? MADRIP_DB_KNOWN
                                  : MADRIP_DB_UNKNOWN;
             if (st != MADRIP_OK)
-                snprintf(r->accuraterip_problem, sizeof(r->accuraterip_problem),
-                         "%s", e.message);
+                madrip_error_forward(&r->accuraterip_problem, &e);
         } else if (o->verify[i] == MADRIP_VERIFY_CTDB) {
             madrip_fetch_options fo;
             madrip_fetch_options_init(&fo);
@@ -291,8 +290,7 @@ static madrip_status ask_databases(madrip_ctx *ctx,
                       : madrip_ctdb_count(*ctdb) ? MADRIP_DB_KNOWN
                                                  : MADRIP_DB_UNKNOWN;
             if (st != MADRIP_OK)
-                snprintf(r->ctdb_problem, sizeof(r->ctdb_problem), "%s",
-                         e.message);
+                madrip_error_forward(&r->ctdb_problem, &e);
         }
     }
     return MADRIP_OK;

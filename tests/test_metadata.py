@@ -1274,7 +1274,7 @@ def main():
     assert pn.returncode == 0 and 'Read plainly' not in pn.stderr, pn.stderr
 
     # Neither database knows it: not verified, which is no failure.
-    assert 'The CTDB does not know this disc yet' in p.stderr, p.stderr
+    assert 'CTDB does not know this disc yet' in p.stderr, p.stderr
     assert 'Not verified' in p.stderr, p.stderr
     assert 'track 1 is not verified: no database knows it' in p.stderr, \
         p.stderr
