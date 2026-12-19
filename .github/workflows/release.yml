@@ -167,11 +167,16 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Install Meson and Qt
-        run: brew install meson ninja qt
+      - name: Install Meson, Qt and gettext
+        run: brew install meson ninja qt gettext
       - name: Build and test
         run: |
-          meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dbuildtype=release -Dgui=enabled -Dplayback=enabled
+          # libintl from Homebrew's gettext, its prefix alone (ci.yml says
+          # why), and the translations insisted on.
+          intl=$(brew --prefix gettext)
+          meson setup build --wrap-mode=forcefallback -Ddefault_library=static -Dbuildtype=release -Dgui=enabled -Dplayback=enabled -Dtranslations=enabled \
+            -Dc_args="-I$intl/include" -Dc_link_args="-L$intl/lib" \
+            -Dcpp_args="-I$intl/include" -Dcpp_link_args="-L$intl/lib"
           meson compile -C build
           meson test -C build --print-errorlogs
       - name: Make the app
