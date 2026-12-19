@@ -23,6 +23,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <inttypes.h>
+#include <locale.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <time.h>
@@ -48,6 +49,46 @@
 #include <madrip/watch.h>
 
 #include "watchqueue.h"
+
+/* Messages in the process's language: gettext's "madrip" domain, where
+ * this build has it (MADRIP_CLI_NLS), else English.  _() translates,
+ * N_() marks one for xgettext to translate later, P_() is a message with
+ * its plural, for @n. */
+#ifdef MADRIP_CLI_NLS
+#include <libintl.h>
+#define _(text) dgettext("madrip", text)
+#define P_(singular, plural, n)                                                \
+    dngettext("madrip", singular, plural, (unsigned long)(n))
+#else
+#define _(text) (text)
+#define P_(singular, plural, n) ((n) == 1 ? (singular) : (plural))
+#endif
+#define N_(text) text
+
+/* The process's language for messages, and its translations' place: the
+ * install's locale directory, or on Windows ..\share\locale beside the
+ * program, wherever it was put.  Numbers and letters' case in what
+ * libmadrip writes do not follow the locale (madrip_fixed()). */
+static void use_locale(void)
+{
+    setlocale(LC_ALL, "");
+#ifdef MADRIP_CLI_NLS
+#if defined(_WIN32) && defined(LIBINTL_VERSION) && LIBINTL_VERSION >= 0x001400
+    wchar_t path[MAX_PATH + 32];
+    DWORD n = GetModuleFileNameW(NULL, path, MAX_PATH);
+    wchar_t *slash = n && n < MAX_PATH ? wcsrchr(path, L'\\') : NULL;
+    if (slash) {
+        wcscpy(slash, L"\\..\\share\\locale");
+        wbindtextdomain("madrip", path);
+    } else {
+        bindtextdomain("madrip", MADRIP_LOCALEDIR);
+    }
+#else
+    bindtextdomain("madrip", MADRIP_LOCALEDIR);
+#endif
+    bind_textdomain_codeset("madrip", "UTF-8");
+#endif
+}
 
 #ifndef _WIN32
 #include <poll.h>
@@ -165,171 +206,179 @@ static void log_message(void *opaque, madrip_log_level level,
 
 static void usage(FILE *f)
 {
-    fprintf(
-        f, "Usage: madrip [OPTIONS] COMMAND\n"
-           "\n"
-           "Commands:\n"
-           "  drives          list the CD drives\n"
-           "  toc             print the disc's table of contents\n"
-           "  eject           open the drive's tray\n"
-           "  rip             read audio tracks to files\n"
-           "  lookup          look the disc up and show what is found\n"
-           "  offset          find the drive's read offset\n"
-           "  verify CUE      verify a rip from its files, as its cue sheet\n"
-           "                  has them, against AccurateRip and the CTDB\n"
-           "                  (the disc's TOC from the rip log beside it,\n"
-           "                  or --log's)\n"
-           "  repair CUE -o DIR\n"
-           "                  repair a rip from the CTDB's parity data into\n"
-           "                  DIR, leaving the rip as it is\n"
-           "  watch           print discs put in and taken out, and drives\n"
-           "                  plugged in and unplugged, as they are, till\n"
-           "                  Ctrl-C; with --rip, rip each disc put in (one\n"
-           "                  already in first) as rip does\n"
-           "  check-log LOG.. check the checksum that ends madrip's logs\n"
-           "  config [ACTION] show or change the configuration file: list\n"
-           "                  (the default), path, get KEY, set KEY VALUE,\n"
-           "                  add KEY VALUE (another tag), unset KEY; a KEY\n"
-           "                  is SECTION.NAME, such as output.format\n"
-           "  formats         list the output formats and metadata providers,\n"
-           "                  with their options\n"
-           "\n");
+    fputs(
+        _("Usage: madrip [OPTIONS] COMMAND\n"
+          "\n"
+          "Commands:\n"
+          "  drives          list the CD drives\n"
+          "  toc             print the disc's table of contents\n"
+          "  eject           open the drive's tray\n"
+          "  rip             read audio tracks to files\n"
+          "  lookup          look the disc up and show what is found\n"
+          "  offset          find the drive's read offset\n"
+          "  verify CUE      verify a rip from its files, as its cue sheet\n"
+          "                  has them, against AccurateRip and the CTDB\n"
+          "                  (the disc's TOC from the rip log beside it,\n"
+          "                  or --log's)\n"
+          "  repair CUE -o DIR\n"
+          "                  repair a rip from the CTDB's parity data into\n"
+          "                  DIR, leaving the rip as it is\n"
+          "  watch           print discs put in and taken out, and drives\n"
+          "                  plugged in and unplugged, as they are, till\n"
+          "                  Ctrl-C; with --rip, rip each disc put in (one\n"
+          "                  already in first) as rip does\n"
+          "  check-log LOG.. check the checksum that ends madrip's logs\n"
+          "  config [ACTION] show or change the configuration file: list\n"
+          "                  (the default), path, get KEY, set KEY VALUE,\n"
+          "                  add KEY VALUE (another tag), unset KEY; a KEY\n"
+          "                  is SECTION.NAME, such as output.format\n"
+          "  formats         list the output formats and metadata providers,\n"
+          "                  with their options\n"
+          "\n"),
+        f);
     fprintf(
         f,
-        "Options:\n"
-        "  -d, --device DEV      drive or disc image (.cue, .bin, .toc, "
-        ".nrg);\n"
-        "                        the default drive if not given\n"
-        "  -t, --tracks LIST     tracks to rip, such as 1,3-5 (default: all\n"
-        "                        audio tracks)\n"
-        "  -f, --format LIST     formats to write, all at once, such as\n"
-        "                        flac,wav (default: flac); pcm is the audio\n"
-        "                        exactly as read\n"
-        "  -O, --option F:N=V    set format F's option N to V, such as\n"
-        "                        flac:compression-level=5\n"
-        "  -o, --output DIR      directory for the files (output.directory,\n"
-        "                        which has no default), with a subdirectory\n"
-        "                        per format when there are several; - writes\n"
-        "                        one format to standard output\n"
-        "  -n, --naming TEMPLATE the files' names, in foobar2000's title\n"
-        "                        formatting, '/' between directories\n"
-        "                        (default: Artist - Album (1998) [CD FLAC]\n"
-        "                        {Label CAT 1}/07 - Title, what is not\n"
-        "                        known left out; see madrip(1))\n"
-        "      --album-naming T  the cue sheet's and log's names, next to\n"
-        "                        the first track (default: %%album artist%%\n"
-        "                        - %%album%%, or Unknown Album [disc ID])\n"
-        "      --after COMMAND   run COMMAND through the shell after each\n"
-        "                        rip, MADRIP_DIR, MADRIP_LOG, MADRIP_FILES\n"
-        "                        and more in its environment\n"
-        "      --deemphasis MODE  pre-emphasised audio: auto (the default)\n"
-        "                        de-emphasises flagged tracks, never keeps\n"
-        "                        them as read, force does every track\n"
-        "      --data-tracks MODE  data tracks: none (the default), raw\n"
-        "                        (every 2352-byte sector, a .bin), iso (the\n"
-        "                        file system, an .iso that mounts) or\n"
-        "                        directory (its files, copied out)\n"
-        "      --[no-]single-file  one file per format for the whole disc,\n"
-        "                        named as the cue sheet, or one per track\n"
-        "                        (the default)\n"
-        "      --test            read and check the disc as a rip would,\n"
-        "                        secure reads included, writing nothing\n"
-        "                        (the reads' temporary files go to -o's\n"
-        "                        directory, and are removed)\n"
-        "      --[no-]overwrite  write over a rip's files already there,\n"
-        "                        or leave them, the disc not ripped (the\n"
-        "                        default)\n"
-        "      --[no-]resume     go on with a rip that was stopped: keep\n"
-        "                        the tracks whose lossless files the\n"
-        "                        databases vouch for, rip the rest again\n"
-        "  -T, --tag KEY=VALUE   tag every track, such as ARTIST=Someone; it\n"
-        "                        overrides what the metadata says\n"
-        "      --track-tag N:KEY=VALUE  tag track N so, over everything;\n"
-        "                        an empty VALUE takes the tag out\n"
-        "  -m, --metadata LIST   where to look the disc up, in order "
-        "(default:\n"
-        "                        musicbrainz,cdtext,ctdb), or none\n"
-        "  -M, --metadata-option P:N=V  set provider P's option N to V, such\n"
-        "                        as musicbrainz:server=https://...\n"
-        "      --release N       use the Nth release lookup shows (default:\n"
-        "                        asked at a terminal if several are found,\n"
-        "                        else the first that matches the disc ID)\n"
-        "      --search-artist NAME, --search-title TITLE  also search\n"
-        "                        MusicBrainz by them (lookup lists what is\n"
-        "                        found after the rest; --release picks)\n"
-        "      --offset N|auto   the drive's read offset in samples (default:\n"
-        "                        auto, from AccurateRip's list of drives or\n"
-        "                        found from the disc; 0 for images)\n"
-        "      --verify LIST     how to verify each track, in order, until\n"
-        "                        one vouches for it: accuraterip, ctdb, or\n"
-        "                        none (default: %s)\n",
+        _("Options:\n"
+          "  -d, --device DEV      drive or disc image (.cue, .bin, .toc, "
+          ".nrg);\n"
+          "                        the default drive if not given\n"
+          "  -t, --tracks LIST     tracks to rip, such as 1,3-5 (default: all\n"
+          "                        audio tracks)\n"
+          "  -f, --format LIST     formats to write, all at once, such as\n"
+          "                        flac,wav (default: flac); pcm is the audio\n"
+          "                        exactly as read\n"
+          "  -O, --option F:N=V    set format F's option N to V, such as\n"
+          "                        flac:compression-level=5\n"
+          "  -o, --output DIR      directory for the files (output.directory,\n"
+          "                        which has no default), with a subdirectory\n"
+          "                        per format when there are several; - "
+          "writes\n"
+          "                        one format to standard output\n"
+          "  -n, --naming TEMPLATE the files' names, in foobar2000's title\n"
+          "                        formatting, '/' between directories\n"
+          "                        (default: Artist - Album (1998) [CD FLAC]\n"
+          "                        {Label CAT 1}/07 - Title, what is not\n"
+          "                        known left out; see madrip(1))\n"
+          "      --album-naming T  the cue sheet's and log's names, next to\n"
+          "                        the first track (default: %%album artist%%\n"
+          "                        - %%album%%, or Unknown Album [disc ID])\n"
+          "      --after COMMAND   run COMMAND through the shell after each\n"
+          "                        rip, MADRIP_DIR, MADRIP_LOG, MADRIP_FILES\n"
+          "                        and more in its environment\n"
+          "      --deemphasis MODE  pre-emphasised audio: auto (the default)\n"
+          "                        de-emphasises flagged tracks, never keeps\n"
+          "                        them as read, force does every track\n"
+          "      --data-tracks MODE  data tracks: none (the default), raw\n"
+          "                        (every 2352-byte sector, a .bin), iso (the\n"
+          "                        file system, an .iso that mounts) or\n"
+          "                        directory (its files, copied out)\n"
+          "      --[no-]single-file  one file per format for the whole disc,\n"
+          "                        named as the cue sheet, or one per track\n"
+          "                        (the default)\n"
+          "      --test            read and check the disc as a rip would,\n"
+          "                        secure reads included, writing nothing\n"
+          "                        (the reads' temporary files go to -o's\n"
+          "                        directory, and are removed)\n"
+          "      --[no-]overwrite  write over a rip's files already there,\n"
+          "                        or leave them, the disc not ripped (the\n"
+          "                        default)\n"
+          "      --[no-]resume     go on with a rip that was stopped: keep\n"
+          "                        the tracks whose lossless files the\n"
+          "                        databases vouch for, rip the rest again\n"
+          "  -T, --tag KEY=VALUE   tag every track, such as ARTIST=Someone; "
+          "it\n"
+          "                        overrides what the metadata says\n"
+          "      --track-tag N:KEY=VALUE  tag track N so, over everything;\n"
+          "                        an empty VALUE takes the tag out\n"
+          "  -m, --metadata LIST   where to look the disc up, in order "
+          "(default:\n"
+          "                        musicbrainz,cdtext,ctdb), or none\n"
+          "  -M, --metadata-option P:N=V  set provider P's option N to V, "
+          "such\n"
+          "                        as musicbrainz:server=https://...\n"
+          "      --release N       use the Nth release lookup shows (default:\n"
+          "                        asked at a terminal if several are found,\n"
+          "                        else the first that matches the disc ID)\n"
+          "      --search-artist NAME, --search-title TITLE  also search\n"
+          "                        MusicBrainz by them (lookup lists what is\n"
+          "                        found after the rest; --release picks)\n"
+          "      --offset N|auto   the drive's read offset in samples "
+          "(default:\n"
+          "                        auto, from AccurateRip's list of drives or\n"
+          "                        found from the disc; 0 for images)\n"
+          "      --verify LIST     how to verify each track, in order, until\n"
+          "                        one vouches for it: accuraterip, ctdb, or\n"
+          "                        none (default: %s)\n"),
         MADRIP_VERIFY_DEFAULT);
     /* In two, for C's 4095 characters a string literal may have. */
     fprintf(
         f,
-        "      --[no-]repair     repair tracks the CTDB contradicts from its\n"
-        "                        parity data as the rip ends (default),\n"
-        "                        for lossless rips\n"
-        "  -p, --paranoia LEVEL  off, overlap or full (default: full for\n"
-        "                        drives, off for images)\n"
-        "  -r, --retries N       retries of a bad sector (default: 20)\n"
-        "      --speed N|max|auto  how fast the drive reads, in times a CD's\n"
-        "                        speed (default: auto, as the drive is)\n"
-        "      --paranoia-speed N|max|same  how fast paranoia reads (default:\n"
-        "                        same)\n"
-        "      --[no-]plain-first  read a track the databases know without\n"
-        "                        paranoia first, which is fast, and again\n"
-        "                        only if they do not vouch for it (default;\n"
-        "                        re-read reads every track plainly first)\n"
-        "      --secure-read paranoia|re-read  how a track no database\n"
-        "                        vouches for is read again, after the\n"
-        "                        disc's first pass: with paranoia, or\n"
-        "                        plainly and compared, as EAC's Test &\n"
-        "                        Copy, then only the sectors that differ\n"
-        "                        read again (paranoia if they never agree;\n"
-        "                        the default)\n"
-        "      --passes N|auto   reads that must agree, the first pass's\n"
-        "                        counted (1 to %d; auto: 1 for paranoia, 2\n"
-        "                        for re-read)\n"
-        "      --[no-]cover-art  fetch the front cover from the Cover Art\n"
-        "                        Archive (the default) or not\n"
-        "      --cover-size N    250, 500 (the default), 1200 or original\n"
-        "      --[no-]cover-embed  embed it in FLAC, Opus and MP3 (the\n"
-        "                        default) or not\n"
-        "      --cover-file NAME save it beside the log as NAME.jpg or .png\n"
-        "                        (default: cover; empty: not saved)\n"
-        "      --[no-]replaygain  measure and tag ReplayGain (the default)\n"
-        "                        or not\n"
-        "      --peak KIND       true (default) or sample: the ReplayGain\n"
-        "                        peak to tag\n",
+        _("      --[no-]repair     repair tracks the CTDB contradicts from "
+          "its\n"
+          "                        parity data as the rip ends (default),\n"
+          "                        for lossless rips\n"
+          "  -p, --paranoia LEVEL  off, overlap or full (default: full for\n"
+          "                        drives, off for images)\n"
+          "  -r, --retries N       retries of a bad sector (default: 20)\n"
+          "      --speed N|max|auto  how fast the drive reads, in times a "
+          "CD's\n"
+          "                        speed (default: auto, as the drive is)\n"
+          "      --paranoia-speed N|max|same  how fast paranoia reads "
+          "(default:\n"
+          "                        same)\n"
+          "      --[no-]plain-first  read a track the databases know without\n"
+          "                        paranoia first, which is fast, and again\n"
+          "                        only if they do not vouch for it (default;\n"
+          "                        re-read reads every track plainly first)\n"
+          "      --secure-read paranoia|re-read  how a track no database\n"
+          "                        vouches for is read again, after the\n"
+          "                        disc's first pass: with paranoia, or\n"
+          "                        plainly and compared, as EAC's Test &\n"
+          "                        Copy, then only the sectors that differ\n"
+          "                        read again (paranoia if they never agree;\n"
+          "                        the default)\n"
+          "      --passes N|auto   reads that must agree, the first pass's\n"
+          "                        counted (1 to %d; auto: 1 for paranoia, 2\n"
+          "                        for re-read)\n"
+          "      --[no-]cover-art  fetch the front cover from the Cover Art\n"
+          "                        Archive (the default) or not\n"
+          "      --cover-size N    250, 500 (the default), 1200 or original\n"
+          "      --[no-]cover-embed  embed it in FLAC, Opus and MP3 (the\n"
+          "                        default) or not\n"
+          "      --cover-file NAME save it beside the log as NAME.jpg or .png\n"
+          "                        (default: cover; empty: not saved)\n"
+          "      --[no-]replaygain  measure and tag ReplayGain (the default)\n"
+          "                        or not\n"
+          "      --peak KIND       true (default) or sample: the ReplayGain\n"
+          "                        peak to tag\n"),
         MADRIP_PASSES_MAX);
-    fprintf(
-        f,
-        "      --[no-]offline    ask nothing of the network: CD-Text and\n"
-        "                        the drive's own offset only (--no-offline:\n"
-        "                        online, the default)\n"
-        "      --timeout SECONDS  how long to wait for a server, to connect\n"
-        "                        and while nothing comes (default: 30)\n"
-        "      --log FILE        verify: the rip's log, if not the one\n"
-        "                        beside the cue sheet\n"
-        "      --save            offset: save the offset found as the\n"
-        "                        drive's own, [drive.MODEL] offset\n"
-        "      --rip             watch: rip each disc put in\n"
-        "      --eject           watch --rip: eject each disc once ripped,\n"
-        "                        for the next\n"
-        "  -q, --quiet           no progress (--no-quiet: progress)\n"
-        "  -v, --verbose         more messages; twice for debugging\n"
-        "  -h, --help            this help\n"
-        "  -V, --version         the version, and the libraries'\n"
-        "      --config FILE     the configuration file to read, in place\n"
-        "                        of the first there of madrip.conf next to\n"
-        "                        madrip, yours and the system's (madrip\n"
-        "                        config path shows which)\n"
-        "      --no-config       read no configuration file\n"
-        "\n"
-        "Each option but -t, --release, -T, --rip and --eject has a setting\n"
-        "in the configuration file, which the options given override; and\n"
-        "its [tags] tag every rip, under -T.  madrip config lists them.\n");
+    fputs(
+        _("      --[no-]offline    ask nothing of the network: CD-Text and\n"
+          "                        the drive's own offset only (--no-offline:\n"
+          "                        online, the default)\n"
+          "      --timeout SECONDS  how long to wait for a server, to connect\n"
+          "                        and while nothing comes (default: 30)\n"
+          "      --log FILE        verify: the rip's log, if not the one\n"
+          "                        beside the cue sheet\n"
+          "      --save            offset: save the offset found as the\n"
+          "                        drive's own, [drive.MODEL] offset\n"
+          "      --rip             watch: rip each disc put in\n"
+          "      --eject           watch --rip: eject each disc once ripped,\n"
+          "                        for the next\n"
+          "  -q, --quiet           no progress (--no-quiet: progress)\n"
+          "  -v, --verbose         more messages; twice for debugging\n"
+          "  -h, --help            this help\n"
+          "  -V, --version         the version, and the libraries'\n"
+          "      --config FILE     the configuration file to read, in place\n"
+          "                        of the first there of madrip.conf next to\n"
+          "                        madrip, yours and the system's (madrip\n"
+          "                        config path shows which)\n"
+          "      --no-config       read no configuration file\n"
+          "\n"
+          "Each option but -t, --release, -T, --rip and --eject has a setting\n"
+          "in the configuration file, which the options given override; and\n"
+          "its [tags] tag every rip, under -T.  madrip config lists them.\n"),
+        f);
 }
 
 /* --------------------------------------------------------------------- */
@@ -346,7 +395,7 @@ static int cmd_eject(const struct options *o)
     madrip_error err;
     madrip_status st = madrip_drive_eject(o->ctx, o->device, &err);
     if (st != MADRIP_OK) {
-        fprintf(stderr, "madrip: %s\n", err.message);
+        fprintf(stderr, _("madrip: %s\n"), err.message);
         return st == MADRIP_ERR_UNSUPPORTED ? EXIT_USAGE : EXIT_FAILURE;
     }
     return EXIT_SUCCESS;
@@ -356,7 +405,7 @@ static int open_drive(const struct options *o, madrip_drive **drive)
 {
     madrip_error err;
     if (!(*drive = madrip_drive_open(o->ctx, o->device, &err))) {
-        fprintf(stderr, "madrip: %s\n", err.message);
+        fprintf(stderr, _("madrip: %s\n"), err.message);
         return EXIT_FAILURE;
     }
     /* Its own settings: its max-read. */
@@ -379,7 +428,7 @@ static bool save_drive_offset(struct options *o, const madrip_drive_info *drive,
     madrip_settings *saved =
         madrip_settings_save(o->rip_settings, section, "offset", value, &err);
     if (!saved) {
-        fprintf(stderr, "madrip: the read offset was not saved: %s\n",
+        fprintf(stderr, _("madrip: the read offset was not saved: %s\n"),
                 err.message);
         return false;
     }
@@ -388,8 +437,8 @@ static bool save_drive_offset(struct options *o, const madrip_drive_info *drive,
         madrip_settings_free(o->rip_settings);
     o->rip_settings = saved;
     fprintf(stderr,
-            "madrip: read offset %+d saved for %s %s: %s.offset in "
-            "%s\n",
+            _("madrip: read offset %+d saved for %s %s: %s.offset in "
+              "%s\n"),
             (int)offset, drive->vendor, drive->model, section,
             madrip_settings_path(o->rip_settings, NULL));
     return true;
@@ -400,11 +449,11 @@ static int cmd_drives(const struct options *o)
     madrip_error err;
     char **devices = madrip_drive_list(o->ctx, &err);
     if (!devices) {
-        fprintf(stderr, "madrip: %s\n", err.message);
+        fprintf(stderr, _("madrip: %s\n"), err.message);
         return EXIT_FAILURE;
     }
     if (!devices[0])
-        fprintf(stderr, "madrip: no CD drives found\n");
+        fprintf(stderr, _("madrip: no CD drives found\n"));
     for (char **d = devices; *d; d++) {
         madrip_drive_info info;
         printf("%s", *d);
@@ -440,7 +489,8 @@ static int cmd_formats(void)
     const madrip_encoder_info *e;
     for (size_t i = 0; (e = madrip_encoder_get(NULL, i)); i++) {
         printf("%-6s %s%s%s\n", e->name, e->description,
-               e->tags ? "" : " (no tags)", e->available ? "" : " (not built)");
+               e->tags ? "" : _(" (no tags)"),
+               e->available ? "" : _(" (not built)"));
         const char *line = e->options;
         while (line && *line) {
             const char *end = strchr(line, '\n');
@@ -449,12 +499,12 @@ static int cmd_formats(void)
             line = end ? end + 1 : NULL;
         }
     }
-    printf("\nMetadata providers:\n");
+    printf(_("\nMetadata providers:\n"));
     const madrip_provider_info *p;
     for (size_t i = 0; (p = madrip_provider_get(i)); i++) {
         printf("%-12s %s%s%s\n", p->name, p->description,
-               p->network ? " (network)" : "",
-               p->available ? "" : " (not built)");
+               p->network ? _(" (network)") : "",
+               p->available ? "" : _(" (not built)"));
         const char *line = p->options;
         while (line && *line) {
             const char *end = strchr(line, '\n');
@@ -477,7 +527,7 @@ static int cmd_toc(const struct options *o)
     madrip_toc toc;
     madrip_toc_init(&toc);
     if (madrip_read_toc(drive, &toc, &err) != MADRIP_OK) {
-        fprintf(stderr, "madrip: %s\n", err.message);
+        fprintf(stderr, _("madrip: %s\n"), err.message);
         madrip_drive_close(drive);
         return EXIT_FAILURE;
     }
@@ -486,32 +536,32 @@ static int cmd_toc(const struct options *o)
     madrip_read_options_init(&ro);
     ro.max_retries = o->retries;
     if (madrip_read_pregaps(drive, &toc, &ro, &err) != MADRIP_OK)
-        fprintf(stderr, "madrip: %s\n", err.message);
+        fprintf(stderr, _("madrip: %s\n"), err.message);
 
     madrip_drive_info info;
-    printf("%s: %s", madrip_drive_is_image(drive) ? "Image" : "Drive",
+    printf("%s: %s", madrip_drive_is_image(drive) ? _("Image") : _("Drive"),
            madrip_drive_device(drive));
     if (madrip_drive_get_info(drive, &info, NULL) == MADRIP_OK &&
         info.vendor[0])
         printf(" (%s %s %s)", info.vendor, info.model, info.revision);
     printf("\n");
     if (toc.mcn[0])
-        printf("MCN: %s\n", toc.mcn);
+        printf(_("MCN: %s\n"), toc.mcn);
     for (int i = 0; i < toc.track_count && toc.session_count > 1; i++)
         if (toc.tracks[i].session == toc.session_count) {
-            printf("Sessions: %d, the last from track %d\n", toc.session_count,
-                   toc.tracks[i].number);
+            printf(_("Sessions: %d, the last from track %d\n"),
+                   toc.session_count, toc.tracks[i].number);
             break;
         }
     madrip_subchannel sub = madrip_drive_subchannel(drive);
     if (!madrip_drive_is_image(drive))
-        printf("Q sub-channel: %s\n", sub == MADRIP_SUBCHANNEL_RAW ? "raw P-W"
-                                      : sub == MADRIP_SUBCHANNEL_Q
-                                          ? "formatted Q"
-                                          : "not given, so no pregaps");
+        printf(_("Q sub-channel: %s\n"),
+               sub == MADRIP_SUBCHANNEL_RAW ? _("raw P-W")
+               : sub == MADRIP_SUBCHANNEL_Q ? _("formatted Q")
+                                            : _("not given, so no pregaps"));
 
-    printf("\nTrack  Start   Length  Duration  Pregap    Type   Flags     "
-           "ISRC\n");
+    printf(_("\nTrack  Start   Length  Duration  Pregap    Type   Flags     "
+             "ISRC\n"));
     for (int i = 0; i < toc.track_count; i++) {
         const madrip_track *t = &toc.tracks[i];
         printf("%5d  %6d  %6d  ", t->number, t->start, t->length);
@@ -528,7 +578,7 @@ static int cmd_toc(const struct options *o)
                t->preemphasis ? "pre" : "-", t->copy_permitted ? "copy" : "-",
                t->isrc);
     }
-    printf("Lead-out %6d          ", toc.leadout);
+    printf(_("Lead-out %6d          "), toc.leadout);
     print_duration(toc.leadout);
     printf("\n");
 
@@ -598,8 +648,10 @@ static madrip_status search(const struct options *o, madrip_rip *rip,
     madrip_status st =
         madrip_rip_search(rip, o->search_artist, o->search_title, &found, err);
     if (st == MADRIP_OK && !o->quiet)
-        fprintf(stderr, "madrip: the search found %lu release%s\n",
-                (unsigned long)found, found == 1 ? "" : "s");
+        fprintf(stderr,
+                P_("madrip: the search found %lu release\n",
+                   "madrip: the search found %lu releases\n", found),
+                (unsigned long)found);
     return st;
 }
 
@@ -609,7 +661,7 @@ static int cmd_lookup(struct options *o)
     madrip_rip_options ro;
     madrip_status st = madrip_settings_rip_options(o->rip_settings, &ro, &err);
     if (st != MADRIP_OK) {
-        fprintf(stderr, "madrip: %s\n", err.message);
+        fprintf(stderr, _("madrip: %s\n"), err.message);
         return EXIT_USAGE;
     }
     /* Nothing is written: no format to set up. */
@@ -627,13 +679,13 @@ static int cmd_lookup(struct options *o)
         !(ids = madrip_disc_ids_compute(madrip_rip_toc(rip), &err)))
         st = err.status;
     if (st != MADRIP_OK) {
-        fprintf(stderr, "madrip: %s\n", err.message);
+        fprintf(stderr, _("madrip: %s\n"), err.message);
         madrip_rip_free(rip);
         return exit_status(st) == EXIT_USAGE ? EXIT_USAGE : EXIT_FAILURE;
     }
-    printf("MusicBrainz disc ID: %s\n", ids->musicbrainz);
-    printf("freedb disc ID:      %s\n", ids->freedb);
-    printf("AccurateRip IDs:     %03d-%08x-%08x-%08x\n", ids->audio_tracks,
+    printf(_("MusicBrainz disc ID: %s\n"), ids->musicbrainz);
+    printf(_("freedb disc ID:      %s\n"), ids->freedb);
+    printf(_("AccurateRip IDs:     %03d-%08x-%08x-%08x\n"), ids->audio_tracks,
            ids->accuraterip_id1, ids->accuraterip_id2, ids->accuraterip_cddb);
     madrip_free(ids);
 
@@ -644,20 +696,20 @@ static int cmd_lookup(struct options *o)
         st = search(o, rip, &err);
     }
     if (st != MADRIP_OK) {
-        fprintf(stderr, "madrip: %s\n", err.message);
+        fprintf(stderr, _("madrip: %s\n"), err.message);
         madrip_rip_free(rip);
         return exit_status(st);
     }
     size_t total = madrip_rip_release_count(rip);
-    printf("\n%lu release%s found\n", (unsigned long)total,
-           total == 1 ? "" : "s");
+    printf(P_("\n%lu release found\n", "\n%lu releases found\n", total),
+           (unsigned long)total);
     for (size_t i = 0; i < total; i++) {
         const madrip_release *r = madrip_rip_release_at(rip, i);
         printf("\n%lu. [%s, %s] %s\n", (unsigned long)i + 1,
                madrip_release_provider(r),
                i >= looked_up            ? "search"
-               : madrip_release_exact(r) ? "disc ID"
-                                         : "close TOC",
+               : madrip_release_exact(r) ? _("disc ID")
+                                         : _("close TOC"),
                madrip_release_description(r));
         if (o->verbose) {
             print_tags(madrip_release_album_tags(r), "    ");
@@ -665,7 +717,7 @@ static int cmd_lookup(struct options *o)
                 const madrip_tags *t = madrip_release_track_tags(r, n);
                 if (!t)
                     continue;
-                printf("    track %d:\n", n);
+                printf(_("    track %d:\n"), n);
                 print_tags(t, "      ");
             }
         } else {
@@ -680,8 +732,8 @@ static int cmd_lookup(struct options *o)
         }
     }
     if (madrip_rip_musicbrainz_url(rip))
-        printf("\nMusicBrainz does not know this disc's ID. To add it to its "
-               "release there:\n  %s\n",
+        printf(_("\nMusicBrainz does not know this disc's ID. To add it to its "
+                 "release there:\n  %s\n"),
                madrip_rip_musicbrainz_url(rip));
     madrip_rip_free(rip);
     return EXIT_SUCCESS;
@@ -721,8 +773,10 @@ static void print_candidates(const madrip_offset_candidate *c, size_t n,
                              FILE *f)
 {
     for (size_t i = 0; i < n; i++)
-        fprintf(f, "  %+5d samples: %d track%s, confidence %d\n", c[i].offset,
-                c[i].tracks, c[i].tracks == 1 ? "" : "s", c[i].confidence);
+        fprintf(f,
+                P_("  %+5d samples: %d track, confidence %d\n",
+                   "  %+5d samples: %d tracks, confidence %d\n", c[i].tracks),
+                c[i].offset, c[i].tracks, c[i].confidence);
 }
 
 static int cmd_offset(struct options *o)
@@ -746,34 +800,36 @@ static int cmd_offset(struct options *o)
     if (known) {
         uint32_t submissions = 0;
         char section[160];
-        printf("Drive: %s %s %s\n", info.vendor, info.model, info.revision);
+        printf(_("Drive: %s %s %s\n"), info.vendor, info.model, info.revision);
         if (madrip_settings_drive_section(&info, section, sizeof(section))) {
             const char *own = o->rip_settings
                                   ? madrip_settings_get(o->rip_settings,
                                                         section, "offset", NULL)
                                   : NULL;
-            printf("Its own setting: %s.offset = %s\n", section,
+            printf(_("Its own setting: %s.offset = %s\n"), section,
                    own ? own : "(none)");
         }
         if (madrip_offset_lookup(o->ctx, &info, &fo, &listed, &listed_offset,
                                  &submissions, &err) != MADRIP_OK)
-            fprintf(stderr, "madrip: %s\n", err.message);
+            fprintf(stderr, _("madrip: %s\n"), err.message);
         else if (listed)
-            printf("AccurateRip's list: %+d samples (%u submissions)\n",
+            printf(P_("AccurateRip's list: %+d samples (%u submission)\n",
+                      "AccurateRip's list: %+d samples (%u submissions)\n",
+                      submissions),
                    listed_offset, submissions);
         else
-            printf("AccurateRip's list: not listed\n");
+            printf(_("AccurateRip's list: not listed\n"));
     }
 
     madrip_accuraterip *db = NULL;
     madrip_toc_init(&toc);
     if (madrip_read_toc(drive, &toc, &err) != MADRIP_OK) {
-        printf("No disc to find the offset from: %s\n", err.message);
+        printf(_("No disc to find the offset from: %s\n"), err.message);
     } else if (!(db = madrip_accuraterip_fetch(o->ctx, &toc, &fo, &err))) {
-        fprintf(stderr, "madrip: %s\n", err.message);
+        fprintf(stderr, _("madrip: %s\n"), err.message);
         ret = EXIT_FAILURE;
     } else if (!madrip_accuraterip_count(db)) {
-        printf("AccurateRip does not know this disc: try another\n");
+        printf(_("AccurateRip does not know this disc: try another\n"));
     } else {
         madrip_offset_candidate c[8];
         size_t n = 0;
@@ -783,43 +839,45 @@ static int cmd_offset(struct options *o)
         ro.max_retries = o->retries;
         if (madrip_offset_detect(drive, &toc, db, &ro, c, 8, &n, &err) !=
             MADRIP_OK) {
-            fprintf(stderr, "madrip: %s\n", err.message);
+            fprintf(stderr, _("madrip: %s\n"), err.message);
             ret = EXIT_FAILURE;
         } else if (!n) {
-            printf("From this disc: no offset within %d samples matches\n",
+            printf(_("From this disc: no offset within %d samples matches\n"),
                    MADRIP_MAX_OFFSET);
         } else {
-            printf("From this disc (%lu pressings in AccurateRip):\n",
+            printf(P_("From this disc (%lu pressing in AccurateRip):\n",
+                      "From this disc (%lu pressings in AccurateRip):\n",
+                      madrip_accuraterip_count(db)),
                    (unsigned long)madrip_accuraterip_count(db));
             print_candidates(c, n, stdout);
             sure = c[0].tracks >= 2 && !(n > 1 && c[1].tracks == c[0].tracks);
             disc_offset = c[0].offset;
             if (n > 1)
-                printf("Other pressings put the audio elsewhere on their "
-                       "discs, so one disc\ncannot tell them from the "
-                       "drive's offset: the likeliest comes first, and\n"
-                       "another disc confirms it.\n");
+                printf(_("Other pressings put the audio elsewhere on their "
+                         "discs, so one disc\ncannot tell them from the "
+                         "drive's offset: the likeliest comes first, and\n"
+                         "another disc confirms it.\n"));
         }
     }
     madrip_accuraterip_free(db);
     madrip_drive_close(drive);
     if (o->offset_save) {
         if (!known) {
-            fprintf(stderr, "madrip: the drive does not say what it is: "
-                            "nothing to save it under\n");
+            fprintf(stderr, _("madrip: the drive does not say what it is: "
+                              "nothing to save it under\n"));
             ret = EXIT_FAILURE;
         } else if (o->no_config) {
-            fprintf(stderr, "madrip: --save: --no-config leaves no "
-                            "configuration file to save to\n");
+            fprintf(stderr, _("madrip: --save: --no-config leaves no "
+                              "configuration file to save to\n"));
             ret = EXIT_USAGE;
         } else if (sure || listed) {
             if (!save_drive_offset(o, &info,
                                    sure ? disc_offset : listed_offset))
                 ret = EXIT_FAILURE;
         } else {
-            fprintf(stderr, "madrip: no offset found for sure: nothing "
-                            "saved (another disc AccurateRip knows may "
-                            "tell)\n");
+            fprintf(stderr, _("madrip: no offset found for sure: nothing "
+                              "saved (another disc AccurateRip knows may "
+                              "tell)\n"));
             ret = ret == EXIT_SUCCESS ? EXIT_FAILURE : ret;
         }
     }
@@ -832,33 +890,34 @@ static void print_ctdb_result(bool checked, const madrip_ctdb_result *c)
         return;
     if (c->accurate && c->confidence_unshifted != c->confidence) {
         fprintf(stderr,
-                "          CTDB: accurate, confidence %d of %d (%d at this "
-                "offset",
+                _("          CTDB: accurate, confidence %d of %d (%d at this "
+                  "offset"),
                 c->confidence, c->total, c->confidence_unshifted);
         /* Where the others matched: the shift most did at, the rest. */
         int32_t at = 0;
         if (MADRIP_HAS_FIELD(c, shift_confidence) && c->shift_confidence) {
             at = c->shift_confidence;
-            fprintf(stderr, ", %d at %+d samples", at, c->shift);
+            fprintf(stderr, _(", %d at %+d samples"), at, c->shift);
         }
         if (at && c->confidence_unshifted + at < c->confidence)
-            fprintf(stderr, ", %d at others",
+            fprintf(stderr, _(", %d at others"),
                     c->confidence - c->confidence_unshifted - at);
         fprintf(stderr, ")\n");
     } else if (c->accurate)
-        fprintf(stderr, "          CTDB: accurate, confidence %d of %d\n",
+        fprintf(stderr, _("          CTDB: accurate, confidence %d of %d\n"),
                 c->confidence, c->total);
     else if (c->in_database)
-        fprintf(stderr, "          CTDB: no match among %d rips\n", c->total);
+        fprintf(stderr, _("          CTDB: no match among %d rips\n"),
+                c->total);
     else
-        fprintf(stderr, "          CTDB: not in the database\n");
+        fprintf(stderr, _("          CTDB: not in the database\n"));
 }
 
 static const char *lowered(const char *s, char *out, size_t size);
 
 static const char *method_title(madrip_verify_method m)
 {
-    return m == MADRIP_VERIFY_ACCURATERIP ? "AccurateRip" : "the CTDB";
+    return m == MADRIP_VERIFY_ACCURATERIP ? "AccurateRip" : _("the CTDB");
 }
 
 /* verify's and repair's progress, as a rip's: on a terminal only, and
@@ -874,7 +933,8 @@ static void verify_progress(void *opaque, int64_t done, int64_t total)
     if (p->show && total) {
         int percent = (int)(done * 100 / total);
         if (percent != p->last_percent) {
-            fprintf(stderr, "\rReading the files: %3d%%", percent);
+            fputc('\r', stderr);
+            fprintf(stderr, _("Reading the files: %3d%%"), percent);
             p->last_percent = percent;
         }
     }
@@ -890,14 +950,14 @@ static void print_db(const char *name, madrip_db_state s, const char *problem,
                      bool offline)
 {
     if (s == MADRIP_DB_UNREACHABLE && offline) {
-        fprintf(stderr, "%-13snot asked: offline\n", name);
+        fprintf(stderr, _("%-13snot asked: offline\n"), name);
         return;
     }
     fprintf(stderr, "%-13s%s%s\n", name,
-            s == MADRIP_DB_NOT_ASKED     ? "not asked"
-            : s == MADRIP_DB_UNREACHABLE ? "could not be asked: "
-            : s == MADRIP_DB_UNKNOWN     ? "does not know the disc"
-                                         : "knows the disc",
+            s == MADRIP_DB_NOT_ASKED     ? _("not asked")
+            : s == MADRIP_DB_UNREACHABLE ? _("could not be asked: ")
+            : s == MADRIP_DB_UNKNOWN     ? _("does not know the disc")
+                                         : _("knows the disc"),
             s == MADRIP_DB_UNREACHABLE ? problem : "");
 }
 
@@ -909,23 +969,23 @@ static void print_toc_source(const madrip_toc *toc, bool from_log,
                              const char *log_path, bool foreign)
 {
     if (from_log) {
-        fprintf(stderr, "TOC:         from the log, %s\n", log_path);
+        fprintf(stderr, _("TOC:         from the log, %s\n"), log_path);
         return;
     }
     bool data = false;
     for (int i = 0; i < toc->track_count; i++)
         data |= !toc->tracks[i].audio;
-    fprintf(stderr, "TOC:         from the cue sheet%s%s\n",
-            log_path  ? " (the log has none)"
-            : foreign ? " (the log beside it is another ripper's, left out)"
-                      : ", without a log",
-            data ? "" : ": an audio-only disc is assumed");
+    fprintf(stderr, _("TOC:         from the cue sheet%s%s\n"),
+            log_path  ? _(" (the log has none)")
+            : foreign ? _(" (the log beside it is another ripper's, left out)")
+                      : _(", without a log"),
+            data ? "" : _(": an audio-only disc is assumed"));
 }
 
 static int cmd_verify(struct options *o)
 {
     if (!o->verify_cue) {
-        fprintf(stderr, "madrip: verify takes the rip's cue sheet\n");
+        fprintf(stderr, _("madrip: verify takes the rip's cue sheet\n"));
         return EXIT_USAGE;
     }
     madrip_verify_options fo;
@@ -950,7 +1010,7 @@ static int cmd_verify(struct options *o)
         size_t count;
         if (madrip_verify_parse(lowered(list, word, sizeof(word)), m,
                                 MADRIP_VERIFY_MAX, &count, &err) != MADRIP_OK) {
-            fprintf(stderr, "madrip: --verify: %s\n", err.message);
+            fprintf(stderr, _("madrip: --verify: %s\n"), err.message);
             return EXIT_USAGE;
         }
         fo.verify_count = count;
@@ -964,16 +1024,16 @@ static int cmd_verify(struct options *o)
     if (report.show)
         fprintf(stderr, "\r%-30s\r", "");
     if (!r) {
-        fprintf(stderr, "madrip: %s\n", err.message);
+        fprintf(stderr, _("madrip: %s\n"), err.message);
         return err.status == MADRIP_ERR_CANCELLED ? 130 : EXIT_FAILURE;
     }
     print_toc_source(r->toc, r->toc_from_log, r->log_path, r->log_foreign);
     bool changed_log =
         r->log_path && r->log_check == MADRIP_RIP_LOG_CHECK_CHANGED;
     if (changed_log)
-        fprintf(stderr, "Log:         changed since the rip: its checksum "
-                        "is not the rest's, so what it says may not be the "
-                        "rip's\n");
+        fprintf(stderr, _("Log:         changed since the rip: its checksum "
+                          "is not the rest's, so what it says may not be the "
+                          "rip's\n"));
     bool offline = false;
     madrip_settings_get_bool(o->rip_settings, "network", "offline", &offline);
     print_db("AccurateRip:", r->accuraterip, r->accuraterip_problem.message,
@@ -981,111 +1041,118 @@ static int cmd_verify(struct options *o)
     print_db("CTDB:", r->ctdb, r->ctdb_problem.message, offline);
     for (size_t i = 0; i < r->count; i++) {
         const madrip_verify_track *t = madrip_verify_track_at(r, i);
-        fprintf(stderr, "Track %02d: %s\n          CRC32 %08X", t->number,
+        fprintf(stderr, _("Track %02d: %s\n          CRC32 %08X"), t->number,
                 t->path, t->sums.crc32);
         if (t->in_log && !t->deemphasized)
             fprintf(stderr,
-                    t->log_matches ? ", as the log's\n"
-                                   : ", NOT the log's %08X: the "
-                                     "file has changed\n",
+                    t->log_matches ? _(", as the log's\n")
+                                   : _(", NOT the log's %08X: the "
+                                       "file has changed\n"),
                     t->log_crc32);
         else
             fprintf(stderr, "\n");
         if (t->deemphasized) {
-            fprintf(stderr, "          De-emphasised when written: not the "
-                            "disc's audio, so not checked\n");
+            fprintf(stderr, _("          De-emphasised when written: not the "
+                              "disc's audio, so not checked\n"));
             continue;
         }
         if (t->ar_checked) {
             if (t->ar->accurate)
                 fprintf(stderr,
-                        "          AccurateRip: accurate, confidence "
-                        "%d (v2) + %d (v1) of %d\n",
+                        _("          AccurateRip: accurate, confidence "
+                          "%d (v2) + %d (v1) of %d\n"),
                         t->ar->confidence_v2, t->ar->confidence_v1,
                         t->ar->total);
             else if (t->ar->silent)
-                fprintf(stderr, "          AccurateRip: digital silence, "
-                                "which it does not check\n");
+                fprintf(stderr, _("          AccurateRip: digital silence, "
+                                  "which it does not check\n"));
             else if (t->ar->in_database)
                 fprintf(stderr,
-                        "          AccurateRip: no match among %d "
-                        "rips\n",
+                        _("          AccurateRip: no match among %d "
+                          "rips\n"),
                         t->ar->total);
             else
-                fprintf(stderr, "          AccurateRip: not in the "
-                                "database\n");
+                fprintf(stderr, _("          AccurateRip: not in the "
+                                  "database\n"));
         }
         print_ctdb_result(t->ctdb_checked, t->ctdb);
         if (t->verified && t->shifted)
             fprintf(stderr,
-                    "          Verified by %s, by another "
-                    "pressing's rips (%d of %d), %+d samples "
-                    "apart\n",
+                    _("          Verified by %s, by another "
+                      "pressing's rips (%d of %d), %+d samples "
+                      "apart\n"),
                     method_title(t->verified_by), t->shift_confidence,
                     t->shift_total, t->shift);
         else if (t->verified)
-            fprintf(stderr, "          Verified by %s\n",
+            fprintf(stderr, _("          Verified by %s\n"),
                     method_title(t->verified_by));
         else
-            fprintf(stderr, "          Not verified\n");
+            fprintf(stderr, _("          Not verified\n"));
     }
     for (size_t i = 0; i < r->data_count; i++) {
         const madrip_verify_data_track *d = madrip_verify_data_track_at(r, i);
-        fprintf(stderr, "Track %02d: data%s, %s: %s\n", d->number,
-                d->mode == 1   ? ", Mode 1"
-                : d->mode == 2 ? ", Mode 2"
+        fprintf(stderr, _("Track %02d: data%s, %s: %s\n"), d->number,
+                d->mode == 1   ? _(", Mode 1")
+                : d->mode == 2 ? _(", Mode 2")
                                : "",
-                d->extracted ? "kept as its files"
+                d->extracted ? _("kept as its files")
                 : d->raw     ? "raw"
-                             : "its user data (an ISO)",
+                             : _("its user data (an ISO)"),
                 d->path);
         if (d->extracted) {
-            fprintf(stderr, "          Its files are not checked\n");
+            fprintf(stderr, _("          Its files are not checked\n"));
             continue;
         }
         if (!d->found) {
-            fprintf(stderr, "          NOT there\n");
+            fprintf(stderr, _("          NOT there\n"));
             continue;
         }
         if (d->raw && !d->whole)
-            fprintf(stderr, "          NOT whole sectors: cut short\n");
+            fprintf(stderr, _("          NOT whole sectors: cut short\n"));
         if (d->raw && d->edc_errors)
             fprintf(stderr,
-                    "          EDC: %d of %d sectors NOT as their "
-                    "EDC says\n",
+                    P_("          EDC: %d of %d sector NOT as its EDC says\n",
+                       "          EDC: %d of %d sectors NOT as their EDC "
+                       "says\n",
+                       d->edc_checked),
                     d->edc_errors, d->edc_checked);
         else if (d->raw)
             fprintf(stderr,
-                    "          EDC: %d sectors, each as its EDC "
-                    "says\n",
+                    P_("          EDC: %d sector, as its EDC says\n",
+                       "          EDC: %d sectors, each as its EDC says\n",
+                       d->edc_checked),
                     d->edc_checked);
-        fprintf(stderr, "          CRC32 %08X", d->crc32);
+        fprintf(stderr, _("          CRC32 %08X"), d->crc32);
         if (d->in_log)
             fprintf(stderr,
-                    d->log_matches ? ", as the log's\n"
-                                   : ", NOT the log's %08X: the "
-                                     "file has changed\n",
+                    d->log_matches ? _(", as the log's\n")
+                                   : _(", NOT the log's %08X: the "
+                                       "file has changed\n"),
                     d->log_crc32);
         else
             fprintf(stderr, "\n");
     }
     int checkable = (int)r->count - r->deemphasized;
     if (fo.verify_count) {
-        fprintf(stderr, "Verified: %d of %d tracks", r->verified, checkable);
+        fprintf(stderr,
+                P_("Verified: %d of %d track", "Verified: %d of %d tracks",
+                   checkable),
+                r->verified, checkable);
         if (r->deemphasized)
-            fprintf(stderr, " (%d de-emphasised, not checked)",
+            fprintf(stderr, _(" (%d de-emphasised, not checked)"),
                     r->deemphasized);
         fprintf(stderr, "\n");
     }
-    if (r->log_mismatches == 1)
-        fprintf(stderr, "1 track's CRC32 is not the log's\n");
-    else if (r->log_mismatches)
-        fprintf(stderr, "%d tracks' CRC32s are not the log's\n",
+    if (r->log_mismatches)
+        fprintf(stderr,
+                P_("%d track's CRC32 is not the log's\n",
+                   "%d tracks' CRC32s are not the log's\n", r->log_mismatches),
                 r->log_mismatches);
-    if (r->data_problems == 1)
-        fprintf(stderr, "1 data track not as it was ripped\n");
-    else if (r->data_problems)
-        fprintf(stderr, "%d data tracks not as they were ripped\n",
+    if (r->data_problems)
+        fprintf(stderr,
+                P_("%d data track not as it was ripped\n",
+                   "%d data tracks not as they were ripped\n",
+                   r->data_problems),
                 r->data_problems);
     int code = (!fo.verify_count || r->verified == checkable) &&
                        !r->log_mismatches && !r->data_problems && !changed_log
@@ -1100,12 +1167,12 @@ static int cmd_verify(struct options *o)
 static int cmd_repair(struct options *o)
 {
     if (!o->repair_cue) {
-        fprintf(stderr, "madrip: repair takes the rip's cue sheet\n");
+        fprintf(stderr, _("madrip: repair takes the rip's cue sheet\n"));
         return EXIT_USAGE;
     }
     if (!o->output_given || !o->output || !*o->output) {
-        fprintf(stderr, "madrip: repair writes the repaired rip into a "
-                        "directory of its own: give it with -o DIR\n");
+        fprintf(stderr, _("madrip: repair writes the repaired rip into a "
+                          "directory of its own: give it with -o DIR\n"));
         return EXIT_USAGE;
     }
     madrip_repair_options ro;
@@ -1123,52 +1190,52 @@ static int cmd_repair(struct options *o)
     if (report.show)
         fprintf(stderr, "\r%-30s\r", "");
     if (!r) {
-        fprintf(stderr, "madrip: %s\n", err.message);
+        fprintf(stderr, _("madrip: %s\n"), err.message);
         return err.status == MADRIP_ERR_CANCELLED ? 130 : EXIT_FAILURE;
     }
     print_toc_source(r->toc, r->toc_from_log, r->log_path, r->log_foreign);
     char offset[64] = "", conf[96];
     if (r->offset)
-        snprintf(offset, sizeof(offset), ", its audio %+d samples apart",
+        snprintf(offset, sizeof(offset), _(", its audio %+d samples apart"),
                  r->offset);
     if (r->other_toc)
         snprintf(conf, sizeof(conf),
-                 "confidence %d, an entry of another TOC with this audio",
+                 _("confidence %d, an entry of another TOC with this audio"),
                  r->confidence);
     else
-        snprintf(conf, sizeof(conf), "confidence %d of %d", r->confidence,
+        snprintf(conf, sizeof(conf), _("confidence %d of %d"), r->confidence,
                  r->total);
     int code = EXIT_SUCCESS;
     switch (r->outcome) {
     case MADRIP_REPAIR_NOT_NEEDED:
         fprintf(stderr,
-                "Nothing to repair: the rip is CTDB entry %" PRIu32 "'s "
-                "(%s)%s\n",
+                _("Nothing to repair: the rip is CTDB entry %" PRIu32 "'s "
+                  "(%s)%s\n"),
                 r->entry_id, conf, offset);
         break;
     case MADRIP_REPAIR_DONE:
         fprintf(stderr,
-                "Repaired from CTDB entry %" PRIu32 " (%s, %d syndromes a "
-                "column)%s: %" PRId64 " words changed\n",
+                _("Repaired from CTDB entry %" PRIu32 " (%s, %d syndromes a "
+                  "column)%s: %" PRId64 " words changed\n"),
                 r->entry_id, conf, r->npar, offset, r->words_fixed);
         for (size_t i = 0; i < r->track_count; i++) {
             const madrip_repair_track *t = madrip_repair_track_at(r, i);
             if (t->samples_fixed)
-                fprintf(stderr, "Track %02d: %" PRId64 " samples repaired\n",
+                fprintf(stderr, _("Track %02d: %" PRId64 " samples repaired\n"),
                         t->number, t->samples_fixed);
         }
-        fprintf(stderr, "Written:\n");
+        fprintf(stderr, _("Written:\n"));
         for (size_t i = 0; i < r->written_count; i++)
             fprintf(stderr, "  %s\n", r->written[i]);
         break;
     case MADRIP_REPAIR_UNKNOWN:
     case MADRIP_REPAIR_NO_PARITY:
     case MADRIP_REPAIR_NOT_REPAIRABLE:
-        fprintf(stderr, "Cannot repair: %s\n", r->why.message);
+        fprintf(stderr, _("Cannot repair: %s\n"), r->why.message);
         code = EXIT_CANNOT;
         break;
     case MADRIP_REPAIR_FAILED:
-        fprintf(stderr, "Cannot repair: %s\n", r->why.message);
+        fprintf(stderr, _("Cannot repair: %s\n"), r->why.message);
         code = EXIT_INEXACT;
         break;
     }
@@ -1239,7 +1306,7 @@ static char **utf8_argv(int *argc, char **argv)
 static int cmd_check_log(int argc, char **argv, int first)
 {
     if (first >= argc) {
-        fprintf(stderr, "madrip: check-log takes the logs to check\n");
+        fprintf(stderr, _("madrip: check-log takes the logs to check\n"));
         return EXIT_USAGE;
     }
     int ret = EXIT_SUCCESS;
@@ -1260,7 +1327,7 @@ static int cmd_check_log(int argc, char **argv, int first)
             size += n;
         }
         if (!f) {
-            fprintf(stderr, "madrip: %s: %s\n", argv[i], strerror(errno));
+            fprintf(stderr, _("madrip: %s: %s\n"), argv[i], strerror(errno));
             ret = EXIT_FAILURE;
             continue;
         }
@@ -1268,15 +1335,15 @@ static int cmd_check_log(int argc, char **argv, int first)
         madrip_rip_log_check result;
         madrip_error err;
         if (madrip_rip_log_verify(data, size, &result, &err) != MADRIP_OK) {
-            fprintf(stderr, "madrip: %s: %s\n", argv[i], err.message);
+            fprintf(stderr, _("madrip: %s: %s\n"), argv[i], err.message);
             ret = EXIT_FAILURE;
         } else if (result == MADRIP_RIP_LOG_CHECK_OK) {
-            printf("%s: checksum matches\n", argv[i]);
+            printf(_("%s: checksum matches\n"), argv[i]);
         } else {
             printf("%s: %s\n", argv[i],
                    result == MADRIP_RIP_LOG_CHECK_CHANGED
-                       ? "CHANGED: the checksum does not match"
-                       : "no madrip checksum");
+                       ? _("CHANGED: the checksum does not match")
+                       : _("no madrip checksum"));
             ret = EXIT_INEXACT;
         }
         free(data);
@@ -1325,33 +1392,33 @@ static void rip_status(void *opaque, const madrip_rip_status *s)
     switch (s->phase) {
     case MADRIP_RIP_REREADING:
         snprintf(what, sizeof(what), "%s %d",
-                 s->paranoia ? "paranoia" : "re-read", s->round);
+                 s->paranoia ? "paranoia" : _("re-read"), s->round);
         break;
     case MADRIP_RIP_WRITING:
-        snprintf(what, sizeof(what), "writing");
+        snprintf(what, sizeof(what), _("writing"));
         break;
     case MADRIP_RIP_REPAIRING:
-        snprintf(what, sizeof(what), "repairing");
+        snprintf(what, sizeof(what), _("repairing"));
         break;
     default:
         snprintf(what, sizeof(what), "%s",
-                 s->paranoia ? "paranoia" : "reading");
+                 s->paranoia ? "paranoia" : _("reading"));
         break;
     }
     char line[256];
     int n;
     if (s->phase == MADRIP_RIP_REPAIRING)
-        n = snprintf(line, sizeof(line), "Repairing");
+        n = snprintf(line, sizeof(line), _("Repairing"));
     else
         n = snprintf(
-            line, sizeof(line), "Track %02d %-10s %3d%%", s->track, what,
+            line, sizeof(line), _("Track %02d %-10s %3d%%"), s->track, what,
             s->track_total ? (int)(s->track_done * 100 / s->track_total) : 0);
     if (s->speed > 0)
         n += snprintf(line + n, sizeof(line) - (size_t)n, " %5.1fx", s->speed);
     char elapsed[16];
     clock_text(elapsed, sizeof(elapsed), s->elapsed_ms);
     n += snprintf(
-        line + n, sizeof(line) - (size_t)n, " | rip %3d%% %s",
+        line + n, sizeof(line) - (size_t)n, _(" | rip %3d%% %s"),
         s->sectors_total ? (int)(s->sectors_done * 100 / s->sectors_total) : 0,
         elapsed);
     /* Time left, once there is enough to go on. */
@@ -1361,7 +1428,7 @@ static void rip_status(void *opaque, const madrip_rip_status *s)
         clock_text(left, sizeof(left),
                    s->elapsed_ms * (s->sectors_total - s->sectors_done) /
                        s->sectors_done);
-        n += snprintf(line + n, sizeof(line) - (size_t)n, ", %s left", left);
+        n += snprintf(line + n, sizeof(line) - (size_t)n, _(", %s left"), left);
     }
     struct {
         const char *name;
@@ -1391,7 +1458,7 @@ static void rip_message(void *opaque, const madrip_rip_message *m)
     (void)opaque;
     if (m->level < MADRIP_LOG_WARNING && log_quiet)
         return;
-    fprintf(stderr, "madrip: %s\n", m->text);
+    fprintf(stderr, _("madrip: %s\n"), m->text);
 }
 
 /* A rip's: under its progress line, which is redrawn after. */
@@ -1412,8 +1479,8 @@ static const char *silence_note(int silent)
     if (!silent)
         return "";
     snprintf(note, sizeof(note),
-             "; %d of digital silence, which "
-             "AccurateRip does not check",
+             _("; %d of digital silence, which "
+               "AccurateRip does not check"),
              silent);
     return note;
 }
@@ -1446,8 +1513,8 @@ static bool check_format_options(const struct options *o, const char *formats)
         }
         if (!written) {
             fprintf(stderr,
-                    "madrip: -O %s: %.*s is not among the formats "
-                    "written\n",
+                    _("madrip: -O %s: %.*s is not among the formats "
+                      "written\n"),
                     s, (int)fn, s);
             return false;
         }
@@ -1471,8 +1538,8 @@ static int set_track_tags(const struct options *o, madrip_rip *rip)
         if (end == s || n < 0 || n > MADRIP_MAX_TRACKS || !eq || !kl ||
             kl >= sizeof(key)) {
             fprintf(stderr,
-                    "madrip: --track-tag takes N:KEY=VALUE, not "
-                    "\"%s\"\n",
+                    _("madrip: --track-tag takes N:KEY=VALUE, not "
+                      "\"%s\"\n"),
                     s);
             ret = EXIT_USAGE;
             break;
@@ -1485,7 +1552,7 @@ static int set_track_tags(const struct options *o, madrip_rip *rip)
         }
         madrip_error e;
         if (madrip_tags_add(by_track[n], key, eq + 1, &e) != MADRIP_OK) {
-            fprintf(stderr, "madrip: --track-tag %s: %s\n", s, e.message);
+            fprintf(stderr, _("madrip: --track-tag %s: %s\n"), s, e.message);
             ret = e.status == MADRIP_ERR_NO_MEMORY ? EXIT_FAILURE : EXIT_USAGE;
         }
     }
@@ -1493,7 +1560,7 @@ static int set_track_tags(const struct options *o, madrip_rip *rip)
     for (int n = 0; n <= MADRIP_MAX_TRACKS; n++) {
         if (ret == EXIT_SUCCESS && by_track[n] &&
             madrip_rip_set_track_tags(rip, n, by_track[n], &err) != MADRIP_OK) {
-            fprintf(stderr, "madrip: %s\n", err.message);
+            fprintf(stderr, _("madrip: %s\n"), err.message);
             ret = EXIT_USAGE;
         }
         madrip_tags_free(by_track[n]);
@@ -1542,20 +1609,21 @@ static madrip_status ask_release(madrip_rip *rip, madrip_error *err)
             given = i + 1;
         fprintf(stderr, "%2lu. [%s, %s] %s\n", (unsigned long)i + 1,
                 madrip_release_provider(r),
-                madrip_release_exact(r) ? "disc ID" : "close TOC",
+                madrip_release_exact(r) ? _("disc ID") : _("close TOC"),
                 madrip_release_description(r));
     }
     for (;;) {
         fprintf(stderr,
-                "Which release tags it (1-%lu, 0 for none; Enter: "
-                "%lu)? ",
+                _("Which release tags it (1-%lu, 0 for none; Enter: "
+                  "%lu)? "),
                 (unsigned long)total, (unsigned long)given);
         fflush(stderr);
         char line[64];
         if (!read_line(line, sizeof(line))) {
             fprintf(stderr, "\n");
             err->status = MADRIP_ERR_CANCELLED;
-            snprintf(err->message, sizeof(err->message), "no release chosen");
+            snprintf(err->message, sizeof(err->message),
+                     _("no release chosen"));
             return err->status;
         }
         char *end;
@@ -1582,20 +1650,20 @@ static void run_after(const struct options *o, const madrip_rip *rip)
     madrip_error err;
     char **env = madrip_app_after_environment(rip, &err);
     if (!env) {
-        fprintf(stderr, "madrip: --after: %s\n", err.message);
+        fprintf(stderr, _("madrip: --after: %s\n"), err.message);
         return;
     }
     if (!o->quiet)
-        fprintf(stderr, "madrip: running %s\n", o->after);
+        fprintf(stderr, _("madrip: running %s\n"), o->after);
     fflush(stdout);
     fflush(stderr);
     int status;
     madrip_status st = madrip_app_after_run(o->after, env, &status, &err);
     madrip_app_after_environment_free(env);
     if (st != MADRIP_OK)
-        fprintf(stderr, "madrip: --after: %s\n", err.message);
+        fprintf(stderr, _("madrip: --after: %s\n"), err.message);
     else if (status)
-        fprintf(stderr, "madrip: %s exited with %d\n", o->after, status);
+        fprintf(stderr, _("madrip: %s exited with %d\n"), o->after, status);
 }
 
 static int rip_disc(struct options *o, const char *device)
@@ -1604,7 +1672,7 @@ static int rip_disc(struct options *o, const char *device)
     madrip_rip_options ro;
     madrip_status st = madrip_settings_rip_options(o->rip_settings, &ro, &err);
     if (st != MADRIP_OK) {
-        fprintf(stderr, "madrip: %s\n", err.message);
+        fprintf(stderr, _("madrip: %s\n"), err.message);
         return EXIT_USAGE;
     }
     if (device)
@@ -1629,7 +1697,7 @@ static int rip_disc(struct options *o, const char *device)
     madrip_rip *rip = madrip_rip_new(o->ctx, &ro, &cb, &err);
     st = rip ? madrip_rip_open(rip, &err) : err.status;
     if (st != MADRIP_OK) {
-        fprintf(stderr, "madrip: %s\n", err.message);
+        fprintf(stderr, _("madrip: %s\n"), err.message);
         madrip_rip_free(rip);
         return exit_status(st);
     }
@@ -1641,7 +1709,7 @@ static int rip_disc(struct options *o, const char *device)
     if (o->tracks) {
         const madrip_toc *toc = madrip_rip_toc(rip);
         if (!parse_tracks(o->tracks, selected)) {
-            fprintf(stderr, "madrip: bad track list \"%s\"\n", o->tracks);
+            fprintf(stderr, _("madrip: bad track list \"%s\"\n"), o->tracks);
             madrip_rip_free(rip);
             return EXIT_USAGE;
         }
@@ -1649,10 +1717,10 @@ static int rip_disc(struct options *o, const char *device)
             const madrip_track *t = madrip_toc_track(toc, n);
             if (selected[n] &&
                 (!t || (!t->audio && ro.data_tracks == MADRIP_DATA_NONE))) {
-                fprintf(stderr, "madrip: track %d is %s\n", n,
-                        t ? "a data track: --data-tracks raw, iso or "
-                            "directory keeps it"
-                          : "not on the disc");
+                fprintf(stderr, _("madrip: track %d is %s\n"), n,
+                        t ? _("a data track: --data-tracks raw, iso or "
+                              "directory keeps it")
+                          : _("not on the disc"));
                 madrip_rip_free(rip);
                 return EXIT_USAGE;
             }
@@ -1678,11 +1746,11 @@ static int rip_disc(struct options *o, const char *device)
         st = madrip_rip_choose(rip, (size_t)o->release - 1, &err);
     else if (st == MADRIP_OK && madrip_rip_release_count(rip) &&
              !madrip_rip_chosen(rip) && !o->quiet)
-        fprintf(stderr, "madrip: madrip lookup lists them, --release N "
-                        "picks one\n");
+        fprintf(stderr, _("madrip: madrip lookup lists them, --release N "
+                          "picks one\n"));
     const madrip_release *release = madrip_rip_chosen(rip);
     if (st == MADRIP_OK && release && !o->quiet)
-        fprintf(stderr, "Release: %s [%s]\n",
+        fprintf(stderr, _("Release: %s [%s]\n"),
                 madrip_release_description(release),
                 madrip_release_provider(release));
 
@@ -1705,12 +1773,12 @@ static int rip_disc(struct options *o, const char *device)
                                       NULL) == MADRIP_OK;
     if (st == MADRIP_ERR_EXISTS)
         fprintf(stderr,
-                "madrip: %s; --resume keeps the tracks the databases "
-                "vouch for and rips the rest, --overwrite writes "
-                "over them\n",
+                _("madrip: %s; --resume keeps the tracks the databases "
+                  "vouch for and rips the rest, --overwrite writes "
+                  "over them\n"),
                 err.message);
     else if (st != MADRIP_OK)
-        fprintf(stderr, "madrip: %s\n", err.message);
+        fprintf(stderr, _("madrip: %s\n"), err.message);
     /* Saved once the rip, which points into the settings, is gone. */
     if (st != MADRIP_OK) {
         madrip_rip_free(rip);
@@ -1722,40 +1790,52 @@ static int rip_disc(struct options *o, const char *device)
     const madrip_rip_summary *sum = madrip_rip_summary_get(rip);
     if (!o->quiet && sum->album_gain && sum->album.valid)
         fprintf(stderr,
-                "Album: ReplayGain %+.2f dB, peak %.6f (true peak "
-                "%.6f), %.2f LUFS\n",
+                _("Album: ReplayGain %+.2f dB, peak %.6f (true peak "
+                  "%.6f), %.2f LUFS\n"),
                 sum->album.gain, sum->album.peak, sum->album.true_peak,
                 sum->album.loudness);
     if (!o->quiet && (sum->checked || sum->silent)) {
         int shifted = sum->accurate_shifted;
-        fprintf(stderr, "AccurateRip: %d of %d tracks accurate",
+        fprintf(stderr,
+                P_("AccurateRip: %d of %d track accurate",
+                   "AccurateRip: %d of %d tracks accurate", sum->checked),
                 sum->accurate + shifted, sum->checked);
         /* Those matched shifted: where. */
         if (shifted && sum->accurate)
-            fprintf(stderr, ": %d at this offset, %d at ", sum->accurate,
+            fprintf(stderr, _(": %d at this offset, %d at "), sum->accurate,
                     shifted);
         else if (shifted)
             fprintf(stderr, ", at ");
         if (shifted && sum->accurate_shift)
-            fprintf(stderr, "%+d samples", sum->accurate_shift);
+            fprintf(stderr, _("%+d samples"), sum->accurate_shift);
         else if (shifted)
-            fprintf(stderr, "other offsets");
+            fprintf(stderr, _("other offsets"));
         fprintf(stderr, "%s\n", silence_note(sum->silent));
     }
     if (!o->quiet && sum->ctdb_checked)
-        fprintf(stderr, "CTDB: %d of %d tracks accurate\n", sum->ctdb_accurate,
-                sum->ctdb_checked);
+        fprintf(stderr,
+                P_("CTDB: %d of %d track accurate\n",
+                   "CTDB: %d of %d tracks accurate\n", sum->ctdb_checked),
+                sum->ctdb_accurate, sum->ctdb_checked);
     if (!o->quiet && sum->verified + sum->unverified)
-        fprintf(stderr, "Verified: %d of %d tracks%s\n", sum->verified,
-                sum->verified + sum->unverified,
-                sum->contradicted ? "; a database contradicts some" : "");
+        fprintf(stderr,
+                P_("Verified: %d of %d track%s\n",
+                   "Verified: %d of %d tracks%s\n",
+                   sum->verified + sum->unverified),
+                sum->verified, sum->verified + sum->unverified,
+                sum->contradicted ? _("; a database contradicts some") : "");
     if (!o->quiet && sum->repaired)
-        fprintf(stderr, "Repaired: %d track%s from the CTDB's parity data\n",
-                sum->repaired, sum->repaired == 1 ? "" : "s");
+        fprintf(stderr,
+                P_("Repaired: %d track from the CTDB's parity data\n",
+                   "Repaired: %d tracks from the CTDB's parity data\n",
+                   sum->repaired),
+                sum->repaired);
     if (o->test)
         fprintf(stderr,
-                "Test: %d of %d tracks read exactly; nothing was "
-                "written\n",
+                P_("Test: %d of %d track read exactly; nothing was written\n",
+                   "Test: %d of %d tracks read exactly; nothing was "
+                   "written\n",
+                   sum->tracks),
                 sum->exact, sum->tracks);
     else
         run_after(o, rip);
@@ -1772,9 +1852,9 @@ static bool have_output(const struct options *o)
 {
     if (o->test || (o->output && *o->output))
         return true;
-    fprintf(stderr, "madrip: no output directory: give one with -o DIR, or "
-                    "set it once with\n  madrip config set output.directory "
-                    "DIR\n");
+    fprintf(stderr, _("madrip: no output directory: give one with -o DIR, or "
+                      "set it once with\n  madrip config set output.directory "
+                      "DIR\n"));
     return false;
 }
 
@@ -1821,21 +1901,21 @@ static void stamp(FILE *f)
 static int watch_rip(struct options *o, const char *device, int ret)
 {
     stamp(stderr);
-    fprintf(stderr, "Ripping the disc in %s\n", device);
+    fprintf(stderr, _("Ripping the disc in %s\n"), device);
     int r = rip_disc(o, device);
     watch_queue_ripped(&queue, device);
     if (interrupted)
         return worse(ret, r);
     stamp(stderr);
     fprintf(stderr, "%s %s\n",
-            r == EXIT_SUCCESS   ? "Ripped, exactly:"
-            : r == EXIT_INEXACT ? "Ripped, not exactly:"
-                                : "Not ripped:",
+            r == EXIT_SUCCESS   ? _("Ripped, exactly:")
+            : r == EXIT_INEXACT ? _("Ripped, not exactly:")
+                                : _("Not ripped:"),
             device);
     if (o->watch_eject) {
         madrip_error err;
         if (madrip_drive_eject(o->ctx, device, &err) != MADRIP_OK)
-            fprintf(stderr, "madrip: %s\n", err.message);
+            fprintf(stderr, _("madrip: %s\n"), err.message);
     }
     return worse(ret, r);
 }
@@ -1851,16 +1931,16 @@ static int cmd_watch(struct options *o)
     madrip_error err;
     madrip_watch *w = madrip_watch_new(o->ctx, &wo, &err);
     if (!w) {
-        fprintf(stderr, "madrip: %s\n", err.message);
+        fprintf(stderr, _("madrip: %s\n"), err.message);
         watch_queue_destroy(&queue);
         return err.status == MADRIP_ERR_UNSUPPORTED ? EXIT_CANNOT
                                                     : EXIT_FAILURE;
     }
     if (!o->quiet) {
         fprintf(
-            stderr, "Watching the drives (%s)%s; Ctrl-C stops.\n",
+            stderr, _("Watching the drives (%s)%s; Ctrl-C stops.\n"),
             madrip_watch_method_get((size_t)madrip_watch_get_method(w))->name,
-            o->watch_rip ? ", ripping each disc put in" : "");
+            o->watch_rip ? _(", ripping each disc put in") : "");
     }
 
     int ret = EXIT_SUCCESS;
@@ -1883,6 +1963,8 @@ static int cmd_watch(struct options *o)
         madrip_drive_list_free(drives);
     }
 
+    /* English in every language: standard output is for scripts to
+     * read. */
     static const char *const said[] = {"disc arrived", "disc removed",
                                        "drive added", "drive removed"};
     while (!interrupted) {
@@ -1906,7 +1988,7 @@ static int cmd_watch(struct options *o)
              * at the start, put in just before. */
             if (!o->quiet) {
                 stamp(stderr);
-                fprintf(stderr, "Ripped already, not taken out since: %s\n",
+                fprintf(stderr, _("Ripped already, not taken out since: %s\n"),
                         n.device);
             }
             break;
@@ -1916,7 +1998,7 @@ static int cmd_watch(struct options *o)
     }
     madrip_watch_free(w);
     if (queue.dropped)
-        fprintf(stderr, "madrip: %zu events came too fast to keep\n",
+        fprintf(stderr, _("madrip: %zu events came too fast to keep\n"),
                 queue.dropped);
     watch_queue_destroy(&queue);
     return ret;
@@ -1949,7 +2031,7 @@ static bool take(int argc, char **argv, int *i, const char *s, const char *l,
     if ((!s || strcmp(a, s) != 0) && strcmp(a, l) != 0)
         return false;
     if (*i + 1 >= argc) {
-        fprintf(stderr, "madrip: %s needs a value\n", a);
+        fprintf(stderr, _("madrip: %s needs a value\n"), a);
         exit(EXIT_USAGE);
     }
     *value = argv[++*i];
@@ -1974,7 +2056,7 @@ static const char *lowered(const char *s, char *out, size_t size)
 static void config_warning(void *opaque, const char *message)
 {
     (void)opaque;
-    fprintf(stderr, "madrip: warning: %s\n", message);
+    fprintf(stderr, _("madrip: warning: %s\n"), message);
 }
 
 /* A copy of @s, malloc'd; NULL for NULL. */
@@ -2008,7 +2090,7 @@ static char *config_to_read(const struct options *o, madrip_config_place *place,
     if (madrip_app_program_dir(&dir, &err) != MADRIP_OK)
         dir = NULL; /* then not next to the program */
     if (madrip_config_find(dir, &path, place, &err) != MADRIP_OK)
-        fprintf(stderr, "madrip: %s\n", err.message);
+        fprintf(stderr, _("madrip: %s\n"), err.message);
     madrip_app_free(dir);
     char *copy = copy_string(path);
     madrip_app_free(path);
@@ -2023,7 +2105,7 @@ static const char *setting_path(struct options *o, const char *section,
     const char *path = NULL;
     if (madrip_settings_get_path(o->rip_settings, section, key, &path, &err) !=
         MADRIP_OK) {
-        fprintf(stderr, "madrip: %s\n", err.message);
+        fprintf(stderr, _("madrip: %s\n"), err.message);
         return madrip_settings_get(o->rip_settings, section, key, NULL);
     }
     return path;
@@ -2041,10 +2123,10 @@ static bool override(struct options *o, madrip_config *overrides,
     /* Named as it was given: the option, not the setting. */
     const madrip_config_key *k = madrip_config_schema_find(section, key);
     if (k && k->option)
-        fprintf(stderr, "madrip: %.*s: %s\n", (int)strcspn(k->option, ","),
+        fprintf(stderr, _("madrip: %.*s: %s\n"), (int)strcspn(k->option, ","),
                 k->option, err.message);
     else
-        fprintf(stderr, "madrip: %s\n", err.message);
+        fprintf(stderr, _("madrip: %s\n"), err.message);
     return false;
 }
 
@@ -2063,7 +2145,7 @@ static int load_settings(struct options *o)
     madrip_error err;
     madrip_config *overrides = madrip_config_new(&err);
     if (!overrides) {
-        fprintf(stderr, "madrip: %s\n", err.message);
+        fprintf(stderr, _("madrip: %s\n"), err.message);
         return EXIT_FAILURE;
     }
     int ret = given_settings(o, overrides);
@@ -2078,7 +2160,7 @@ static int load_settings(struct options *o)
         o->rip_settings = madrip_settings_new(o->ctx, &so, &err);
         o->first_settings = o->rip_settings;
         if (!o->rip_settings) {
-            fprintf(stderr, "madrip: %s\n", err.message);
+            fprintf(stderr, _("madrip: %s\n"), err.message);
             ret =
                 err.status == MADRIP_ERR_NO_MEMORY ? EXIT_FAILURE : EXIT_USAGE;
         }
@@ -2158,8 +2240,8 @@ static int given_settings(struct options *o, madrip_config *overrides)
             if (!split_setting(s, name, sizeof(name), option, sizeof(option),
                                &value)) {
                 fprintf(stderr,
-                        "madrip: %s takes %s:NAME=VALUE, not "
-                        "\"%s\"\n",
+                        _("madrip: %s takes %s:NAME=VALUE, not "
+                          "\"%s\"\n"),
                         pass ? "-M" : "-O", pass ? "PROVIDER" : "FORMAT", s);
                 return EXIT_USAGE;
             }
@@ -2169,7 +2251,7 @@ static int given_settings(struct options *o, madrip_config *overrides)
                                           &err) != MADRIP_OK ||
                 madrip_config_set(overrides, section, option, value, &err) !=
                     MADRIP_OK) {
-                fprintf(stderr, "madrip: %s %s: %s\n", pass ? "-M" : "-O", s,
+                fprintf(stderr, _("madrip: %s %s: %s\n"), pass ? "-M" : "-O", s,
                         err.message);
                 return EXIT_USAGE;
             }
@@ -2224,8 +2306,8 @@ static bool split_key(const char *s, char *section, size_t size,
     const char *dot = strrchr(s, '.');
     if (!dot || dot == s || !dot[1] || (size_t)(dot - s) >= size) {
         fprintf(stderr,
-                "madrip: \"%s\" is not SECTION.KEY, such as "
-                "output.format\n",
+                _("madrip: \"%s\" is not SECTION.KEY, such as "
+                  "output.format\n"),
                 s);
         return false;
     }
@@ -2273,13 +2355,13 @@ static void print_config(const madrip_config *c, const char *path,
         if (v)
             printf(" = %s\n", v);
         else if (k->fallback)
-            printf(" = %s  (the default)\n", k->fallback);
+            printf(_(" = %s  (the default)\n"), k->fallback);
         else
-            printf("  (not set)\n");
+            printf(_("  (not set)\n"));
         char about[512];
         /* No option on the command line: the window's. */
         snprintf(about, sizeof(about), "%s: %s",
-                 k->option ? k->option : "the window's", k->description);
+                 k->option ? k->option : _("the window's"), k->description);
         print_wrapped(about, 4);
     }
     /* Formats' and providers' options, tags, and what madrip does not
@@ -2293,8 +2375,8 @@ static void print_config(const madrip_config *c, const char *path,
             if (madrip_config_schema_find(section, key))
                 continue;
             if (!header) {
-                printf("\n# Options of formats and metadata providers "
-                       "(madrip formats lists them), and tags\n");
+                printf(_("\n# Options of formats and metadata providers "
+                         "(madrip formats lists them), and tags\n"));
                 header = true;
             }
             printf("%s.%s = %s\n", section, key, value);
@@ -2308,8 +2390,8 @@ static int cmd_config(struct options *o, int argc, char **argv)
 {
     madrip_error err;
     if (o->no_config) {
-        fprintf(stderr, "madrip: config: --no-config leaves no "
-                        "configuration file to work on\n");
+        fprintf(stderr, _("madrip: config: --no-config leaves no "
+                          "configuration file to work on\n"));
         return EXIT_USAGE;
     }
     /* Read the file in use; write it too, unless it is the system's,
@@ -2321,7 +2403,7 @@ static int cmd_config(struct options *o, int argc, char **argv)
     char *default_path = NULL;
     if (!found || (!given && place == MADRIP_CONFIG_PLACE_SYSTEM)) {
         if (madrip_config_user_path(&default_path, &err) != MADRIP_OK) {
-            fprintf(stderr, "madrip: %s\n", err.message);
+            fprintf(stderr, _("madrip: %s\n"), err.message);
             free(found);
             return EXIT_FAILURE;
         }
@@ -2329,11 +2411,11 @@ static int cmd_config(struct options *o, int argc, char **argv)
     const char *read_path = found ? found : default_path;
     const char *path = default_path ? default_path : found;
     const char *where = given    ? "given"
-                        : !found ? "not there yet"
+                        : !found ? _("not there yet")
                         : place == MADRIP_CONFIG_PLACE_PROGRAM
-                            ? "next to madrip"
+                            ? _("next to madrip")
                         : place == MADRIP_CONFIG_PLACE_USER ? "yours"
-                                                            : "the system's";
+                                                            : _("the system's");
 
     const char *verb = argc ? argv[0] : "list";
     int args = strcmp(verb, "get") == 0 || strcmp(verb, "unset") == 0 ? 1
@@ -2341,10 +2423,13 @@ static int cmd_config(struct options *o, int argc, char **argv)
                                                                       : 0;
     bool known = args || strcmp(verb, "list") == 0 || strcmp(verb, "path") == 0;
     if (!known || (argc && argc != 1 + args)) {
-        fprintf(stderr,
-                known ? "madrip: config %s takes %d argument%s\n"
-                      : "madrip: config: unknown action \"%s\"\n",
-                verb, args, args == 1 ? "" : "s");
+        if (known)
+            fprintf(stderr,
+                    P_("madrip: config %s takes %d argument\n",
+                       "madrip: config %s takes %d arguments\n", args),
+                    verb, args);
+        else
+            fprintf(stderr, _("madrip: config: unknown action \"%s\"\n"), verb);
         free(found);
         madrip_app_free(default_path);
         return EXIT_USAGE;
@@ -2359,7 +2444,7 @@ static int cmd_config(struct options *o, int argc, char **argv)
 
     madrip_config *c = madrip_config_load(read_path, true, &err);
     if (!c) {
-        fprintf(stderr, "madrip: %s\n", err.message);
+        fprintf(stderr, _("madrip: %s\n"), err.message);
         free(found);
         madrip_app_free(default_path);
         return EXIT_USAGE;
@@ -2390,11 +2475,11 @@ static int cmd_config(struct options *o, int argc, char **argv)
             st = madrip_config_save(c, path, &err);
         if (st == MADRIP_OK && found && path != found)
             fprintf(stderr,
-                    "madrip: config: wrote %s, from the system's "
-                    "%s, which it now stands for\n",
+                    _("madrip: config: wrote %s, from the system's "
+                      "%s, which it now stands for\n"),
                     path, found);
         if (st != MADRIP_OK) {
-            fprintf(stderr, "madrip: %s\n", err.message);
+            fprintf(stderr, _("madrip: %s\n"), err.message);
             ret = st == MADRIP_ERR_INVALID_ARGUMENT ? EXIT_USAGE : EXIT_FAILURE;
         }
     }
@@ -2423,13 +2508,13 @@ static int run(int argc, char **argv, struct options *o)
             const madrip_component *c;
             for (size_t k = 0; (c = madrip_component_get(k)); k++)
                 printf("  %-18s %-28s %s\n", c->name, c->version, c->license);
-            printf("\nCopyright (C) %s %s\n"
-                   "License GPLv3+: GNU GPL version 3 or later "
-                   "<https://gnu.org/licenses/gpl.html>.\n"
-                   "This is free software: you are free to change and "
-                   "redistribute it.\n"
-                   "There is NO WARRANTY, to the extent permitted by law.\n",
-                   MADRIP_COPYRIGHT_YEARS, MADRIP_COPYRIGHT_HOLDER);
+            printf(_("\nCopyright (C) %s %s\n"
+                     "License GPLv3+: GNU GPL version 3 or later <%s>.\n"
+                     "This is free software: you are free to change and "
+                     "redistribute it.\n"
+                     "There is NO WARRANTY, to the extent permitted by law.\n"),
+                   MADRIP_COPYRIGHT_YEARS, MADRIP_COPYRIGHT_HOLDER,
+                   "https://gnu.org/licenses/gpl.html");
             return EXIT_SUCCESS;
         } else if (strcmp(a, "-q") == 0 || strcmp(a, "--quiet") == 0) {
             o->quiet = 1;
@@ -2523,7 +2608,7 @@ static int run(int argc, char **argv, struct options *o)
             if (strcmp(v, "true") == 0 || strcmp(v, "sample") == 0) {
                 o->true_peak = strcmp(v, "true") == 0;
             } else {
-                fprintf(stderr, "madrip: --peak is true or sample\n");
+                fprintf(stderr, _("madrip: --peak is true or sample\n"));
                 return EXIT_USAGE;
             }
         } else if (take(argc, argv, &i, "-d", "--device", &v)) {
@@ -2537,7 +2622,7 @@ static int run(int argc, char **argv, struct options *o)
             o->formats = v;
         } else if (take(argc, argv, &i, "-O", "--option", &v)) {
             if (o->setting_count == MAX_SETTINGS) {
-                fprintf(stderr, "madrip: too many -O\n");
+                fprintf(stderr, _("madrip: too many -O\n"));
                 return EXIT_USAGE;
             }
             o->settings[o->setting_count++] = v;
@@ -2551,7 +2636,7 @@ static int run(int argc, char **argv, struct options *o)
             o->metadata = v;
         } else if (take(argc, argv, &i, "-M", "--metadata-option", &v)) {
             if (o->provider_setting_count == MAX_SETTINGS) {
-                fprintf(stderr, "madrip: too many -M\n");
+                fprintf(stderr, _("madrip: too many -M\n"));
                 return EXIT_USAGE;
             }
             o->provider_settings[o->provider_setting_count++] = v;
@@ -2563,13 +2648,13 @@ static int run(int argc, char **argv, struct options *o)
             char *end;
             long n = strtol(v, &end, 10);
             if (*v == '\0' || *end || n < 1 || n > 1000) {
-                fprintf(stderr, "madrip: bad release number \"%s\"\n", v);
+                fprintf(stderr, _("madrip: bad release number \"%s\"\n"), v);
                 return EXIT_USAGE;
             }
             o->release = (int)n;
         } else if (take(argc, argv, &i, NULL, "--track-tag", &v)) {
             if (o->track_tag_count == MAX_SETTINGS) {
-                fprintf(stderr, "madrip: too many --track-tag\n");
+                fprintf(stderr, _("madrip: too many --track-tag\n"));
                 return EXIT_USAGE;
             }
             o->track_tags[o->track_tag_count++] = v;
@@ -2578,32 +2663,34 @@ static int run(int argc, char **argv, struct options *o)
             char key[128];
             size_t n = eq ? (size_t)(eq - v) : 0;
             if (!eq || n == 0 || n >= sizeof(key)) {
-                fprintf(stderr, "madrip: -T takes KEY=VALUE, not \"%s\"\n", v);
+                fprintf(stderr, _("madrip: -T takes KEY=VALUE, not \"%s\"\n"),
+                        v);
                 return EXIT_USAGE;
             }
             memcpy(key, v, n);
             key[n] = '\0';
             madrip_error e;
             if (madrip_tags_add(o->tags, key, eq + 1, &e) != MADRIP_OK) {
-                fprintf(stderr, "madrip: -T %s: %s\n", v, e.message);
+                fprintf(stderr, _("madrip: -T %s: %s\n"), v, e.message);
                 return e.status == MADRIP_ERR_NO_MEMORY ? EXIT_FAILURE
                                                         : EXIT_USAGE;
             }
         } else if (take(argc, argv, &i, "-p", "--paranoia", &v)) {
             if (!parse_level(v, &o->paranoia)) {
-                fprintf(stderr, "madrip: unknown paranoia level \"%s\"\n", v);
+                fprintf(stderr, _("madrip: unknown paranoia level \"%s\"\n"),
+                        v);
                 return EXIT_USAGE;
             }
         } else if (take(argc, argv, &i, "-r", "--retries", &v)) {
             char *end;
             long n = strtol(v, &end, 10);
             if (*v == '\0' || *end || n < 1 || n > 1000) {
-                fprintf(stderr, "madrip: bad retry count \"%s\"\n", v);
+                fprintf(stderr, _("madrip: bad retry count \"%s\"\n"), v);
                 return EXIT_USAGE;
             }
             o->retries = (int)n;
         } else if (a[0] == '-' && a[1]) {
-            fprintf(stderr, "madrip: unknown option \"%s\"\n", a);
+            fprintf(stderr, _("madrip: unknown option \"%s\"\n"), a);
             usage(stderr);
             return EXIT_USAGE;
         } else if (command && strcmp(command, "verify") == 0 &&
@@ -2624,7 +2711,7 @@ static int run(int argc, char **argv, struct options *o)
                 break;
             }
         } else {
-            fprintf(stderr, "madrip: unexpected \"%s\"\n", a);
+            fprintf(stderr, _("madrip: unexpected \"%s\"\n"), a);
             return EXIT_USAGE;
         }
     }
@@ -2639,21 +2726,21 @@ static int run(int argc, char **argv, struct options *o)
      * one disc's. */
     bool watching = strcmp(command, "watch") == 0;
     if (o->offset_save && strcmp(command, "offset") != 0) {
-        fprintf(stderr, "madrip: --save is for madrip offset\n");
+        fprintf(stderr, _("madrip: --save is for madrip offset\n"));
         return EXIT_USAGE;
     }
     if ((o->watch_rip && !watching) || (o->watch_eject && !o->watch_rip)) {
-        fprintf(stderr, "madrip: %s\n",
-                o->watch_rip ? "--rip is for madrip watch"
-                             : "--eject is for madrip watch --rip");
+        fprintf(stderr, _("madrip: %s\n"),
+                o->watch_rip ? _("--rip is for madrip watch")
+                             : _("--eject is for madrip watch --rip"));
         return EXIT_USAGE;
     }
     if (watching && o->watch_rip &&
         (o->release || o->search_artist || o->search_title ||
          o->track_tag_count)) {
-        fprintf(stderr, "madrip: --release, --search-artist, "
-                        "--search-title and --track-tag are one disc's, "
-                        "not for madrip watch --rip\n");
+        fprintf(stderr, _("madrip: --release, --search-artist, "
+                          "--search-title and --track-tag are one disc's, "
+                          "not for madrip watch --rip\n"));
         return EXIT_USAGE;
     }
     int st = load_settings(o);
@@ -2690,7 +2777,7 @@ static int run(int argc, char **argv, struct options *o)
     if (strcmp(command, "watch") == 0)
         return cmd_watch(o);
 
-    fprintf(stderr, "madrip: unknown command \"%s\"\n", command);
+    fprintf(stderr, _("madrip: unknown command \"%s\"\n"), command);
     usage(stderr);
     return EXIT_USAGE;
 }
@@ -2700,6 +2787,7 @@ int main(int argc, char **argv)
 #ifdef _WIN32
     argv = utf8_argv(&argc, argv);
 #endif
+    use_locale();
     struct options o = {0};
     o.paranoia = MADRIP_PARANOIA_AUTO;
     o.replaygain = -1;
@@ -2715,11 +2803,11 @@ int main(int argc, char **argv)
     o.offline = -1;
     madrip_error err;
     if (!(o.ctx = madrip_ctx_new(&err))) {
-        fprintf(stderr, "madrip: %s\n", err.message);
+        fprintf(stderr, _("madrip: %s\n"), err.message);
         return EXIT_FAILURE;
     }
     if (!(o.tags = madrip_tags_new(NULL))) {
-        fprintf(stderr, "madrip: out of memory\n");
+        fprintf(stderr, _("madrip: %s\n"), _("out of memory"));
         madrip_ctx_free(o.ctx);
         return EXIT_FAILURE;
     }

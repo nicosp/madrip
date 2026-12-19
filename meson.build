@@ -189,6 +189,9 @@ if nls
   i18n = import('i18n')
   subdir('po/libmadrip')
   subdir('po/libmadrip-app')
+  if get_option('cli').allowed()
+    subdir('po/madrip')
+  endif
 endif
 subdir('data')
 
