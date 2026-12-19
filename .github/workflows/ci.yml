@@ -84,7 +84,13 @@ jobs:
         run: brew install meson ninja qt
       - name: Build and test
         run: |
-          meson setup build -Dtest-hooks=true --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled -Dplayback=enabled -Dtranslations=enabled
+          # libintl from Homebrew's gettext, whose own prefix has nothing
+          # else: Homebrew's whole one would put its FLAC's and Opus's
+          # headers before the wraps'.
+          intl=$(brew --prefix gettext)
+          meson setup build -Dtest-hooks=true --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled -Dplayback=enabled -Dtranslations=enabled \
+            -Dc_args="-I$intl/include" -Dc_link_args="-L$intl/lib" \
+            -Dcpp_args="-I$intl/include" -Dcpp_link_args="-L$intl/lib"
           meson compile -C build
           meson test -C build --print-errorlogs
       # What the tests said, kept when one fails.
@@ -144,14 +150,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Qt Multimedia, for playing tracks: MSYS2 has it for ucrt64
-          # only, so mingw64 builds the window without.
+          # Qt Multimedia, for playing tracks, and Qt's Linguist tools, for
+          # the window's translations: MSYS2 has them for ucrt64 only, so
+          # mingw64 builds the window without them (gettext's it finds).
           - sys: ucrt64
-            multimedia: qt6-multimedia:p
+            qt: qt6-multimedia:p qt6-tools:p
             playback: enabled
+            translations: enabled
           - sys: mingw64
-            multimedia: ''
+            qt: ''
             playback: disabled
+            translations: auto
     defaults:
       run:
         shell: msys2 {0}
@@ -162,13 +171,13 @@ jobs:
           msystem: ${{ matrix.sys }}
           update: true
           pacboy: >-
-            cc:p meson:p ninja:p pkgconf:p python:p qt6-base:p qt6-tools:p gettext-runtime:p ${{ matrix.multimedia }}
+            cc:p meson:p ninja:p pkgconf:p python:p qt6-base:p gettext-runtime:p ${{ matrix.qt }}
           install: git
       - name: Build and test
         run: |
           # Qt from MSYS2: --wrap-mode=forcefallback is for madrip's own
           # libraries, which have wraps; Qt has none.
-          meson setup build -Dtest-hooks=true --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled -Dplayback=${{ matrix.playback }} -Dtranslations=enabled
+          meson setup build -Dtest-hooks=true --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled -Dplayback=${{ matrix.playback }} -Dtranslations=${{ matrix.translations }}
           meson compile -C build
           meson test -C build --print-errorlogs
       # What the tests said, kept when one fails.
