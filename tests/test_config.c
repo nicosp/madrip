@@ -407,7 +407,9 @@ static void test_schema(madrip_ctx *ctx)
     }
     CHECK(madrip_config_check_value(ctx, "drive", "paranoia", "most", &err) ==
           MADRIP_ERR_INVALID_ARGUMENT);
-    CHECK(strstr(err.message, "off, overlap or full") != NULL);
+    CHECK(strstr(err.message, "\"most\" is not one of off, overlap, full") !=
+          NULL);
+    CHECK(err.code == (madrip_code)MADRIP_APP_E_VALUE_CHOICE);
 
     /* Formats' and providers' own options, where this build has them. */
     const madrip_encoder_info *flac = madrip_encoder_find(NULL, "flac");
@@ -676,6 +678,80 @@ static void test_search(const char *program)
     }
 }
 
+/* Each error has its code: libmadrip-app's own, or libmadrip's for one
+ * they share; wrapped, the code of what went wrong. */
+static void test_codes(madrip_ctx *ctx)
+{
+    madrip_error err;
+    struct {
+        const char *text;
+        madrip_app_code code;
+        const char *message;
+    } bad[] = {
+        {"key = 1\n", MADRIP_APP_E_CONFIG_KEY_FIRST,
+         "t.conf:1: a key before any [section]"},
+        {"[rip\n", MADRIP_APP_E_CONFIG_SECTION_END,
+         "t.conf:1: a section's name ends in ]"},
+        {"[rip]\nno equals\n", MADRIP_APP_E_CONFIG_EXPECTED,
+         "t.conf:2: expected [section] or key = value"},
+        {"[rip]\nk = \"open\n", MADRIP_APP_E_CONFIG_QUOTE_OPEN,
+         "t.conf:2: a quote that is not closed"},
+    };
+    for (size_t i = 0; i < sizeof(bad) / sizeof(*bad); i++) {
+        madrip_config *c = madrip_config_parse(bad[i].text, strlen(bad[i].text),
+                                               "t.conf", &err);
+        CHECK(c == NULL && err.status == MADRIP_ERR_PARSE);
+        CHECK(err.code == (madrip_code)bad[i].code);
+        if (strcmp(err.message, bad[i].message) != 0) {
+            fprintf(stderr, "%s, not %s\n", err.message, bad[i].message);
+            failures++;
+        }
+        madrip_config_free(c);
+    }
+    const char nul[] = "[rip]\nk = a\0b\n";
+    CHECK(!madrip_config_parse(nul, sizeof(nul) - 1, "t.conf", &err) &&
+          err.code == (madrip_code)MADRIP_APP_E_CONFIG_NUL);
+
+    /* Values: their own codes, and libmadrip's for an unknown format. */
+    CHECK(madrip_config_check_value(ctx, "output", "overwrite", "maybe",
+                                    &err) != MADRIP_OK &&
+          err.code == (madrip_code)MADRIP_APP_E_VALUE_BOOL);
+    CHECK(madrip_config_check_value(ctx, "output", "format", "flac,nope",
+                                    &err) != MADRIP_OK &&
+          err.code == MADRIP_E_UNKNOWN_FORMAT &&
+          strcmp(err.message, "unknown format \"nope\"") == 0);
+    CHECK(madrip_config_check_value(ctx, "output", "format", "pcm,pcm", &err) !=
+              MADRIP_OK &&
+          err.code == MADRIP_E_LISTED_TWICE);
+    CHECK(madrip_config_check_value(ctx, "rip", "nonsense", "1", &err) !=
+              MADRIP_OK &&
+          err.code == (madrip_code)MADRIP_APP_E_SETTING_UNKNOWN);
+    CHECK(madrip_config_check_value(ctx, "drive.X", "speed", "4", &err) !=
+              MADRIP_OK &&
+          err.code == (madrip_code)MADRIP_APP_E_SETTING_NOT_DRIVE);
+
+    /* A wrong call, and success clearing the code. */
+    CHECK(madrip_config_set(NULL, "a", "b", "c", &err) ==
+              MADRIP_ERR_INVALID_ARGUMENT &&
+          err.code == (madrip_code)MADRIP_APP_E_BAD_CALL &&
+          strstr(err.message, "madrip_config_set()") == err.message);
+    madrip_config *c = madrip_config_new(&err);
+    CHECK(c && madrip_config_set(c, "rip", "k", "a\nb", &err) != MADRIP_OK &&
+          err.code == (madrip_code)MADRIP_APP_E_VALUE_LINES &&
+          strcmp(err.message, "[rip] k: a value is one line") == 0);
+    CHECK(c && madrip_config_set(c, "rip", "k", "v", &err) == MADRIP_OK &&
+          err.code == MADRIP_CODE_NONE && !err.message[0]);
+    madrip_config_free(c);
+
+    /* Names, of both libraries' codes. */
+    CHECK(
+        strcmp(madrip_app_code_name((madrip_code)MADRIP_APP_E_CONFIG_KEY_FIRST),
+               "config-key-first") == 0);
+    CHECK(strcmp(madrip_app_code_name(MADRIP_E_NO_MEMORY), "no-memory") == 0);
+    CHECK(madrip_app_code_name((madrip_code)999) == NULL);
+    CHECK(madrip_app_code_name((madrip_code)5000) == NULL);
+}
+
 int main(int argc, char **argv)
 {
     (void)argc;
@@ -689,6 +765,7 @@ int main(int argc, char **argv)
     test_changing();
     test_schema(ctx);
     test_validate(ctx);
+    test_codes(ctx);
     test_search(argv[0]);
     test_paths();
     madrip_ctx_free(ctx);

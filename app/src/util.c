@@ -17,19 +17,6 @@
 #include <madrip/core.h>
 #include <madrip-app/app.h>
 
-madrip_status app_error(madrip_error *err, madrip_status status,
-                        const char *fmt, ...)
-{
-    if (err) {
-        va_list ap;
-        err->status = status;
-        va_start(ap, fmt);
-        vsnprintf(err->message, sizeof(err->message), fmt, ap);
-        va_end(ap);
-    }
-    return status;
-}
-
 void madrip_app_free(void *ptr)
 {
     free(ptr);
@@ -39,6 +26,7 @@ void app_clear_error(madrip_error *err)
 {
     if (err) {
         err->status = MADRIP_OK;
+        err->code = MADRIP_CODE_NONE;
         err->message[0] = '\0';
     }
 }

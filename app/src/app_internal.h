@@ -34,9 +34,32 @@
 #define APP_PRINTF(fmt, args)
 #endif
 
-/* Fill @err, if given, and return @status. */
-madrip_status app_error(madrip_error *err, madrip_status status,
-                        const char *fmt, ...) APP_PRINTF(3, 4);
+/* Messages in the process's language (i18n.c).  N_() marks a message
+ * for xgettext; app_tr() translates one so marked. */
+#define N_(text) text
+#define APP_GETTEXT_DOMAIN "libmadrip-app"
+const char *app_tr(const char *msgid);
+
+/* Each fills @err, if given, and returns its status.  @code is one of
+ * madrip-app/codes.h's, or one of libmadrip's whose English the message
+ * is (lib/src/make_codes.py --app checks it); @fmt is marked N_(), in
+ * English, and translated. */
+madrip_status app_fail(madrip_error *err, madrip_status status, int code,
+                       const char *fmt, ...) APP_PRINTF(4, 5);
+/* @text (marked N_()), translated, as it is: no format. */
+madrip_status app_fail_text(madrip_error *err, madrip_status status, int code,
+                            const char *text);
+/* Out of memory: MADRIP_E_NO_MEMORY, as libmadrip's. */
+madrip_status app_fail_memory(madrip_error *err);
+/* A call without what it needs, named @function (__func__). */
+madrip_status app_fail_arguments(madrip_error *err, const char *function);
+/* @fmt with @path, then errno's reason if there is one; the status from
+ * errno, else @otherwise. */
+madrip_status app_fail_file(madrip_error *err, madrip_status otherwise,
+                            int code, const char *fmt, const char *path);
+/* @from, its status and code, after what it happened to: @fmt's. */
+madrip_status app_wrap(madrip_error *err, const madrip_error *from,
+                       const char *fmt, ...) APP_PRINTF(3, 4);
 void app_clear_error(madrip_error *err);
 /* Copy @from, where a call (a constructor, which returned NULL) said why
  * it failed, into @err (which may be NULL); returns its status. */

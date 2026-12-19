@@ -1324,8 +1324,8 @@ COMMENT = from the config
     bad = os.path.join(work, 'conf', 'bad.conf')
     write_text(bad, '[output]\nformat = pcm\n\n[drive]\nparanoia = most\n')
     p = run(madrip, '--config', bad, *rip, '-o', out, expect=2)
-    assert f'{bad}:5: [drive] paranoia: "most" is not off, overlap or ' \
-           'full' in p.stderr.decode(), p.stderr
+    assert f'{bad}:5: [drive] paranoia: "most" is not one of off, ' \
+           'overlap, full' in p.stderr.decode(), p.stderr
     write_text(bad, '[format.pcm]\nlevel = 1\n')
     p = run(madrip, '--config', bad, *rip, '-o', out, expect=2)
     assert f'{bad}:2: [format.pcm] level:' in p.stderr.decode(), p.stderr

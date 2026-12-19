@@ -20,12 +20,25 @@ if host_machine.system() != 'windows'
     get_option('prefix') / get_option('sysconfdir'))
 endif
 
+# Its messages in the process's language, as libmadrip's
+# (po/libmadrip-app): gettext's "libmadrip-app" domain.
+app_deps = [madrip_dep]
+if nls
+  app_args += ['-DMADRIP_APP_NLS',
+               '-DMADRIP_APP_LOCALEDIR="' + localedir + '"']
+  app_deps += nls_dep
+endif
+# The POSIX threads its once-only set-up needs, where it is not Windows.
+if host_machine.system() != 'windows'
+  app_deps += dependency('threads')
+endif
+
 libmadrip_app = library('madrip-app',
-  files('src/after.c', 'src/config.c', 'src/progdir.c', 'src/report.c',
-        'src/settings.c', 'src/util.c'),
+  files('src/after.c', 'src/config.c', 'src/i18n.c', 'src/progdir.c',
+        'src/report.c', 'src/settings.c', 'src/util.c'),
   include_directories: madrip_app_inc,
   c_args: app_args,
-  dependencies: madrip_dep,
+  dependencies: app_deps,
   gnu_symbol_visibility: 'hidden',
   override_options: strict_options,
   version: meson.project_version(),

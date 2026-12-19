@@ -1,0 +1,35 @@
+# libmadrip-app's error codes, in order: MADRIP_APP_ and these, from 1001
+# on.  lib/src/make_codes.py --app makes madrip-app/codes.h and
+# codes_names.h from them; a code is added at the end, never renumbered
+# once released.
+E_BAD_CALL
+# The configuration file's lines
+E_CONFIG_NUL
+E_CONFIG_SECTION_END
+E_CONFIG_SECTION_CHARS
+E_CONFIG_EXPECTED
+E_CONFIG_KEY_CHARS
+E_CONFIG_KEY_FIRST
+E_CONFIG_QUOTE
+E_CONFIG_QUOTE_OPEN
+E_CONFIG_AFTER_QUOTE
+E_CONFIG_TOO_LARGE
+# Settings, and their values
+E_SECTION_NAME
+E_KEY_NAME
+E_VALUE_LINES
+E_SECTION_UNKNOWN
+E_SETTING_UNKNOWN
+E_SETTING_NOT_DRIVE
+E_NO_FILE
+E_VALUE_BOOL
+E_VALUE_RANGE
+E_VALUE_WORDS_OR_RANGE
+E_VALUE_CHOICE
+# Where things are
+E_ENV_UNSET
+E_NO_HOME
+E_PROGRAM_DIR
+# The command after a rip
+E_AFTER_RUN
+E_AFTER_WAIT

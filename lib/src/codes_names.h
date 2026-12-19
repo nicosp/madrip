@@ -1,5 +1,5 @@
-/* Made by lib/src/make_codes.py from codes.txt: do not edit it.
- * madrip_code_name()'s names, by code. */
+/* Made by lib/src/make_codes.py from lib/src/codes.txt: do not edit
+ * it.  The codes' names, by code. */
 /* clang-format off */
 static const char *const code_names[] = {
     NULL,

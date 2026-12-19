@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "app_internal.h"
+#include <madrip-app/codes.h>
 #include <madrip/core.h>
 #include <madrip/tags.h>
 #include <madrip/encode.h>
@@ -78,7 +79,7 @@ static madrip_settings *fail(madrip_settings *s)
 
 static madrip_settings *out_of_memory(madrip_settings *s, madrip_error *err)
 {
-    app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    app_fail_memory(err);
     return fail(s);
 }
 
@@ -146,8 +147,7 @@ static madrip_status check_overrides(madrip_ctx *ctx, const madrip_config *c,
             madrip_error e;
             if (madrip_config_check_value(ctx, section, key, value, &e) !=
                 MADRIP_OK)
-                return app_error(err, e.status, "[%s] %s: %s", section, key,
-                                 e.message);
+                return app_wrap(err, &e, N_("[%s] %s"), section, key);
         }
     }
     return MADRIP_OK;
@@ -163,7 +163,7 @@ static madrip_status read_file(madrip_settings *s, const char *path,
     s->place = path ? MADRIP_CONFIG_PLACE_GIVEN : MADRIP_CONFIG_PLACE_USER;
     if (path) {
         if (!(s->path = app_strdup(path)))
-            return app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+            return app_fail_memory(err);
     } else {
         char *dir = NULL;
         madrip_error ignored;
@@ -192,8 +192,7 @@ madrip_settings *madrip_settings_new(madrip_ctx *ctx,
         /* The first version's fields, 0.1's: all of them. */
         if (options->size < offsetof(madrip_settings_options, warn_data) +
                                 sizeof(options->warn_data)) {
-            app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                      "options of a size libmadrip-app does not know");
+            app_fail_arguments(err, __func__);
             return NULL;
         }
         memcpy(&o, options,
@@ -202,7 +201,7 @@ madrip_settings *madrip_settings_new(madrip_ctx *ctx,
     }
     madrip_settings *s = calloc(1, sizeof(*s));
     if (!s) {
-        app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        app_fail_memory(err);
         return NULL;
     }
     s->ctx = ctx;
@@ -241,12 +240,12 @@ madrip_settings *madrip_settings_save(const madrip_settings *s,
                                       const char *value, madrip_error *err)
 {
     if (!s || !section || !key) {
-        app_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no setting");
+        app_fail_arguments(err, __func__);
         return NULL;
     }
     if (!s->has_file) {
-        app_error(err, MADRIP_ERR_UNSUPPORTED,
-                  "no configuration file is in use");
+        app_fail(err, MADRIP_ERR_UNSUPPORTED, MADRIP_APP_E_NO_FILE,
+                 N_("no configuration file is in use"));
         return NULL;
     }
     if (value && madrip_config_check_value(s->ctx, section, key, value, err) !=
@@ -256,7 +255,7 @@ madrip_settings *madrip_settings_save(const madrip_settings *s,
      * system's (not the user's to change) or none, to the user's. */
     madrip_settings *n = calloc(1, sizeof(*n));
     if (!n) {
-        app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        app_fail_memory(err);
         return NULL;
     }
     n->ctx = s->ctx;
@@ -376,8 +375,7 @@ madrip_status madrip_settings_get_path(const madrip_settings *s,
                                        const char **path, madrip_error *err)
 {
     if (!path)
-        return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                         "nowhere to put the path");
+        return app_fail_arguments(err, __func__);
     *path = NULL;
     const madrip_config_key *k =
         s && section && key ? madrip_config_schema_find(section, key) : NULL;
@@ -386,14 +384,12 @@ madrip_status madrip_settings_get_path(const madrip_settings *s,
         if (e->key != k)
             continue;
         if (e->error.status != MADRIP_OK)
-            return app_error(err, e->error.status, "%s", e->error.message);
+            return app_error_forward(err, &e->error);
         *path = e->value;
         app_clear_error(err);
         return MADRIP_OK;
     }
-    return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                     "[%s] %s is not a path setting", section ? section : "",
-                     key ? key : "");
+    return app_fail_arguments(err, __func__); /* not a path setting */
 }
 
 /* Each option of @section, the file's then the overrides', to @set. */
@@ -412,10 +408,11 @@ static madrip_status apply(const madrip_settings *s, const char *section,
             madrip_error e;
             if (set(target, key, value, &e) == MADRIP_OK)
                 continue;
-            if (l == 0)
-                return app_error(err, e.status, "%s:%d: [%s] %s: %s", s->path,
-                                 line, section, key, e.message);
-            return app_error(err, e.status, "%s", e.message);
+            if (l == 0) {
+                app_wrap(&e, &e, N_("[%s] %s"), section, key);
+                return app_wrap(err, &e, N_("%s:%d"), s->path, line);
+            }
+            return app_error_forward(err, &e);
         }
     }
     app_clear_error(err);
@@ -439,8 +436,7 @@ madrip_status madrip_settings_apply_output(const madrip_settings *s,
                                            madrip_error *err)
 {
     if (!s || !output)
-        return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                         "no settings or output");
+        return app_fail_arguments(err, __func__);
     char section[64];
     snprintf(section, sizeof(section), "format.%s",
              madrip_output_encoder(output)->name);
@@ -452,8 +448,7 @@ madrip_status madrip_settings_apply_provider(const madrip_settings *s,
                                              madrip_error *err)
 {
     if (!s || !provider)
-        return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                         "no settings or provider");
+        return app_fail_arguments(err, __func__);
     char section[64];
     snprintf(section, sizeof(section), "metadata.%s",
              madrip_provider_get_info(provider)->name);
@@ -609,19 +604,32 @@ static char *section_lines(const madrip_settings *s, const char *prefix,
     return l.s;
 }
 
+/* [drive] @key's @value, not one of @words nor a number from @min to
+ * @max. */
+static madrip_status drive_value(madrip_error *err, const char *key,
+                                 const char *value, const char *words, long min,
+                                 long max)
+{
+    madrip_error e;
+    app_fail(&e, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_APP_E_VALUE_WORDS_OR_RANGE,
+             N_("\"%s\" is not one of %s, nor a number from %ld to %ld"), value,
+             words, min, max);
+    return app_wrap(err, &e, N_("[%s] %s"), "drive", key);
+}
+
 /* What the settings work out once, as they are made: the tags, the
  * paths expanded, and the rip options' named settings. */
 static madrip_status derive(madrip_settings *s, madrip_error *err)
 {
     bool none[3];
     if (!merge_tags(s) || !expand_paths(s))
-        return app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return app_fail_memory(err);
     s->format_options = section_lines(s, "format.", &none[0]);
     s->provider_options = section_lines(s, "metadata.", &none[1]);
     s->drive_options = section_lines(s, "drive.", &none[2]);
     if ((!s->format_options && !none[0]) ||
         (!s->provider_options && !none[1]) || (!s->drive_options && !none[2]))
-        return app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return app_fail_memory(err);
     return MADRIP_OK;
 }
 
@@ -666,10 +674,8 @@ static madrip_status rip_options(const madrip_settings *s,
     o->offset_auto = !v || same_word(v, "auto");
     if (!o->offset_auto) {
         if (!app_parse_int(v, -MADRIP_MAX_OFFSET, MADRIP_MAX_OFFSET, &n))
-            return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                             "[drive] offset: \"%s\" is not auto or a "
-                             "number",
-                             v);
+            return drive_value(err, "offset", v, "auto", -MADRIP_MAX_OFFSET,
+                               MADRIP_MAX_OFFSET);
         o->offset = (int32_t)n;
     }
     v = madrip_settings_get(s, "drive", "paranoia", NULL);
@@ -689,10 +695,7 @@ static madrip_status rip_options(const madrip_settings *s,
     o->passes = 0;
     if (v && !same_word(v, "auto")) {
         if (!app_parse_int(v, 1, MADRIP_PASSES_MAX, &n))
-            return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                             "[drive] passes: \"%s\" is not auto or 1 to "
-                             "%d",
-                             v, MADRIP_PASSES_MAX);
+            return drive_value(err, "passes", v, "auto", 1, MADRIP_PASSES_MAX);
         o->passes = (int)n;
     }
     const char *speeds[2] = {"speed", "paranoia-speed"};
@@ -706,10 +709,8 @@ static madrip_status rip_options(const madrip_settings *s,
         else if (app_parse_int(v, 1, 99, &n))
             *into[i] = (int)n;
         else
-            return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                             "[drive] %s: \"%s\" is not %s, max or a speed "
-                             "from 1 to 99",
-                             speeds[i], v, i ? "same" : "auto");
+            return drive_value(err, speeds[i], v, i ? "same, max" : "auto, max",
+                               1, 99);
     }
 
     o->formats = madrip_settings_get(s, "output", "format", NULL);
@@ -749,8 +750,7 @@ static madrip_status rip_options(const madrip_settings *s,
     madrip_error e;
     if (v && madrip_verify_parse(methods, o->verify, MADRIP_VERIFY_MAX,
                                  &o->verify_count, &e) != MADRIP_OK)
-        return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                         "[verify] methods: %s", e.message);
+        return app_wrap(err, &e, N_("[%s] %s"), "verify", "methods");
     v = madrip_settings_get(s, "accuraterip", "server", NULL);
     o->accuraterip_server = v && *v ? v : NULL;
     v = madrip_settings_get(s, "ctdb", "server", NULL);
@@ -775,9 +775,7 @@ madrip_status madrip_settings_rip_options_sized(const madrip_settings *s,
     /* The first version's fields, 0.1's: all of them. */
     if (!s || !o ||
         size < offsetof(madrip_rip_options, repair) + sizeof(o->repair))
-        return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                         "no settings, or no options of a size madrip "
-                         "knows");
+        return app_fail_arguments(err, __func__);
     madrip_rip_options full;
     madrip_status st = rip_options(s, &full, err);
     if (st != MADRIP_OK)

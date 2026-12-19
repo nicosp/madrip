@@ -16,6 +16,7 @@
 #include <string.h>
 
 #include "app_internal.h"
+#include <madrip-app/codes.h>
 
 #include <madrip/core.h>
 #include <madrip-app/app.h>
@@ -112,14 +113,12 @@ static char *program_path(void)
 madrip_status madrip_app_program_dir(char **dir, madrip_error *err)
 {
     if (!dir)
-        return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                         "nowhere to put the directory");
+        return app_fail_arguments(err, __func__);
     *dir = NULL;
     char *path = program_path();
     if (!path)
-        return app_error(err, MADRIP_ERR_UNSUPPORTED,
-                         "this system does not say where the "
-                         "program is");
+        return app_fail(err, MADRIP_ERR_UNSUPPORTED, MADRIP_APP_E_PROGRAM_DIR,
+                        N_("cannot tell which directory the program is in"));
     char *slash = strrchr(path, '/');
 #ifdef _WIN32
     char *back = strrchr(path, '\\');
@@ -128,8 +127,8 @@ madrip_status madrip_app_program_dir(char **dir, madrip_error *err)
 #endif
     if (!slash) {
         free(path);
-        return app_error(err, MADRIP_ERR_UNSUPPORTED,
-                         "the program's path has no directory");
+        return app_fail(err, MADRIP_ERR_UNSUPPORTED, MADRIP_APP_E_PROGRAM_DIR,
+                        N_("cannot tell which directory the program is in"));
     }
     /* "/madrip" is in "/". */
     slash[slash == path ? 1 : 0] = '\0';

@@ -2,8 +2,8 @@
  * This file is part of madrip.
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Made by lib/src/make_codes.py from lib/src/codes.txt: do not
- * edit it.
+ * Made by lib/src/make_codes.py from lib/src/codes.txt:
+ * do not edit it.
  */
 
 /**

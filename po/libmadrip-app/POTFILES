@@ -1,0 +1,7 @@
+app/src/after.c
+app/src/config.c
+app/src/i18n.c
+app/src/progdir.c
+app/src/report.c
+app/src/settings.c
+app/src/util.c

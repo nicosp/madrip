@@ -24,6 +24,7 @@ extern char **environ;
 
 #include "app_internal.h"
 #include <madrip-app/after.h>
+#include <madrip-app/codes.h>
 #include <madrip/metadata.h>
 #include <madrip/tags.h>
 
@@ -90,7 +91,7 @@ char **madrip_app_after_environment(const madrip_rip *rip, madrip_error *err)
 {
     const madrip_rip_summary *sum = madrip_rip_summary_get(rip);
     if (!sum) {
-        app_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no rip");
+        app_fail_arguments(err, __func__);
         return NULL;
     }
     struct env e = {NULL, 0, 0, false};
@@ -158,7 +159,7 @@ char **madrip_app_after_environment(const madrip_rip *rip, madrip_error *err)
 
     if (e.failed) {
         madrip_app_after_environment_free(e.v);
-        app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        app_fail_memory(err);
         return NULL;
     }
     app_clear_error(err);
@@ -196,6 +197,23 @@ static wchar_t *wide(const char *s)
 }
 
 /* Whether "NAME=..." @entry's name is one of @over's, in UTF-8. */
+/* What Windows says of @error, in UTF-8, in @buf; its number if it says
+ * nothing. */
+static const char *windows_error(DWORD error, char *buf, size_t size)
+{
+    wchar_t text[256];
+    DWORD n = FormatMessageW(FORMAT_MESSAGE_FROM_SYSTEM |
+                                 FORMAT_MESSAGE_IGNORE_INSERTS,
+                             NULL, error, 0, text, 256, NULL);
+    while (n && (text[n - 1] == L'\r' || text[n - 1] == L'\n' ||
+                 text[n - 1] == L'.'))
+        text[--n] = L'\0';
+    if (!n ||
+        !WideCharToMultiByte(CP_UTF8, 0, text, -1, buf, (int)size, NULL, NULL))
+        snprintf(buf, size, "%lu", (unsigned long)error);
+    return buf;
+}
+
 static bool overridden_wide(const wchar_t *entry, char *const *over)
 {
     int len = WideCharToMultiByte(CP_UTF8, 0, entry, -1, NULL, 0, NULL, NULL);
@@ -215,7 +233,7 @@ madrip_status madrip_app_after_run(const char *command,
     if (exit_status)
         *exit_status = -1;
     if (!command || !*command) {
-        return app_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no command");
+        return app_fail_arguments(err, __func__);
     }
     /* The environment block: the process's (as Windows has it, whatever
      * the C runtime has made of it), less what @environment sets, then
@@ -278,7 +296,7 @@ madrip_status madrip_app_after_run(const char *command,
     if (!block || !line) {
         free(block);
         free(line);
-        return app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return app_fail_memory(err);
     }
 
     STARTUPINFOW si;
@@ -292,9 +310,10 @@ madrip_status madrip_app_after_run(const char *command,
     free(block);
     free(line);
     if (!started) {
-        return app_error(err, MADRIP_ERR_UNSUPPORTED,
-                         "cannot run \"%s\": Windows error %lu", command,
-                         (unsigned long)error);
+        char why[256];
+        return app_fail(err, MADRIP_ERR_UNSUPPORTED, MADRIP_APP_E_AFTER_RUN,
+                        N_("cannot run \"%s\" (%s)"), command,
+                        windows_error(error, why, sizeof(why)));
     }
     WaitForSingleObject(pi.hProcess, INFINITE);
     DWORD code = 0;
@@ -316,7 +335,7 @@ madrip_status madrip_app_after_run(const char *command,
     if (exit_status)
         *exit_status = -1;
     if (!command || !*command) {
-        return app_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no command");
+        return app_fail_arguments(err, __func__);
     }
     size_t have = 0, add = 0;
     while (environ && environ[have])
@@ -325,7 +344,7 @@ madrip_status madrip_app_after_run(const char *command,
         add++;
     char **env = calloc(have + add + 1, sizeof(*env));
     if (!env) {
-        return app_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return app_fail_memory(err);
     }
     size_t n = 0;
     for (size_t i = 0; i < have; i++)
@@ -343,18 +362,20 @@ madrip_status madrip_app_after_run(const char *command,
     free(line);
     free(env);
     if (rc != 0) {
-        return app_error(err, app_errno_status(rc, MADRIP_ERR_UNSUPPORTED),
-                         "cannot run \"%s\": %s", command, APP_STRERROR(rc));
+        return app_fail(err, app_errno_status(rc, MADRIP_ERR_UNSUPPORTED),
+                        MADRIP_APP_E_AFTER_RUN, N_("cannot run \"%s\" (%s)"),
+                        command, APP_STRERROR(rc));
     }
     int status;
     while (waitpid(pid, &status, 0) < 0)
         if (errno != EINTR) {
-            return app_error(err, MADRIP_ERR_UNSUPPORTED, "\"%s\": %s", command,
-                             APP_STRERROR(errno));
+            return app_fail(err, MADRIP_ERR_UNSUPPORTED,
+                            MADRIP_APP_E_AFTER_WAIT, N_("\"%s\" did not end"),
+                            command);
         }
     if (!WIFEXITED(status) && !WIFSIGNALED(status))
-        return app_error(err, MADRIP_ERR_UNSUPPORTED, "\"%s\" did not end",
-                         command);
+        return app_fail(err, MADRIP_ERR_UNSUPPORTED, MADRIP_APP_E_AFTER_WAIT,
+                        N_("\"%s\" did not end"), command);
     if (exit_status)
         *exit_status =
             WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);

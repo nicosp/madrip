@@ -183,11 +183,13 @@ endif
 subdir('lib')
 # The translations of libmadrip's messages (po/libmadrip), with gettext's
 # tools; lib/meson.build says whether this build has them (nls).
+subdir('app')
+# And libmadrip-app's (po/libmadrip-app).
 if nls
   i18n = import('i18n')
   subdir('po/libmadrip')
+  subdir('po/libmadrip-app')
 endif
-subdir('app')
 subdir('data')
 
 # Who wrote it, under what, and how to use it.

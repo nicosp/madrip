@@ -184,6 +184,13 @@ test('codes', python,
   args: [meson.project_source_root() / 'lib' / 'src' / 'make_codes.py',
          '--check', meson.project_source_root() / 'lib' / 'src',
          meson.project_source_root() / 'lib' / 'include' / 'madrip'])
+# And libmadrip-app's: madrip-app/codes.h from app/src/codes.txt, and
+# libmadrip's codes it uses with libmadrip's English.
+test('app-codes', python,
+  args: [meson.project_source_root() / 'lib' / 'src' / 'make_codes.py',
+         '--check', '--app', meson.project_source_root() / 'lib' / 'src',
+         meson.project_source_root() / 'app' / 'src',
+         meson.project_source_root() / 'app' / 'include' / 'madrip-app'])
 
 # libmadrip-app's objects, for what its API leaves out (app_internal.h).
 madrip_app_internal = declare_dependency(
