@@ -55,12 +55,18 @@ MADRIP_API madrip_replaygain *madrip_replaygain_new(madrip_error *err);
 /** Free @p rg; NULL does nothing. */
 MADRIP_API void madrip_replaygain_free(madrip_replaygain *rg);
 
-/** Start measuring a track; its audio goes to madrip_replaygain_sink(). */
+/** Start measuring a track; its audio goes to madrip_replaygain_feed(). */
 MADRIP_API madrip_status madrip_replaygain_start_track(madrip_replaygain *rg,
                                                        madrip_error *err);
-/** A madrip_pcm_sink: pass it the measurement as its callback data.
- * It fails if no track was started. */
-MADRIP_API madrip_status madrip_replaygain_sink(void *rg,
+/** Measure @p frames more of the track.  It fails if no track was
+ * started. */
+MADRIP_API madrip_status madrip_replaygain_feed(madrip_replaygain *rg,
+                                                const int16_t *samples,
+                                                size_t frames,
+                                                madrip_error *err);
+/** madrip_replaygain_feed() as a madrip_pcm_sink, for a reader's or
+ * another sink's callback: its callback data is the madrip_replaygain. */
+MADRIP_API madrip_status madrip_replaygain_sink(void *callback_data,
                                                 const int16_t *samples,
                                                 size_t frames,
                                                 madrip_error *err);
@@ -134,12 +140,17 @@ MADRIP_API void madrip_checksum_free(madrip_checksum *c);
 MADRIP_API void madrip_checksum_set_ctdb(madrip_checksum *c,
                                          uint64_t skip_start,
                                          uint64_t skip_end);
-/** A madrip_pcm_sink: pass it the madrip_checksum as its callback data.
- * It never fails. */
-MADRIP_API madrip_status madrip_checksum_sink(void *c, const int16_t *samples,
+/** Checksum @p frames more of the track.  It never fails. */
+MADRIP_API madrip_status madrip_checksum_feed(madrip_checksum *c,
+                                              const int16_t *samples,
+                                              size_t frames, madrip_error *err);
+/** madrip_checksum_feed() as a madrip_pcm_sink, for a reader's or another
+ * sink's callback: its callback data is the madrip_checksum. */
+MADRIP_API madrip_status madrip_checksum_sink(void *callback_data,
+                                              const int16_t *samples,
                                               size_t frames, madrip_error *err);
 /** The track's checksums, once all its audio has been passed to
- * madrip_checksum_sink(). */
+ * madrip_checksum_feed(). */
 MADRIP_API void madrip_checksum_result(const madrip_checksum *c,
                                        madrip_checksums *out);
 
@@ -165,9 +176,16 @@ MADRIP_API madrip_deemphasis *
 madrip_deemphasis_new(madrip_pcm_sink next, void *next_data, madrip_error *err);
 /** Free @p d; NULL does nothing. */
 MADRIP_API void madrip_deemphasis_free(madrip_deemphasis *d);
-/** A madrip_pcm_sink: pass it the filter as its callback data.
- * It returns what @c next returns, when not 0. */
-MADRIP_API madrip_status madrip_deemphasis_sink(void *d, const int16_t *samples,
+/** Filter @p frames more and pass them to @c next.  It returns what
+ * @c next returns, when not 0. */
+MADRIP_API madrip_status madrip_deemphasis_feed(madrip_deemphasis *d,
+                                                const int16_t *samples,
+                                                size_t frames,
+                                                madrip_error *err);
+/** madrip_deemphasis_feed() as a madrip_pcm_sink, for a reader's or
+ * another sink's callback: its callback data is the madrip_deemphasis. */
+MADRIP_API madrip_status madrip_deemphasis_sink(void *callback_data,
+                                                const int16_t *samples,
                                                 size_t frames,
                                                 madrip_error *err);
 

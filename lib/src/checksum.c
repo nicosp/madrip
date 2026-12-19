@@ -126,11 +126,10 @@ void madrip_checksum_set_ctdb(madrip_checksum *c, uint64_t skip_start,
     c->ctdb_trimmed = skip_start || skip_end;
 }
 
-madrip_status madrip_checksum_sink(void *opaque, const int16_t *samples,
+madrip_status madrip_checksum_feed(madrip_checksum *c, const int16_t *samples,
                                    size_t frames, madrip_error *err)
 {
     (void)err;
-    madrip_checksum *c = opaque;
     uint32_t v1 = c->v1, high = c->v2_high, crc = c->crc, any = c->any;
     uint64_t pos = c->frame;
 
@@ -163,6 +162,12 @@ madrip_status madrip_checksum_sink(void *opaque, const int16_t *samples,
     c->any = any;
     c->frame = pos;
     return MADRIP_OK;
+}
+
+madrip_status madrip_checksum_sink(void *callback_data, const int16_t *samples,
+                                   size_t frames, madrip_error *err)
+{
+    return madrip_checksum_feed(callback_data, samples, frames, err);
 }
 
 void madrip_checksum_result(const madrip_checksum *c, madrip_checksums *out)

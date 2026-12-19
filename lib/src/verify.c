@@ -226,7 +226,7 @@ static madrip_status feed(void *opaque, const int16_t *samples, size_t frames,
             if (s->ar_again)
                 shift_ar_pass_sink(&s->ar_pass, at, (size_t)(b - a), NULL);
         } else {
-            madrip_checksum_sink(&s->sum, at, (size_t)(b - a), NULL);
+            madrip_checksum_feed(&s->sum, at, (size_t)(b - a), NULL);
             shift_capture_sink(&s->cap, at, (size_t)(b - a), NULL);
         }
         pos = b;

@@ -272,7 +272,7 @@ static bool write_track(madrip_ctx *ctx, const char *format, const char *path,
     if (!out)
         return false;
     madrip_writer *w = madrip_writer_open(1, &out, &path, NULL, FRAMES, err);
-    bool ok = w && madrip_writer_sink(w, audio, FRAMES, err) == MADRIP_OK;
+    bool ok = w && madrip_writer_feed(w, audio, FRAMES, err) == MADRIP_OK;
     if (w && ok)
         ok = madrip_writer_finish(w, err) == MADRIP_OK;
     else if (w)

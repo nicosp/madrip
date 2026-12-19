@@ -151,8 +151,13 @@ madrip_writer_open(size_t count, madrip_output *const *outputs,
                    const char *const *paths, const madrip_tags *tags,
                    uint64_t frames, madrip_error *err);
 
-/** A madrip_pcm_sink: pass it the writer as its callback data. */
-MADRIP_API madrip_status madrip_writer_sink(void *writer,
+/** Encode @p frames more into every file. */
+MADRIP_API madrip_status madrip_writer_feed(madrip_writer *writer,
+                                            const int16_t *samples,
+                                            size_t frames, madrip_error *err);
+/** madrip_writer_feed() as a madrip_pcm_sink, for a reader's or another
+ * sink's callback: its callback data is the madrip_writer. */
+MADRIP_API madrip_status madrip_writer_sink(void *callback_data,
                                             const int16_t *samples,
                                             size_t frames, madrip_error *err);
 

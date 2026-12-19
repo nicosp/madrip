@@ -74,10 +74,10 @@ madrip_status madrip_replaygain_start_track(madrip_replaygain *rg,
     return MADRIP_OK;
 }
 
-madrip_status madrip_replaygain_sink(void *opaque, const int16_t *samples,
-                                     size_t frames, madrip_error *err)
+madrip_status madrip_replaygain_feed(madrip_replaygain *rg,
+                                     const int16_t *samples, size_t frames,
+                                     madrip_error *err)
 {
-    madrip_replaygain *rg = opaque;
     if (!rg->current)
         return madrip_fail(err, MADRIP_ERR_STATE, MADRIP_E_CALL_FIRST,
                            N_("%s(): %s() first"), __func__,
@@ -86,6 +86,13 @@ madrip_status madrip_replaygain_sink(void *opaque, const int16_t *samples,
         EBUR128_SUCCESS)
         return madrip_fail_memory(err);
     return MADRIP_OK;
+}
+
+madrip_status madrip_replaygain_sink(void *callback_data,
+                                     const int16_t *samples, size_t frames,
+                                     madrip_error *err)
+{
+    return madrip_replaygain_feed(callback_data, samples, frames, err);
 }
 
 static bool peaks(ebur128_state *st, double *peak, double *true_peak)

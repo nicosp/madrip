@@ -618,7 +618,7 @@ static madrip_status reencode_program_feed(void *opaque, const int16_t *samples,
         size_t n = frames < 4096 ? frames : 4096;
         for (size_t i = 0; i < 2 * n; i++)
             r->buf[i] = fix_sample(&r->at, samples[i]);
-        madrip_status st = madrip_writer_sink(r->w, r->buf, n, err);
+        madrip_status st = madrip_writer_feed(r->w, r->buf, n, err);
         if (st != MADRIP_OK)
             return st;
         samples += 2 * n;

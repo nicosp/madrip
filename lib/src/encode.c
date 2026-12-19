@@ -287,10 +287,9 @@ madrip_writer *madrip_writer_open(size_t count, madrip_output *const *outputs,
     return w;
 }
 
-madrip_status madrip_writer_sink(void *opaque, const int16_t *samples,
+madrip_status madrip_writer_feed(madrip_writer *w, const int16_t *samples,
                                  size_t frames, madrip_error *err)
 {
-    madrip_writer *w = opaque;
     for (size_t i = 0; i < w->count; i++) {
         struct stream *s = &w->streams[i];
         const struct encoder_entry *e = &s->output->encoder;
@@ -302,6 +301,12 @@ madrip_status madrip_writer_sink(void *opaque, const int16_t *samples,
             return madrip_error_forward(err, &w->error);
     }
     return MADRIP_OK;
+}
+
+madrip_status madrip_writer_sink(void *callback_data, const int16_t *samples,
+                                 size_t frames, madrip_error *err)
+{
+    return madrip_writer_feed(callback_data, samples, frames, err);
 }
 
 madrip_status madrip_writer_finish(madrip_writer *writer, madrip_error *err)
