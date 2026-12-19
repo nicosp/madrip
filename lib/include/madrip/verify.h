@@ -135,7 +135,10 @@ typedef struct madrip_verify_track {
     const char *path;    /**< the file its INDEX 01 is in */
     madrip_checksums sums; /**< the files' audio's */
     bool in_log; /**< the log has its CRC32 */
-    bool log_matches; /**< and the files' is the same */
+    /** And the files' is the same.  Never for a track @c deemphasized,
+     * whose files are not the audio the log's CRC32 is of: not compared,
+     * nor counted in madrip_verify_report.log_mismatches. */
+    bool log_matches;
     uint32_t log_crc32;  /**< the log's */
     /** Written de-emphasised (the log says): not the disc's audio, so not
      * checked. */
