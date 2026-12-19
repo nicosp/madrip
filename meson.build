@@ -298,6 +298,7 @@ summary({
   'MP3 (LAME)': lame_dep.found(),
   'libebur128': libebur128_dep.version(),
   'Network (libcurl)': curl_dep.found(),
+  'Messages translated (gettext)': nls,
   'Disc notices': disc_notices,
   'CLI': get_option('cli').allowed(),
   'GUI (Qt 6)': gui_enabled,

@@ -41,19 +41,32 @@ jobs:
         run: |
           sudo apt-get update
           # libcdio and libcdio-paranoia come from the wraps: Ubuntu's are
-          # older than the 2.3 madrip needs.
+          # older than the 2.3 madrip needs.  gettext and Qt's Linguist
+          # tools for the translations, which the build insists on.
           sudo apt-get install -y meson ninja-build libflac-dev libmp3lame-dev \
             libebur128-dev libcjson-dev libcurl4-openssl-dev libopusenc-dev \
             libwavpack-dev wavpack libudev-dev qt6-base-dev qt6-base-dev-tools qt6-multimedia-dev \
+            gettext qt6-l10n-tools \
             flac python3-mutagen ffmpeg
       - name: Build and test
         env:
           CC: ${{ matrix.cc || 'cc' }}
         run: |
           # The window too: its test runs on Qt's offscreen platform.
-          meson setup build -Dtest-hooks=true ${{ matrix.setup }} ${{ matrix.werror }} -Dgui=enabled -Dplayback=enabled
+          meson setup build -Dtest-hooks=true ${{ matrix.setup }} ${{ matrix.werror }} -Dgui=enabled -Dplayback=enabled -Dtranslations=enabled
           meson compile -C build
           meson test -C build --print-errorlogs
+      # What translators are given: each domain's messages, as xgettext
+      # finds them in the sources, and every catalogue checked, its
+      # formats against the messages'.
+      - name: Check the messages for translation
+        if: matrix.name == 'system'
+        run: |
+          meson compile -C build libmadrip-pot libmadrip-app-pot madrip-pot
+          for po in po/*/*.po; do
+            [ -e "$po" ] || continue
+            msgfmt --check --check-format -o /dev/null "$po"
+          done
       # What the tests said, kept when one fails.
       - uses: actions/upload-artifact@v7
         if: failure()
@@ -71,7 +84,7 @@ jobs:
         run: brew install meson ninja qt
       - name: Build and test
         run: |
-          meson setup build -Dtest-hooks=true --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled -Dplayback=enabled
+          meson setup build -Dtest-hooks=true --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled -Dplayback=enabled -Dtranslations=enabled
           meson compile -C build
           meson test -C build --print-errorlogs
       # What the tests said, kept when one fails.
@@ -149,13 +162,13 @@ jobs:
           msystem: ${{ matrix.sys }}
           update: true
           pacboy: >-
-            cc:p meson:p ninja:p pkgconf:p python:p qt6-base:p ${{ matrix.multimedia }}
+            cc:p meson:p ninja:p pkgconf:p python:p qt6-base:p qt6-tools:p gettext-runtime:p ${{ matrix.multimedia }}
           install: git
       - name: Build and test
         run: |
           # Qt from MSYS2: --wrap-mode=forcefallback is for madrip's own
           # libraries, which have wraps; Qt has none.
-          meson setup build -Dtest-hooks=true --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled -Dplayback=${{ matrix.playback }}
+          meson setup build -Dtest-hooks=true --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled -Dplayback=${{ matrix.playback }} -Dtranslations=enabled
           meson compile -C build
           meson test -C build --print-errorlogs
       # What the tests said, kept when one fails.
