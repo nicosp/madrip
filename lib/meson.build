@@ -83,7 +83,16 @@ if not get_option('translations').disabled()
   # nothing names.  Else whichever there is.
   intl_dep = dependency('', required: false)
   if host_machine.system() == 'darwin'
-    intl_dep = dependency('intl', static: true, required: false)
+    # Looked for where the link arguments say (-L$(brew --prefix
+    # gettext)/lib), as dependency('intl', static: true) does not.
+    intl_dirs = []
+    foreach a : get_option('c_link_args')
+      if a.startswith('-L')
+        intl_dirs += a.substring(2)
+      endif
+    endforeach
+    intl_dep = cc.find_library('intl', static: true, dirs: intl_dirs,
+                               has_headers: ['libintl.h'], required: false)
     if intl_dep.found()
       intl_extra += [cc.find_library('iconv'),
                      dependency('appleframeworks', modules: ['CoreFoundation'])]
