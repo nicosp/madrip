@@ -65,8 +65,11 @@ shows a file changed since.
 The disc's TOC, which the databases' IDs come from, is the log's, the
 one beside the cue sheet with its name (as madrip writes them) or
 .BR \-\-log 's;
-without one, the disc is taken to be the cue sheet's alone, which is
-wrong for an Enhanced CD.
+without one, the disc is taken to be the cue sheet's alone: an Enhanced
+CD's data track, kept raw, is in it after
+.BR "REM SESSION 02" ,
+and the gap between the sessions is put back; without the track, the disc
+is taken to have audio alone, which is wrong for an Enhanced CD.
 A track the log says was de-emphasised when written is not checked: its
 audio is not the disc's.
 Data tracks kept are checked too, without a database: a raw one's every
@@ -371,8 +374,11 @@ Each is one file or directory beside the log, named as it with
 An Enhanced CD's file system counts its sectors from the start of the
 disc, not of the track; madrip makes it count from the track, so that the
 ISO mounts, and the log says how many addresses it changed.
-A raw data track is in the cue sheet (but an Enhanced CD's, in a session
-of its own); a Mac hybrid's, with an HFS side, is always kept raw.
+A raw data track is in the cue sheet; an Enhanced CD's after a
+.B REM SESSION 02
+line, as IsoBuster writes it (the audio, in the first session, has
+none).
+A Mac hybrid's, with an HFS side, is always kept raw.
 .TP
 .BR \-\-single-file ", " \-\-no-single-file
 One file per format for the whole disc, in the album's directory, named

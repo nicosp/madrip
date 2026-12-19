@@ -10,10 +10,6 @@
 #include "internal.h"
 #include <madrip/core.h>
 
-/* The first session's lead-out (6750 sectors) and the second session's
- * lead-in (4500) and pregap (150) on an Enhanced CD. */
-#define CD_EXTRA_GAP 11400
-
 /* Copy an MCN (13 digits) or ISRC (12 letters and digits) that libcdio
  * returned, if it is one.  Drives report a missing code as zeros or as an
  * empty string, and some return garbage. */
@@ -171,8 +167,9 @@ static madrip_status read_toc_in(madrip_drive *drive, madrip_toc *toc,
         /* A disc image's data track follows the audio directly: the gap
          * exists only on the disc. */
         if (!drive->is_image && track->audio && i + 1 < count &&
-            !toc->tracks[i + 1].audio && end - track->start > CD_EXTRA_GAP)
-            end -= CD_EXTRA_GAP;
+            !toc->tracks[i + 1].audio &&
+            end - track->start > MADRIP_SESSION_GAP)
+            end -= MADRIP_SESSION_GAP;
         if (end <= track->start)
             return madrip_set_error(err, MADRIP_ERR_NO_DISC,
                                     "%s: track %d ends before it starts",

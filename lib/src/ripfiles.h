@@ -43,6 +43,7 @@ struct cue_track {
     int mode;              /* a data track's: MODE1/... 1, MODE2/... 2 */
     int file0, file1;      /* INDEX 00's and 01's files; -1: none */
     int32_t index0, index1; /* sectors into them */
+    int session;            /* REM SESSION's; 1 without one */
 };
 
 struct cue {
@@ -51,6 +52,7 @@ struct cue {
     struct cue_track tracks[MADRIP_MAX_TRACKS + 1];
     int track_count;
     int32_t end;           /* of the timeline */
+    int session;           /* the last REM SESSION's; 0: none yet */
 };
 
 /* A rip's log, cue sheet, files and TOC. */

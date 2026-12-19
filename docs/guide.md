@@ -289,8 +289,12 @@ Each is one file or directory beside the log, named as it with
 A raw data track is in the cue sheet, as a `MODE1/2352` or `MODE2/2352`
 BINARY file, so that a mixed-mode disc can be burnt back whole; the audio
 track after it has its pregap as a `PREGAP`. An Enhanced CD's data track
-is in a session of its own, which a cue sheet cannot describe, so it is
-left out of it.
+is in a session of its own, which cue sheets have no command for: it
+comes after a `REM SESSION 02` line, as IsoBuster writes it; the audio,
+in the first session, has none, so the line always means the gap
+between sessions. A program that does not know it takes it for a comment, and the data track for one right after the
+audio, without the gap between the sessions; `madrip verify` puts the
+gap back, so the disc's IDs are the disc's even without the log.
 
 A Mac hybrid's data track has an HFS side beside the ISO 9660 one.
 Where its HFS volume counts from the track, as Toast made them, an ISO of

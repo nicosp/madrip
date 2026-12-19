@@ -762,6 +762,8 @@ static madrip_status tail_sink(void *opaque, const int16_t *s, size_t frames,
     return MADRIP_OK;
 }
 
+static char *file_text(const char *path);
+
 static void check_not_audio(const char *mixed, const char *enhanced)
 {
     madrip_error err;
@@ -821,13 +823,28 @@ static void check_not_audio(const char *mixed, const char *enhanced)
     /* An Enhanced CD: its data track in the second session. */
     CHECK(toc.session_count == 2 && toc.tracks[0].session == 1 &&
           toc.tracks[2].session == 1 && toc.tracks[3].session == 2);
+    /* Its cue sheet has the data track, after REM SESSION 02. */
     madrip_cue_sheet *c = NULL;
     CHECK_NEW(c, madrip_cue_sheet_new(ctx, &toc, &err), err);
-    CHECK(c &&
-          madrip_cue_sheet_add_track(c, 4, "04.bin", MADRIP_CUE_DATA_MODE2,
-                                     NULL,
-                                     &err) == MADRIP_ERR_INVALID_ARGUMENT &&
-          strstr(err.message, "session 2"));
+    if (c) {
+        static const char *names[] = {"01.flac", "02.flac", "03.flac"};
+        for (int n = 1; n <= 3; n++)
+            CHECK_OK(madrip_cue_sheet_add_track(c, n, names[n - 1],
+                                                MADRIP_CUE_AUDIO, NULL, &err),
+                     err);
+        CHECK_OK(madrip_cue_sheet_add_track(c, 4, "04.bin",
+                                            MADRIP_CUE_DATA_MODE2, NULL, &err),
+                 err);
+        CHECK_OK(madrip_cue_sheet_write(c, "test-lib-enhanced.cue", &err), err);
+        char *text = file_text("test-lib-enhanced.cue");
+        /* The second session's line alone. */
+        const char *one = text ? strstr(text, "FILE \"01.flac\"") : NULL;
+        CHECK(one && !strstr(text, "REM SESSION 01") &&
+              strstr(one, "    INDEX 01 00:00:00\r\nREM SESSION "
+                          "02\r\nFILE \"04.bin\" BINARY\r\n  TRACK "
+                          "04 MODE2/2352\r\n    INDEX 01 00:00:00\r\n"));
+        free(text);
+    }
     madrip_cue_sheet_free(c);
     int32_t data = toc.tracks[3].start;
     o.offset = 0;

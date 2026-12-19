@@ -922,18 +922,20 @@ def check_data_tracks(madrip, cue, work):
             checked = image.DATA - (image.RUN_OUT if mode == 2 else 0)
             assert f'EDC:          {checked} sectors, each as its EDC ' \
                    f'says' in log, log
-            # Raw, a mixed-mode disc's is in the cue sheet: a BINARY file
-            # of MODE1/2352, the audio after it with its pregap a PREGAP.
-            # An Enhanced CD's is in its second session, which no cue
-            # sheet has.
+            # Raw, it is in the cue sheet: a BINARY file of MODE1/2352 or
+            # MODE2/2352, the audio after it with its pregap a PREGAP; an
+            # Enhanced CD's after REM SESSION 02, the only one: the first
+            # session has none.
             sheet = read_file(out, f'Unknown Artist - {ua}.cue')
             data_file = (f'FILE "Unknown Artist - {ua} - Track '
                          f'{number:02d}.bin" BINARY\r\n  TRACK '
                          f'{number:02d} MODE{mode}/2352\r\n    INDEX 01 '
                          f'00:00:00\r\n').encode()
-            assert (data_file in sheet) == \
-                (kind == 'raw' and name == 'mixed'), sheet
-            assert b'MODE2' not in sheet, sheet
+            assert (data_file in sheet) == (kind == 'raw'), sheet
+            sessions = kind == 'raw' and name == 'enhanced'
+            assert sheet.count(b'REM SESSION') == sessions, sheet
+            assert (b'REM SESSION 02\r\n' + data_file in sheet) == \
+                sessions, sheet
             if name == 'mixed':
                 after = (b'FILE "02.pcm" BINARY\r\n  TRACK 02 AUDIO\r\n'
                          b'    PREGAP 00:02:00\r\n    INDEX 01 00:00:00')

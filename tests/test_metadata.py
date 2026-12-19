@@ -743,6 +743,50 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return self.reply(400, '{}')
 
 
+def check_enhanced_cue(madrip, cue, work, base):
+    """An Enhanced CD's cue sheet: its data track after REM SESSION 02,
+    and read back without the log, the disc as it is, the second session
+    after the gap between them (11400 sectors), as the CTDB is asked."""
+    out = work + '-enhanced'
+    p = subprocess.run([madrip, '--no-config', 'rip', '-q', '-m', 'none',
+                        '--verify', 'none', '-f', 'pcm', '-n',
+                        '%tracknumber%', '--data-tracks', 'raw', '-T',
+                        'ALBUMARTIST=X', '-T', 'ALBUM=Y', '-d',
+                        os.path.join(os.path.dirname(cue), 'enhanced.cue'),
+                        '-o', out], capture_output=True, text=True,
+                       encoding='utf-8')
+    assert p.returncode == 0, p.stderr
+    with open(os.path.join(out, 'X - Y.cue'), 'rb') as f:
+        sheet = f.read()
+    # REM SESSION 02 alone: the first session has none.
+    assert sheet.count(b'REM SESSION') == 1, sheet
+    two = sheet.index(b'REM SESSION 02\r\nFILE "X - Y - Track 04.bin" '
+                      b'BINARY\r\n  TRACK 04 MODE2/2352\r\n'
+                      b'    INDEX 01 00:00:00\r\n')
+    assert sheet.index(b'TRACK 03 AUDIO') < two, sheet
+    os.remove(os.path.join(out, 'X - Y.log'))
+    # madrip's, then as IsoBuster writes it, with REM SESSION 01 first:
+    # the same disc.
+    isobuster = os.path.join(out, 'isobuster.cue')
+    with open(isobuster, 'wb') as f:
+        f.write(sheet.replace(b'FILE "01.pcm"',
+                              b'REM SESSION 01\r\nFILE "01.pcm"', 1))
+    for path in (os.path.join(out, 'X - Y.cue'), isobuster):
+        Handler.requests.clear()
+        p = subprocess.run([madrip, '--no-config', 'verify', '--verify',
+                            'ctdb', '--ctdb-server', f'{base}/unknown-ctdb',
+                            path], capture_output=True, text=True,
+                           encoding='utf-8')
+        assert 'Track 04: data, Mode 2, raw' in p.stderr, p.stderr
+        assert 'audio-only' not in p.stderr, p.stderr
+        tocs = [urllib.parse.parse_qs(q)['toc'] for u, q, _, _ in
+                Handler.requests if u.endswith('/lookup2.php')]
+        # The audio as disc.cue's, its data track 11400 sectors after
+        # its end.
+        assert tocs == [['0:450:1500:-13600:13900']], (path, tocs)
+    shutil.rmtree(out)
+
+
 def main():
     test, madrip, cue, latin1, bin_path, data, work = sys.argv[1:8]
     metaflac = sys.argv[8] if len(sys.argv) > 8 and sys.argv[8] else None
@@ -1372,6 +1416,8 @@ def main():
                             '-M', 'musicbrainz:interval=0', *args],
                            capture_output=True, text=True)
         assert p.returncode == 2, (args, p.returncode, p.stderr)
+
+    check_enhanced_cue(madrip, cue, work, base)
 
     server.shutdown()
     shutil.rmtree(work)

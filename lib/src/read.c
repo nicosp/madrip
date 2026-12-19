@@ -606,9 +606,6 @@ static madrip_status read_range(madrip_drive *drive, int32_t start,
     return ret;
 }
 
-/* The gap before an Enhanced CD's data session, as toc.c has it. */
-#define CD_EXTRA_GAP 11400
-
 /* Whether the sectors [@start, @start + @length) are all audio, of one run
  * of audio tracks (with what is before track 1, if it is audio): not a
  * data track's, nor the gap before a data session, which a drive has no
@@ -641,8 +638,9 @@ static madrip_status audio_run(madrip_drive *drive, int32_t start,
                                     "%s: track %d has no start", drive->device,
                                     next == CDIO_INVALID_LSN ? t + 1 : t);
         int32_t hi = next, gap = 0;
-        if (!drive->is_image && audio && next_data && hi - at > CD_EXTRA_GAP)
-            gap = CD_EXTRA_GAP;
+        if (!drive->is_image && audio && next_data &&
+            hi - at > MADRIP_SESSION_GAP)
+            gap = MADRIP_SESSION_GAP;
         hi -= gap;
         /* [lo, hi) is the track's, with what is before track 1; [hi, next)
          * the gap after it. */

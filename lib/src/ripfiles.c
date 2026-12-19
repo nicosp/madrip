@@ -488,6 +488,7 @@ static madrip_status cue_parse(const char *path, char *text, struct cue *c,
             memset(t, 0, sizeof(*t));
             t->number = n;
             t->file0 = t->file1 = -1;
+            t->session = c->session ? c->session : 1;
             t->audio = strcmp(kind, "AUDIO") == 0;
             t->mode = strncmp(kind, "MODE1", 5) == 0   ? 1
                       : strncmp(kind, "MODE2", 5) == 0 ? 2
@@ -545,6 +546,20 @@ static madrip_status cue_parse(const char *path, char *text, struct cue *c,
                     t->index1 = at;
                 }
             }
+        } else if (strcmp(word, "REM") == 0 && cue_word(&p, arg, sizeof(arg)) &&
+                   strcmp(arg, "SESSION") == 0) {
+            /* IsoBuster's, and madrip's: the tracks after it are in that
+             * session (an Enhanced CD's data track in the second), after
+             * the gap if it is a later one.  REM SESSION 01 before the
+             * first track, which IsoBuster writes and madrip does not,
+             * changes nothing. */
+            int s = cue_word(&p, arg, sizeof(arg)) ? atoi(arg) : 0;
+            if (s < 1 || s > 99 || s < c->session || (s > 1 && !c->track_count))
+                return madrip_set_error(err, MADRIP_ERR_PARSE,
+                                        "%s, line %d: REM SESSION %s out of "
+                                        "order",
+                                        path, line_no, arg);
+            c->session = s;
         }
         /* The rest (REM, TITLE, FLAGS, ISRC...): not needed here. */
     }
@@ -1020,8 +1035,14 @@ const madrip_track *ripfiles_audio_track(const madrip_toc *toc, int n, int *nth)
 static void toc_from_cue(const struct cue *c, madrip_toc *toc)
 {
     memset(toc, 0, sizeof(*toc));
+    /* A later session (REM SESSION) begins on the disc after the gap
+     * between them, which its files leave out: there, as the drive's
+     * TOC has it, so that the disc's IDs are the disc's. */
+    int32_t gap = 0;
     for (int i = 0; i < c->track_count; i++) {
         const struct cue_track *t = &c->tracks[i];
+        if (i && t->session > c->tracks[i - 1].session)
+            gap += MADRIP_SESSION_GAP;
         int32_t start = c->files[t->file1].base + t->index1;
         int32_t next = i + 1 < c->track_count
                            ? c->files[c->tracks[i + 1].file1].base +
@@ -1029,9 +1050,13 @@ static void toc_from_cue(const struct cue *c, madrip_toc *toc)
                            : c->end;
         int32_t pregap =
             t->file0 >= 0 ? c->files[t->file0].base + t->index0 : start;
-        toc_add(toc, t->number, start, next - start, t->audio, pregap);
+        if (toc_add(toc, t->number, start + gap, next - start, t->audio,
+                    pregap + gap))
+            toc->tracks[toc->track_count - 1].session = t->session;
+        if (t->session > toc->session_count)
+            toc->session_count = t->session;
     }
-    toc->leadout = c->end;
+    toc->leadout = c->end + gap;
 }
 
 madrip_status ripfiles_load(const char *cue, const char *log_path,
@@ -1155,7 +1180,9 @@ madrip_status ripfiles_load(const char *cue, const char *log_path,
         toc_from_cue(c, &rf->toc);
     }
     rf->toc.size = sizeof(rf->toc);
-    madrip_toc_guess_sessions(&rf->toc);
+    /* The cue sheet's sessions, if it says; else as the tracks are. */
+    if (rf->toc_from_log || !c->session)
+        madrip_toc_guess_sessions(&rf->toc);
     rf->log = parsed;
     rf->cue_text = text; /* the cue sheet's, kept as long as it is */
     madrip_clear_error(err);

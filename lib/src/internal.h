@@ -404,6 +404,11 @@ bool madrip_edc_check(const uint32_t table[256], const unsigned char *sector,
 
 char *madrip_strdup(const char *s);
 
+/* Between an Enhanced CD's sessions, on the disc: the first's lead-out
+ * (6750 sectors), the second's lead-in (4500) and its first pregap
+ * (150). */
+#define MADRIP_SESSION_GAP 11400
+
 /* Free what the library made and hands out as const (a report's
  * strings): free() takes no const. */
 void madrip_free_const(const void *p);

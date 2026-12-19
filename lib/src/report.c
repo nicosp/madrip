@@ -451,9 +451,17 @@ madrip_status madrip_cue_write(const char *path, const madrip_toc *toc,
         const madrip_cue_file *file = &files[f];
         if (file->data_mode) {
             /* Its own BINARY file, from its INDEX 01; a pregap of its own,
-             * after audio, is at the end of that audio's file. */
-            bool pregap = prev && prev->audio && t->pregap >= prev->start &&
-                          t->pregap < t->start;
+             * after audio, is at the end of that audio's file, but for a
+             * new session's, which is after the gap between them.  That
+             * begins with REM SESSION, as IsoBuster writes it (a reader
+             * that does not know it passes over it as a comment): the
+             * first session's alone has none, so that one always means
+             * the gap. */
+            bool new_session = prev && t->session > prev->session;
+            bool pregap = !new_session && prev && prev->audio &&
+                          t->pregap >= prev->start && t->pregap < t->start;
+            if (new_session)
+                madrip_strbuf_addf(&b, "REM SESSION %02d\r\n", t->session);
             if (pregap) {
                 madrip_strbuf_addf(&b,
                                    "  TRACK %02d MODE%d/2352\r\n"
@@ -683,11 +691,6 @@ madrip_status madrip_cue_sheet_add_track(madrip_cue_sheet *c, int number,
             return madrip_set_error(
                 err, MADRIP_ERR_INVALID_ARGUMENT, "track %d is %s", number,
                 t->audio ? "audio, not data" : "data, not audio");
-        if (data && !session_one(t))
-            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                    "track %d is in session %d, which no "
-                                    "cue sheet has",
-                                    number, t->session);
         slot = number - c->toc.first_track + 1;
     }
     struct cue_entry e = {true, NULL, kind, NULL};
@@ -730,12 +733,12 @@ madrip_status madrip_cue_sheet_write(const madrip_cue_sheet *c,
     if (!c->image && c->tracks[0].set && c->tracks[0].path)
         files[count++] = (madrip_cue_file){0, c->tracks[0].path,
                                            c->tracks[0].tags, false, 0};
-    /* The first session's: the audio tracks, with the data tracks that
-     * have files. */
+    /* The audio tracks, with the data tracks that have files: a later
+     * session's too, but not in a disc image's one file of audio. */
     for (int i = 0; i < c->toc.track_count; i++) {
         const madrip_track *t = &c->toc.tracks[i];
         const struct cue_entry *e = &c->tracks[i + 1];
-        if (!session_one(t))
+        if (c->image && !session_one(t))
             break;
         if (!t->audio && (c->image || !e->set || !e->path))
             continue;

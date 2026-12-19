@@ -903,6 +903,25 @@ static void print_db(const char *name, madrip_db_state s, const char *problem,
 
 /* madrip verify CUE: the files' tracks against the databases, and the
  * log's CRC32s. */
+/* Where madrip verify's or repair's TOC came from: the log, or the cue
+ * sheet, which has a data track only if it was kept raw. */
+static void print_toc_source(const madrip_toc *toc, bool from_log,
+                             const char *log_path, bool foreign)
+{
+    if (from_log) {
+        fprintf(stderr, "TOC:         from the log, %s\n", log_path);
+        return;
+    }
+    bool data = false;
+    for (int i = 0; i < toc->track_count; i++)
+        data |= !toc->tracks[i].audio;
+    fprintf(stderr, "TOC:         from the cue sheet%s%s\n",
+            log_path  ? " (the log has none)"
+            : foreign ? " (the log beside it is another ripper's, left out)"
+                      : ", without a log",
+            data ? "" : ": an audio-only disc is assumed");
+}
+
 static int cmd_verify(struct options *o)
 {
     if (!o->verify_cue) {
@@ -948,16 +967,7 @@ static int cmd_verify(struct options *o)
         fprintf(stderr, "madrip: %s\n", err.message);
         return err.status == MADRIP_ERR_CANCELLED ? 130 : EXIT_FAILURE;
     }
-    if (r->toc_from_log)
-        fprintf(stderr, "TOC:         from the log, %s\n", r->log_path);
-    else
-        fprintf(stderr,
-                "TOC:         from the cue sheet%s: an audio-only "
-                "disc is assumed\n",
-                r->log_path      ? " (the log has none)"
-                : r->log_foreign ? " (the log beside it is another "
-                                   "ripper's, left out)"
-                                 : ", without a log");
+    print_toc_source(r->toc, r->toc_from_log, r->log_path, r->log_foreign);
     bool changed_log =
         r->log_path && r->log_check == MADRIP_RIP_LOG_CHECK_CHANGED;
     if (changed_log)
@@ -1115,16 +1125,7 @@ static int cmd_repair(struct options *o)
         fprintf(stderr, "madrip: %s\n", err.message);
         return err.status == MADRIP_ERR_CANCELLED ? 130 : EXIT_FAILURE;
     }
-    if (r->toc_from_log)
-        fprintf(stderr, "TOC:         from the log, %s\n", r->log_path);
-    else
-        fprintf(stderr,
-                "TOC:         from the cue sheet%s: an audio-only "
-                "disc is assumed\n",
-                r->log_path      ? " (the log has none)"
-                : r->log_foreign ? " (the log beside it is another "
-                                   "ripper's, left out)"
-                                 : ", without a log");
+    print_toc_source(r->toc, r->toc_from_log, r->log_path, r->log_foreign);
     char offset[64] = "", conf[96];
     if (r->offset)
         snprintf(offset, sizeof(offset), ", its audio %+d samples apart",

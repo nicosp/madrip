@@ -161,7 +161,9 @@ typedef struct madrip_rip_track {
      * madrip cannot make an ISO or directory of. */
     madrip_data_mode kept_as;
     bool hfs;                /**< it has an HFS side (a hybrid disc) */
-    /** In the disc's first session, so in the cue sheet when raw. */
+    /** In the disc's first session (a mixed-mode disc's), else a later
+     * one (an Enhanced CD's), which the cue sheet, when it is raw, puts
+     * after a REM SESSION line. */
     bool first_session;
     /** An ISO's file system, its addresses made to count from the track
      * (iso->shift sectors); iso_problem says why not, if it was not. */

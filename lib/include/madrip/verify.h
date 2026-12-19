@@ -11,8 +11,10 @@
  * PCM, as a BINARY image has it), in EAC's "gaps appended" layout or one
  * file for the disc, as a rip session writes them.  The disc's TOC, which
  * AccurateRip's and the CTDB's IDs come from, is the session's rip log's when
- * there is one: only it knows an Enhanced CD's data session.  Without one
- * the disc is taken to be what the cue sheet has.
+ * there is one.  Without one the disc is taken to be what the cue sheet
+ * has: an Enhanced CD's data session from its REM SESSION 02 line, as
+ * madrip writes it for a data track kept raw, the gap between the
+ * sessions put back; with neither, an audio-only disc.
  *
  * Lossy files cannot be verified: their audio is not the disc's.  Nor can
  * a track de-emphasised when written (the log says so), which a rip does

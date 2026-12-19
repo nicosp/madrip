@@ -48,8 +48,9 @@ Windows and macOS.
 - **The whole disc:** a cue sheet with the pregaps and index points
   (INDEX 02 to 99, from the Q sub-channel), hidden tracks before
   track 1, pre-emphasis, Enhanced and mixed-mode CDs' data tracks (raw,
-  ISO or their files; a Mac hybrid an ISO that mounts as either side),
-  and a checksummed log.  A rip of some tracks names its log for them,
+  ISO or their files; a Mac hybrid an ISO that mounts as either side;
+  raw, in the cue sheet, an Enhanced CD's after `REM SESSION 02`), and a
+  checksummed log.  A rip of some tracks names its log for them,
   leaving a whole rip's be.
 - **The window:**
   - it reads the disc by itself when it opens and another drive is

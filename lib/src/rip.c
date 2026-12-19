@@ -4443,7 +4443,6 @@ static madrip_status rip_data(madrip_rip *r, int n, madrip_error *err)
     d->pub.is_data = true;
     d->pub.kept_as = d->pub.extracted || !to_dir ? mode : MADRIP_DATA_ISO;
     d->pub.hfs = hfs;
-    /* A later session's (an Enhanced CD's) is no cue sheet's. */
     d->pub.first_session = track->session <= 1;
     d->pub.path_count = 1;
     d->stats.sectors = d->data.sectors;
@@ -4604,8 +4603,9 @@ static madrip_status write_reports(madrip_rip *r, bool whole, madrip_error *err)
             free(file);
             r->cue_sheet = st == MADRIP_OK;
         } else if (st == MADRIP_OK && whole) {
-            /* The audio tracks', and the data tracks kept raw in the first
-             * session (a mixed-mode disc's), in the order of the disc. */
+            /* The audio tracks', and the data tracks kept raw (a
+             * mixed-mode disc's, an Enhanced CD's in its own session), in
+             * the order of the disc. */
             madrip_cue_file files[2 * MADRIP_MAX_TRACKS + 1];
             char *rel[2 * MADRIP_MAX_TRACKS + 1] = {NULL};
             int count = 0, wanted = 0, a = 0, x = 0;
@@ -4616,7 +4616,7 @@ static madrip_status write_reports(madrip_rip *r, bool whole, madrip_error *err)
                                    dt->number < r->ripped[a].pub.number);
                 if (data) {
                     x++;
-                    if (dt->kept_as != MADRIP_DATA_RAW || !dt->first_session ||
+                    if (dt->kept_as != MADRIP_DATA_RAW ||
                         (dt->data->mode != 1 && dt->data->mode != 2))
                         continue;
                     rel[wanted] = relative_to(dir, dt->paths[0]);

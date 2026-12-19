@@ -112,12 +112,15 @@ MADRIP_API madrip_status madrip_cue_sheet_set_album(madrip_cue_sheet *cue,
  * with '/', holding @p kind, and its tags (TITLE, ARTIST and ISRC are
  * used), copied, or NULL.  Every audio track of the disc's first session
  * needs one; 0's is the audio before track 1's INDEX 01 (a hidden
- * track).  A data track may have one in the first session (a mixed-mode
- * disc's), never in a later one, which no cue sheet has.  With
+ * track).  A data track may have one: in the first session (a
+ * mixed-mode disc's), or a later one (an Enhanced CD's), which the cue
+ * sheet begins with a REM SESSION line, as IsoBuster writes it (a
+ * program that does not know it reads it as a comment); the first
+ * session has none.  With
  * madrip_cue_sheet_set_image(), @p path is NULL: the tags of a track in
  * the one file.  Adding a track again replaces it.
- * MADRIP_ERR_INVALID_ARGUMENT for a track the disc does not have, a kind
- * it is not, or a data track in a later session.
+ * MADRIP_ERR_INVALID_ARGUMENT for a track the disc does not have, or a
+ * kind it is not.
  */
 MADRIP_API madrip_status madrip_cue_sheet_add_track(
     madrip_cue_sheet *cue, int number, const char *path, madrip_cue_kind kind,
