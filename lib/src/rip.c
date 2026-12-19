@@ -565,7 +565,7 @@ static madrip_status set_output_option(void *output, const char *key,
 static madrip_status setup_outputs(madrip_rip *r, madrip_error *err)
 {
     const madrip_rip_options *o = &r->o;
-    const madrip_encoder_info *flac = madrip_encoder_find("flac");
+    const madrip_encoder_info *flac = madrip_encoder_find(r->ctx, "flac");
     const char *list = o->formats                ? o->formats
                        : flac && flac->available ? "flac"
                                                  : "wav";
@@ -588,7 +588,8 @@ static madrip_status setup_outputs(madrip_rip *r, madrip_error *err)
                 return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
                                    MADRIP_E_LISTED_TWICE,
                                    N_("%s is listed twice"), name);
-        if (!(r->outputs[r->output_count] = madrip_output_new(name, &e)))
+        if (!(r->outputs[r->output_count] =
+                  madrip_output_new(r->ctx, name, &e)))
             return madrip_error_forward(err, &e);
         r->output_count++;
         if ((st = named_apply(o->format_options, name, set_output_option,
@@ -2573,7 +2574,7 @@ static bool keep_files(madrip_rip *r, int n, const madrip_track *t,
     madrip_error e;
     madrip_checksum c;
     checksum_start(r, n, frames, &c);
-    if (ripfiles_probe(&cf, &e) != MADRIP_OK || cf.frames != frames ||
+    if (ripfiles_probe(r->ctx, &cf, &e) != MADRIP_OK || cf.frames != frames ||
         ripfiles_read_file(&cf, madrip_checksum_sink, &c, &e) != MADRIP_OK)
         return false;
     madrip_checksums sums;
@@ -2607,7 +2608,7 @@ static madrip_status finish_kept(madrip_rip *r, int n, const madrip_track *t,
                 : "WAVE");
         cf.has_audio = true;
         if ((st = madrip_replaygain_start_track(r->rg, err)) != MADRIP_OK ||
-            (st = ripfiles_probe(&cf, err)) != MADRIP_OK ||
+            (st = ripfiles_probe(r->ctx, &cf, err)) != MADRIP_OK ||
             (st = ripfiles_read_file(&cf, madrip_replaygain_sink, r->rg,
                                      err)) != MADRIP_OK ||
             (st = madrip_replaygain_end_track(r->rg, &done->gain, err)) !=

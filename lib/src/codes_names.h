@@ -37,6 +37,7 @@ static const char *const code_names[] = {
     "cannot-search",
     "ctdb-parity",
     "repair-crc",
+    "repair-encoder",
     "audio-short",
     "ctdb-unknown",
     "repair-damaged",

@@ -1069,7 +1069,8 @@ static madrip_status check_list(const char *value, bool formats,
                              formats ? "formats" : "providers");
         memcpy(name, p, n);
         name[n] = '\0';
-        if (formats ? !madrip_encoder_find(name) : !madrip_provider_find(name))
+        if (formats ? !madrip_encoder_find(NULL, name)
+                    : !madrip_provider_find(name))
             return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                              "%s is not a %s madrip knows (madrip "
                              "formats lists them)",
@@ -1165,13 +1166,13 @@ madrip_status madrip_config_check_value(madrip_ctx *ctx, const char *section,
         st = check_schema_value(k, value, err);
     } else if (starts_with(section, "format.")) {
         const char *name = after_dot(section);
-        const madrip_encoder_info *info = madrip_encoder_find(name);
+        const madrip_encoder_info *info = madrip_encoder_find(NULL, name);
         if (!info)
             return app_error(err, MADRIP_ERR_INVALID_ARGUMENT,
                              "%s is not a format madrip knows", name);
         if (info->available) {
             madrip_error e;
-            madrip_output *out = madrip_output_new(info->name, &e);
+            madrip_output *out = madrip_output_new(NULL, info->name, &e);
             st = out ? madrip_output_set_option(out, key, value, err)
                      : app_error_forward(err, &e);
             madrip_output_free(out);
@@ -1256,7 +1257,7 @@ madrip_status madrip_config_validate(const madrip_config *c, madrip_ctx *ctx,
             bool known = schema_section(l->section) || same(l->section, "tags");
             if (starts_with(l->section, "format.")) {
                 known = true;
-                if (!madrip_encoder_find(after_dot(l->section)))
+                if (!madrip_encoder_find(NULL, after_dot(l->section)))
                     warnf(warn, warn_data,
                           "%s:%d: [%s]: %s is not a format "
                           "madrip knows",
@@ -1297,7 +1298,7 @@ madrip_status madrip_config_validate(const madrip_config *c, madrip_ctx *ctx,
             continue;
         }
         if ((starts_with(l->section, "format.") &&
-             !madrip_encoder_find(after_dot(l->section))) ||
+             !madrip_encoder_find(NULL, after_dot(l->section))) ||
             (starts_with(l->section, "metadata.") &&
              !madrip_provider_find(after_dot(l->section))) ||
             (!schema_section(l->section) && !same(l->section, "tags") &&

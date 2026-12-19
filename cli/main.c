@@ -438,7 +438,7 @@ static int cmd_drives(const struct options *o)
 static int cmd_formats(void)
 {
     const madrip_encoder_info *e;
-    for (size_t i = 0; (e = madrip_encoder_get(i)); i++) {
+    for (size_t i = 0; (e = madrip_encoder_get(NULL, i)); i++) {
         printf("%-6s %s%s%s\n", e->name, e->description,
                e->tags ? "" : " (no tags)", e->available ? "" : " (not built)");
         const char *line = e->options;

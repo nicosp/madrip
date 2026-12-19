@@ -11,6 +11,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include <madrip/codec.h>
 #include <madrip/core.h>
 #include <madrip/verify.h>
 
@@ -21,6 +22,7 @@ enum file_kind {
     FILE_FLAC,
     FILE_ALAC,    /* in an M4A file (enc_alac.c) */
     FILE_WAVPACK, /* enc_wavpack.c */
+    FILE_OTHER,   /* a program's decoder's (decoder) */
     FILE_SKIP
 };
 
@@ -28,6 +30,7 @@ struct cue_file {
     char *path;            /* as a path to open */
     char type[32];         /* the cue sheet's: WAVE, BINARY... */
     enum file_kind kind;
+    const madrip_decoder_class *decoder; /* FILE_OTHER's */
     uint64_t frames;       /* of audio, or sectors * 588 of data skipped */
     uint64_t data_offset;  /* WAV: where the samples begin */
     int32_t lead;          /* PREGAP silence before it, sectors */
@@ -74,9 +77,9 @@ struct ripfiles {
 /* Read @cue's rip: the log at @log_path, or with @find_log the one beside
  * the cue sheet named as it, if there is one; its files probed and
  * placed on the timeline; the disc's TOC. */
-madrip_status ripfiles_load(const char *cue, const char *log_path,
-                            bool find_log, struct ripfiles *rf,
-                            madrip_error *err);
+madrip_status ripfiles_load(const madrip_ctx *ctx, const char *cue,
+                            const char *log_path, bool find_log,
+                            struct ripfiles *rf, madrip_error *err);
 void ripfiles_free(struct ripfiles *rf);
 
 /* All of @path, NUL-terminated (*size without the NUL). */
@@ -91,7 +94,8 @@ madrip_status ripfiles_parse_cue(const char *path, char *text, struct cue *c,
 
 /* What @cf is (its path, type and has_audio set): its kind, length and
  * where its samples begin. */
-madrip_status ripfiles_probe(struct cue_file *cf, madrip_error *err);
+madrip_status ripfiles_probe(const madrip_ctx *ctx, struct cue_file *cf,
+                             madrip_error *err);
 
 /* All of @cf's samples to @sink, as 16-bit stereo; what it returns, if not
  * MADRIP_OK, stops. */

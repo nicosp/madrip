@@ -410,7 +410,7 @@ static void test_schema(madrip_ctx *ctx)
     CHECK(strstr(err.message, "off, overlap or full") != NULL);
 
     /* Formats' and providers' own options, where this build has them. */
-    const madrip_encoder_info *flac = madrip_encoder_find("flac");
+    const madrip_encoder_info *flac = madrip_encoder_find(NULL, "flac");
     if (flac && flac->available) {
         CHECK(madrip_config_check_value(ctx, "format.flac", "compression-level",
                                         "5", &err) == MADRIP_OK);

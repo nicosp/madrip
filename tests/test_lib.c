@@ -692,8 +692,8 @@ static void test_components(void)
     CHECK(n >= 4 && cdio); /* the four every build has */
     CHECK(!madrip_component_get(n));
     CHECK(!madrip_component_get(SIZE_MAX));
-    CHECK(flac == madrip_encoder_find("flac")->available);
-    CHECK(lame == madrip_encoder_find("mp3")->available);
+    CHECK(flac == madrip_encoder_find(NULL, "flac")->available);
+    CHECK(lame == madrip_encoder_find(NULL, "mp3")->available);
     CHECK(curl == madrip_provider_find("musicbrainz")->available);
 }
 

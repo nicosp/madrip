@@ -143,7 +143,10 @@ Windows and macOS.
   (`madrip_rip_callbacks.status`: the track, its phase and read speed,
   the rip's sectors done of all it has to read, re-reads included, and
   what the track's reads met), and fails a call made out of order with
-  `MADRIP_ERR_STATE`.  A reference made with Doxygen
+  `MADRIP_ERR_STATE`.  A program can add its own encoders and
+  decoders to a context, replace libmadrip's or remove them
+  (`madrip/codec.h`); verifying reads only lossless ones.  A reference
+  made with Doxygen
   ([nicosp.github.io/madrip](https://nicosp.github.io/madrip/)).
 
 Not yet stable: `libmadrip`'s API and ABI may change before 1.0.  On

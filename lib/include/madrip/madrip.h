@@ -47,6 +47,7 @@
 #include <madrip/core.h>
 #include <madrip/tags.h>
 #include <madrip/encode.h>
+#include <madrip/codec.h>
 #include <madrip/analysis.h>
 #include <madrip/metadata.h>
 #include <madrip/accuraterip.h>

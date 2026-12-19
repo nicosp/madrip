@@ -22,6 +22,7 @@
 
 #include "compat.h"
 #include "internal.h"
+#include "codecs.h"
 #include "ripfiles.h"
 #include "alac.h"
 #ifdef MADRIP_HAVE_WAVPACK
@@ -843,7 +844,8 @@ static madrip_status aiff_probe(FILE *f, struct cue_file *cf, madrip_error *err)
     }
 }
 
-static madrip_status file_probe(struct cue_file *cf, madrip_error *err)
+static madrip_status file_probe(const madrip_ctx *ctx, struct cue_file *cf,
+                                madrip_error *err)
 {
     if (cf->has_data && !cf->has_audio && cf->data_sector_bytes == 2048) {
         FILE *f = madrip_fopen(cf->path, "rb");
@@ -866,37 +868,54 @@ static madrip_status file_probe(struct cue_file *cf, madrip_error *err)
     if (!f)
         return madrip_fail_file(err, MADRIP_ERR_OPEN, MADRIP_E_FILE_OPEN,
                                 N_("%s: cannot open"), cf->path);
-    unsigned char magic[4] = {0};
-    size_t got = fread(magic, 1, 4, f);
+    unsigned char head[MADRIP_DECODER_HEAD] = {0};
+    size_t got = fread(head, 1, sizeof(head), f);
     madrip_status st = MADRIP_OK;
-    if (got == 4 && memcmp(magic, "RIFF", 4) == 0) {
+    const struct decoder_entry *d = codecs_recognise(ctx, head, got);
+    cf->decoder = NULL;
+    if (d && !d->info.lossless) {
+        fclose(f);
+        return madrip_fail(
+            err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_FILE_NOT_LOSSLESS,
+            N_("%s: not lossless audio madrip can read (a lossy file's audio "
+               "is not the disc's, and cannot be verified)"),
+            cf->path);
+    }
+    if (d && d->builtin == DECODER_OTHER) {
+        fclose(f);
+        madrip_clear_error(err);
+        if ((st = d->cls->probe(d->cls->data, cf->path, &cf->frames, err)) !=
+            MADRIP_OK)
+            return st;
+        cf->kind = FILE_OTHER;
+        cf->decoder = d->cls;
+        return MADRIP_OK;
+    }
+    if (d && !d->info.available) {
+        fclose(f);
+        return madrip_fail(
+            err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_BUILT_WITHOUT,
+            N_("%s needs %s, and this madrip was built without it"), cf->path,
+            d->info.library);
+    }
+    if (d && (d->builtin == DECODER_WAV || d->builtin == DECODER_AIFF)) {
         rewind(f);
-        st = wav_probe(f, cf, err);
+        st = d->builtin == DECODER_WAV ? wav_probe(f, cf, err)
+                                       : aiff_probe(f, cf, err);
         fclose(f);
         return st;
     }
-    if (got == 4 && memcmp(magic, "wvpk", 4) == 0) {
+    if (d && d->builtin == DECODER_WAVPACK) {
         fclose(f);
 #ifdef MADRIP_HAVE_WAVPACK
         if ((st = madrip_wavpack_probe(cf->path, &cf->frames, err)) !=
             MADRIP_OK)
             return st;
         cf->kind = FILE_WAVPACK;
-        return MADRIP_OK;
-#else
-        return madrip_fail(
-            err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_BUILT_WITHOUT,
-            N_("%s needs %s, and this madrip was built without it"), cf->path,
-            "libwavpack");
 #endif
-    }
-    if (got == 4 && memcmp(magic, "FORM", 4) == 0) {
-        rewind(f);
-        st = aiff_probe(f, cf, err);
-        fclose(f);
         return st;
     }
-    if (got == 4 && memcmp(magic, "fLaC", 4) == 0) {
+    if (d && d->builtin == DECODER_FLAC) {
         fclose(f);
 #ifdef MADRIP_HAVE_FLAC
         struct flac_client c = {cf, false, 0, NULL, NULL, NULL, 0, false, {0}};
@@ -909,16 +928,10 @@ static madrip_status file_probe(struct cue_file *cf, madrip_error *err)
                 "FLAC");
         cf->kind = FILE_FLAC;
         cf->frames = c.total;
-        return MADRIP_OK;
-#else
-        return madrip_fail(
-            err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_BUILT_WITHOUT,
-            N_("%s needs %s, and this madrip was built without it"), cf->path,
-            "libFLAC");
 #endif
+        return st;
     }
-    unsigned char ftyp[4];
-    if (got == 4 && fread(ftyp, 1, 4, f) == 4 && memcmp(ftyp, "ftyp", 4) == 0) {
+    if (d && d->builtin == DECODER_ALAC) {
         fclose(f);
         if ((st = madrip_alac_probe(cf->path, &cf->frames, err)) != MADRIP_OK)
             return st;
@@ -947,9 +960,36 @@ static madrip_status file_probe(struct cue_file *cf, madrip_error *err)
         cf->path);
 }
 
-madrip_status ripfiles_probe(struct cue_file *cf, madrip_error *err)
+madrip_status ripfiles_probe(const madrip_ctx *ctx, struct cue_file *cf,
+                             madrip_error *err)
 {
-    return file_probe(cf, err);
+    return file_probe(ctx, cf, err);
+}
+
+/* A program's decoder's samples, counted: what its probe said, no more,
+ * no less. */
+struct counted {
+    madrip_pcm_sink sink;
+    void *opaque;
+    uint64_t left;
+    bool over;
+};
+
+static madrip_status counted_feed(void *opaque, const int16_t *samples,
+                                  size_t frames, madrip_error *err)
+{
+    struct counted *c = opaque;
+    if (frames > c->left) {
+        c->over = true;
+        frames = (size_t)c->left;
+    }
+    c->left -= frames;
+    madrip_status st =
+        frames ? madrip_pcm_feed(c->sink, c->opaque, samples, frames, err)
+               : MADRIP_OK;
+    if (st == MADRIP_OK && c->over)
+        st = MADRIP_ERR_PARSE; /* the decoder's; the caller says so */
+    return st;
 }
 
 /* All of @cf's samples to @sink. */
@@ -962,6 +1002,16 @@ madrip_status ripfiles_parse_cue(const char *path, char *text, struct cue *c,
 madrip_status ripfiles_read_file(struct cue_file *cf, madrip_pcm_sink sink,
                                  void *opaque, madrip_error *err)
 {
+    if (cf->kind == FILE_OTHER) {
+        struct counted c = {sink, opaque, cf->frames, false};
+        madrip_clear_error(err);
+        madrip_status st = cf->decoder->read(cf->decoder->data, cf->path,
+                                             counted_feed, &c, err);
+        if (c.over || (st == MADRIP_OK && c.left))
+            return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_DAMAGED,
+                               N_("%s: cut short or damaged"), cf->path);
+        return st;
+    }
     if (cf->kind == FILE_ALAC)
         return madrip_alac_read(cf->path, sink, opaque, err);
 #ifdef MADRIP_HAVE_WAVPACK
@@ -1061,9 +1111,9 @@ static void toc_from_cue(const struct cue *c, madrip_toc *toc)
     toc->leadout = c->end + gap;
 }
 
-madrip_status ripfiles_load(const char *cue, const char *log_path,
-                            bool find_log, struct ripfiles *rf,
-                            madrip_error *err)
+madrip_status ripfiles_load(const madrip_ctx *ctx, const char *cue,
+                            const char *log_path, bool find_log,
+                            struct ripfiles *rf, madrip_error *err)
 {
     memset(rf, 0, sizeof(*rf));
     rf->log_check = MADRIP_RIP_LOG_CHECK_UNSIGNED;
@@ -1139,7 +1189,7 @@ madrip_status ripfiles_load(const char *cue, const char *log_path,
     int32_t pos = 0;
     for (int i = 0; i < c->file_count; i++) {
         struct cue_file *f = &c->files[i];
-        if ((st = file_probe(f, err)) != MADRIP_OK)
+        if ((st = file_probe(ctx, f, err)) != MADRIP_OK)
             goto fail;
         f->base = pos + f->lead;
         pos = f->base + (int32_t)((f->frames + MADRIP_FRAMES_PER_SECTOR - 1) /

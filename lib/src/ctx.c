@@ -29,6 +29,7 @@
 
 #include <cdio/logging.h>
 
+#include "codecs.h"
 #include "internal.h"
 #include <madrip/core.h>
 #include <madrip/metadata.h>
@@ -131,6 +132,7 @@ void madrip_ctx_free(madrip_ctx *ctx)
     if (current_ctx == ctx)
         current_ctx = NULL;
     madrip_http_free(ctx->http);
+    codecs_free(ctx->codecs);
     free(ctx->user_agent);
     free(ctx->offsets_server);
     free(ctx->offsets_data);

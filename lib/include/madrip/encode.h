@@ -58,24 +58,28 @@ typedef struct madrip_encoder_info {
     const char *library;
 } madrip_encoder_info;
 
-/** Every encoder libmadrip knows, built in or not (see available), in
- * order: @p index from 0 until NULL. */
-MADRIP_API const madrip_encoder_info *madrip_encoder_get(size_t index);
-/** The encoder named @p name, built in or not, or NULL. */
-MADRIP_API const madrip_encoder_info *madrip_encoder_find(const char *name);
+/** @p ctx's encoders (codec.h), in order: @p index from 0 until NULL.
+ * A NULL @p ctx gives libmadrip's own, built in or not (see available). */
+MADRIP_API const madrip_encoder_info *madrip_encoder_get(const madrip_ctx *ctx,
+                                                         size_t index);
+/** @p ctx's encoder named @p name, or NULL; a NULL @p ctx looks among
+ * libmadrip's own. */
+MADRIP_API const madrip_encoder_info *madrip_encoder_find(const madrip_ctx *ctx,
+                                                          const char *name);
 
 /** An output format, an encoder with its options and picture, which
  * writes files: madrip_writer_open(). */
 typedef struct madrip_output madrip_output;
 
 /**
- * A new output, with its defaults, for the encoder named @p encoder;
- * MADRIP_ERR_UNSUPPORTED if this build left it out.
+ * A new output, with its defaults, for @p ctx's encoder named @p encoder
+ * (libmadrip's own for a NULL @p ctx); MADRIP_ERR_UNSUPPORTED if this
+ * build left it out.
  * @return the output, which madrip_output_free() frees, or NULL: why in
  *   @p err.
  */
-MADRIP_API madrip_output *madrip_output_new(const char *encoder,
-                                            madrip_error *err);
+MADRIP_API madrip_output *
+madrip_output_new(madrip_ctx *ctx, const char *encoder, madrip_error *err);
 /** Free @p output; NULL does nothing. */
 MADRIP_API void madrip_output_free(madrip_output *output);
 /** The output's encoder, or NULL for a NULL @p output. */

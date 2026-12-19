@@ -115,7 +115,7 @@ int main(void)
     CHECK(src == MADRIP_SETTINGS_SOURCE_DEFAULT);
     CHECK(madrip_settings_get(s, "drive", "device", &src) == NULL);
     CHECK(madrip_settings_get(s, "drive", "nothing", NULL) == NULL);
-    const madrip_encoder_info *flac = madrip_encoder_find("flac");
+    const madrip_encoder_info *flac = madrip_encoder_find(NULL, "flac");
     CHECK(is(madrip_settings_get(s, "output", "format", NULL),
              flac && flac->available ? "flac" : "wav"));
     CHECK(is(madrip_settings_get(s, "verify", "methods", &src),
@@ -247,7 +247,7 @@ int main(void)
         /* Options: the file's, then the overrides. */
         if (flac && flac->available) {
             madrip_output *out = NULL;
-            CHECK_NEW(out, madrip_output_new("flac", &err), err);
+            CHECK_NEW(out, madrip_output_new(NULL, "flac", &err), err);
             CHECK_OK(madrip_settings_apply_output(o, out, &err), err);
             madrip_output_free(out);
         }

@@ -450,7 +450,7 @@ madrip_verify_report *madrip_verify_files(madrip_ctx *ctx,
         goto done;
     }
 
-    if ((st = ripfiles_load(o->cue, o->log, o->find_log, &rf, err)) !=
+    if ((st = ripfiles_load(ctx, o->cue, o->log, o->find_log, &rf, err)) !=
         MADRIP_OK)
         goto done;
     c = rf.cue;

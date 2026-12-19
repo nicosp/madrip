@@ -412,7 +412,7 @@ static void test_set_picture(madrip_tags *tags)
     madrip_picture pic;
     CHECK(madrip_picture_probe(png, sizeof(png), &pic));
     madrip_output *out = NULL;
-    CHECK_NEW(out, madrip_output_new("flac", &err), err);
+    CHECK_NEW(out, madrip_output_new(NULL, "flac", &err), err);
     if (!out)
         return;
     CHECK(madrip_output_set_picture(NULL, &pic, &err) ==
@@ -498,7 +498,7 @@ static void test_wav_tags(const madrip_track *t, madrip_tags *tags)
 {
     madrip_error err;
     madrip_output *out = NULL;
-    CHECK_NEW(out, madrip_output_new("wav", &err), err);
+    CHECK_NEW(out, madrip_output_new(NULL, "wav", &err), err);
     CHECK(madrip_output_set_option(out, "tags", "maybe", &err) ==
           MADRIP_ERR_INVALID_ARGUMENT);
     CHECK_OK(madrip_output_set_option(out, "tags", "true", &err), err);
@@ -589,32 +589,35 @@ static void test_encoders(madrip_drive *drive, const madrip_toc *toc)
     madrip_error err;
 
     /* The registry. */
-    CHECK(madrip_encoder_find("flac") && madrip_encoder_find("flac")->tags);
-    CHECK(madrip_encoder_find("wav") && madrip_encoder_find("wav")->tags);
-    CHECK(madrip_encoder_find("pcm") != NULL);
-    CHECK(madrip_encoder_find("mp9") == NULL);
+    CHECK(madrip_encoder_find(NULL, "flac") &&
+          madrip_encoder_find(NULL, "flac")->tags);
+    CHECK(madrip_encoder_find(NULL, "wav") &&
+          madrip_encoder_find(NULL, "wav")->tags);
+    CHECK(madrip_encoder_find(NULL, "pcm") != NULL);
+    CHECK(madrip_encoder_find(NULL, "mp9") == NULL);
     size_t n = 0;
-    for (; madrip_encoder_get(n); n++)
-        CHECK(madrip_encoder_get(n)->size == sizeof(madrip_encoder_info));
+    for (; madrip_encoder_get(NULL, n); n++)
+        CHECK(madrip_encoder_get(NULL, n)->size == sizeof(madrip_encoder_info));
     CHECK(n == 8); /* flac, opus, mp3, alac, wavpack, wav, aiff, pcm */
-    const madrip_encoder_info *alac = madrip_encoder_find("alac");
+    const madrip_encoder_info *alac = madrip_encoder_find(NULL, "alac");
     CHECK(alac && alac->lossless && strcmp(alac->extension, "m4a") == 0);
     CHECK(alac && alac->available); /* madrip's own, on every system */
-    CHECK(madrip_encoder_find("opus") && madrip_encoder_find("opus")->tags);
+    CHECK(madrip_encoder_find(NULL, "opus") &&
+          madrip_encoder_find(NULL, "opus")->tags);
     for (size_t i = 0; i < n; i++)
-        if (!madrip_encoder_get(i)->available) {
+        if (!madrip_encoder_get(NULL, i)->available) {
             madrip_output *missing = NULL;
-            CHECK(!(missing =
-                        madrip_output_new(madrip_encoder_get(i)->name, &err)) &&
+            CHECK(!(missing = madrip_output_new(
+                        NULL, madrip_encoder_get(NULL, i)->name, &err)) &&
                   err.status == MADRIP_ERR_UNSUPPORTED);
             CHECK(missing == NULL);
         }
 
     madrip_output *out[3], *bad;
-    CHECK_NEW(out[0], madrip_output_new("flac", &err), err);
-    CHECK_NEW(out[1], madrip_output_new("wav", &err), err);
-    CHECK_NEW(out[2], madrip_output_new("pcm", &err), err);
-    CHECK(!(bad = madrip_output_new("mp9", &err)) &&
+    CHECK_NEW(out[0], madrip_output_new(NULL, "flac", &err), err);
+    CHECK_NEW(out[1], madrip_output_new(NULL, "wav", &err), err);
+    CHECK_NEW(out[2], madrip_output_new(NULL, "pcm", &err), err);
+    CHECK(!(bad = madrip_output_new(NULL, "mp9", &err)) &&
           err.status == MADRIP_ERR_INVALID_ARGUMENT);
     CHECK(madrip_output_set_option(out[0], "compression-level", "9", &err) ==
           MADRIP_ERR_INVALID_ARGUMENT);
@@ -951,18 +954,18 @@ static void test_mp3(madrip_drive *drive, const madrip_toc *toc)
 {
     madrip_error err;
     madrip_output *mp3 = NULL;
-    const madrip_encoder_info *info = madrip_encoder_find("mp3");
+    const madrip_encoder_info *info = madrip_encoder_find(NULL, "mp3");
     CHECK(info != NULL);
     if (!info)
         return;
     if (!info->available) {
         /* Left out of this build: asking for it says so. */
-        CHECK(!(mp3 = madrip_output_new("mp3", &err)) &&
+        CHECK(!(mp3 = madrip_output_new(NULL, "mp3", &err)) &&
               err.status == MADRIP_ERR_UNSUPPORTED);
         CHECK(strstr(err.message, "built without LAME") != NULL);
         return;
     }
-    CHECK_NEW(mp3, madrip_output_new("mp3", &err), err);
+    CHECK_NEW(mp3, madrip_output_new(NULL, "mp3", &err), err);
     CHECK(madrip_output_set_option(mp3, "vbr-quality", "10", &err) ==
           MADRIP_ERR_INVALID_ARGUMENT);
     CHECK(madrip_output_set_option(mp3, "bitrate", "100", &err) ==

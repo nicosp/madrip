@@ -24,6 +24,8 @@ typedef struct madrip_http madrip_http;
 
 /* Everything libmadrip keeps between calls lives here: nothing in the
  * library is global but what its libraries force (see ctx.c). */
+struct madrip_codecs;
+
 struct madrip_ctx {
     madrip_log_cb log_handler;
     void *log_opaque;
@@ -48,6 +50,10 @@ struct madrip_ctx {
 
     /* The curl share handle and its locks; NULL without libcurl. */
     madrip_http *http;
+
+    /* Its formats, once the program changes them (codecs.c); NULL:
+     * libmadrip's own.  Changed only before the context is used. */
+    struct madrip_codecs *codecs;
 };
 
 struct madrip_drive {

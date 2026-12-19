@@ -54,10 +54,12 @@ drives, the TOC and reading. See `lib/include/madrip/madrip.h`. In short:
   `madrip_ctx_set_application()`;
 - MP3 files carry an ID3v2.4 tag with the frames Picard writes, and LAME's
   Info frame, so they play gapless;
-- the formats and metadata providers are built in: there is no plug-in
-  interface. In madrip's sources, a format is one file in `lib/src/`
-  implementing the interface in `lib/src/encoder.h`, and a provider one
-  implementing `lib/src/provider.h`.
+- a context's formats are libmadrip's own until the program changes
+  them (`madrip/codec.h`, below): it can add its own encoders and
+  decoders, replace libmadrip's of the same name, or remove them. The
+  metadata providers are built in. In madrip's sources, a built-in
+  format is one file in `lib/src/` implementing `lib/src/encoder.h`, and
+  a provider one implementing `lib/src/provider.h`.
 
 ## A first program
 
@@ -142,6 +144,56 @@ The session's other calls choose another release
 (`madrip_rip_choose()`), rip some tracks only, or test a disc without
 writing anything; the lower-level calls (`madrip_read_track()`, a
 `madrip_writer`, `madrip_cue_sheet_new()`) do it all by hand.
+
+## A program's own formats
+
+A context starts with libmadrip's encoders (`madrip_encoder_get()`) and
+decoders (`madrip_decoder_get()`); a NULL context, in those calls and in
+`madrip_output_new()`, means libmadrip's own. A program changes a
+context's, before using the context, with:
+
+- `madrip_ctx_add_encoder()`, a `madrip_encoder_class`: its info (a
+  name, the extension, whether it is lossless, its options), its
+  settings' size and an `init`, an option setter, a stream's size, and
+  `open`, `write`, `finish` and `close`; `update_tags` if a file's tags
+  can be written again. It writes with the `madrip_file` it is opened
+  with (`madrip_file_write()`, and `madrip_file_seek()`,
+  `madrip_file_tell()` and `madrip_file_read()` unless the file is
+  standard output: `madrip_file_can_seek()`), never a `FILE *`, which a
+  library with another C runtime could not use. A rip, a writer and
+  `madrip_output_new()` take it as one of libmadrip's;
+- `madrip_ctx_add_decoder()`, a `madrip_decoder_class`: its info, and
+  `recognise`, from a file's first `MADRIP_DECODER_HEAD` bytes, then
+  `probe` (its length) and `read` (its samples, to a sink); `read_tags`
+  if it can. `madrip_verify_files()`, `madrip_repair_files()` and a rip
+  that resumes read a file with the first decoder, in order, that
+  recognises it. A decoder is *lossless* or not
+  (`madrip_decoder_info.lossless`): only a lossless one is read, and
+  every built-in one is. A lossy one is there to recognise its files, so
+  that verifying them fails with `MADRIP_E_FILE_NOT_LOSSLESS`, saying
+  why, for no lossy file's audio is the disc's. A lossless decoder that
+  gives more or fewer frames than its `probe` said fails the file as
+  damaged;
+- a class named as one of the context's replaces it, in its place: an
+  encoder "flac" of the program's own is the one a rip's `flac` format
+  uses, and a decoder "wav" reads the context's WAV files;
+- `madrip_ctx_remove_encoder()` and `madrip_ctx_remove_decoder()` take
+  one away, by name: an encoder removed is a format the context does not
+  know, and a decoder removed leaves its files unread.
+
+The classes and what they point to are the program's, and must outlive
+the context and every output made from it. Errors an encoder or decoder
+returns are set with `madrip_error_set()`, with a code (`madrip/codes.h`)
+where one says what went wrong, or `MADRIP_CODE_NONE`; their messages
+are shown as they are, not translated.
+
+`madrip_repair_files()` writes a file of a program's format again with
+the context's encoder of its decoder's name, and the tags its decoder
+reads; without one it fails, `MADRIP_E_REPAIR_ENCODER`. libmadrip's own
+formats it writes again its own way, even with their encoders replaced
+or removed. libmadrip-app checks its settings' formats against
+libmadrip's own: a program with formats of its own uses libmadrip
+directly.
 
 ## Building a program against it
 

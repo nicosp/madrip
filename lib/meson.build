@@ -59,6 +59,7 @@ sources = files(
   'src/vocab.c',
   'src/watch.c',
   'src/i18n.c', # errors' codes, and messages translated
+  'src/codecs.c', # a context's encoders and decoders
 )
 deps = [libcdio_dep, libcdio_cdda_dep, libcdio_paranoia_dep, libebur128_dep,
         cjson_dep, dependency('threads'),

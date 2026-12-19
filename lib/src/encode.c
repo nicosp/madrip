@@ -6,72 +6,39 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "codecs.h"
 #include "encoder.h"
 #include "pcm_private.h"
 #include <madrip/core.h>
 #include <madrip/tags.h>
 #include <madrip/encode.h>
 
-/* The formats this build left out: known, so that asking for one says
- * why it cannot be had. */
-#ifndef MADRIP_HAVE_FLAC
-static const madrip_encoder flac_missing = {.info = {MADRIP_INFO_FLAC}};
-#define madrip_encoder_flac flac_missing
-#endif
-#ifndef MADRIP_HAVE_MP3
-static const madrip_encoder mp3_missing = {.info = {MADRIP_INFO_MP3}};
-#define madrip_encoder_mp3 mp3_missing
-#endif
-#ifndef MADRIP_HAVE_OPUS
-static const madrip_encoder opus_missing = {.info = {MADRIP_INFO_OPUS}};
-#define madrip_encoder_opus opus_missing
-#endif
-
-#ifndef MADRIP_HAVE_WAVPACK
-static const madrip_encoder wavpack_missing = {.info = {MADRIP_INFO_WAVPACK}};
-#define madrip_encoder_wavpack wavpack_missing
-#endif
-
-static const madrip_encoder *const encoders[] = {
-    &madrip_encoder_flac, &madrip_encoder_opus,    &madrip_encoder_mp3,
-    &madrip_encoder_alac, &madrip_encoder_wavpack, &madrip_encoder_wav,
-    &madrip_encoder_aiff, &madrip_encoder_pcm,
-};
-
-#define ENCODER_COUNT (sizeof(encoders) / sizeof(encoders[0]))
-
-const madrip_encoder_info *madrip_encoder_get(size_t index)
-{
-    return index < ENCODER_COUNT ? &encoders[index]->info : NULL;
-}
-
-static const madrip_encoder *find(const char *name)
-{
-    for (size_t i = 0; name && i < ENCODER_COUNT; i++)
-        if (strcmp(encoders[i]->info.name, name) == 0)
-            return encoders[i];
-    return NULL;
-}
-
-const madrip_encoder_info *madrip_encoder_find(const char *name)
-{
-    const madrip_encoder *e = find(name);
-    return e ? &e->info : NULL;
-}
-
 /* --------------------------------------------------------------------- */
 
 struct madrip_output {
-    const madrip_encoder *encoder;
+    struct encoder_entry encoder; /* the context's when it was made */
     void *settings;
     madrip_picture picture; /* data and mime are ours; size 0: none */
     unsigned char *picture_data;
     char *picture_mime;
 };
 
-madrip_output *madrip_output_new(const char *encoder, madrip_error *err)
+/* An entry's settings, its stream, and what it does with them: a
+ * built-in encoder's or a program's. */
+static size_t settings_size(const struct encoder_entry *e)
 {
-    const madrip_encoder *e = find(encoder);
+    return e->cls ? e->cls->settings_size : e->builtin->settings_size;
+}
+
+static size_t stream_size(const struct encoder_entry *e)
+{
+    return e->cls ? e->cls->stream_size : e->builtin->stream_size;
+}
+
+madrip_output *madrip_output_new(madrip_ctx *ctx, const char *encoder,
+                                 madrip_error *err)
+{
+    const struct encoder_entry *e = codecs_encoder(ctx, encoder);
     if (!e) {
         madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_UNKNOWN_FORMAT,
                     N_("unknown format \"%s\""), encoder ? encoder : "");
@@ -85,7 +52,7 @@ madrip_output *madrip_output_new(const char *encoder, madrip_error *err)
     }
 
     madrip_output *o = calloc(1, sizeof(*o));
-    if (o && e->settings_size && !(o->settings = calloc(1, e->settings_size))) {
+    if (o && settings_size(e) && !(o->settings = calloc(1, settings_size(e)))) {
         free(o);
         o = NULL;
     }
@@ -93,9 +60,11 @@ madrip_output *madrip_output_new(const char *encoder, madrip_error *err)
         madrip_fail_memory(err);
         return NULL;
     }
-    o->encoder = e;
-    if (e->init)
-        e->init(o->settings);
+    o->encoder = *e;
+    if (e->cls && e->cls->init)
+        e->cls->init(o->settings, e->cls->data);
+    else if (!e->cls && e->builtin->init)
+        e->builtin->init(o->settings);
     madrip_clear_error(err);
     return o;
 }
@@ -151,7 +120,7 @@ madrip_status madrip_output_set_picture(madrip_output *output,
 
 const madrip_encoder_info *madrip_output_encoder(const madrip_output *output)
 {
-    return output ? &output->encoder->info : NULL;
+    return output ? &output->encoder.info : NULL;
 }
 
 madrip_status madrip_output_set_option(madrip_output *output, const char *name,
@@ -159,12 +128,15 @@ madrip_status madrip_output_set_option(madrip_output *output, const char *name,
 {
     if (!output || !name || !value)
         return madrip_fail_arguments(err, __func__);
-    if (!output->encoder->set_option)
-        return madrip_fail(
-            err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_OPTION_UNKNOWN,
-            N_("%s has no option \"%s\""), output->encoder->info.name, name);
-    madrip_status st =
-        output->encoder->set_option(output->settings, name, value, err);
+    const struct encoder_entry *e = &output->encoder;
+    madrip_status (*set)(void *, const char *, const char *, madrip_error *) =
+        e->cls ? e->cls->set_option : e->builtin->set_option;
+    if (!set)
+        return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                           MADRIP_E_OPTION_UNKNOWN,
+                           N_("%s has no option \"%s\""), e->info.name, name);
+    madrip_clear_error(err);
+    madrip_status st = set(output->settings, name, value, err);
     if (st == MADRIP_OK)
         madrip_clear_error(err);
     return st;
@@ -177,10 +149,14 @@ madrip_status madrip_output_update_tags(const madrip_output *output,
 {
     if (!output || !path || !tags)
         return madrip_fail_arguments(err, __func__);
+    const struct encoder_entry *e = &output->encoder;
+    madrip_status (*update)(const void *, const char *, const madrip_tags *,
+                            const madrip_picture *, madrip_error *) =
+        e->cls ? e->cls->update_tags : e->builtin->update_tags;
     madrip_status st = MADRIP_OK;
-    if (output->encoder->update_tags && strcmp(path, "-") != 0)
-        st = output->encoder->update_tags(output->settings, path, tags,
-                                          picture_of(output), err);
+    madrip_clear_error(err);
+    if (update && strcmp(path, "-") != 0)
+        st = update(output->settings, path, tags, picture_of(output), err);
     if (st == MADRIP_OK)
         madrip_clear_error(err);
     return st;
@@ -195,7 +171,19 @@ struct stream {
     bool is_stdout;
     bool opened; /* the encoder's open succeeded */
     void *state;
+    madrip_file io; /* a program's encoder writes with it */
 };
+
+static void stream_close(struct stream *s)
+{
+    const struct encoder_entry *e = &s->output->encoder;
+    if (e->cls ? e->cls->close != NULL : e->builtin->close != NULL) {
+        if (e->cls)
+            e->cls->close(s->state);
+        else
+            e->builtin->close(s->state);
+    }
+}
 
 struct madrip_writer {
     size_t count;
@@ -207,8 +195,10 @@ static void close_streams(madrip_writer *w, bool remove_files)
 {
     for (size_t i = 0; i < w->count; i++) {
         struct stream *s = &w->streams[i];
-        if (s->state && s->output->encoder->close)
-            s->output->encoder->close(s->state);
+        /* Built-in encoders release what a failed open left; a program's
+         * is closed only once opened. */
+        if (s->state && (s->opened || !s->output->encoder.cls))
+            stream_close(s);
         free(s->state);
         if (s->file && !s->is_stdout)
             fclose(s->file);
@@ -258,11 +248,13 @@ madrip_writer *madrip_writer_open(size_t count, madrip_output *const *outputs,
     madrip_status st = MADRIP_OK;
     for (size_t i = 0; i < count && st == MADRIP_OK; i++) {
         struct stream *s = &w->streams[i];
-        const madrip_encoder *e = outputs[i]->encoder;
+        const struct encoder_entry *e = &outputs[i]->encoder;
         s->output = outputs[i];
         s->is_stdout = strcmp(paths[i], "-") == 0;
+        /* A state even of size 0, so that close is called. */
+        size_t size = stream_size(e) ? stream_size(e) : 1;
         if (!(s->path = madrip_strdup(paths[i])) ||
-            (e->stream_size && !(s->state = calloc(1, e->stream_size)))) {
+            !(s->state = calloc(1, size))) {
             st = madrip_fail_memory(err);
             break;
         }
@@ -273,8 +265,17 @@ madrip_writer *madrip_writer_open(size_t count, madrip_output *const *outputs,
                                   N_("%s: cannot create"), paths[i]);
             break;
         }
-        st = e->open(s->state, outputs[i]->settings, s->file, tags,
-                     picture_of(outputs[i]), frames, err);
+        if (e->cls) {
+            s->io.f = s->file;
+            s->io.path = s->path;
+            s->io.is_stdout = s->is_stdout;
+            madrip_clear_error(err);
+            st = e->cls->open(s->state, outputs[i]->settings, &s->io, tags,
+                              picture_of(outputs[i]), frames, err);
+        } else {
+            st = e->builtin->open(s->state, outputs[i]->settings, s->file, tags,
+                                  picture_of(outputs[i]), frames, err);
+        }
         s->opened = st == MADRIP_OK;
     }
 
@@ -292,8 +293,11 @@ madrip_status madrip_writer_sink(void *opaque, const int16_t *samples,
     madrip_writer *w = opaque;
     for (size_t i = 0; i < w->count; i++) {
         struct stream *s = &w->streams[i];
+        const struct encoder_entry *e = &s->output->encoder;
+        madrip_clear_error(&w->error);
         madrip_status st =
-            s->output->encoder->write(s->state, samples, frames, &w->error);
+            e->cls ? e->cls->write(s->state, samples, frames, &w->error)
+                   : e->builtin->write(s->state, samples, frames, &w->error);
         if (st != MADRIP_OK)
             return madrip_error_forward(err, &w->error);
     }
@@ -308,7 +312,10 @@ madrip_status madrip_writer_finish(madrip_writer *writer, madrip_error *err)
     for (size_t i = 0; i < writer->count; i++) {
         struct stream *s = &writer->streams[i];
         madrip_error e;
-        madrip_status r = s->output->encoder->finish(s->state, &e);
+        const struct encoder_entry *en = &s->output->encoder;
+        madrip_clear_error(&e);
+        madrip_status r = en->cls ? en->cls->finish(s->state, &e)
+                                  : en->builtin->finish(s->state, &e);
         if (r == MADRIP_OK &&
             (s->is_stdout ? fflush(s->file) : ferror(s->file))) {
             r = madrip_fail(&e, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,

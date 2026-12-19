@@ -531,8 +531,8 @@ QWidget *SettingsDialog::schemaTab(const QStringList &sections,
                                               d};
                 }
             } else if (k->type == MADRIP_CONFIG_TYPE_FORMATS) {
-                for (size_t e = 0; madrip_encoder_get(e); e++) {
-                    const madrip_encoder_info *info = madrip_encoder_get(e);
+                for (size_t e = 0; madrip_encoder_get(NULL, e); e++) {
+                    const madrip_encoder_info *info = madrip_encoder_get(NULL, e);
                     if (!info->available)
                         continue;
                     words << str(info->name);
@@ -892,7 +892,7 @@ QWidget *SettingsDialog::optionsTab(bool formats)
         const char *name, *description, *options;
         bool available;
         if (formats) {
-            const madrip_encoder_info *e = madrip_encoder_get(i);
+            const madrip_encoder_info *e = madrip_encoder_get(NULL, i);
             if (!e)
                 break;
             name = e->name;

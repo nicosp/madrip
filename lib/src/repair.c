@@ -598,6 +598,81 @@ static madrip_status reencode_with(const madrip_repair_options *o,
     return st;
 }
 
+/* A program's format (codec.h): written again by the context's encoder
+ * of its decoder's name, with its options' defaults, and the tags its
+ * decoder reads. */
+struct reencode_program {
+    const madrip_repair_options *o;
+    madrip_writer *w;
+    struct fix_cursor at;
+    int16_t buf[2 * 4096];
+};
+
+static madrip_status reencode_program_feed(void *opaque, const int16_t *samples,
+                                           size_t frames, madrip_error *err)
+{
+    struct reencode_program *r = opaque;
+    if (r->o->cancel && r->o->cancel(r->o->cancel_data))
+        return madrip_fail_cancelled(err);
+    while (frames) {
+        size_t n = frames < 4096 ? frames : 4096;
+        for (size_t i = 0; i < 2 * n; i++)
+            r->buf[i] = fix_sample(&r->at, samples[i]);
+        madrip_status st = madrip_writer_sink(r->w, r->buf, n, err);
+        if (st != MADRIP_OK)
+            return st;
+        samples += 2 * n;
+        frames -= n;
+    }
+    return MADRIP_OK;
+}
+
+static madrip_status reencode_program(madrip_ctx *ctx,
+                                      const madrip_repair_options *o,
+                                      struct cue_file *cf, const char *path,
+                                      const ctdbfix_fix *fixes, size_t count,
+                                      uint64_t first_word, madrip_error *err)
+{
+    const char *name = cf->decoder->info->name;
+    madrip_error e;
+    madrip_output *out = madrip_output_new(ctx, name, &e);
+    if (!out)
+        return madrip_fail(err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_REPAIR_ENCODER,
+                           N_("%s: no %s encoder to write it again with"), path,
+                           name);
+    madrip_tags *tags = madrip_tags_new(err);
+    struct reencode_program *r = tags ? calloc(1, sizeof(*r)) : NULL;
+    madrip_status st = MADRIP_OK;
+    if (!r) {
+        st = madrip_fail_memory(err);
+        goto out;
+    }
+    if (cf->decoder->read_tags) {
+        madrip_clear_error(err);
+        st = cf->decoder->read_tags(cf->decoder->data, cf->path, tags, err);
+        if (st != MADRIP_OK)
+            goto out;
+    }
+    r->o = o;
+    r->at.fixes = fixes;
+    r->at.count = count;
+    r->at.word = first_word;
+    if (!(r->w = madrip_writer_open(1, &out, &path, tags, cf->frames, err))) {
+        st = err ? err->status : MADRIP_ERR_WRITE;
+        goto out;
+    }
+    st = ripfiles_read_file(cf, reencode_program_feed, r, err);
+    if (st == MADRIP_OK)
+        st = madrip_writer_finish(r->w, err);
+    else
+        madrip_writer_abort(r->w);
+out:
+    free(r);
+    madrip_tags_free(tags);
+    madrip_output_free(out);
+    return st;
+}
+
 #ifdef MADRIP_HAVE_WAVPACK
 /* WavPack: encoded again as it was (fast, high...), its APEv2 tag, the
  * cover in it, copied byte for byte. */
@@ -669,7 +744,7 @@ static void remove_written(madrip_repair_report *r)
 }
 
 /* The repaired rip into o->out_dir, and read back: its CRC the entry's. */
-static madrip_status write_rip(const madrip_repair_options *o,
+static madrip_status write_rip(madrip_ctx *ctx, const madrip_repair_options *o,
                                struct ripfiles *rf, const struct disc *d,
                                const ctdbfix_fix *fixes, size_t count,
                                const ctdbfix *fix, int32_t offset,
@@ -722,6 +797,9 @@ static madrip_status write_rip(const madrip_repair_options *o,
         }
         if (a == b) {
             st = copy_file(cf->path, path, err);
+        } else if (cf->kind == FILE_OTHER) {
+            st = reencode_program(ctx, o, cf, path, fixes + a, b - a,
+                                  (uint64_t)first, err);
         } else if (cf->kind == FILE_ALAC) {
             st = reencode_with(o, cf, path, fixes + a, b - a, (uint64_t)first,
                                &madrip_encoder_alac, NULL, copy_mp4_tags, err);
@@ -750,7 +828,7 @@ static madrip_status write_rip(const madrip_repair_options *o,
     if (st == MADRIP_OK) {
         struct ripfiles out;
         char *cue = join(o->out_dir, relative(o->cue, o->cue));
-        st = cue ? ripfiles_load(cue, NULL, false, &out, err)
+        st = cue ? ripfiles_load(ctx, cue, NULL, false, &out, err)
                  : madrip_fail_memory(err);
         free(cue);
         if (st == MADRIP_OK) {
@@ -815,7 +893,7 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
         st = madrip_fail_memory(err);
         goto done;
     }
-    if ((st = ripfiles_load(o->cue, o->log, o->find_log, &rf, err)) !=
+    if ((st = ripfiles_load(ctx, o->cue, o->log, o->find_log, &rf, err)) !=
         MADRIP_OK)
         goto done;
     OWN(r)->toc = rf.toc;
@@ -978,8 +1056,8 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
             if (frame >= d->tracks[t].from && frame < d->tracks[t].to)
                 OWN(r)->tracks[t].samples_fixed++;
     }
-    if ((st = write_rip(o, &rf, d, fixes, count, fix, r->offset, entry_crc, r,
-                        err)) != MADRIP_OK)
+    if ((st = write_rip(ctx, o, &rf, d, fixes, count, fix, r->offset, entry_crc,
+                        r, err)) != MADRIP_OK)
         goto done;
 
 report:

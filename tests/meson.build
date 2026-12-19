@@ -171,6 +171,13 @@ test_vocab = executable('test_vocab', 'test_vocab.c',
   dependencies: madrip_dep)
 test('vocab', test_vocab)
 
+# A program's own formats (codec.h): an encoder and a decoder added,
+# libmadrip's replaced and removed, in a context.
+test_codec = executable('test_codec', 'test_codec.c',
+  dependencies: madrip_dep,
+  override_options: strict_options)
+test('codec', test_codec, args: [meson.current_build_dir() / 'codec-work'])
+
 # The codes: codes.h and codes_names.h as codes.txt makes them, every code
 # used, each with one message, each message with one code.
 test('codes', python,
@@ -331,7 +338,7 @@ endif
 # (where the window's C++ is built) as C++: none leans on another having
 # been included first.
 public_headers = []
-foreach h : ['codes.h', 'core.h', 'madrip.h', 'export.h', 'tags.h', 'encode.h',
+foreach h : ['codec.h', 'codes.h', 'core.h', 'madrip.h', 'export.h', 'tags.h', 'encode.h',
              'analysis.h', 'metadata.h', 'accuraterip.h', 'ctdb.h',
              'verify.h', 'template.h', 'report.h', 'rip.h', 'vocab.h',
              'repair.h', 'version.h']
