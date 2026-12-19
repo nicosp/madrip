@@ -572,3 +572,194 @@ madrip_status madrip_cue_write_image(const char *path, const madrip_toc *toc,
     }
     return save_cue(path, &b, err);
 }
+
+/* --------------------------------------------------------------------- */
+/* Cue sheets, public                                                     */
+
+struct cue_entry {
+    bool set;
+    char *path; /* NULL with the one file */
+    madrip_cue_kind kind;
+    madrip_tags *tags;
+};
+
+struct madrip_cue_sheet {
+    madrip_toc toc;
+    madrip_tags *album;
+    char comment[MADRIP_APP_NAME_MAX + MADRIP_APP_VERSION_MAX + 2];
+    /* [0]: the hidden track; [i]: toc.tracks[i - 1]'s */
+    struct cue_entry tracks[MADRIP_MAX_TRACKS + 1];
+    char *image; /* madrip_cue_sheet_set_image()'s, or NULL */
+    int32_t image_start;
+};
+
+madrip_cue_sheet *madrip_cue_sheet_new(madrip_ctx *ctx, const madrip_toc *toc,
+                                       madrip_error *err)
+{
+    if (!toc || toc->track_count <= 0 || toc->track_count > MADRIP_MAX_TRACKS) {
+        madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                         "no TOC, or one without tracks");
+        return NULL;
+    }
+    madrip_cue_sheet *c = calloc(1, sizeof(*c));
+    if (!c) {
+        madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+        return NULL;
+    }
+    /* The first version's fields, which are all there are: a smaller
+     * TOC (one made by hand) has them all the same. */
+    memcpy(&c->toc, toc, sizeof(c->toc));
+    c->toc.size = sizeof(c->toc);
+    madrip_ctx_application(ctx, false, c->comment, sizeof(c->comment));
+    madrip_clear_error(err);
+    return c;
+}
+
+static void entry_clear(struct cue_entry *e)
+{
+    free(e->path);
+    madrip_tags_free(e->tags);
+    memset(e, 0, sizeof(*e));
+}
+
+void madrip_cue_sheet_free(madrip_cue_sheet *c)
+{
+    if (!c)
+        return;
+    madrip_tags_free(c->album);
+    for (int i = 0; i <= MADRIP_MAX_TRACKS; i++)
+        entry_clear(&c->tracks[i]);
+    free(c->image);
+    free(c);
+}
+
+madrip_status madrip_cue_sheet_set_album(madrip_cue_sheet *c,
+                                         const madrip_tags *album,
+                                         madrip_error *err)
+{
+    if (!c)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no cue sheet");
+    madrip_tags *copy = NULL;
+    if (album && !(copy = madrip_tags_copy(album, err)))
+        return err ? err->status : MADRIP_ERR_NO_MEMORY;
+    madrip_tags_free(c->album);
+    c->album = copy;
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
+
+static bool session_one(const madrip_track *t)
+{
+    return t->session <= 1;
+}
+
+madrip_status madrip_cue_sheet_add_track(madrip_cue_sheet *c, int number,
+                                         const char *path, madrip_cue_kind kind,
+                                         const madrip_tags *tags,
+                                         madrip_error *err)
+{
+    if (!c)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no cue sheet");
+    if (kind < MADRIP_CUE_AUDIO || kind > MADRIP_CUE_DATA_MODE2)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no such kind of file: %d", (int)kind);
+    bool data = kind >= MADRIP_CUE_DATA_MODE1;
+    int slot;
+    if (number == 0) {
+        const madrip_track *first = &c->toc.tracks[0];
+        if (!first->audio || first->start <= 0 || data)
+            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                    "track 0, but no audio before the first "
+                                    "track's INDEX 01");
+        slot = 0;
+    } else {
+        const madrip_track *t = madrip_toc_track(&c->toc, number);
+        if (!t)
+            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                    "the disc has no track %d", number);
+        if (t->audio == data)
+            return madrip_set_error(
+                err, MADRIP_ERR_INVALID_ARGUMENT, "track %d is %s", number,
+                t->audio ? "audio, not data" : "data, not audio");
+        if (data && !session_one(t))
+            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                    "track %d is in session %d, which no "
+                                    "cue sheet has",
+                                    number, t->session);
+        slot = number - c->toc.first_track + 1;
+    }
+    struct cue_entry e = {true, NULL, kind, NULL};
+    if ((path && !(e.path = madrip_strdup(path))) ||
+        (tags && !(e.tags = madrip_tags_copy(tags, NULL)))) {
+        entry_clear(&e);
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    }
+    entry_clear(&c->tracks[slot]);
+    c->tracks[slot] = e;
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
+
+madrip_status madrip_cue_sheet_set_image(madrip_cue_sheet *c, const char *path,
+                                         int32_t start, madrip_error *err)
+{
+    if (!c || !path || start < 0)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no cue sheet, no file, or a start before "
+                                "the disc");
+    char *copy = madrip_strdup(path);
+    if (!copy)
+        return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
+    free(c->image);
+    c->image = copy;
+    c->image_start = start;
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
+
+madrip_status madrip_cue_sheet_write(const madrip_cue_sheet *c,
+                                     const char *path, madrip_error *err)
+{
+    if (!c || !path)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "no cue sheet or no path");
+    madrip_cue_file files[MADRIP_MAX_TRACKS + 1];
+    size_t count = 0;
+    if (!c->image && c->tracks[0].set && c->tracks[0].path)
+        files[count++] = (madrip_cue_file){0, c->tracks[0].path,
+                                           c->tracks[0].tags, false, 0};
+    /* The first session's: the audio tracks, with the data tracks that
+     * have files. */
+    for (int i = 0; i < c->toc.track_count; i++) {
+        const madrip_track *t = &c->toc.tracks[i];
+        const struct cue_entry *e = &c->tracks[i + 1];
+        if (!session_one(t))
+            break;
+        if (!t->audio && (c->image || !e->set || !e->path))
+            continue;
+        if (c->image) {
+            files[count++] = (madrip_cue_file){
+                t->number, NULL, e->set ? e->tags : NULL,
+                e->set && e->kind == MADRIP_CUE_AUDIO_DEEMPHASIZED, 0};
+            continue;
+        }
+        if (!e->set || !e->path)
+            return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                    "a cue sheet needs the file of every "
+                                    "audio track: track %d's is missing",
+                                    t->number);
+        files[count++] =
+            (madrip_cue_file){t->number, e->path, e->tags,
+                              e->kind == MADRIP_CUE_AUDIO_DEEMPHASIZED,
+                              e->kind == MADRIP_CUE_DATA_MODE1   ? 1
+                              : e->kind == MADRIP_CUE_DATA_MODE2 ? 2
+                                                                 : 0};
+    }
+    return c->image ? madrip_cue_write_image(path, &c->toc, c->album, c->image,
+                                             c->image_start, files, count,
+                                             c->comment, err)
+                    : madrip_cue_write(path, &c->toc, c->album, files, count,
+                                       c->comment, err);
+}

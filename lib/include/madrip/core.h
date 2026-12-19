@@ -207,6 +207,28 @@ MADRIP_API madrip_status madrip_ctx_set_user_agent(madrip_ctx *ctx,
                                                    const char *user_agent,
                                                    madrip_error *err);
 
+/** The longest application name madrip_ctx_set_application() takes, in
+ * bytes. */
+#define MADRIP_APP_NAME_MAX 64
+/** The longest version it takes. */
+#define MADRIP_APP_VERSION_MAX 32
+
+/**
+ * The application that uses the context, as what it writes names it:
+ * a rip's cue sheet ("REM COMMENT \"discrip 1.2\"") and log ("discrip 1.2
+ * (libmadrip 0.1.0), rip log, ..."), and madrip_cue_sheet_new()'s.  By
+ * default, and with a NULL @p name, madrip ("madrip 0.1.0").  The log's
+ * checksum line (madrip_rip_log_checksum()) is libmadrip's whatever the
+ * application.  @p name: printable UTF-8 without '"', at most
+ * MADRIP_APP_NAME_MAX bytes; @p version likewise (MADRIP_APP_VERSION_MAX),
+ * or NULL for none.  MADRIP_ERR_INVALID_ARGUMENT otherwise.  Set it
+ * before the context is used from other threads.
+ */
+MADRIP_API madrip_status madrip_ctx_set_application(madrip_ctx *ctx,
+                                                    const char *name,
+                                                    const char *version,
+                                                    madrip_error *err);
+
 /** Seconds a network request waits by default: see
  * madrip_ctx_set_network_timeout(). */
 #define MADRIP_NETWORK_TIMEOUT_DEFAULT 30

@@ -311,6 +311,29 @@ static void parse_madrip_log(char *text, madrip_rip_log *log)
     }
 }
 
+/* Whether @text begins as a log a rip session writes: "madrip 0.1.0, rip
+ * log, ..." or "APP VERSION (libmadrip 0.1.0), rip log, ..."
+ * (madrip_ctx_set_application()). */
+static bool madrip_log_header(const char *text)
+{
+    const char *end = strchr(text, '\n');
+    size_t n = end ? (size_t)(end - text) : strlen(text);
+    const char *tag = NULL;
+    for (const char *p = text; p + 10 <= text + n; p++)
+        if (strncmp(p, ", rip log,", 10) == 0) {
+            tag = p;
+            break;
+        }
+    if (!tag)
+        return false;
+    if (strncmp(text, "madrip ", 7) == 0)
+        return true;
+    for (const char *p = text; p + 12 <= tag; p++)
+        if (strncmp(p, "(libmadrip ", 11) == 0)
+            return true;
+    return false;
+}
+
 madrip_status madrip_log_parse_into(const void *data, size_t size,
                                     madrip_rip_log *log, madrip_error *err)
 {
@@ -321,7 +344,7 @@ madrip_status madrip_log_parse_into(const void *data, size_t size,
     char *text = log_text(data, size);
     if (!text)
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
-    if (strncmp(text, "madrip ", 7) != 0 || !strstr(text, "rip log")) {
+    if (!madrip_log_header(text)) {
         free(text);
         return madrip_set_error(err, MADRIP_ERR_PARSE,
                                 "not one of madrip's logs");

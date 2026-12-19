@@ -29,6 +29,9 @@ struct madrip_ctx {
     /* For what follows, which threads share. */
     madrip_mutex lock;
     char *user_agent;
+    /* madrip_ctx_set_application()'s; "" for madrip's own */
+    char app_name[MADRIP_APP_NAME_MAX + 1];
+    char app_version[MADRIP_APP_VERSION_MAX + 1];
     int network_timeout; /* seconds */
     bool offline;
     /* MusicBrainz: when this context last asked it, under its own lock,
@@ -99,6 +102,13 @@ madrip_status madrip_read_track_part(madrip_drive *drive, const madrip_toc *toc,
                                      const madrip_read_options *options,
                                      madrip_read_stats *stats,
                                      madrip_error *err);
+/* The application, as its outputs name it, in @out of @size: "madrip
+ * 0.1.0", or an application's own "discrip 1.2" (madrip_ctx_set_application());
+ * with @library, that followed by " (libmadrip 0.1.0)".  A NULL @ctx is
+ * madrip's. */
+void madrip_ctx_application(madrip_ctx *ctx, bool library, char *out,
+                            size_t size);
+
 /* Each track's session, and the TOC's count, guessed where nothing says
  * (toc.c). */
 void madrip_toc_guess_sessions(madrip_toc *toc);

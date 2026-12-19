@@ -3591,7 +3591,9 @@ static void build_log(const madrip_rip *r, madrip_strbuf *t)
     struct tm utc;
     if (madrip_gmtime(time(NULL), &utc))
         strftime(when, sizeof(when), "%Y-%m-%d %H:%M:%S UTC", &utc);
-    madrip_strbuf_addf(t, "madrip %s, rip log, %s\n\n", madrip_version(), when);
+    char app[MADRIP_APP_NAME_MAX + MADRIP_APP_VERSION_MAX + 64];
+    madrip_ctx_application(r->ctx, true, app, sizeof(app));
+    madrip_strbuf_addf(t, "%s, rip log, %s\n\n", app, when);
 
     madrip_drive_info info;
     madrip_error err;
@@ -4547,8 +4549,8 @@ static madrip_status write_reports(madrip_rip *r, bool whole, madrip_error *err)
         return madrip_set_error(err, MADRIP_ERR_NO_MEMORY, "out of memory");
     }
 
-    char comment[64];
-    snprintf(comment, sizeof(comment), "madrip %s", madrip_version());
+    char comment[MADRIP_APP_NAME_MAX + MADRIP_APP_VERSION_MAX + 2];
+    madrip_ctx_application(r->ctx, false, comment, sizeof(comment));
     /* Only data tracks: one log, beside the first. */
     size_t logs = r->ripped_count ? r->output_count : 1;
     for (size_t k = 0; k < logs && st == MADRIP_OK; k++) {

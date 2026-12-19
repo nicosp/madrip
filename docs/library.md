@@ -20,10 +20,11 @@ drives, the TOC and reading. See `lib/include/madrip/madrip.h`. In short:
   runtime;
 - blocking calls, with a progress callback and a cancel callback, asked
   between reads; a GUI runs them on a worker thread;
-- the options, callbacks, summary and read statistics a caller allocates
-  start with their size, set by their `_init` macro, so that a later library with more
-  fields still reads a program built against an older one; the rest of
-  the structs are fixed;
+- the options, callbacks and TOC a caller allocates start with their
+  size, set by their `_init` macro (`madrip_toc_init()` for the TOC), so
+  that a later library with more fields still reads a program built
+  against an older one; the results the library makes start with theirs;
+  the rest of the structs are fixed;
 - a rip from start to end is one session (`madrip/rip.h`): the formats
   and names, the disc, the metadata lookup (the caller may choose another
   release), AccurateRip and the read offset, every track to every format,
@@ -46,6 +47,11 @@ drives, the TOC and reading. See `lib/include/madrip/madrip.h`. In short:
   analyses are sinks too: a `madrip_writer` encodes one track to several
   outputs at once, and a rip feeds it, the checksums and the ReplayGain
   measurement the same samples;
+- a program that rips with the lower-level calls instead of a session
+  (`madrip_read_track()` into a `madrip_writer`) writes the cue sheet a
+  session would with `madrip_cue_sheet_new()` (`madrip/report.h`), and
+  names itself in it, and in a session's cue sheet and log, with
+  `madrip_ctx_set_application()`;
 - MP3 files carry an ID3v2.4 tag with the frames Picard writes, and LAME's
   Info frame, so they play gapless;
 - a format is one file in `lib/src/` implementing the interface in

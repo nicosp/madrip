@@ -992,6 +992,72 @@ static void test_status(madrip_ctx *ctx)
     }
 }
 
+/* An application's own name, in the cue sheet's REM COMMENT and the
+ * log's first line, which madrip_verify_files() still reads as a log of
+ * libmadrip's. */
+static void test_application(void)
+{
+    madrip_error err;
+    madrip_ctx *ctx = NULL;
+    CHECK_NEW(ctx, madrip_ctx_new(&err), err);
+    if (!ctx)
+        return;
+    CHECK(madrip_ctx_set_application(ctx, "", NULL, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_ctx_set_application(ctx, "say \"hi\"", NULL, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_ctx_set_application(ctx, "two\nlines", NULL, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_ctx_set_application(ctx, "discrip", "", &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_ctx_set_application(NULL, "discrip", NULL, &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK_OK(madrip_ctx_set_application(ctx, "discrip", "1.2", &err), err);
+
+    madrip_rip_options o;
+    options(&o, "rip-work/app");
+    o.formats = "pcm";
+    madrip_rip *rip = NULL;
+    CHECK_NEW(rip, madrip_rip_new(ctx, &o, NULL, &err), err);
+    char *log = NULL, *sheet = NULL, *cue_path = NULL;
+    if (rip) {
+        CHECK_OK(madrip_rip_open(rip, &err), err);
+        CHECK_OK(madrip_rip_run(rip, NULL, 0, &err), err);
+        const madrip_rip_summary *sum = madrip_rip_summary_get(rip);
+        if (sum && sum->log_path) {
+            log = slurp_text(sum->log_path);
+            cue_path = malloc(strlen(sum->log_path) + 1);
+            if (cue_path) {
+                strcpy(cue_path, sum->log_path);
+                strcpy(cue_path + strlen(cue_path) - 3, "cue");
+                sheet = slurp_text(cue_path);
+            }
+        }
+        madrip_rip_free(rip);
+    }
+    char want[128];
+    snprintf(want, sizeof(want), "discrip 1.2 (libmadrip %s), rip log, ",
+             madrip_version());
+    CHECK(log && strncmp(log, want, strlen(want)) == 0);
+    CHECK(sheet && strstr(sheet, "REM COMMENT \"discrip 1.2\"\r\n"));
+    if (cue_path) {
+        madrip_verify_options vo;
+        madrip_verify_options_init(&vo);
+        vo.cue = cue_path;
+        vo.verify_count = 0;
+        madrip_verify_report *r = NULL;
+        CHECK_NEW(r, madrip_verify_files(ctx, &vo, &err), err);
+        CHECK(r && r->toc_from_log && r->log_path && !r->log_foreign);
+        madrip_verify_report_free(r);
+    }
+    /* NULL: madrip again. */
+    CHECK_OK(madrip_ctx_set_application(ctx, NULL, "ignored", &err), err);
+    free(log);
+    free(sheet);
+    free(cue_path);
+    madrip_ctx_free(ctx);
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 3) {
@@ -1025,6 +1091,7 @@ int main(int argc, char **argv)
     test_then_rip(ctx);
     test_verify_methods(ctx);
     test_status(ctx);
+    test_application();
     madrip_ctx_free(ctx);
     free(disc);
     if (failures)

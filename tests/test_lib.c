@@ -821,6 +821,14 @@ static void check_not_audio(const char *mixed, const char *enhanced)
     /* An Enhanced CD: its data track in the second session. */
     CHECK(toc.session_count == 2 && toc.tracks[0].session == 1 &&
           toc.tracks[2].session == 1 && toc.tracks[3].session == 2);
+    madrip_cue_sheet *c = NULL;
+    CHECK_NEW(c, madrip_cue_sheet_new(ctx, &toc, &err), err);
+    CHECK(c &&
+          madrip_cue_sheet_add_track(c, 4, "04.bin", MADRIP_CUE_DATA_MODE2,
+                                     NULL,
+                                     &err) == MADRIP_ERR_INVALID_ARGUMENT &&
+          strstr(err.message, "session 2"));
+    madrip_cue_sheet_free(c);
     int32_t data = toc.tracks[3].start;
     o.offset = 0;
     CHECK(madrip_read_audio(drive, data, 100, &o, NULL, &err) ==
@@ -836,6 +844,88 @@ static void check_not_audio(const char *mixed, const char *enhanced)
     CHECK_OK(madrip_read_audio(drive, data - 10, 10, &o, NULL, &err), err);
     CHECK(t.frames == 10 * MADRIP_FRAMES_PER_SECTOR && t.nonzero_after == 0);
     madrip_drive_close(drive);
+}
+
+/* A file's text, NUL-terminated, malloc'd; NULL if it cannot be read. */
+static char *file_text(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return NULL;
+    char *t = malloc(65536);
+    size_t n = t ? fread(t, 1, 65535, f) : 0;
+    fclose(f);
+    if (t)
+        t[n] = '\0';
+    return t;
+}
+
+/* The public cue sheet writer, for a disc ripped without a session: a
+ * file a track, then one file; what it refuses. */
+static void check_cue_sheet(const madrip_toc *toc)
+{
+    madrip_error err;
+    madrip_cue_sheet *c = NULL;
+    CHECK(!madrip_cue_sheet_new(ctx, NULL, &err) &&
+          err.status == MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK_OK(madrip_ctx_set_application(ctx, "discrip", "1.2", &err), err);
+    CHECK_NEW(c, madrip_cue_sheet_new(ctx, toc, &err), err);
+    CHECK_OK(madrip_ctx_set_application(ctx, NULL, NULL, &err), err);
+    if (!c)
+        return;
+    madrip_tags *album = madrip_tags_new(NULL), *two = madrip_tags_new(NULL);
+    madrip_tags_set(album, "ALBUM", "Noise", NULL);
+    madrip_tags_set(album, "ALBUMARTIST", "The Testers", NULL);
+    madrip_tags_set(two, "TITLE", "Second", NULL);
+    CHECK_OK(madrip_cue_sheet_set_album(c, album, &err), err);
+    madrip_tags_free(album); /* copied */
+    CHECK(madrip_cue_sheet_add_track(c, 4, "04.wav", MADRIP_CUE_AUDIO, NULL,
+                                     &err) == MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_cue_sheet_add_track(c, 1, "01.bin", MADRIP_CUE_DATA_MODE1,
+                                     NULL,
+                                     &err) == MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK(madrip_cue_sheet_add_track(c, 0, "00.wav", MADRIP_CUE_AUDIO, NULL,
+                                     &err) == MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK_OK(madrip_cue_sheet_add_track(c, 1, "01.flac", MADRIP_CUE_AUDIO, NULL,
+                                        &err),
+             err);
+    CHECK_OK(madrip_cue_sheet_add_track(
+                 c, 2, "02.flac", MADRIP_CUE_AUDIO_DEEMPHASIZED, two, &err),
+             err);
+    madrip_tags_free(two);
+    const char *path = "test-lib-public.cue";
+    CHECK(madrip_cue_sheet_write(c, path, &err) ==
+              MADRIP_ERR_INVALID_ARGUMENT &&
+          strstr(err.message, "track 3's is missing"));
+    CHECK_OK(madrip_cue_sheet_add_track(c, 3, "03.flac", MADRIP_CUE_AUDIO, NULL,
+                                        &err),
+             err);
+    CHECK_OK(madrip_cue_sheet_write(c, path, &err), err);
+    char *text = file_text(path);
+    CHECK(text && strstr(text, "REM COMMENT \"discrip 1.2\"\r\n") &&
+          strstr(text, "CATALOG 0724384960650\r\n") &&
+          strstr(text, "PERFORMER \"The Testers\"\r\nTITLE \"Noise\"\r\n"));
+    /* Track 2's pregap at the end of track 1's file; de-emphasised, so
+     * no PRE. */
+    CHECK(text && strstr(text, "FILE \"01.flac\" WAVE\r\n  TRACK 01 AUDIO\r\n"
+                               "    ISRC GBAYE2600001\r\n    INDEX 01 "
+                               "00:00:00\r\n  TRACK 02 AUDIO\r\n    TITLE "
+                               "\"Second\"\r\n    FLAGS DCP\r\n    INDEX 00 "
+                               "00:04:00\r\nFILE \"02.flac\" WAVE\r\n"));
+    free(text);
+    /* One file: the tracks' files not used. */
+    CHECK_OK(madrip_cue_sheet_set_image(c, "disc.flac", 0, &err), err);
+    CHECK_OK(madrip_cue_sheet_write(c, path, &err), err);
+    text = file_text(path);
+    CHECK(text && strstr(text, "FILE \"disc.flac\" WAVE\r\n") &&
+          !strstr(text, "01.flac") &&
+          strstr(text, "  TRACK 02 AUDIO\r\n    TITLE \"Second\"\r\n    "
+                       "FLAGS DCP\r\n    INDEX 00 00:04:00\r\n    INDEX 01 "
+                       "00:06:00\r\n"));
+    free(text);
+    remove(path);
+    madrip_cue_sheet_free(c);
+    madrip_cue_sheet_free(NULL);
 }
 
 static void check_subchannel(const char *path)
@@ -947,6 +1037,7 @@ int main(int argc, char **argv)
 
     madrip_toc toc;
     check_toc(drive, &toc);
+    check_cue_sheet(&toc);
     for (int n = 1; n <= 3; n++) {
         check_track(drive, &toc, n, -1);
         check_track(drive, &toc, n, MADRIP_PARANOIA_OFF);

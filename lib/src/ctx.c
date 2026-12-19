@@ -25,6 +25,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include <cdio/logging.h>
 
@@ -161,6 +162,61 @@ madrip_status madrip_ctx_set_user_agent(madrip_ctx *ctx, const char *agent,
     madrip_mutex_unlock(&ctx->lock);
     madrip_clear_error(err);
     return MADRIP_OK;
+}
+
+/* Printable, no '"', at most @max bytes: what a cue sheet's quoted
+ * REM COMMENT and a log's first line take. */
+static bool app_text(const char *s, size_t max)
+{
+    size_t n = 0;
+    for (; s[n]; n++)
+        if ((unsigned char)s[n] < 0x20 || s[n] == 0x7f || s[n] == '"')
+            return false;
+    return n > 0 && n <= max;
+}
+
+madrip_status madrip_ctx_set_application(madrip_ctx *ctx, const char *name,
+                                         const char *version, madrip_error *err)
+{
+    if (!ctx)
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT, "no context");
+    if (name && !app_text(name, MADRIP_APP_NAME_MAX))
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "an application name of 1 to %d bytes, "
+                                "printable, without '\"'",
+                                MADRIP_APP_NAME_MAX);
+    if (name && version && !app_text(version, MADRIP_APP_VERSION_MAX))
+        return madrip_set_error(err, MADRIP_ERR_INVALID_ARGUMENT,
+                                "an application version of 1 to %d bytes, "
+                                "printable, without '\"'",
+                                MADRIP_APP_VERSION_MAX);
+    madrip_mutex_lock(&ctx->lock);
+    snprintf(ctx->app_name, sizeof(ctx->app_name), "%s", name ? name : "");
+    snprintf(ctx->app_version, sizeof(ctx->app_version), "%s",
+             name && version ? version : "");
+    madrip_mutex_unlock(&ctx->lock);
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
+
+void madrip_ctx_application(madrip_ctx *ctx, bool library, char *out,
+                            size_t size)
+{
+    char name[MADRIP_APP_NAME_MAX + 1] = "",
+                                    version[MADRIP_APP_VERSION_MAX + 1] = "";
+    if (ctx) {
+        madrip_mutex_lock(&ctx->lock);
+        memcpy(name, ctx->app_name, sizeof(name));
+        memcpy(version, ctx->app_version, sizeof(version));
+        madrip_mutex_unlock(&ctx->lock);
+    }
+    if (!name[0])
+        snprintf(out, size, "madrip %s", madrip_version());
+    else if (library)
+        snprintf(out, size, "%s%s%s (libmadrip %s)", name,
+                 version[0] ? " " : "", version, madrip_version());
+    else
+        snprintf(out, size, "%s%s%s", name, version[0] ? " " : "", version);
 }
 
 madrip_status madrip_ctx_set_network_timeout(madrip_ctx *ctx, int seconds,
