@@ -45,6 +45,15 @@ int madrip_ftruncate64(FILE *f, int64_t size);
  * pipe or a terminal (on Windows, seeking in a pipe does not fail). */
 bool madrip_file_seekable(FILE *f);
 
+/* @v with @decimals digits after a '.', whatever the process's locale
+ * (whose LC_NUMERIC printf's %f follows, and a program may have set: Qt
+ * does), for what is written to files: tags and logs.  "+" before a
+ * positive one if @plus. */
+void madrip_fixed(char *out, size_t size, double v, int decimals, bool plus);
+/* A number written so, "-6.20" (an optional sign, digits, a '.' and
+ * digits), whatever the locale; *@end after it, at @s if there is none. */
+double madrip_parse_fixed(const char *s, const char **end);
+
 /* Samples to little-endian bytes, for formats that store them so. */
 void madrip_samples_to_le(const int16_t *samples, size_t count,
                           unsigned char *out);

@@ -3667,6 +3667,19 @@ static int ar_shifted(const madrip_rip *r, int32_t *shift)
     return n;
 }
 
+/* A gain for the log: "-6.20 dB, peak 0.988525, true peak 0.995120,
+ * -11.80 LUFS", with '.' whatever the locale. */
+static void gain_text(const madrip_gain *g, char *out, size_t size)
+{
+    char gain[32], peak[32], true_peak[32], loudness[32];
+    madrip_fixed(gain, sizeof(gain), g->gain, 2, true);
+    madrip_fixed(peak, sizeof(peak), g->peak, 6, false);
+    madrip_fixed(true_peak, sizeof(true_peak), g->true_peak, 6, false);
+    madrip_fixed(loudness, sizeof(loudness), g->loudness, 2, false);
+    snprintf(out, size, "%s dB, peak %s, true peak %s, %s LUFS", gain, peak,
+             true_peak, loudness);
+}
+
 static void silence_note(int silent, char *note, size_t size)
 {
     note[0] = '\0';
@@ -3917,8 +3930,11 @@ static void build_log(const madrip_rip *r, madrip_strbuf *t)
             "%d drift, %d skipped\n",
             d->stats->sectors, d->stats->read_errors, d->stats->fixups,
             d->stats->drift, d->stats->skips);
-        if (d->speed > 0)
-            madrip_strbuf_addf(t, "  Speed:        %.1fx\n", (double)d->speed);
+        if (d->speed > 0) {
+            char speed[32];
+            madrip_fixed(speed, sizeof(speed), (double)d->speed, 1, false);
+            madrip_strbuf_addf(t, "  Speed:        %sx\n", speed);
+        }
         if (d->stats->cache_errors)
             madrip_strbuf_addf(
                 t,
@@ -4116,14 +4132,11 @@ static void build_log(const madrip_rip *r, madrip_strbuf *t)
                                    : "pre-emphasis, in the TOC; ",
                                d->deemphasized ? "de-emphasised as written"
                                                : "kept as read (FLAGS PRE)");
-        if (o->replaygain && d->gain->valid)
-            madrip_strbuf_addf(
-                t,
-                "  ReplayGain:   %+.2f dB, peak %.6f, true peak %.6f, "
-                "%.2f LUFS\n",
-                d->gain->gain, d->gain->peak, d->gain->true_peak,
-                d->gain->loudness);
-        else if (o->replaygain)
+        if (o->replaygain && d->gain->valid) {
+            char gain[160];
+            gain_text(d->gain, gain, sizeof(gain));
+            madrip_strbuf_addf(t, "  ReplayGain:   %s\n", gain);
+        } else if (o->replaygain)
             madrip_strbuf_addf(t, "  ReplayGain:   silence\n");
     }
 
@@ -4212,13 +4225,11 @@ static void build_log(const madrip_rip *r, madrip_strbuf *t)
     }
 
     madrip_strbuf_addf(t, "\n");
-    if (r->album_gain && r->album.valid)
-        madrip_strbuf_addf(
-            t,
-            "Album ReplayGain: %+.2f dB, peak %.6f, true peak %.6f, "
-            "%.2f LUFS\n",
-            r->album.gain, r->album.peak, r->album.true_peak,
-            r->album.loudness);
+    if (r->album_gain && r->album.valid) {
+        char gain[160];
+        gain_text(&r->album, gain, sizeof(gain));
+        madrip_strbuf_addf(t, "Album ReplayGain: %s\n", gain);
+    }
     if (r->checked || r->silent) {
         char note[96];
         silence_note(r->silent, note, sizeof(note));

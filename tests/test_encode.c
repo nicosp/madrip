@@ -11,6 +11,7 @@
 #endif
 
 #include <errno.h>
+#include <locale.h>
 #include <math.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -924,6 +925,30 @@ static void test_replaygain(void)
     CHECK_OK(madrip_gain_to_tags(&g, true, false, tags, &err), err);
     CHECK(strcmp(madrip_tags_get(tags, "REPLAYGAIN_ALBUM_PEAK"), "0.500000") ==
           0);
+    /* A '.' even where the program's locale writes numbers with ',', as
+     * a Qt program's may: tags are read everywhere. */
+    static const char *const commas[] = {"de_DE.UTF-8", "de_DE.utf8",
+                                         "fr_FR.UTF-8", "el_GR.UTF-8",
+                                         "German_Germany.1252"};
+    const char *comma = NULL;
+    for (size_t i = 0; !comma && i < sizeof(commas) / sizeof(*commas); i++)
+        if (setlocale(LC_NUMERIC, commas[i])) {
+            char probe[16];
+            snprintf(probe, sizeof(probe), "%.1f", 0.5);
+            comma = strchr(probe, ',') ? commas[i] : NULL;
+        }
+    if (comma) {
+        madrip_gain h = {true, -20.0, -6.2, 0.98, 0.99};
+        CHECK_OK(madrip_gain_to_tags(&h, false, true, tags, &err), err);
+        CHECK(strcmp(madrip_tags_get(tags, "REPLAYGAIN_TRACK_GAIN"),
+                     "-6.20 dB") == 0);
+        CHECK(strcmp(madrip_tags_get(tags, "REPLAYGAIN_TRACK_PEAK"),
+                     "0.990000") == 0);
+        setlocale(LC_NUMERIC, "C");
+    } else {
+        printf("no locale with a decimal comma: that check skipped\n");
+    }
+
     g.valid = false;
     CHECK_OK(madrip_gain_to_tags(&g, false, true, tags, &err), err);
     CHECK(madrip_tags_get(tags, "REPLAYGAIN_TRACK_GAIN") == NULL);

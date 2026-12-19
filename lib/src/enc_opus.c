@@ -99,8 +99,8 @@ static bool each_comment(const madrip_tags *tags,
         bool track = strcmp(key, "REPLAYGAIN_TRACK_GAIN") == 0;
         bool album = strcmp(key, "REPLAYGAIN_ALBUM_GAIN") == 0;
         if (track || album) {
-            char *end;
-            double gain = strtod(value, &end);
+            const char *end;
+            double gain = madrip_parse_fixed(value, &end);
             if (end == value)
                 continue;
             /* To -23 LUFS from ReplayGain 2.0's -18, in Q7.8. */

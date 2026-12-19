@@ -8,6 +8,7 @@
 #endif
 
 #include <errno.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -444,4 +445,48 @@ bool madrip_gmtime(time_t t, struct tm *out)
 #else
     return gmtime_r(&t, out) != NULL;
 #endif
+}
+
+void madrip_fixed(char *out, size_t size, double v, int decimals, bool plus)
+{
+    if (decimals < 0)
+        decimals = 0;
+    if (decimals > 9)
+        decimals = 9;
+    unsigned long long scale = 1;
+    for (int i = 0; i < decimals; i++)
+        scale *= 10;
+    /* Rounded by hand: the tools built from this file link no libm. */
+    double r = (v < 0 ? -v : v) * (double)scale + 0.5;
+    if (!(r < 1e18)) { /* too large, infinite or not a number */
+        snprintf(out, size, "%s", v < 0 ? "-inf" : "inf");
+        return;
+    }
+    unsigned long long n = (unsigned long long)r;
+    const char *sign = v < 0 && n ? "-" : plus ? "+" : "";
+    if (decimals > 0)
+        snprintf(out, size, "%s%llu.%0*llu", sign, n / scale, decimals,
+                 n % scale);
+    else
+        snprintf(out, size, "%s%llu", sign, n);
+}
+
+double madrip_parse_fixed(const char *s, const char **end)
+{
+    const char *p = s;
+    bool negative = *p == '-';
+    if (*p == '-' || *p == '+')
+        p++;
+    double v = 0;
+    bool digits = false;
+    for (; *p >= '0' && *p <= '9'; p++, digits = true)
+        v = v * 10 + (*p - '0');
+    if (*p == '.') {
+        double place = 0.1;
+        for (p++; *p >= '0' && *p <= '9'; p++, digits = true, place /= 10)
+            v += (*p - '0') * place;
+    }
+    if (end)
+        *end = digits ? p : s;
+    return digits ? (negative ? -v : v) : 0;
 }

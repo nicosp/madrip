@@ -177,9 +177,12 @@ madrip_status madrip_gain_to_tags(const madrip_gain *gain, bool album,
         album ? "REPLAYGAIN_ALBUM_GAIN" : "REPLAYGAIN_TRACK_GAIN";
     const char *peak_key =
         album ? "REPLAYGAIN_ALBUM_PEAK" : "REPLAYGAIN_TRACK_PEAK";
-    char g[32], p[32];
-    snprintf(g, sizeof(g), "%.2f dB", gain->gain);
-    snprintf(p, sizeof(p), "%.6f", true_peak ? gain->true_peak : gain->peak);
+    char number[32], g[40], p[32];
+    /* Tags: '.' whatever the locale. */
+    madrip_fixed(number, sizeof(number), gain->gain, 2, false);
+    snprintf(g, sizeof(g), "%s dB", number);
+    madrip_fixed(p, sizeof(p), true_peak ? gain->true_peak : gain->peak, 6,
+                 false);
     if (!tags_set(tags, gain_key, gain->valid ? g : NULL) ||
         !tags_set(tags, peak_key, gain->valid ? p : NULL))
         return madrip_fail_memory(err);
