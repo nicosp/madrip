@@ -535,7 +535,7 @@ static bool names_format(const char *naming)
         if (*p != '%')
             continue;
         while (p[1 + n] && p[1 + n] != '%' && n < sizeof(word) - 1) {
-            word[n] = (char)tolower((unsigned char)p[1 + n]);
+            word[n] = (char)madrip_ascii_tolower((unsigned char)p[1 + n]);
             n++;
         }
         word[n] = '\0';
@@ -2147,7 +2147,7 @@ static madrip_status track_path(const madrip_rip *r, size_t i,
     char codec[16];
     size_t k = 0;
     for (; enc->name[k] && k < sizeof(codec) - 1; k++)
-        codec[k] = (char)toupper((unsigned char)enc->name[k]);
+        codec[k] = (char)madrip_ascii_toupper((unsigned char)enc->name[k]);
     codec[k] = '\0';
     madrip_tags *naming_tags = madrip_tags_copy(tags, NULL);
     if (!naming_tags || !tags_set(naming_tags, "CODEC", codec) ||
@@ -4435,7 +4435,7 @@ static char *album_dir_for(const madrip_rip *r, size_t i)
     char codec[16];
     size_t k = 0;
     for (; enc->name[k] && k < sizeof(codec) - 1; k++)
-        codec[k] = (char)toupper((unsigned char)enc->name[k]);
+        codec[k] = (char)madrip_ascii_toupper((unsigned char)enc->name[k]);
     codec[k] = '\0';
     char *name = NULL;
     madrip_error e;

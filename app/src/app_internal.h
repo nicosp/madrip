@@ -80,6 +80,13 @@ bool app_parse_bool(const char *value, bool *out);
 /* A whole number from @min to @max, and nothing after it. */
 bool app_parse_int(const char *value, long min, long max, long *out);
 
+/* A letter's case, A to Z alone, whatever LC_CTYPE says (in Turkish,
+ * tolower('I') is not 'i'): keys and keywords are ASCII. */
+static inline int app_ascii_tolower(int c)
+{
+    return c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c;
+}
+
 /* A copy (malloc'd), or NULL. */
 char *app_strdup(const char *s);
 

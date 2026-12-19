@@ -150,7 +150,7 @@ static char *lower(const char *s)
 {
     char *l = s ? madrip_strdup(s) : NULL;
     for (char *p = l; p && *p; p++)
-        *p = (char)tolower((unsigned char)*p);
+        *p = (char)madrip_ascii_tolower((unsigned char)*p);
     return l;
 }
 

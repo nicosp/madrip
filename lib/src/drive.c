@@ -73,7 +73,7 @@ static bool ends_with(const char *s, const char *suffix)
     if (n < m)
         return false;
     for (size_t i = 0; i < m; i++)
-        if (tolower((unsigned char)s[n - m + i]) != suffix[i])
+        if (madrip_ascii_tolower((unsigned char)s[n - m + i]) != suffix[i])
             return false;
     return true;
 }

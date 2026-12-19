@@ -229,7 +229,7 @@ static const char *file_type(const char *path)
         char ext[8];
         size_t n = 0;
         for (const char *c = dot + 1; *c && n < sizeof(ext) - 1; c++)
-            ext[n++] = (char)tolower((unsigned char)*c);
+            ext[n++] = (char)madrip_ascii_tolower((unsigned char)*c);
         ext[n] = '\0';
         if (strcmp(ext, "mp3") == 0)
             return "MP3";
@@ -290,7 +290,7 @@ static madrip_status cue_header(madrip_strbuf *bp, const madrip_toc *toc,
         madrip_strbuf_addf(bp, "REM DATE %.4s\r\n", v);
     madrip_strbuf_add(bp, "REM DISCID ");
     for (const char *c = ids.freedb; *c; c++) {
-        char one[2] = {(char)toupper((unsigned char)*c), '\0'};
+        char one[2] = {(char)madrip_ascii_toupper((unsigned char)*c), '\0'};
         madrip_strbuf_add(bp, one);
     }
     madrip_strbuf_add(bp, "\r\n");

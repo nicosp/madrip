@@ -9,6 +9,9 @@
 #define _POSIX_C_SOURCE 200809L /* rmdir */
 #endif
 
+#include <ctype.h>
+#include <locale.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -156,6 +159,25 @@ int main(void)
     TEXT("|$trim(  a b  )| $lower(%album%) $upper(%album%)",
          "|a b| invincible INVINCIBLE");
     TEXT("$caps(hELLO wORLD) $caps2(hELLO wORLD)", "Hello World HELLO WORLD");
+    /* The same where the program's locale is Turkish, in which ctype's
+     * toupper('i') is not 'I': fields' names and the case functions are
+     * ASCII's. */
+    static const char *const turkish[] = {"tr_TR.UTF-8", "tr_TR.utf8",
+                                          "tr_CY.UTF-8", "tr_CY.utf8",
+                                          "Turkish_Turkey.1254"};
+    bool in_turkish = false;
+    for (size_t i = 0; !in_turkish && i < sizeof(turkish) / sizeof(*turkish);
+         i++)
+        in_turkish =
+            setlocale(LC_CTYPE, turkish[i]) != NULL && toupper('i') != 'I';
+    if (in_turkish) {
+        TEXT("%title% $lower(%album%) $upper(%album%)",
+             "Mr Z. invincible INVINCIBLE");
+        TEXT("$caps(iNVINCIBLE ii)", "Invincible Ii");
+        setlocale(LC_CTYPE, "C");
+    } else {
+        printf("no Turkish locale: that check skipped\n");
+    }
     TEXT("$strchr(%album%,i) $strrchr(%album%,i) $strstr(%album%,ble) "
          "$strchr(%album%,z)",
          "4 7 8 0");

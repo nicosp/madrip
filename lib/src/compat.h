@@ -45,6 +45,19 @@ int madrip_ftruncate64(FILE *f, int64_t size);
  * pipe or a terminal (on Windows, seeking in a pipe does not fail). */
 bool madrip_file_seekable(FILE *f);
 
+/* A letter's case, A to Z and a to z alone: ctype's toupper() and
+ * tolower() follow LC_CTYPE, which a program may have set, and where it
+ * is Turkish, toupper('i') is not 'I'.  Names, keys and keywords here are
+ * ASCII. */
+static inline int madrip_ascii_toupper(int c)
+{
+    return c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c;
+}
+static inline int madrip_ascii_tolower(int c)
+{
+    return c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c;
+}
+
 /* @v with @decimals digits after a '.', whatever the process's locale
  * (whose LC_NUMERIC printf's %f follows, and a program may have set: Qt
  * does), for what is written to files: tags and logs.  "+" before a

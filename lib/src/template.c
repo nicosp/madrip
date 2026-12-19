@@ -316,7 +316,7 @@ static bool parse_function(parser *ps, list *out)
         return no_memory(ps);
     n->kind = N_FUNC;
     for (char *c = n->text; *c; c++)
-        *c = (char)tolower((unsigned char)*c);
+        *c = (char)madrip_ascii_tolower((unsigned char)*c);
     ps->p++; /* ( */
     if (*ps->p == ')') {
         ps->p++;
@@ -476,7 +476,7 @@ static void upper_key(const char *name, char *key, size_t size)
 {
     size_t o = 0;
     for (const char *c = name; *c && o + 1 < size; c++)
-        key[o++] = (char)toupper((unsigned char)*c);
+        key[o++] = (char)madrip_ascii_toupper((unsigned char)*c);
     key[o] = '\0';
 }
 
@@ -608,7 +608,8 @@ static void put_str(value *out, const char *s)
 static int cmp_nocase(const char *a, const char *b)
 {
     for (; *a && *b; a++, b++) {
-        int x = tolower((unsigned char)*a), y = tolower((unsigned char)*b);
+        int x = madrip_ascii_tolower((unsigned char)*a),
+            y = madrip_ascii_tolower((unsigned char)*b);
         if (x != y)
             return x - y;
     }
@@ -622,7 +623,9 @@ static void caps(const char *s, bool lower_rest, madrip_strbuf *b)
     for (; *s; s++) {
         unsigned char c = (unsigned char)*s;
         if (c < 0x80) {
-            one[0] = (char)(start ? toupper(c) : lower_rest ? tolower(c) : c);
+            one[0] = (char)(start        ? madrip_ascii_toupper(c)
+                            : lower_rest ? madrip_ascii_tolower(c)
+                                         : c);
             start = isspace(c) != 0;
         } else {
             one[0] = (char)c;
@@ -821,8 +824,9 @@ static bool call(eval *e, const node *n, value *out)
         char one[2] = {0, 0};
         for (const char *s = S(0); *s; s++) {
             unsigned char c = (unsigned char)*s;
-            one[0] =
-                (char)(c < 0x80 ? (f[0] == 'l' ? tolower(c) : toupper(c)) : c);
+            one[0] = (char)(c < 0x80 ? (f[0] == 'l' ? madrip_ascii_tolower(c)
+                                                    : madrip_ascii_toupper(c))
+                                     : c);
             put_str(out, one);
         }
         out->truth = ARG(0)->truth;
@@ -1007,7 +1011,7 @@ static bool reserved(const char *c, size_t n)
     if (base > 4)
         return false;
     for (size_t i = 0; i < base; i++)
-        up[i] = (char)toupper((unsigned char)c[i]);
+        up[i] = (char)madrip_ascii_toupper((unsigned char)c[i]);
     up[base] = '\0';
     for (size_t i = 0; i < 4; i++)
         if (strcmp(up, names[i]) == 0)

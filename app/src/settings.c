@@ -745,7 +745,7 @@ static madrip_status rip_options(const madrip_settings *s,
     char methods[64];
     size_t mi = 0;
     for (; v && v[mi] && mi + 1 < sizeof(methods); mi++)
-        methods[mi] = (char)tolower((unsigned char)v[mi]);
+        methods[mi] = (char)app_ascii_tolower((unsigned char)v[mi]);
     methods[mi] = '\0';
     madrip_error e;
     if (v && madrip_verify_parse(methods, o->verify, MADRIP_VERIFY_MAX,

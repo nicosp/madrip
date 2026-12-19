@@ -1960,12 +1960,13 @@ static bool take(int argc, char **argv, int *i, const char *s, const char *l,
 /* The configuration file                                                 */
 
 /* @s in lower case, into @out, for the words the configuration takes in
- * any case. */
+ * any case: A to Z alone, whatever LC_CTYPE says (in Turkish, 'I' is not
+ * lowered to 'i'). */
 static const char *lowered(const char *s, char *out, size_t size)
 {
     size_t i = 0;
     for (; s[i] && i < size - 1; i++)
-        out[i] = (char)tolower((unsigned char)s[i]);
+        out[i] = s[i] >= 'A' && s[i] <= 'Z' ? (char)(s[i] - 'A' + 'a') : s[i];
     out[i] = '\0';
     return out;
 }

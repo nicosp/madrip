@@ -147,7 +147,8 @@ static bool parse_hex32(const char *s, uint32_t *v)
     for (; isxdigit((unsigned char)*s) && n < 9; s++, n++)
         x = x << 4 | (uint32_t)(isdigit((unsigned char)*s)
                                     ? *s - '0'
-                                    : tolower((unsigned char)*s) - 'a' + 10);
+                                    : madrip_ascii_tolower((unsigned char)*s) -
+                                          'a' + 10);
     if (n != 8)
         return false;
     *v = x;

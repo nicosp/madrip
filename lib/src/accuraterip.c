@@ -270,7 +270,7 @@ static void normalize(const char *in, size_t n, char *out, size_t size)
         if (space && o > 0)
             out[o++] = ' ';
         if (o + 1 < size)
-            out[o++] = (char)tolower(c);
+            out[o++] = (char)madrip_ascii_tolower(c);
         space = false;
     }
     out[o] = '\0';
