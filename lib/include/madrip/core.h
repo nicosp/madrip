@@ -59,7 +59,8 @@ typedef enum madrip_status {
     MADRIP_ERR_NO_MEMORY, /**< Memory ran out. */
     MADRIP_ERR_OPEN, /**< The drive or disc image would not open. */
     MADRIP_ERR_NO_DISC, /**< No disc, or no readable table of contents. */
-    MADRIP_ERR_NOT_AUDIO, /**< The track holds data, not audio. */
+    MADRIP_ERR_NOT_AUDIO, /**< The track, or the sectors, hold data, not
+                               audio. */
     MADRIP_ERR_READ, /**< Reading audio failed. */
     MADRIP_ERR_SINK, /**< A PCM sink stopped, saying no more. */
     MADRIP_ERR_CANCELLED, /**< A cancel callback, or madrip_rip_cancel(),
@@ -619,9 +620,14 @@ MADRIP_API void madrip_read_options_init_sized(madrip_read_options *options,
 
 /**
  * Read the sectors [@p start, @p start + @p length) and pass their audio
- * to the sink.  What happened during the read, whether it succeeds or
- * not, goes in *@p stats, unless @p stats is NULL: the library's, for
- * madrip_free(); NULL only if it could not be made (MADRIP_ERR_NO_MEMORY).
+ * to the sink.  They must all be audio, of one run of audio tracks, with
+ * what is before track 1 if it is audio (a hidden track); a data track's
+ * sectors, or an Enhanced CD's gap before its data session, are
+ * MADRIP_ERR_NOT_AUDIO, the message saying which sector.  With an offset,
+ * what is past the run's ends is silence, as for madrip_read_track().
+ * What happened during the read, whether it succeeds or not, goes in
+ * *@p stats, unless @p stats is NULL: the library's, for madrip_free();
+ * NULL only if it could not be made (MADRIP_ERR_NO_MEMORY).
  */
 MADRIP_API madrip_status madrip_read_audio(madrip_drive *drive, int32_t start,
                                            int32_t length,

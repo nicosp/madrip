@@ -606,6 +606,84 @@ static madrip_status read_range(madrip_drive *drive, int32_t start,
     return ret;
 }
 
+/* The gap before an Enhanced CD's data session, as toc.c has it. */
+#define CD_EXTRA_GAP 11400
+
+/* Whether the sectors [@start, @start + @length) are all audio, of one run
+ * of audio tracks (with what is before track 1, if it is audio): not a
+ * data track's, nor the gap before a data session, which a drive has no
+ * audio for.  *@run_end: where the run ends, which reading with an offset
+ * does not go past. */
+static madrip_status audio_run(madrip_drive *drive, int32_t start,
+                               int32_t length, int32_t leadout,
+                               int32_t *run_end, madrip_error *err)
+{
+    track_t first = cdio_get_first_track_num(drive->cdio);
+    track_t count = cdio_get_num_tracks(drive->cdio);
+    if (first == CDIO_INVALID_TRACK || count == CDIO_INVALID_TRACK ||
+        count == 0)
+        return madrip_set_error(err, MADRIP_ERR_NO_DISC,
+                                "%s: no table of contents", drive->device);
+    int32_t end = start + length, lo = 0, audio_from = -1;
+    for (int i = 0; i < count; i++) {
+        track_t t = (track_t)(first + i);
+        bool audio =
+            cdio_get_track_format(drive->cdio, t) == TRACK_FORMAT_AUDIO;
+        bool next_data = i + 1 < count &&
+                         cdio_get_track_format(drive->cdio, (track_t)(t + 1)) !=
+                             TRACK_FORMAT_AUDIO;
+        lsn_t next = i + 1 < count
+                         ? cdio_get_track_lsn(drive->cdio, (track_t)(t + 1))
+                         : leadout;
+        lsn_t at = cdio_get_track_lsn(drive->cdio, t);
+        if (at == CDIO_INVALID_LSN || next == CDIO_INVALID_LSN)
+            return madrip_set_error(err, MADRIP_ERR_NO_DISC,
+                                    "%s: track %d has no start", drive->device,
+                                    next == CDIO_INVALID_LSN ? t + 1 : t);
+        int32_t hi = next, gap = 0;
+        if (!drive->is_image && audio && next_data && hi - at > CD_EXTRA_GAP)
+            gap = CD_EXTRA_GAP;
+        hi -= gap;
+        /* [lo, hi) is the track's, with what is before track 1; [hi, next)
+         * the gap after it. */
+        if (!audio) {
+            audio_from = -1;
+            if (start < next && end > lo)
+                return madrip_set_error(err, MADRIP_ERR_NOT_AUDIO,
+                                        "sector %d is track %d's, which "
+                                        "holds data, not audio",
+                                        start > lo ? start : lo, t);
+        } else {
+            if (audio_from < 0)
+                audio_from = lo;
+            if (start >= hi && start < next)
+                return madrip_set_error(err, MADRIP_ERR_NOT_AUDIO,
+                                        "sector %d is in the gap before the "
+                                        "data session, not audio",
+                                        start);
+            /* The run's last track: what is asked for ends in it. */
+            if ((i + 1 == count || next_data) && start >= audio_from &&
+                start < hi) {
+                if (end > hi && gap)
+                    return madrip_set_error(err, MADRIP_ERR_NOT_AUDIO,
+                                            "sector %d is in the gap before "
+                                            "the data session, not audio",
+                                            hi);
+                if (end > hi)
+                    return madrip_set_error(err, MADRIP_ERR_NOT_AUDIO,
+                                            "sector %d is track %d's, which "
+                                            "holds data, not audio",
+                                            hi, t + 1);
+                *run_end = hi;
+                return MADRIP_OK;
+            }
+        }
+        lo = next;
+    }
+    *run_end = leadout;
+    return MADRIP_OK;
+}
+
 madrip_status madrip_read_audio_into(madrip_drive *drive, int32_t start,
                                      int32_t length,
                                      const madrip_read_options *options,
@@ -623,7 +701,11 @@ madrip_status madrip_read_audio_into(madrip_drive *drive, int32_t start,
                                 "sectors %d to %d are outside the disc, "
                                 "which ends at %d",
                                 start, start + length - 1, leadout - 1);
-    return read_range(drive, start, length, leadout, options, stats, err);
+    int32_t run_end = leadout;
+    madrip_status st = audio_run(drive, start, length, leadout, &run_end, err);
+    if (st != MADRIP_OK)
+        return st;
+    return read_range(drive, start, length, run_end, options, stats, err);
 }
 
 /* The end of the run of audio tracks track @number is in: a positive

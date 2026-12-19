@@ -739,6 +739,86 @@ static void check_data_track(const char *path)
     madrip_drive_close(drive);
 }
 
+/* Audio read from where a disc has none: a data track's sectors are not
+ * audio, whether all of them are asked for or a few after the audio, and
+ * reading with an offset stops where the audio does, as reading a track
+ * does.  @mixed has data track 1 before the audio; @enhanced data track 4
+ * after it. */
+struct tail {
+    size_t frames, nonzero_after;
+    size_t from; /* frames before the part that must be silence */
+};
+
+static madrip_status tail_sink(void *opaque, const int16_t *s, size_t frames,
+                               madrip_error *err)
+{
+    (void)err;
+    struct tail *t = opaque;
+    for (size_t i = 0; i < frames; i++, t->frames++)
+        if (t->frames >= t->from && (s[2 * i] || s[2 * i + 1]))
+            t->nonzero_after++;
+    return MADRIP_OK;
+}
+
+static void check_not_audio(const char *mixed, const char *enhanced)
+{
+    madrip_error err;
+    madrip_toc toc;
+    size_t frames = 0;
+    madrip_read_options o;
+    madrip_read_options_init(&o);
+    o.sink = count_sink;
+    o.sink_data = &frames;
+
+    madrip_drive *drive = NULL;
+    CHECK_NEW(drive, madrip_drive_open(ctx, mixed, &err), err);
+    if (!drive)
+        return;
+    CHECK_OK(madrip_read_toc(drive, &toc, &err), err);
+    int32_t audio = toc.tracks[1].start;
+    CHECK(!toc.tracks[0].audio && toc.tracks[1].audio && audio > 100);
+    CHECK(madrip_read_audio(drive, 0, 10, &o, NULL, &err) ==
+              MADRIP_ERR_NOT_AUDIO &&
+          strstr(err.message, "sector 0 is track 1's") != NULL);
+    CHECK(madrip_read_audio(drive, audio - 5, 10, &o, NULL, &err) ==
+              MADRIP_ERR_NOT_AUDIO &&
+          strstr(err.message, "track 1's") != NULL);
+    CHECK(frames == 0);
+    CHECK_OK(madrip_read_audio(drive, audio, 10, &o, NULL, &err), err);
+    CHECK(frames == 10 * MADRIP_FRAMES_PER_SECTOR);
+    /* What is before the audio, with a negative offset, is silence. */
+    struct tail t = {0, 0, 0};
+    o.sink = tail_sink;
+    o.sink_data = &t;
+    o.offset = -2 * MADRIP_FRAMES_PER_SECTOR;
+    t.from = 0;
+    CHECK_OK(madrip_read_audio(drive, audio, 1, &o, NULL, &err), err);
+    CHECK(t.frames == MADRIP_FRAMES_PER_SECTOR && t.nonzero_after == 0);
+    madrip_drive_close(drive);
+
+    drive = NULL;
+    CHECK_NEW(drive, madrip_drive_open(ctx, enhanced, &err), err);
+    if (!drive)
+        return;
+    CHECK_OK(madrip_read_toc(drive, &toc, &err), err);
+    CHECK(toc.track_count == 4 && !toc.tracks[3].audio);
+    int32_t data = toc.tracks[3].start;
+    o.offset = 0;
+    CHECK(madrip_read_audio(drive, data, 100, &o, NULL, &err) ==
+              MADRIP_ERR_NOT_AUDIO &&
+          strstr(err.message, "track 4's, which holds data") != NULL);
+    CHECK(madrip_read_audio(drive, data - 5, 10, &o, NULL, &err) ==
+              MADRIP_ERR_NOT_AUDIO &&
+          strstr(err.message, "sector ") != NULL);
+    /* The audio's last sectors, read with an offset past them: what would
+     * be the data track's is silence. */
+    o.offset = 2 * MADRIP_FRAMES_PER_SECTOR;
+    t = (struct tail){0, 0, 8 * MADRIP_FRAMES_PER_SECTOR};
+    CHECK_OK(madrip_read_audio(drive, data - 10, 10, &o, NULL, &err), err);
+    CHECK(t.frames == 10 * MADRIP_FRAMES_PER_SECTOR && t.nonzero_after == 0);
+    madrip_drive_close(drive);
+}
+
 static void check_subchannel(const char *path)
 {
     madrip_error err;
@@ -811,9 +891,9 @@ static void test_log_checksum(void)
 
 int main(int argc, char **argv)
 {
-    if (argc != 5) {
-        fprintf(stderr,
-                "usage: test_lib DISC.cue DISC.bin SUBCHANNEL.toc MIXED.cue\n");
+    if (argc != 6) {
+        fprintf(stderr, "usage: test_lib DISC.cue DISC.bin SUBCHANNEL.toc "
+                        "MIXED.cue ENHANCED.cue\n");
         return 2;
     }
     load_bin(argv[2]);
@@ -890,6 +970,7 @@ int main(int argc, char **argv)
     free(bin);
     check_subchannel(argv[3]);
     check_data_track(argv[4]);
+    check_not_audio(argv[4], argv[5]);
 
     madrip_ctx_free(ctx);
     if (failures)
