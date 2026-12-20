@@ -56,7 +56,7 @@ modules:
     sources:
       - type: git
         url: https://github.com/libcdio/libcdio-C.git
-        commit: d2c3357d178b3eb5b76e09936acc568b725a137d
+        commit: dcaafc634cb66fd0d551d626ca84d74673d4f224
 
   - name: libcdio-paranoia
     buildsystem: meson
@@ -67,7 +67,7 @@ modules:
     sources:
       - type: git
         url: https://github.com/libcdio/libcdio-paranoia.git
-        commit: f21849e7581edf3164503126b2ee98f1dc10ec2b
+        commit: 91f8fdf41e84bf52d0be7efda45818a79d99fdd0
 
   - name: cjson
     buildsystem: cmake-ninja
