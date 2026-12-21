@@ -647,12 +647,12 @@ settings):
 
 ```ini
 [command.fdkaac]
-encode = fdkaac --silent -m %vbr% [--title %title%] -o %output% -
+encode = fdkaac --silent -m %vbr% -o %output% -
 extension = m4a
 option.vbr = 5 (1 to 5): fdkaac's VBR mode, 5 the best
 
 [command.vorbis]
-encode = oggenc -Q -q %quality% [-t %title%] [-a %artist%] -o - -
+encode = oggenc -Q -q %quality% -o - -
 extension = ogg
 option.quality = 6 (-1 to 10): oggenc's quality
 ```
@@ -690,7 +690,8 @@ Besides the tags (`%title%`, `%album artist%`...) it has:
 
 `[...]` leaves out what is in it, all its arguments, when a field in it
 is not there: `[--title %title%]` is nothing for a track without a title,
-where `%title%` alone would be `?`.
+where `%title%` alone would be `?`.  For a container madrip tags (below)
+the arguments need no tags.
 
 | Key | |
 |---|---|
@@ -699,6 +700,7 @@ where `%title%` alone would be `?`.
 | `description` | what `madrip formats` says of it |
 | `lossless` | `true` if its files keep the audio exactly; `false` by default |
 | `input` | `wav` (the default) or `raw`: the samples alone, 16-bit little-endian stereo at 44.1 kHz, for an encoder that takes no header |
+| `tags` | the tags madrip writes into the file after the command: `auto` (the default, by the extension), `flac`, `mp4`, `id3v2`, `ogg` (Opus or Vorbis), `apev2`, or `none` |
 | `option.OPTION` | an option `-O` and `[format.NAME]` set: its default, what it takes (`(1 to 5)`, `(fast\|slow)`, or any text if neither), then `:` and what it does |
 
 The program has finished a track when it ends: madrip takes an exit
@@ -707,10 +709,24 @@ nothing written is one too. `NAME` cannot be one of madrip's own
 formats. On Windows a `.bat` or `.cmd` file is not run: `cmd.exe` would
 read its arguments again, and a tag's text could be a command there.
 
-Its files have the tags it writes itself, with what `encode` gives it,
-and their tags are not rewritten after the rip (ReplayGain's,
-AccurateRip's); the cue sheet and the log are written as for any
-format. In the Flatpak, only the programs in it can be run: not those
+madrip tags the file itself when it knows its container, as it tags its
+own formats' files: the track's tags and the front cover, rewritten after
+the rip with ReplayGain's and AccurateRip's.  `tags = auto` goes by the
+extension:
+
+| Extension | Tags |
+|---|---|
+| `flac` | FLAC's: its cover is the one the command embeds (`flac --picture=%cover%`) |
+| `m4a`, `m4b`, `mp4` | iTunes', the encoder's gapless playback (`iTunSMPB`) kept |
+| `mp3` | ID3v2 |
+| `ogg`, `oga`, `opus` | Vorbis comments, Opus's ReplayGain as R128 gains |
+| `ape`, `mpc`, `tak`, `ofr`, `tta`, `wv` | APEv2 |
+
+madrip has the command write its file to a temporary file for this,
+then tags it there: the file appears whole when the track is done. Any
+other extension (`.aac`, say) gets only the tags the command writes,
+with what `encode` gives it, and `tags = none` leaves any file so.  The
+cue sheet and the log are written as for any format. In the Flatpak, only the programs in it can be run: not those
 installed on the system.
 
 ## Configuration file

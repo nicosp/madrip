@@ -34,7 +34,8 @@ endif
 
 libmadrip_app = library('madrip-app',
   files('src/after.c', 'src/command.c', 'src/config.c', 'src/i18n.c', 'src/progdir.c',
-        'src/proc.c', 'src/report.c', 'src/settings.c', 'src/util.c'),
+        'src/proc.c', 'src/report.c', 'src/settings.c', 'src/tagfile.c',
+        'src/util.c'),
   include_directories: madrip_app_inc,
   c_args: app_args,
   dependencies: app_deps,

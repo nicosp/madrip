@@ -27,6 +27,7 @@
 #include "app_internal.h"
 #include "command.h"
 #include "proc.h"
+#include "tagfile.h"
 #include <madrip-app/codes.h>
 #include <madrip/codec.h>
 #include <madrip/template.h>
@@ -62,6 +63,8 @@ typedef struct command_def {
     madrip_template *args;
     bool lossless, raw;
     bool uses_input, uses_output, uses_cover;
+    char *tags_word;              /* tags =, NULL for auto */
+    enum app_tag_kind tag_kind; /* what madrip writes, after the command */
     size_t n_options;
     command_option options[MAX_OPTIONS];
     char *options_text;
@@ -89,12 +92,24 @@ static given *gifts;
 
 #ifdef _WIN32
 static SRWLOCK registry_lock = SRWLOCK_INIT;
-static void registry_enter(void) { AcquireSRWLockExclusive(&registry_lock); }
-static void registry_leave(void) { ReleaseSRWLockExclusive(&registry_lock); }
+static void registry_enter(void)
+{
+    AcquireSRWLockExclusive(&registry_lock);
+}
+static void registry_leave(void)
+{
+    ReleaseSRWLockExclusive(&registry_lock);
+}
 #else
 static pthread_mutex_t registry_lock = PTHREAD_MUTEX_INITIALIZER;
-static void registry_enter(void) { pthread_mutex_lock(&registry_lock); }
-static void registry_leave(void) { pthread_mutex_unlock(&registry_lock); }
+static void registry_enter(void)
+{
+    pthread_mutex_lock(&registry_lock);
+}
+static void registry_leave(void)
+{
+    pthread_mutex_unlock(&registry_lock);
+}
 #endif
 
 static bool same_ascii_prefix(const char *s, const char *prefix)
@@ -140,6 +155,7 @@ static void def_free(command_def *d)
     free(d->description);
     free(d->extension);
     free(d->encode);
+    free(d->tags_word);
     madrip_template_free(d->args);
     for (size_t i = 0; i < d->n_options; i++) {
         free(d->options[i].name);
@@ -174,8 +190,8 @@ static madrip_status bad_definition(madrip_error *err, const char *name,
                                     const char *key, const char *why)
 {
     return app_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
-                    MADRIP_APP_E_COMMAND_DEFINITION,
-                    N_("[command.%s] %s: %s"), name, key, why);
+                    MADRIP_APP_E_COMMAND_DEFINITION, N_("[command.%s] %s: %s"),
+                    name, key, why);
 }
 
 /* "DEFAULT (A to B): DESCRIPTION", "DEFAULT (a|b|c)", "DEFAULT": an
@@ -300,10 +316,9 @@ static madrip_status check_option_value(const char *cmd,
         break;
     }
     if (strlen(value) >= MAX_VALUE)
-        return app_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
-                        MADRIP_APP_E_COMMAND_OPTION_LONG,
-                        N_("%s: %s is at most %d bytes"), cmd, o->name,
-                        MAX_VALUE - 1);
+        return app_fail(
+            err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_APP_E_COMMAND_OPTION_LONG,
+            N_("%s: %s is at most %d bytes"), cmd, o->name, MAX_VALUE - 1);
     return MADRIP_OK;
 }
 
@@ -381,6 +396,18 @@ madrip_status app_command_check_value(const char *name, const char *key,
                    ? MADRIP_OK
                    : bad_definition(err, name, key,
                                     app_tr(N_("it is wav or raw")));
+    if (same_ascii(key, "tags")) {
+        enum app_tag_kind kind;
+        if (!app_tag_kind_parse(value, NULL, &kind))
+            return bad_definition(err, name, key,
+                                  app_tr(N_("it is auto, none, flac, mp4, "
+                                            "id3v2, ogg or apev2")));
+        if (!app_tag_kind_available(kind))
+            return bad_definition(err, name, key,
+                                  app_tr(N_("this madrip was built without "
+                                            "the encoder that writes them")));
+        return MADRIP_OK;
+    }
     if (strncmp(key, "option.", 7) == 0) {
         command_option o;
         madrip_status st = parse_option(name, key, value, &o, err);
@@ -397,10 +424,9 @@ madrip_status app_command_check_value(const char *name, const char *key,
         free(o.description);
         return st;
     }
-    return app_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
-                    MADRIP_APP_E_SETTING_UNKNOWN,
-                    N_("[%s] %s is not a setting madrip knows"), "command",
-                    key);
+    return app_fail(
+        err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_APP_E_SETTING_UNKNOWN,
+        N_("[%s] %s is not a setting madrip knows"), "command", key);
 }
 
 /* Append @s to @buf (*@len of *@cap bytes); false if out of memory. */
@@ -429,6 +455,11 @@ typedef struct command_stream {
     app_proc *proc;
     char *dir, *in_path, *out_path, *cover_path;
     FILE *in;         /* the temporary WAV, with %input% */
+    FILE *out;        /* its standard output, to be tagged */
+    madrip_tags *tags;      /* what madrip tags it with, if it does */
+    madrip_picture picture; /* and its cover: a copy, of these */
+    unsigned char *picture_data;
+    char *picture_mime;
     char *program;    /* where it is */
     char *shown;      /* as the definition names it */
     char **argv;
@@ -499,8 +530,8 @@ static char *make_dir(madrip_error *err)
                  (unsigned long)GetCurrentProcessId(),
                  (long)InterlockedIncrement(&counter));
         if (CreateDirectoryW(dir, NULL)) {
-            int len = WideCharToMultiByte(CP_UTF8, 0, dir, -1, NULL, 0, NULL,
-                                          NULL);
+            int len =
+                WideCharToMultiByte(CP_UTF8, 0, dir, -1, NULL, 0, NULL, NULL);
             char *u = len > 0 ? malloc((size_t)len) : NULL;
             if (u)
                 WideCharToMultiByte(CP_UTF8, 0, dir, -1, u, len, NULL, NULL);
@@ -603,6 +634,12 @@ static madrip_status out_cb(void *data, const unsigned char *buf, size_t n,
 {
     command_stream *s = data;
     s->out_bytes += n;
+    if (s->out)
+        return fwrite(buf, 1, n, s->out) == n
+                   ? MADRIP_OK
+                   : app_fail_file(
+                         err, MADRIP_ERR_WRITE, MADRIP_APP_E_COMMAND_TEMP_FILE,
+                         N_("cannot write the temporary file %s"), s->out_path);
     return madrip_file_write(s->file, buf, n, err);
 }
 
@@ -633,10 +670,10 @@ static madrip_tags *fields(const command_stream *s, const command_settings *set,
     for (size_t i = 0; ok && i < s->def->n_options; i++)
         ok = madrip_tags_set(t, s->def->options[i].name, set->values[i], &e) ==
              MADRIP_OK;
-    ok = ok && (!s->in_path || madrip_tags_set(t, "input", s->in_path, &e) ==
-                                   MADRIP_OK);
-    ok = ok && (!s->out_path || madrip_tags_set(t, "output", s->out_path, &e) ==
-                                    MADRIP_OK);
+    ok = ok && (!s->in_path ||
+                madrip_tags_set(t, "input", s->in_path, &e) == MADRIP_OK);
+    ok = ok && (!s->def->uses_output ||
+                madrip_tags_set(t, "output", s->out_path, &e) == MADRIP_OK);
     ok = ok && (!s->cover_path ||
                 madrip_tags_set(t, "cover", s->cover_path, &e) == MADRIP_OK);
     if (!ok) {
@@ -684,17 +721,29 @@ static madrip_status make_argv(command_stream *s, const command_settings *set,
     if (!(s->shown = app_strdup(s->argv[0])))
         return app_fail_memory(err);
     if (!(s->program = app_proc_find(s->argv[0])))
-        return app_fail(err, MADRIP_ERR_NOT_FOUND,
-                        MADRIP_APP_E_COMMAND_NOT_FOUND,
-                        N_("%s: cannot find the program %s"), s->def->name,
-                        s->argv[0]);
+        return app_fail(
+            err, MADRIP_ERR_NOT_FOUND, MADRIP_APP_E_COMMAND_NOT_FOUND,
+            N_("%s: cannot find the program %s"), s->def->name, s->argv[0]);
+    return MADRIP_OK;
+}
+
+/* Its standard output into the temporary file, for madrip to tag before
+ * it goes to the file: when it tags and the command writes no file. */
+static madrip_status open_out(command_stream *s, madrip_error *err)
+{
+    if (s->def->tag_kind == APP_TAGS_NONE || s->def->uses_output || s->out)
+        return MADRIP_OK;
+    if (!(s->out = app_fopen(s->out_path, "wb")))
+        return app_fail_file(
+            err, MADRIP_ERR_WRITE, MADRIP_APP_E_COMMAND_TEMP_FILE,
+            N_("cannot write the temporary file %s"), s->out_path);
     return MADRIP_OK;
 }
 
 static madrip_status stream_open(void *stream, const void *settings,
                                  madrip_file *file, const madrip_tags *tags,
-                                 const madrip_picture *picture,
-                                 uint64_t frames, madrip_error *err)
+                                 const madrip_picture *picture, uint64_t frames,
+                                 madrip_error *err)
 {
     command_stream *s = stream;
     const command_settings *set = settings;
@@ -703,13 +752,37 @@ static madrip_status stream_open(void *stream, const void *settings,
     s->file = file;
     s->frames = frames;
     bool cover = d->uses_cover && picture && picture->data && picture->size;
-    if (d->uses_input || d->uses_output || cover) {
+    bool tagged = d->tag_kind != APP_TAGS_NONE;
+    if (tagged) {
+        /* Kept for finish, which tags the file. */
+        madrip_error e;
+        if (!(s->tags =
+                  tags ? madrip_tags_copy(tags, &e) : madrip_tags_new(&e)))
+            return app_error_forward(err, &e);
+        if (picture && picture->data && picture->size) {
+            unsigned char *data = malloc(picture->size);
+            char *mime =
+                app_strdup(picture->mime ? picture->mime : "image/jpeg");
+            if (!data || !mime) {
+                free(data);
+                free(mime);
+                return app_fail_memory(err);
+            }
+            memcpy(data, picture->data, picture->size);
+            s->picture_data = data;
+            s->picture_mime = mime;
+            s->picture = *picture;
+            s->picture.data = data;
+            s->picture.mime = mime;
+        }
+    }
+    if (d->uses_input || d->uses_output || cover || tagged) {
         if (!(s->dir = make_dir(err)))
             return err ? err->status : MADRIP_ERR_WRITE;
     }
     if (d->uses_input && !(s->in_path = in_dir(s->dir, "in.wav", err)))
         return err->status;
-    if (d->uses_output) {
+    if (d->uses_output || tagged) {
         char name[32];
         snprintf(name, sizeof(name), "out.%s", d->extension);
         if (!(s->out_path = in_dir(s->dir, name, err)))
@@ -717,34 +790,36 @@ static madrip_status stream_open(void *stream, const void *settings,
     }
     if (cover) {
         bool png = picture->mime && strcmp(picture->mime, "image/png") == 0;
-        if (!(s->cover_path = in_dir(s->dir, png ? "cover.png" : "cover.jpg",
-                                     err)))
+        if (!(s->cover_path =
+                  in_dir(s->dir, png ? "cover.png" : "cover.jpg", err)))
             return err->status;
         FILE *f = app_fopen(s->cover_path, "wb");
-        bool ok = f && fwrite(picture->data, 1, picture->size, f) ==
-                           picture->size;
+        bool ok =
+            f && fwrite(picture->data, 1, picture->size, f) == picture->size;
         if (f && fclose(f) != 0)
             ok = false;
         if (!ok)
-            return app_fail_file(err, MADRIP_ERR_WRITE,
-                                 MADRIP_APP_E_COMMAND_TEMP_FILE,
-                                 N_("cannot write the temporary file %s"),
-                                 s->cover_path);
+            return app_fail_file(
+                err, MADRIP_ERR_WRITE, MADRIP_APP_E_COMMAND_TEMP_FILE,
+                N_("cannot write the temporary file %s"), s->cover_path);
     }
     madrip_status st = make_argv(s, set, tags, err);
     if (st != MADRIP_OK)
+        return st;
+    if (d->uses_input && (st = open_out(s, err)) != MADRIP_OK)
         return st;
     unsigned char h[44];
     wav_header(h, frames);
     if (d->uses_input) {
         if (!(s->in = app_fopen(s->in_path, "wb")) ||
             (!d->raw && fwrite(h, 1, 44, s->in) != 44))
-            return app_fail_file(err, MADRIP_ERR_WRITE,
-                                 MADRIP_APP_E_COMMAND_TEMP_FILE,
-                                 N_("cannot write the temporary file %s"),
-                                 s->in_path);
+            return app_fail_file(
+                err, MADRIP_ERR_WRITE, MADRIP_APP_E_COMMAND_TEMP_FILE,
+                N_("cannot write the temporary file %s"), s->in_path);
         return MADRIP_OK;
     }
+    if ((st = open_out(s, err)) != MADRIP_OK)
+        return st;
     if (!(s->proc = app_proc_start(s->program, s->argv, true,
                                    d->uses_output ? NULL : out_cb, s, err)))
         return err ? err->status : MADRIP_ERR_UNSUPPORTED;
@@ -775,10 +850,9 @@ static madrip_status stream_write(void *stream, const int16_t *samples,
         }
         if (s->in) {
             if (fwrite(bytes, 2, n, s->in) != n)
-                return app_fail_file(err, MADRIP_ERR_WRITE,
-                                     MADRIP_APP_E_COMMAND_TEMP_FILE,
-                                     N_("cannot write the temporary file %s"),
-                                     s->in_path);
+                return app_fail_file(
+                    err, MADRIP_ERR_WRITE, MADRIP_APP_E_COMMAND_TEMP_FILE,
+                    N_("cannot write the temporary file %s"), s->in_path);
         } else {
             madrip_status st = app_proc_write(s->proc, bytes, n * 2, err);
             if (st != MADRIP_OK)
@@ -818,14 +892,15 @@ static madrip_status copy_out(command_stream *s, madrip_error *err)
                         N_("%s wrote no file to %s"), s->shown, s->out_path);
     madrip_status st = MADRIP_OK;
     size_t n;
+    s->out_bytes = 0;
     while (st == MADRIP_OK && (n = fread(s->buf, 1, sizeof(s->buf), f)) > 0) {
         s->out_bytes += n;
         st = madrip_file_write(s->file, s->buf, n, err);
     }
     if (st == MADRIP_OK && ferror(f))
-        st = app_fail_file(err, MADRIP_ERR_READ, MADRIP_APP_E_COMMAND_READ_OUT,
-                           N_("cannot read the temporary file %s"),
-                           s->out_path);
+        st =
+            app_fail_file(err, MADRIP_ERR_READ, MADRIP_APP_E_COMMAND_READ_OUT,
+                          N_("cannot read the temporary file %s"), s->out_path);
     fclose(f);
     return st;
 }
@@ -839,19 +914,18 @@ static madrip_status stream_finish(void *stream, madrip_error *err)
         if (!d->raw && s->written != s->frames) {
             unsigned char h[44];
             wav_header(h, s->written);
-            ok = fseek(s->in, 0, SEEK_SET) == 0 && fwrite(h, 1, 44, s->in) == 44;
+            ok =
+                fseek(s->in, 0, SEEK_SET) == 0 && fwrite(h, 1, 44, s->in) == 44;
         }
         if (fclose(s->in) != 0)
             ok = false;
         s->in = NULL;
         if (!ok)
-            return app_fail_file(err, MADRIP_ERR_WRITE,
-                                 MADRIP_APP_E_COMMAND_TEMP_FILE,
-                                 N_("cannot write the temporary file %s"),
-                                 s->in_path);
+            return app_fail_file(
+                err, MADRIP_ERR_WRITE, MADRIP_APP_E_COMMAND_TEMP_FILE,
+                N_("cannot write the temporary file %s"), s->in_path);
         if (!(s->proc = app_proc_start(s->program, s->argv, false,
-                                       d->uses_output ? NULL : out_cb, s,
-                                       err)))
+                                       d->uses_output ? NULL : out_cb, s, err)))
             return err ? err->status : MADRIP_ERR_UNSUPPORTED;
     }
     int status = -1;
@@ -865,12 +939,58 @@ static madrip_status stream_finish(void *stream, madrip_error *err)
                         N_("%s ended with status %d (%s)"), s->shown, status,
                         *line ? line : app_tr(N_("it said nothing")));
     }
-    if (d->uses_output && (st = copy_out(s, err)) != MADRIP_OK)
-        return st;
+    if (s->out) {
+        bool ok = fclose(s->out) == 0;
+        s->out = NULL;
+        if (!ok)
+            return app_fail_file(
+                err, MADRIP_ERR_WRITE, MADRIP_APP_E_COMMAND_TEMP_FILE,
+                N_("cannot write the temporary file %s"), s->out_path);
+    }
+    if (d->tag_kind == APP_TAGS_NONE) {
+        if (d->uses_output && (st = copy_out(s, err)) != MADRIP_OK)
+            return st;
+    } else {
+        /* Tagged where it is, then copied: what it wrote must be there. */
+        FILE *f = app_fopen(s->out_path, "rb");
+        int c = f ? fgetc(f) : EOF;
+        if (f)
+            fclose(f);
+        if (!f)
+            return app_fail(
+                err, MADRIP_ERR_WRITE, MADRIP_APP_E_COMMAND_NO_OUTPUT,
+                N_("%s wrote no file to %s"), s->shown, s->out_path);
+        if (c == EOF)
+            return app_fail(err, MADRIP_ERR_WRITE, MADRIP_APP_E_COMMAND_NOTHING,
+                            N_("%s wrote nothing"), s->shown);
+        madrip_error e;
+        st = app_tag_file(d->tag_kind, s->out_path, s->tags,
+                          s->picture.data ? &s->picture : NULL, &e);
+        if (st != MADRIP_OK)
+            return app_wrap(err, &e, N_("tagging what %s wrote"), s->shown);
+        if ((st = copy_out(s, err)) != MADRIP_OK)
+            return st;
+    }
     if (!s->out_bytes)
         return app_fail(err, MADRIP_ERR_WRITE, MADRIP_APP_E_COMMAND_NOTHING,
                         N_("%s wrote nothing"), s->shown);
     return MADRIP_OK;
+}
+
+static madrip_status stream_update_tags(const void *settings, const char *path,
+                                        const madrip_tags *tags,
+                                        const madrip_picture *picture,
+                                        madrip_error *err)
+{
+    const command_settings *set = settings;
+    madrip_tags *none = NULL;
+    madrip_error e;
+    if (!tags && !(tags = none = madrip_tags_new(&e)))
+        return app_error_forward(err, &e);
+    madrip_status st =
+        app_tag_file(set->def->tag_kind, path, tags, picture, err);
+    madrip_tags_free(none);
+    return st;
 }
 
 static void stream_close(void *stream)
@@ -879,6 +999,11 @@ static void stream_close(void *stream)
     app_proc_free(s->proc);
     if (s->in)
         fclose(s->in);
+    if (s->out)
+        fclose(s->out);
+    madrip_tags_free(s->tags);
+    free(s->picture_data);
+    free(s->picture_mime);
     if (s->in_path)
         app_remove(s->in_path);
     if (s->out_path)
@@ -924,8 +1049,9 @@ static command_def *make_def(const madrip_config *c, const char *section,
     char *keytext = NULL;
     size_t klen = 0, kcap = 0;
     bool ok = append(&keytext, &klen, &kcap, d->name);
-    for (size_t i = 0; st == MADRIP_OK &&
-                       madrip_config_entry_at(c, section, i, &key, &value, &line);
+    for (size_t i = 0;
+         st == MADRIP_OK &&
+         madrip_config_entry_at(c, section, i, &key, &value, &line);
          i++) {
         st = app_command_check_value(d->name, key, value, err);
         if (st != MADRIP_OK)
@@ -950,6 +1076,9 @@ static command_def *make_def(const madrip_config *c, const char *section,
             app_parse_bool(value, &d->lossless);
         } else if (same_ascii(key, "input")) {
             d->raw = same_ascii(value, "raw");
+        } else if (same_ascii(key, "tags")) {
+            free(d->tags_word);
+            ok = ok && (d->tags_word = app_strdup(value));
         } else if (strncmp(key, "option.", 7) == 0) {
             const char *oname = key + 7;
             size_t at = d->n_options;
@@ -1003,6 +1132,11 @@ static command_def *make_def(const madrip_config *c, const char *section,
     d->uses_input = mentions(d->encode, "%input%");
     d->uses_output = mentions(d->encode, "%output%");
     d->uses_cover = mentions(d->encode, "%cover%");
+    /* auto: by the extension, if this madrip can write them. */
+    app_tag_kind_parse(d->tags_word ? d->tags_word : "auto", d->extension,
+                       &d->tag_kind);
+    if (!d->tags_word && !app_tag_kind_available(d->tag_kind))
+        d->tag_kind = APP_TAGS_NONE;
     if (!d->description) {
         /* "NAME, with PROGRAM": its first word. */
         size_t n = strcspn(d->encode, " \t");
@@ -1044,7 +1178,7 @@ static command_def *make_def(const madrip_config *c, const char *section,
     d->info.description = d->description;
     d->info.extension = d->extension;
     d->info.lossless = d->lossless;
-    d->info.tags = false;
+    d->info.tags = d->tag_kind != APP_TAGS_NONE;
     d->info.options = d->options_text;
     d->info.available = true;
     d->info.library = NULL;
@@ -1059,6 +1193,8 @@ static command_def *make_def(const madrip_config *c, const char *section,
     d->cls.write = stream_write;
     d->cls.finish = stream_finish;
     d->cls.close = stream_close;
+    if (d->info.tags)
+        d->cls.update_tags = stream_update_tags;
     return d;
 
 oom:
@@ -1067,7 +1203,6 @@ fail:
     def_free(d);
     return NULL;
 }
-
 
 #define MAX_COMMANDS 64
 

@@ -8,7 +8,12 @@
   file on its standard input or in a temporary file, its file taken from
   its standard output or a temporary file, its arguments a template of
   the tags and its options, with no shell between (docs/guide.md,
-  "Encoders of your own").
+  "Encoders of your own").  madrip tags the file itself by its
+  container (FLAC, MP4, ID3v2, Ogg Opus and Vorbis, APEv2), cover and
+  ReplayGain included, as it tags its own formats' files.
+- **MP4 tags rewritten** keep what the encoder wrote for players: its
+  gapless playback (`iTunSMPB`), which went with them, so an `.m4a`
+  from another encoder played its priming and padding.
 
 ## 0.1.0 (2026-12-21)
 

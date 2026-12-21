@@ -233,6 +233,17 @@ test('command', test_command, args: [command_tool.full_path()],
   depends: command_tool,
   workdir: meson.current_build_dir())
 
+# Tags written into a finished file by its container (tagfile.c): on
+# streams the test makes, then on real encoders' files, those installed.
+test_tagfile = executable('test_tagfile', 'test_tagfile.c',
+  override_options: strict_options,
+  dependencies: madrip_app_internal)
+test('tagfile', test_tagfile, workdir: meson.current_build_dir())
+test('tagfile-encoders', python,
+  args: [files('test_tagfile.py'), test_tagfile, image[1],
+         meson.current_build_dir() / 'tagfile-work'],
+  depends: test_tagfile, timeout: 120)
+
 # With the library's objects, for the CTDB's TOC and the offset list's
 # parser, which are its own.
 test_accuraterip = executable('test_accuraterip', 'test_accuraterip.c',

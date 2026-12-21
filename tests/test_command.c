@@ -165,27 +165,26 @@ static bool written_right(void)
 static void test_ways(void)
 {
     madrip_error err;
-    madrip_settings *s = settings_of(
-        "[command.pipes]\n"
-        "encode = 'TOOL' encode - -\n"
-        "[command.in-file]\n"
-        "encode = 'TOOL' encode %input% -\n"
-        "[command.out-file]\n"
-        "encode = 'TOOL' encode - %output%\n"
-        "extension = cmdt\n"
-        "[command.files]\n"
-        "encode = 'TOOL' encode %input% %output%\n"
-        "[command.raw]\n"
-        "encode = 'TOOL' raw - -\n"
-        "input = raw\n",
-        &err);
+    madrip_settings *s = settings_of("[command.pipes]\n"
+                                     "encode = 'TOOL' encode - -\n"
+                                     "[command.in-file]\n"
+                                     "encode = 'TOOL' encode %input% -\n"
+                                     "[command.out-file]\n"
+                                     "encode = 'TOOL' encode - %output%\n"
+                                     "extension = cmdt\n"
+                                     "[command.files]\n"
+                                     "encode = 'TOOL' encode %input% %output%\n"
+                                     "[command.raw]\n"
+                                     "encode = 'TOOL' raw - -\n"
+                                     "input = raw\n",
+                                     &err);
     CHECK(s != NULL);
     if (!s) {
         fprintf(stderr, "%s\n", err.message);
         return;
     }
-    static const char *const names[] = {"pipes", "in-file", "out-file",
-                                        "files", "raw"};
+    static const char *const names[] = {"pipes", "in-file", "out-file", "files",
+                                        "raw"};
     for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
         CHECK_OK(encode(names[i], NULL, NULL, NULL, FRAMES, &err), err);
         if (!written_right())
@@ -200,8 +199,8 @@ static void test_ways(void)
     CHECK(info && strcmp(info->extension, "cmdt") == 0 && !info->lossless);
     info = madrip_encoder_find(ctx, "pipes");
     CHECK(info && strcmp(info->extension, "pipes") == 0);
-    CHECK(info && strstr(info->description, "pipes, with ") ==
-                      info->description);
+    CHECK(info &&
+          strstr(info->description, "pipes, with ") == info->description);
     madrip_settings_free(s);
 }
 
@@ -223,9 +222,8 @@ static void test_arguments(void)
         return;
     }
     const madrip_encoder_info *info = madrip_encoder_find(ctx, "args");
-    CHECK(info && strcmp(info->options,
-                         "level=3 (1 to 5): how hard\n"
-                         "mode=fast (fast|slow): \n") == 0);
+    CHECK(info && strcmp(info->options, "level=3 (1 to 5): how hard\n"
+                                        "mode=fast (fast|slow): \n") == 0);
     madrip_tags *tags = madrip_tags_new(&err);
     madrip_tags_set(tags, "TITLE", "T\xc3\xadtulo; rm -rf ~", &err);
     madrip_tags_set(tags, "ARTIST", "A\tB\nC", &err);
@@ -253,29 +251,29 @@ static void test_arguments(void)
           err.code == MADRIP_E_OPTION_UNKNOWN);
     CHECK(madrip_config_check_value(ctx, "format.args", "level", "0", &err) ==
           MADRIP_ERR_INVALID_ARGUMENT);
-    CHECK_OK(madrip_config_check_value(ctx, "format.args", "mode", "slow",
-                                       &err),
-             err);
+    CHECK_OK(
+        madrip_config_check_value(ctx, "format.args", "mode", "slow", &err),
+        err);
     madrip_settings_free(s);
 }
 
 static void test_failures(void)
 {
     madrip_error err;
-    madrip_settings *s = settings_of(
-        "[command.fails]\n"
-        "encode = 'TOOL' fail 3 'bad bitrate'\n"
-        "[command.missing]\n"
-        "encode = no-such-program-for-madrip -\n"
-        "[command.stops]\n"
-        "encode = 'TOOL' encode - - " ARGS " %unclosed\n"
-        "[command.nothing]\n"
-        "encode = 'TOOL' fail 0 ok\n"
-        "[command.no-file]\n"
-        "encode = 'TOOL' fail 0 ok %output%\n"
-        "[command.flood]\n"
-        "encode = 'TOOL' flood 3000000\n",
-        &err);
+    madrip_settings *s =
+        settings_of("[command.fails]\n"
+                    "encode = 'TOOL' fail 3 'bad bitrate'\n"
+                    "[command.missing]\n"
+                    "encode = no-such-program-for-madrip -\n"
+                    "[command.stops]\n"
+                    "encode = 'TOOL' encode - - " ARGS " %unclosed\n"
+                    "[command.nothing]\n"
+                    "encode = 'TOOL' fail 0 ok\n"
+                    "[command.no-file]\n"
+                    "encode = 'TOOL' fail 0 ok %output%\n"
+                    "[command.flood]\n"
+                    "encode = 'TOOL' flood 3000000\n",
+                    &err);
     if (!s) {
         /* %unclosed is a syntax error: a definition's, said with its
          * line. */
@@ -302,7 +300,8 @@ static void test_failures(void)
     }
     CHECK(encode("fails", NULL, NULL, NULL, FRAMES, &err) == MADRIP_ERR_WRITE);
     CHECK((int)err.code == MADRIP_APP_E_COMMAND_EXIT);
-    CHECK(strstr(err.message, "status 3") && strstr(err.message, "bad bitrate"));
+    CHECK(strstr(err.message, "status 3") &&
+          strstr(err.message, "bad bitrate"));
     CHECK(encode("missing", NULL, NULL, NULL, FRAMES, &err) ==
           MADRIP_ERR_NOT_FOUND);
     CHECK((int)err.code == MADRIP_APP_E_COMMAND_NOT_FOUND);
@@ -320,6 +319,90 @@ static void test_failures(void)
     unsigned char *d = read_all(OUT, &n);
     CHECK(d && n == 44 + FRAMES * 4);
     free(d);
+    madrip_settings_free(s);
+}
+
+/* Whether OUT is command_tool's file of the samples, then an APEv2 tag
+ * whose Title is @title. */
+static bool tagged_right(const char *title)
+{
+    size_t n = 0;
+    unsigned char *d = read_all(OUT, &n);
+    size_t audio = 12 + FRAMES * 4;
+    bool ok = d && n > audio + 64 && memcmp(d, "CMDT", 4) == 0 &&
+              memcmp(d + audio, "APETAGEX", 8) == 0 &&
+              memcmp(d + n - 32, "APETAGEX", 8) == 0;
+    for (size_t i = 0; ok && i < FRAMES * 2; i++)
+        ok = (int16_t)(d[12 + 2 * i] | d[13 + 2 * i] << 8) == samples[i];
+    /* Its Title item: the key, NUL, the value. */
+    bool found = false;
+    for (size_t i = audio + 32; ok && i + 6 + strlen(title) <= n - 32; i++)
+        if (memcmp(d + i, "Title\0", 6) == 0) {
+            uint32_t len =
+                (uint32_t)(d[i - 8] | d[i - 7] << 8 | d[i - 6] << 16 |
+                           (uint32_t)d[i - 5] << 24);
+            found = len == strlen(title) && memcmp(d + i + 6, title, len) == 0;
+            break;
+        }
+    free(d);
+    return ok && found;
+}
+
+/* tags =: madrip tags what the command wrote, by its container. */
+static void test_tagged(void)
+{
+    madrip_error err;
+    madrip_settings *s = settings_of("[command.tag-pipes]\n"
+                                     "encode = 'TOOL' encode - -\n"
+                                     "tags = apev2\n"
+                                     "[command.tag-files]\n"
+                                     "encode = 'TOOL' encode %input% %output%\n"
+                                     "extension = ape\n"
+                                     "[command.tag-wrong]\n"
+                                     "encode = 'TOOL' encode - -\n"
+                                     "tags = ogg\n"
+                                     "[command.untagged]\n"
+                                     "encode = 'TOOL' encode - -\n"
+                                     "extension = ape\n"
+                                     "tags = none\n",
+                                     &err);
+    CHECK(s != NULL);
+    if (!s) {
+        fprintf(stderr, "%s\n", err.message);
+        return;
+    }
+    madrip_tags *tags = madrip_tags_new(NULL);
+    madrip_tags_set(tags, "TITLE", "Café", NULL);
+    static const char *const names[] = {"tag-pipes", "tag-files"};
+    for (size_t i = 0; i < 2; i++) {
+        const madrip_encoder_info *info = madrip_encoder_find(ctx, names[i]);
+        CHECK(info && info->tags);
+        CHECK_OK(encode(names[i], NULL, NULL, tags, FRAMES, &err), err);
+        if (!tagged_right("Café"))
+            fprintf(stderr, "%s: not as tagged\n", names[i]);
+        CHECK(tagged_right("Café"));
+        /* Rewritten after, as madrip's own formats' are. */
+        madrip_output *out = madrip_output_new(ctx, names[i], &err);
+        madrip_tags *t2 = madrip_tags_new(NULL);
+        madrip_tags_set(t2, "TITLE", "Second", NULL);
+        CHECK(out != NULL);
+        if (out)
+            CHECK_OK(madrip_output_update_tags(out, OUT, t2, &err), err);
+        CHECK(tagged_right("Second"));
+        madrip_tags_free(t2);
+        madrip_output_free(out);
+    }
+    /* none: as the command wrote it, and so no tags to rewrite. */
+    const madrip_encoder_info *info = madrip_encoder_find(ctx, "untagged");
+    CHECK(info && !info->tags);
+    CHECK_OK(encode("untagged", NULL, NULL, tags, FRAMES, &err), err);
+    CHECK(written_right());
+    /* Not the container it says: the track fails, saying why. */
+    CHECK(encode("tag-wrong", NULL, NULL, tags, FRAMES, &err) ==
+          MADRIP_ERR_PARSE);
+    CHECK(err.code == MADRIP_E_FILE_FORMAT);
+    CHECK(strstr(err.message, "tagging what") != NULL);
+    madrip_tags_free(tags);
     madrip_settings_free(s);
 }
 
@@ -343,10 +426,12 @@ static void test_definitions(void)
          MADRIP_APP_E_COMMAND_DEFINITION, CONF ":3:"},
         {"[command.x]\nencode = a\ninput = flac\n",
          MADRIP_APP_E_COMMAND_DEFINITION, CONF ":3:"},
-        {"[command.x]\nencode = a\nlossy = yes\n",
-         MADRIP_APP_E_SETTING_UNKNOWN, CONF ":3:"},
+        {"[command.x]\nencode = a\nlossy = yes\n", MADRIP_APP_E_SETTING_UNKNOWN,
+         CONF ":3:"},
         {"[command.flac]\nencode = flac -\n", MADRIP_APP_E_COMMAND_BUILTIN,
          CONF ":2:"},
+        {"[command.x]\nencode = a\ntags = vorbis\n",
+         MADRIP_APP_E_COMMAND_DEFINITION, CONF ":3:"},
     };
     for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
         madrip_settings *s = settings_of(bad[i].text, &err);
@@ -405,6 +490,7 @@ int main(int argc, char **argv)
     test_ways();
     test_arguments();
     test_failures();
+    test_tagged();
     test_definitions();
     madrip_ctx_free(ctx);
     remove(CONF);
