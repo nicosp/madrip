@@ -17,9 +17,11 @@ import sys
 import zlib
 
 SECTOR = 2352
+# The system's programs with their own libraries, not the build's, and
 # FFmpeg's own settings, not the user's.
 TOOL_ENV = {k: v for k, v in os.environ.items()
-            if not k.startswith('AV_')}
+            if k not in ('LD_LIBRARY_PATH', 'DYLD_LIBRARY_PATH')
+            and not k.startswith('AV_')}
 
 
 def png(width, height):
@@ -116,7 +118,8 @@ def main():
     for kind, ext, command, takes_cover in present:
         path = os.path.join(work, 'track.' + ext)
         p = subprocess.run([path if a == 'OUT' else wav if a == 'IN' else a
-                            for a in command], capture_output=True)
+                            for a in command], capture_output=True,
+                           env=TOOL_ENV)
         if p.returncode != 0 or not os.path.exists(path):
             # mac, say, of a version that takes other arguments
             print('%s did not encode: %s' % (command[0], p.stderr[-200:]))

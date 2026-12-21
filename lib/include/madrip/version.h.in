@@ -38,6 +38,7 @@
  * a new minor version adds its own (madrip's CONTRIBUTING.md, in its
  * sources). */
 #define MADRIP_VERSION_0_1 MADRIP_VERSION_ENCODE(0, 1)
+/** 0.2's. */
 #define MADRIP_VERSION_0_2 MADRIP_VERSION_ENCODE(0, 2)
 
 /** These headers' minor version. */

@@ -13,6 +13,14 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#undef OUT /* a file's name here */
+#else
+#include <dirent.h>
+#endif
+
 #include <madrip-app/madrip-app.h>
 #include <madrip/codec.h>
 
@@ -215,6 +223,60 @@ static madrip_status encode_all(size_t count, const char *const *names,
     return st;
 }
 
+/* How many of madrip's temporary files are in the current directory. */
+static int temp_files(void)
+{
+    int n = 0;
+#ifdef _WIN32
+    WIN32_FIND_DATAA d;
+    HANDLE h = FindFirstFileA(".madrip-*", &d);
+    if (h == INVALID_HANDLE_VALUE)
+        return 0;
+    do
+        n++;
+    while (FindNextFileA(h, &d));
+    FindClose(h);
+#else
+    DIR *dir = opendir(".");
+    if (!dir)
+        return -1;
+    for (struct dirent *e; (e = readdir(dir)) != NULL;)
+        n += strncmp(e->d_name, ".madrip-", 8) == 0;
+    closedir(dir);
+#endif
+    return n;
+}
+
+/* A command that cannot start, or ends in an error, leaves no temporary
+ * file, its own or the one it shares. */
+static void test_nothing_left(void)
+{
+    madrip_error err;
+    madrip_settings *s =
+        settings_of("[command.good]\n"
+                    "encode = 'TOOL' encode %input% %output%\n"
+                    "[command.gone]\n"
+                    "encode = no-such-program-for-madrip %input% %output%\n"
+                    "[command.bad]\n"
+                    "encode = 'TOOL' fail 3 no %input% %output%\n",
+                    &err);
+    CHECK(s != NULL);
+    if (!s) {
+        fprintf(stderr, "%s\n", err.message);
+        return;
+    }
+    int before = temp_files();
+    static const char *const cases[][2] = {
+        {"gone", "good"}, {"good", "gone"}, {"good", "bad"}};
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        CHECK(encode_all(2, cases[i], &err) != MADRIP_OK);
+        CHECK(temp_files() == before);
+        remove("test-command-0.out");
+        remove("test-command-1.out");
+    }
+    madrip_settings_free(s);
+}
+
 /* The commands of one writer read one temporary WAV, which madrip writes
  * once, and removes after; one that changes its input reads a copy of its
  * own. */
@@ -412,7 +474,7 @@ static void test_failures(void)
                         "encode = 'TOOL' flood 3000000\n",
                         &err);
     } else {
-        CHECK(!"a definition with %unclosed taken");
+        CHECK(false && "a definition with %unclosed taken");
     }
     CHECK(s != NULL);
     if (!s) {
@@ -459,9 +521,8 @@ static bool tagged_right(const char *title)
     bool found = false;
     for (size_t i = audio + 32; ok && i + 6 + strlen(title) <= n - 32; i++)
         if (memcmp(d + i, "Title\0", 6) == 0) {
-            uint32_t len =
-                (uint32_t)(d[i - 8] | d[i - 7] << 8 | d[i - 6] << 16 |
-                           (uint32_t)d[i - 5] << 24);
+            uint32_t len = (uint32_t)d[i - 8] | (uint32_t)d[i - 7] << 8 |
+                           (uint32_t)d[i - 6] << 16 | (uint32_t)d[i - 5] << 24;
             found = len == strlen(title) && memcmp(d + i + 6, title, len) == 0;
             break;
         }
@@ -613,6 +674,7 @@ int main(int argc, char **argv)
     test_failures();
     test_tagged();
     test_shared_input();
+    test_nothing_left();
     test_definitions();
     madrip_ctx_free(ctx);
     remove(CONF);

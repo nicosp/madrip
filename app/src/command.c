@@ -17,6 +17,9 @@
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L /* mkdtemp() */
 #endif
+#ifdef __APPLE__
+#define _DARWIN_C_SOURCE /* mkdtemp(), hidden there by _POSIX_C_SOURCE */
+#endif
 
 #include <errno.h>
 #include <limits.h>
@@ -993,10 +996,10 @@ static madrip_status input_close(command_stream *s, madrip_error *err)
                     N_("cannot write the temporary file %s"), in->path);
 }
 
-static madrip_status stream_open(void *stream, const void *settings,
-                                 madrip_file *file, const madrip_tags *tags,
-                                 const madrip_picture *picture, uint64_t frames,
-                                 madrip_error *err)
+static madrip_status open_parts(void *stream, const void *settings,
+                                madrip_file *file, const madrip_tags *tags,
+                                const madrip_picture *picture, uint64_t frames,
+                                madrip_error *err)
 {
     command_stream *s = stream;
     const command_settings *set = settings;
@@ -1256,6 +1259,20 @@ static void stream_close(void *stream)
     for (size_t i = 0; s->argv && s->argv[i]; i++)
         free(s->argv[i]);
     free(s->argv);
+}
+
+/* A stream whose open failed is not closed by the writer: what it had
+ * made, its temporary files among it, goes here. */
+static madrip_status stream_open(void *stream, const void *settings,
+                                 madrip_file *file, const madrip_tags *tags,
+                                 const madrip_picture *picture, uint64_t frames,
+                                 madrip_error *err)
+{
+    madrip_status st =
+        open_parts(stream, settings, file, tags, picture, frames, err);
+    if (st != MADRIP_OK)
+        stream_close(stream);
+    return st;
 }
 
 /* --------------------------------------------------------------------- */

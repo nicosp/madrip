@@ -246,7 +246,7 @@ static size_t read_ogg(const buf *b, read_stream *streams, size_t max)
     for (size_t at = 0; at < b->len;) {
         const unsigned char *h = b->data + at;
         if (b->len - at < 27 || memcmp(h, "OggS", 4) != 0) {
-            CHECK(!"not a page");
+            CHECK(false && "not a page");
             break;
         }
         size_t segs = h[26], body = 0;

@@ -30,16 +30,21 @@
  * @def MADRIP_AVAILABLE_IN_0_1
  * In place of MADRIP_API, on what a version added: MADRIP_UNAVAILABLE()
  * if MADRIP_VERSION_MAX_ALLOWED is before it.  0.1 is the first version,
- * so nothing is marked with this one: its functions are MADRIP_API, and
- * MADRIP_VERSION_MAX_ALLOWED changes nothing yet.  It is the pattern of
- * the macros each later minor version brings, MADRIP_AVAILABLE_IN_0_2
- * and on, which mark what it adds.
+ * so nothing is marked with this one: its functions are MADRIP_API.  It
+ * is the pattern of the macros each later minor version brings,
+ * MADRIP_AVAILABLE_IN_0_2 and on, which mark what it adds.
  * @def MADRIP_DEPRECATED_IN_0_1
  * In place of MADRIP_API, on what 0.1 deprecated: MADRIP_DEPRECATED if
  * MADRIP_VERSION_MIN_REQUIRED is 0.1 or later, else nothing (a program
  * that supports an older libmadrip uses what it had).
  * @def MADRIP_DEPRECATED_IN_0_1_FOR
  * As MADRIP_DEPRECATED_IN_0_1, @p f to use in its place.
+ * @def MADRIP_AVAILABLE_IN_0_2
+ * As MADRIP_AVAILABLE_IN_0_1, for 0.2.
+ * @def MADRIP_DEPRECATED_IN_0_2
+ * As MADRIP_DEPRECATED_IN_0_1, for 0.2.
+ * @def MADRIP_DEPRECATED_IN_0_2_FOR
+ * As MADRIP_DEPRECATED_IN_0_1_FOR, for 0.2.
  */
 
 #ifndef MADRIP_EXPORT_H

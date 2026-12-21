@@ -434,7 +434,7 @@ static bool keep_encoder_items(const unsigned char *meta, size_t meta_len,
     if (!ilst || ilst_at + ilst_len != meta_len || meta_len > UINT32_MAX)
         return false;
     madrip_bytes extra = {0};
-    size_t at, len;
+    size_t at = 0, len = 0;
     const unsigned char *was =
         old ? child(old, old_len, 4, "ilst", &at, &len) : NULL;
     if (was) {
