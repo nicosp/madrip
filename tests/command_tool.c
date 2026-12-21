@@ -26,6 +26,9 @@
 #include <string.h>
 
 #ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <shellapi.h>
 #include <fcntl.h>
 #include <io.h>
 #endif
@@ -101,6 +104,32 @@ static int encode(const char *in_path, const char *out_path, bool header)
     return rc;
 }
 
+/* Its @i th argument as it was given, in UTF-8: on Windows from the wide
+ * command line, which argv has only in the ANSI code page. */
+static void put_arg(FILE *f, char **argv, int i)
+{
+#ifdef _WIN32
+    int n = 0;
+    wchar_t **w = CommandLineToArgvW(GetCommandLineW(), &n);
+    if (w && i < n) {
+        int len = WideCharToMultiByte(CP_UTF8, 0, w[i], -1, NULL, 0, NULL,
+                                      NULL);
+        char *u = len > 0 ? malloc((size_t)len) : NULL;
+        if (u && WideCharToMultiByte(CP_UTF8, 0, w[i], -1, u, len, NULL,
+                                     NULL) == len) {
+            fprintf(f, "%s\n", u);
+            free(u);
+            LocalFree(w);
+            return;
+        }
+        free(u);
+    }
+    if (w)
+        LocalFree(w);
+#endif
+    fprintf(f, "%s\n", argv[i]);
+}
+
 int main(int argc, char **argv)
 {
 #ifdef _WIN32
@@ -113,7 +142,7 @@ int main(int argc, char **argv)
             if (!f)
                 return 2;
             for (int i = 5; i < argc; i++)
-                fprintf(f, "%s\n", argv[i]);
+                put_arg(f, argv, i);
             fclose(f);
         }
         return encode(argv[2], argv[3], true);

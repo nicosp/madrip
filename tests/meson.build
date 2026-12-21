@@ -223,7 +223,9 @@ test('settings', test_settings, workdir: meson.current_build_dir())
 
 # Command formats ([command.NAME]), command_tool their encoder.
 command_tool = executable('command_tool', 'command_tool.c',
-  override_options: strict_options)
+  override_options: strict_options,
+  dependencies: host_machine.system() == 'windows'
+                ? cc.find_library('shell32') : [])
 test_command = executable('test_command', 'test_command.c',
   override_options: strict_options,
   dependencies: madrip_app_dep)
