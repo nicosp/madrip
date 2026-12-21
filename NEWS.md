@@ -1,6 +1,6 @@
 # madrip's news
 
-## 0.1.0 (not yet released)
+## 0.1.0 (2026-12-21)
 
 The first release: a command-line ripper, `madrip`, a window,
 `madrip-gui`, and the library both are built on, `libmadrip`, for Linux,

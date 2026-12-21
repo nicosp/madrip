@@ -26,7 +26,7 @@ built on, `libmadrip`.
   each, and its Bulk Rip, or `madrip watch --rip --eject`, rips a pile of
   them, one after another.
 
-madrip is young: its first release is on its way ([NEWS.md](NEWS.md)).
+madrip is young: 0.1.0 is its first release ([NEWS.md](NEWS.md)).
 `libmadrip`'s API may change before 1.0. On Linux it has ripped real
 discs, verified track by track; the Windows build has read and played a
 real drive only under Wine, and on macOS it has been built and tested
@@ -38,9 +38,9 @@ but not yet used with a drive.
 
 ## Getting it
 
-Releases, when there are, have a source archive, a Windows zip, a macOS
+Each release has a source archive, a Windows zip, a macOS
 disk image and a Flatpak bundle, on the
-[releases page](https://github.com/nicosp/madrip/releases). Otherwise,
+[releases page](https://github.com/nicosp/madrip/releases). Or
 build it from source, or as a Flatpak, as
 [docs/building.md](docs/building.md) describes. In short, with
 [Meson](https://mesonbuild.com):
