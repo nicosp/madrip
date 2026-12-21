@@ -34,6 +34,17 @@ app_code = '''#include <madrip-app/export.h>
 MADRIP_APP_DEPRECATED_IN_0_1 void f(void);
 void h(void) { f(); }
 '''
+# 0.2's: what it added warns a program that allows only 0.1.
+code_0_2 = '''#include <madrip/export.h>
+MADRIP_AVAILABLE_IN_0_2 void f(void);
+void h(void) { f(); }
+'''
+app_code_0_2 = '''#include <madrip-app/export.h>
+MADRIP_APP_AVAILABLE_IN_0_2 void f(void);
+void h(void) { f(); }
+'''
+only_0_1 = ['-DMADRIP_VERSION_MIN_REQUIRED=MADRIP_VERSION_0_1',
+            '-DMADRIP_VERSION_MAX_ALLOWED=MADRIP_VERSION_0_1']
 before = '-DMADRIP_VERSION_MIN_REQUIRED=MADRIP_VERSION_ENCODE(0,0)'
 foreach check : [
   [deprecated_code, [], false, 'deprecated: warns'],
@@ -43,6 +54,10 @@ foreach check : [
   [unavailable_code, [before, '-DMADRIP_VERSION_MAX_ALLOWED=MADRIP_VERSION_ENCODE(0,0)'], false, 'newer than allowed: warns'],
   [app_code, [], false, 'libmadrip-app deprecated: warns'],
   [app_code, [before], true, 'libmadrip-app deprecated, an older one supported: no warning'],
+  [code_0_2, [], true, '0.2: available: no warning'],
+  [code_0_2, only_0_1, false, '0.2, only 0.1 allowed: warns'],
+  [app_code_0_2, [], true, 'libmadrip-app 0.2: available: no warning'],
+  [app_code_0_2, only_0_1, false, 'libmadrip-app 0.2, only 0.1 allowed: warns'],
 ]
   if cc.compiles(check[0], args: warns + check[1], include_directories: version_inc,
                  name: 'version macros: ' + check[3]) != check[2]

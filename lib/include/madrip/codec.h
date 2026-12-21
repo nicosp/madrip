@@ -98,6 +98,16 @@ MADRIP_API int64_t madrip_file_tell(madrip_file *file);
 MADRIP_API bool madrip_file_can_seek(const madrip_file *file);
 /** The file's path, as it was given ("-" for standard output). */
 MADRIP_API const char *madrip_file_path(const madrip_file *file);
+/**
+ * The writer that writes @p file: the same for each format's file that one
+ * madrip_writer_open() opened, NULL for a file no writer opened.  The
+ * streams of one writer are given the same samples, in the same calls and
+ * order, every one of them before any is finished: an encoder may share
+ * work among them, as libmadrip-app's commands share the WAV file they
+ * read.  It is the writer only while it is open.
+ * @since 0.2
+ */
+MADRIP_AVAILABLE_IN_0_2 const void *madrip_file_writer(const madrip_file *file);
 
 /**
  * An encoder of a program's own, for madrip_ctx_add_encoder().  Make it

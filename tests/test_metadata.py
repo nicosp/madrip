@@ -997,10 +997,13 @@ def main():
     with open(os.path.join(work, name + '.cue'), 'rb') as f:
         sheet = f.read()
     assert sheet.startswith(b'REM '), sheet[:8]  # UTF-8, no BOM
+    # The version madrip is, as it says it.
+    version = subprocess.run([madrip, '--version'], capture_output=True,
+                             text=True, check=True).stdout.split()[1]
     want = '\r\n'.join([
         'REM DATE 2026',
         'REM DISCID ' + freedb.upper(),
-        'REM COMMENT "madrip 0.1.0"',
+        'REM COMMENT "madrip %s"' % version,
         'CATALOG 0724384960650',
         'PERFORMER "The Testers & Ms. Guest"',
         'TITLE "Noise Café"',

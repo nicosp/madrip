@@ -61,6 +61,7 @@ struct madrip_file {
     FILE *f;
     const char *path;
     bool is_stdout;
+    const void *writer; /* madrip_file_writer() */
 };
 
 #endif

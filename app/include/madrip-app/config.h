@@ -157,6 +157,18 @@ MADRIP_APP_API madrip_status madrip_config_add(madrip_config *config,
                                                const char *value,
                                                madrip_error *err);
 
+/**
+ * Remove @p section: its header (each, if the file gives it twice), its
+ * keys, and the comments and blank lines in it, up to the next section.
+ * A comment just above its header, with no blank line between, goes with
+ * it.  None there: nothing changes.
+ * Errors: MADRIP_ERR_INVALID_ARGUMENT for a name as madrip_config_set()
+ * refuses.
+ * @since 0.2
+ */
+MADRIP_APP_AVAILABLE_IN_0_2 madrip_status madrip_config_remove_section(
+    madrip_config *config, const char *section, madrip_error *err);
+
 /* ------------------------------------------------------------------ */
 /* The schema                                                          */
 /* ------------------------------------------------------------------ */

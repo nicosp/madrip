@@ -321,6 +321,48 @@ static void test_changing(void)
     remove(FILE_NAME);
 }
 
+/* madrip_config_remove_section(): a section gone, with its comment
+ * above it; the next section's comment kept. */
+static void test_removing(void)
+{
+    madrip_error err;
+    madrip_config *c = parse("# Mine\n"
+                             "[output]\n"
+                             "format = flac,x\n"
+                             "\n"
+                             "# my encoder\n"
+                             "[command.x]\n"
+                             "encode = x -\n"
+                             "# its option\n"
+                             "option.q = 1\n"
+                             "\n"
+                             "# the formats\n"
+                             "[format.x]\n"
+                             "q = 2\n"
+                             "[Command.X]\n"
+                             "extension = xx\n");
+    if (!c)
+        return;
+    CHECK_OK(madrip_config_remove_section(c, "command.x", &err), err);
+    CHECK(saves_as(c, "# Mine\n"
+                      "[output]\n"
+                      "format = flac,x\n"
+                      "\n"
+                      "# the formats\n"
+                      "[format.x]\n"
+                      "q = 2\n"));
+    CHECK(!madrip_config_get(c, "command.x", "extension"));
+    CHECK_OK(madrip_config_remove_section(c, "format.x", &err), err);
+    CHECK_OK(madrip_config_remove_section(c, "nothing", &err), err);
+    CHECK(saves_as(c, "# Mine\n"
+                      "[output]\n"
+                      "format = flac,x\n"
+                      "\n"));
+    CHECK(madrip_config_remove_section(c, "bad name", &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    madrip_config_free(c);
+}
+
 static void test_schema(madrip_ctx *ctx)
 {
     madrip_error err;
@@ -791,6 +833,7 @@ int main(int argc, char **argv)
     }
     test_reading();
     test_changing();
+    test_removing();
     test_schema(ctx);
     test_validate(ctx);
     test_codes(ctx);

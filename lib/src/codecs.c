@@ -486,6 +486,11 @@ bool madrip_file_can_seek(const madrip_file *file)
     return file && !file->is_stdout;
 }
 
+const void *madrip_file_writer(const madrip_file *file)
+{
+    return file ? file->writer : NULL;
+}
+
 const char *madrip_file_path(const madrip_file *file)
 {
     return file ? file->path : NULL;

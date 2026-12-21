@@ -731,6 +731,41 @@ madrip_status madrip_config_set(madrip_config *c, const char *section,
     return MADRIP_OK;
 }
 
+madrip_status madrip_config_remove_section(madrip_config *c,
+                                           const char *section,
+                                           madrip_error *err)
+{
+    if (!c || !section)
+        return app_fail_arguments(err, __func__);
+    if (!valid_name(section, strlen(section)))
+        return app_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                        MADRIP_APP_E_SECTION_NAME,
+                        N_("\"%s\" is not a section's name"), section);
+    for (size_t i = 0; i < c->count;) {
+        const struct line *l = &c->lines[i];
+        if (l->kind != LINE_SECTION || !same(l->section, section)) {
+            i++;
+            continue;
+        }
+        /* Its comment, above it with no blank line between. */
+        size_t start = i;
+        while (start > 0 && c->lines[start - 1].kind == LINE_COMMENT)
+            start--;
+        size_t end = i + 1;
+        while (end < c->count && c->lines[end].kind != LINE_SECTION)
+            end++;
+        /* The comment before the next section, above it: the next's. */
+        size_t keep = end;
+        while (keep > i + 1 && c->lines[keep - 1].kind == LINE_COMMENT)
+            keep--;
+        for (size_t n = keep - start; n > 0; n--)
+            remove_line(c, start);
+        i = start + (end - keep);
+    }
+    app_clear_error(err);
+    return MADRIP_OK;
+}
+
 madrip_status madrip_config_add(madrip_config *c, const char *section,
                                 const char *key, const char *value,
                                 madrip_error *err)

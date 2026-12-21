@@ -269,6 +269,7 @@ madrip_writer *madrip_writer_open(size_t count, madrip_output *const *outputs,
             s->io.f = s->file;
             s->io.path = s->path;
             s->io.is_stdout = s->is_stdout;
+            s->io.writer = w;
             madrip_clear_error(err);
             st = e->cls->open(s->state, outputs[i]->settings, &s->io, tags,
                               picture_of(outputs[i]), frames, err);

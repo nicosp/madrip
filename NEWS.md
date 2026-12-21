@@ -11,6 +11,13 @@
   "Encoders of your own").  madrip tags the file itself by its
   container (FLAC, MP4, ID3v2, Ogg Opus and Vorbis, APEv2), cover and
   ReplayGain included, as it tags its own formats' files.
+  The commands that read a temporary WAV file share one for a track,
+  written once; `changes_input = true` gives a command that changes it
+  a copy of its own.  The temporary files are beside the track's file,
+  `.madrip-...`, not in the system's temporary directory.
+- **libmadrip 0.2:** `madrip_file_writer()`, for an encoder to share
+  work among the formats of one writer; libmadrip-app 0.2:
+  `madrip_config_remove_section()`.
 - **MP4 tags rewritten** keep what the encoder wrote for players: its
   gapless playback (`iTunSMPB`), which went with them, so an `.m4a`
   from another encoder played its priming and padding.

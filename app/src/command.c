@@ -36,6 +36,7 @@
 #include <wchar.h>
 #else
 #include <pthread.h>
+#include <fcntl.h>
 #include <unistd.h>
 #endif
 
@@ -62,6 +63,7 @@ typedef struct command_def {
     char *encode; /* as the file has it */
     madrip_template *args;
     bool lossless, raw;
+    bool changes_input; /* %input% a copy of its own, not the shared one */
     bool uses_input, uses_output, uses_cover;
     char *tags_word;              /* tags =, NULL for auto */
     enum app_tag_kind tag_kind; /* what madrip writes, after the command */
@@ -386,7 +388,7 @@ madrip_status app_command_check_value(const char *name, const char *key,
                    : bad_definition(err, name, key,
                                     app_tr(N_("an extension is up to 16 "
                                               "letters and digits")));
-    if (same_ascii(key, "lossless"))
+    if (same_ascii(key, "lossless") || same_ascii(key, "changes_input"))
         return app_parse_bool(value, &b)
                    ? MADRIP_OK
                    : bad_definition(err, name, key,
@@ -449,12 +451,28 @@ static bool append(char **buf, size_t *len, size_t *cap, const char *s)
 /* --------------------------------------------------------------------- */
 /* A track                                                               */
 
+/* The temporary WAV (or raw) file that %input% names: one for the
+ * commands a writer runs, which madrip writes once; one of its own for a
+ * command that changes its input. */
+typedef struct shared_input {
+    const void *writer; /* NULL: a command's own */
+    bool raw;
+    char *dir, *path;
+    FILE *f;            /* till the first finish */
+    const void *filler; /* the stream that writes it */
+    uint64_t written;
+    int refs;
+    struct shared_input *next;
+} shared_input;
+
+static shared_input *inputs; /* those shared, under registry_lock */
+
 typedef struct command_stream {
     const command_def *def;
     madrip_file *file;
     app_proc *proc;
     char *dir, *in_path, *out_path, *cover_path;
-    FILE *in;         /* the temporary WAV, with %input% */
+    shared_input *input; /* with %input% */
     FILE *out;        /* its standard output, to be tagged */
     madrip_tags *tags;      /* what madrip tags it with, if it does */
     madrip_picture picture; /* and its cover: a copy, of these */
@@ -596,6 +614,136 @@ static char *in_dir(const char *dir, const char *file, madrip_error *err)
     snprintf(p, len, "%s/%s", dir, file);
 #endif
     return p;
+}
+
+#ifdef _WIN32
+static bool ascii(const char *s)
+{
+    for (; *s; s++)
+        if ((unsigned char)*s >= 0x80)
+            return false;
+    return true;
+}
+#endif
+
+/* The directory of @path, its separator ending it ("" for the current
+ * one); NULL if there is none to use.  On Windows an ASCII path, its short
+ * name if need be, for a program that reads its arguments in the ANSI
+ * code page: NULL if it has none. */
+static char *dir_of(const char *path)
+{
+    if (!path || strcmp(path, "-") == 0)
+        return NULL;
+    size_t n = strlen(path);
+#ifdef _WIN32
+    while (n && path[n - 1] != '/' && path[n - 1] != '\\' && path[n - 1] != ':')
+        n--;
+#else
+    while (n && path[n - 1] != '/')
+        n--;
+#endif
+    char *d = malloc(n + 1);
+    if (!d)
+        return NULL;
+    memcpy(d, path, n);
+    d[n] = '\0';
+#ifdef _WIN32
+    if (!ascii(d)) {
+        wchar_t *w = wide(d), shortp[MAX_PATH + 1];
+        DWORD sn = w ? GetShortPathNameW(w, shortp, MAX_PATH + 1) : 0;
+        free(w);
+        free(d);
+        d = NULL;
+        int len = sn && sn <= MAX_PATH
+                      ? WideCharToMultiByte(CP_UTF8, 0, shortp, -1, NULL, 0,
+                                            NULL, NULL)
+                      : 0;
+        if (len > 0 && (d = malloc((size_t)len)) != NULL) {
+            WideCharToMultiByte(CP_UTF8, 0, shortp, -1, d, len, NULL, NULL);
+            if (!ascii(d)) {
+                free(d);
+                d = NULL;
+            }
+        }
+    }
+#endif
+    return d;
+}
+
+/* @path made, empty, if it was not there: 1; 0 if it was; -1 if it
+ * cannot be. */
+static int create_new(const char *path)
+{
+#ifdef _WIN32
+    wchar_t *w = wide(path);
+    HANDLE h = w ? CreateFileW(w, GENERIC_WRITE, 0, NULL, CREATE_NEW,
+                               FILE_ATTRIBUTE_NORMAL, NULL)
+                 : INVALID_HANDLE_VALUE;
+    DWORD e = GetLastError();
+    free(w);
+    if (h != INVALID_HANDLE_VALUE) {
+        CloseHandle(h);
+        return 1;
+    }
+    return e == ERROR_FILE_EXISTS || e == ERROR_ALREADY_EXISTS ? 0 : -1;
+#else
+    int fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0644);
+    if (fd >= 0) {
+        close(fd);
+        return 1;
+    }
+    return errno == EEXIST ? 0 : -1;
+#endif
+}
+
+/* A new temporary file, .madrip-....EXT, beside @beside's file; in a
+ * directory of madrip's own in the system's temporary one (*dir, made the
+ * first time) when @beside is standard output, or a path no program could be
+ * given.  Made empty, or with @reserve false only named, for a program
+ * that will not write over a file. */
+static char *temp_file(const madrip_file *beside, const char *ext, bool reserve,
+                       char **dir, madrip_error *err)
+{
+    static unsigned long counter;
+    char *base = *dir ? NULL : dir_of(madrip_file_path(beside));
+    if (!base) {
+        if (!*dir && !(*dir = make_dir(err)))
+            return NULL;
+        if (!(base = in_dir(*dir, "", err)))
+            return NULL;
+    }
+#ifdef _WIN32
+    unsigned long pid = (unsigned long)GetCurrentProcessId();
+#else
+    unsigned long pid = (unsigned long)getpid();
+#endif
+    size_t len = strlen(base) + strlen(ext) + 64;
+    char *path = malloc(len);
+    if (!path) {
+        free(base);
+        app_fail_memory(err);
+        return NULL;
+    }
+    for (int tries = 0; tries < 100; tries++) {
+        registry_enter();
+        unsigned long n = ++counter;
+        registry_leave();
+        snprintf(path, len, "%s.madrip-%lu-%lu.%s", base, pid, n, ext);
+        int made = create_new(path);
+        if (made < 0)
+            break;
+        if (made > 0) {
+            if (!reserve)
+                app_remove(path);
+            free(base);
+            return path;
+        }
+    }
+    app_fail_file(err, MADRIP_ERR_WRITE, MADRIP_APP_E_COMMAND_TEMP_FILE,
+                  N_("cannot write the temporary file %s"), path);
+    free(path);
+    free(base);
+    return NULL;
 }
 
 static void put_le32(unsigned char *p, uint32_t v)
@@ -740,6 +888,111 @@ static madrip_status open_out(command_stream *s, madrip_error *err)
     return MADRIP_OK;
 }
 
+static void input_release(shared_input *in)
+{
+    if (!in)
+        return;
+    if (in->writer) {
+        registry_enter();
+        bool last = --in->refs == 0;
+        if (last)
+            for (shared_input **p = &inputs; *p; p = &(*p)->next)
+                if (*p == in) {
+                    *p = in->next;
+                    break;
+                }
+        registry_leave();
+        if (!last)
+            return;
+    }
+    if (in->f)
+        fclose(in->f);
+    if (in->path)
+        app_remove(in->path);
+    if (in->dir)
+        remove_dir(in->dir);
+    free(in->path);
+    free(in->dir);
+    free(in);
+}
+
+/* @s's input: the writer's, shared, if another command of it made one
+ * already; else a new one, which @s fills.  A command that changes its
+ * input, or one no writer runs, has one of its own. */
+static madrip_status input_get(command_stream *s, uint64_t frames,
+                               madrip_error *err)
+{
+    const command_def *d = s->def;
+    const void *writer = d->changes_input ? NULL : madrip_file_writer(s->file);
+    if (writer) {
+        registry_enter();
+        shared_input *in = inputs;
+        while (in && !(in->writer == writer && in->raw == d->raw))
+            in = in->next;
+        if (in)
+            in->refs++;
+        registry_leave();
+        if (in) {
+            s->input = in;
+            return MADRIP_OK;
+        }
+    }
+    shared_input *in = calloc(1, sizeof(*in));
+    if (!in)
+        return app_fail_memory(err);
+    in->raw = d->raw;
+    in->refs = 1;
+    in->filler = s;
+    madrip_status st = MADRIP_OK;
+    if (!(in->path =
+              temp_file(s->file, d->raw ? "raw" : "wav", true, &in->dir, err)))
+        st = err ? err->status : MADRIP_ERR_WRITE;
+    if (st == MADRIP_OK) {
+        unsigned char h[44];
+        wav_header(h, frames);
+        if (!(in->f = app_fopen(in->path, "wb")) ||
+            (!d->raw && fwrite(h, 1, 44, in->f) != 44))
+            st = app_fail_file(
+                err, MADRIP_ERR_WRITE, MADRIP_APP_E_COMMAND_TEMP_FILE,
+                N_("cannot write the temporary file %s"), in->path);
+    }
+    if (st != MADRIP_OK) {
+        input_release(in);
+        return st;
+    }
+    s->input = in;
+    if (writer) {
+        in->writer = writer;
+        registry_enter();
+        in->next = inputs;
+        inputs = in;
+        registry_leave();
+    }
+    return MADRIP_OK;
+}
+
+/* The input complete, its header right, closed: by the first command of
+ * the writer to finish, when every one has had all of the audio. */
+static madrip_status input_close(command_stream *s, madrip_error *err)
+{
+    shared_input *in = s->input;
+    if (!in->f)
+        return MADRIP_OK;
+    bool ok = true;
+    if (!in->raw && in->written != s->frames) {
+        unsigned char h[44];
+        wav_header(h, in->written);
+        ok = fseek(in->f, 0, SEEK_SET) == 0 && fwrite(h, 1, 44, in->f) == 44;
+    }
+    if (fclose(in->f) != 0)
+        ok = false;
+    in->f = NULL;
+    return ok ? MADRIP_OK
+              : app_fail_file(
+                    err, MADRIP_ERR_WRITE, MADRIP_APP_E_COMMAND_TEMP_FILE,
+                    N_("cannot write the temporary file %s"), in->path);
+}
+
 static madrip_status stream_open(void *stream, const void *settings,
                                  madrip_file *file, const madrip_tags *tags,
                                  const madrip_picture *picture, uint64_t frames,
@@ -776,23 +1029,23 @@ static madrip_status stream_open(void *stream, const void *settings,
             s->picture.mime = mime;
         }
     }
-    if (d->uses_input || d->uses_output || cover || tagged) {
-        if (!(s->dir = make_dir(err)))
-            return err ? err->status : MADRIP_ERR_WRITE;
+    if (d->uses_input) {
+        madrip_status st = input_get(s, frames, err);
+        if (st != MADRIP_OK)
+            return st;
+        if (!(s->in_path = app_strdup(s->input->path)))
+            return app_fail_memory(err);
     }
-    if (d->uses_input && !(s->in_path = in_dir(s->dir, "in.wav", err)))
-        return err->status;
     if (d->uses_output || tagged) {
-        char name[32];
-        snprintf(name, sizeof(name), "out.%s", d->extension);
-        if (!(s->out_path = in_dir(s->dir, name, err)))
-            return err->status;
+        if (!(s->out_path =
+                  temp_file(file, d->extension, !d->uses_output, &s->dir, err)))
+            return err ? err->status : MADRIP_ERR_WRITE;
     }
     if (cover) {
         bool png = picture->mime && strcmp(picture->mime, "image/png") == 0;
         if (!(s->cover_path =
-                  in_dir(s->dir, png ? "cover.png" : "cover.jpg", err)))
-            return err->status;
+                  temp_file(file, png ? "png" : "jpg", true, &s->dir, err)))
+            return err ? err->status : MADRIP_ERR_WRITE;
         FILE *f = app_fopen(s->cover_path, "wb");
         bool ok =
             f && fwrite(picture->data, 1, picture->size, f) == picture->size;
@@ -806,20 +1059,10 @@ static madrip_status stream_open(void *stream, const void *settings,
     madrip_status st = make_argv(s, set, tags, err);
     if (st != MADRIP_OK)
         return st;
-    if (d->uses_input && (st = open_out(s, err)) != MADRIP_OK)
+    if ((st = open_out(s, err)) != MADRIP_OK || d->uses_input)
         return st;
     unsigned char h[44];
     wav_header(h, frames);
-    if (d->uses_input) {
-        if (!(s->in = app_fopen(s->in_path, "wb")) ||
-            (!d->raw && fwrite(h, 1, 44, s->in) != 44))
-            return app_fail_file(
-                err, MADRIP_ERR_WRITE, MADRIP_APP_E_COMMAND_TEMP_FILE,
-                N_("cannot write the temporary file %s"), s->in_path);
-        return MADRIP_OK;
-    }
-    if ((st = open_out(s, err)) != MADRIP_OK)
-        return st;
     if (!(s->proc = app_proc_start(s->program, s->argv, true,
                                    d->uses_output ? NULL : out_cb, s, err)))
         return err ? err->status : MADRIP_ERR_UNSUPPORTED;
@@ -848,8 +1091,10 @@ static madrip_status stream_write(void *stream, const int16_t *samples,
             }
             bytes = s->buf;
         }
-        if (s->in) {
-            if (fwrite(bytes, 2, n, s->in) != n)
+        if (s->input) {
+            /* The one that fills it writes; the others have it so. */
+            if (s->input->filler == s && s->input->f &&
+                fwrite(bytes, 2, n, s->input->f) != n)
                 return app_fail_file(
                     err, MADRIP_ERR_WRITE, MADRIP_APP_E_COMMAND_TEMP_FILE,
                     N_("cannot write the temporary file %s"), s->in_path);
@@ -861,6 +1106,8 @@ static madrip_status stream_write(void *stream, const int16_t *samples,
         at += n;
     }
     s->written += frames;
+    if (s->input && s->input->filler == s)
+        s->input->written += frames;
     return MADRIP_OK;
 }
 
@@ -909,21 +1156,10 @@ static madrip_status stream_finish(void *stream, madrip_error *err)
 {
     command_stream *s = stream;
     const command_def *d = s->def;
-    if (s->in) {
-        bool ok = true;
-        if (!d->raw && s->written != s->frames) {
-            unsigned char h[44];
-            wav_header(h, s->written);
-            ok =
-                fseek(s->in, 0, SEEK_SET) == 0 && fwrite(h, 1, 44, s->in) == 44;
-        }
-        if (fclose(s->in) != 0)
-            ok = false;
-        s->in = NULL;
-        if (!ok)
-            return app_fail_file(
-                err, MADRIP_ERR_WRITE, MADRIP_APP_E_COMMAND_TEMP_FILE,
-                N_("cannot write the temporary file %s"), s->in_path);
+    if (s->input) {
+        madrip_status closed = input_close(s, err);
+        if (closed != MADRIP_OK)
+            return closed;
         if (!(s->proc = app_proc_start(s->program, s->argv, false,
                                        d->uses_output ? NULL : out_cb, s, err)))
             return err ? err->status : MADRIP_ERR_UNSUPPORTED;
@@ -997,15 +1233,14 @@ static void stream_close(void *stream)
 {
     command_stream *s = stream;
     app_proc_free(s->proc);
-    if (s->in)
-        fclose(s->in);
+    if (s->input && s->input->filler == s)
+        s->input->filler = NULL;
+    input_release(s->input);
     if (s->out)
         fclose(s->out);
     madrip_tags_free(s->tags);
     free(s->picture_data);
     free(s->picture_mime);
-    if (s->in_path)
-        app_remove(s->in_path);
     if (s->out_path)
         app_remove(s->out_path);
     if (s->cover_path)
@@ -1074,6 +1309,8 @@ static command_def *make_def(const madrip_config *c, const char *section,
             ok = ok && (d->extension = app_strdup(value));
         } else if (same_ascii(key, "lossless")) {
             app_parse_bool(value, &d->lossless);
+        } else if (same_ascii(key, "changes_input")) {
+            app_parse_bool(value, &d->changes_input);
         } else if (same_ascii(key, "input")) {
             d->raw = same_ascii(value, "raw");
         } else if (same_ascii(key, "tags")) {

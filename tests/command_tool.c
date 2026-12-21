@@ -14,6 +14,8 @@
  *   command_tool fail CODE MESSAGE [ARG...]
  *       Read standard input to its end, print MESSAGE on standard error,
  *       end with CODE.
+ *   command_tool spoil IN OUT
+ *       As encode, then write over IN: a command that changes its input.
  *   command_tool flood BYTES
  *       Print BYTES on standard error, then copy standard input to
  *       standard output.
@@ -93,9 +95,8 @@ static int encode(const char *in_path, const char *out_path, bool header)
     unsigned char head[12] = {'C', 'M', 'D', 'T'};
     for (int i = 0; i < 8; i++)
         head[4 + i] = (unsigned char)(frames >> (8 * i));
-    int rc = fwrite(head, 1, 12, out) == 12 && fwrite(pcm, 1, n, out) == n
-                 ? 0
-                 : 5;
+    int rc =
+        fwrite(head, 1, 12, out) == 12 && fwrite(pcm, 1, n, out) == n ? 0 : 5;
     free(pcm);
     if (out != stdout && fclose(out) != 0)
         rc = 5;
@@ -112,8 +113,8 @@ static void put_arg(FILE *f, char **argv, int i)
     int n = 0;
     wchar_t **w = CommandLineToArgvW(GetCommandLineW(), &n);
     if (w && i < n) {
-        int len = WideCharToMultiByte(CP_UTF8, 0, w[i], -1, NULL, 0, NULL,
-                                      NULL);
+        int len =
+            WideCharToMultiByte(CP_UTF8, 0, w[i], -1, NULL, 0, NULL, NULL);
         char *u = len > 0 ? malloc((size_t)len) : NULL;
         if (u && WideCharToMultiByte(CP_UTF8, 0, w[i], -1, u, len, NULL,
                                      NULL) == len) {
@@ -147,6 +148,15 @@ int main(int argc, char **argv)
         }
         return encode(argv[2], argv[3], true);
     }
+    if (argc == 4 && strcmp(argv[1], "spoil") == 0) {
+        int r = encode(argv[2], argv[3], true);
+        FILE *f = r == 0 ? fopen(argv[2], "wb") : NULL;
+        if (f) {
+            fputs("spoilt", f);
+            fclose(f);
+        }
+        return r;
+    }
     if (argc == 4 && strcmp(argv[1], "raw") == 0)
         return encode(argv[2], argv[3], false);
     if (argc >= 4 && strcmp(argv[1], "fail") == 0) {
@@ -166,6 +176,6 @@ int main(int argc, char **argv)
             fwrite(buf, 1, got, stdout);
         return 0;
     }
-    fprintf(stderr, "usage: command_tool encode|raw|fail|flood ...\n");
+    fprintf(stderr, "usage: command_tool encode|raw|spoil|fail|flood ...\n");
     return 1;
 }

@@ -146,11 +146,11 @@ static madrip_status encode(const char *format, const char *option,
     return st;
 }
 
-/* Whether OUT is command_tool's file of the samples. */
-static bool written_right(void)
+/* Whether @path is command_tool's file of the samples. */
+static bool written_right_at(const char *path)
 {
     size_t n = 0;
-    unsigned char *d = read_all(OUT, &n);
+    unsigned char *d = read_all(path, &n);
     bool ok = d && n == 12 + FRAMES * 4 && memcmp(d, "CMDT", 4) == 0;
     uint64_t frames = 0;
     for (int i = 0; ok && i < 8; i++)
@@ -160,6 +160,127 @@ static bool written_right(void)
         ok = (int16_t)(d[12 + 2 * i] | d[13 + 2 * i] << 8) == samples[i];
     free(d);
     return ok;
+}
+
+static bool written_right(void)
+{
+    return written_right_at(OUT);
+}
+
+/* The first line of @path, NUL-terminated, or NULL. */
+static char *first_line(const char *path)
+{
+    size_t n = 0;
+    char *d = (char *)read_all(path, &n);
+    if (!d)
+        return NULL;
+    char *end = memchr(d, '\n', n);
+    if (end)
+        *end = '\0';
+    return d;
+}
+
+/* @names, one writer for them all: whether it finished. */
+static madrip_status encode_all(size_t count, const char *const *names,
+                                madrip_error *err)
+{
+    madrip_output *outs[8] = {NULL};
+    const char *paths[8];
+    static char path_text[8][40];
+    madrip_status st = MADRIP_OK;
+    for (size_t i = 0; i < count && st == MADRIP_OK; i++) {
+        snprintf(path_text[i], sizeof(path_text[i]), "test-command-%zu.out", i);
+        paths[i] = path_text[i];
+        remove(paths[i]);
+        if (!(outs[i] = madrip_output_new(ctx, names[i], err)))
+            st = err->status;
+    }
+    madrip_writer *w = st == MADRIP_OK ? madrip_writer_open(count, outs, paths,
+                                                            NULL, FRAMES, err)
+                                       : NULL;
+    if (w) {
+        for (size_t at = 0; st == MADRIP_OK && at < FRAMES; at += 1176)
+            st = madrip_writer_feed(w, samples + at * 2,
+                                    FRAMES - at < 1176 ? FRAMES - at : 1176,
+                                    err);
+        if (st == MADRIP_OK)
+            st = madrip_writer_finish(w, err);
+        else
+            madrip_writer_abort(w);
+    } else if (st == MADRIP_OK) {
+        st = err->status;
+    }
+    for (size_t i = 0; i < count; i++)
+        madrip_output_free(outs[i]);
+    return st;
+}
+
+/* The commands of one writer read one temporary WAV, which madrip writes
+ * once, and removes after; one that changes its input reads a copy of its
+ * own. */
+static void test_shared_input(void)
+{
+    madrip_error err;
+    madrip_settings *s = settings_of(
+        "[command.spoils]\n"
+        "encode = 'TOOL' spoil %input% -\n"
+        "changes_input = true\n"
+        "[command.first]\n"
+        "encode = 'TOOL' encode %input% - test-command-first.args %input%\n"
+        "[command.second]\n"
+        "encode = 'TOOL' encode %input% - test-command-second.args %input%\n"
+        "[command.piped]\n"
+        "encode = 'TOOL' encode - -\n"
+        "[command.raw-in]\n"
+        "encode = 'TOOL' raw %input% -\n"
+        "input = raw\n",
+        &err);
+    CHECK(s != NULL);
+    if (!s) {
+        fprintf(stderr, "%s\n", err.message);
+        return;
+    }
+    static const char *const names[] = {"spoils", "first", "second", "piped",
+                                        "raw-in"};
+    CHECK_OK(encode_all(5, names, &err), err);
+    for (int i = 0; i < 5; i++) {
+        char path[40];
+        snprintf(path, sizeof(path), "test-command-%d.out", i);
+        if (!written_right_at(path))
+            fprintf(stderr, "%s: not as written\n", names[i]);
+        CHECK(written_right_at(path));
+        remove(path);
+    }
+    char *a = first_line("test-command-first.args");
+    char *b = first_line("test-command-second.args");
+    CHECK(a && b && strcmp(a, b) == 0);
+    /* Beside the files, which are in the current directory. */
+    CHECK(a && strncmp(a, ".madrip-", 8) == 0 &&
+          strcmp(a + strlen(a) - 4, ".wav") == 0);
+    /* Gone after, its directory with it. */
+    FILE *f = a ? fopen(a, "rb") : NULL;
+    CHECK(!f);
+    if (f)
+        fclose(f);
+    free(a);
+    free(b);
+    madrip_settings_free(s);
+
+    /* Without changes_input it spoils the others' input: the reason for
+     * the key. */
+    s = settings_of("[command.spoils]\n"
+                    "encode = 'TOOL' spoil %input% -\n"
+                    "[command.first]\n"
+                    "encode = 'TOOL' encode %input% -\n",
+                    &err);
+    CHECK(s != NULL);
+    static const char *const two[] = {"spoils", "first"};
+    CHECK(s && encode_all(2, two, &err) == MADRIP_ERR_WRITE);
+    remove("test-command-0.out");
+    remove("test-command-1.out");
+    remove("test-command-first.args");
+    remove("test-command-second.args");
+    madrip_settings_free(s);
 }
 
 static void test_ways(void)
@@ -491,6 +612,7 @@ int main(int argc, char **argv)
     test_arguments();
     test_failures();
     test_tagged();
+    test_shared_input();
     test_definitions();
     madrip_ctx_free(ctx);
     remove(CONF);

@@ -662,7 +662,12 @@ CD audio, its length in the header:
 
 - on its standard input, unless `encode` has `%input%`: then in a
   temporary file, whose path `%input%` is, for an encoder that cannot
-  read a pipe;
+  read a pipe. The commands that read `%input%` share one such file
+  for a track, which madrip writes once and removes after them;
+  madrip's temporary files are beside the track's file, named
+  `.madrip-...`, or in the system's temporary directory when the files
+  go to standard output (and on Windows when the folder's path has
+  letters outside ASCII and no short name);
 - its file is what it writes to its standard output, unless `encode` has
   `%output%`: then a temporary file it writes, whose path `%output%` is
   (ending in the extension), for an encoder that goes back to its file's
@@ -699,6 +704,7 @@ the arguments need no tags.
 | `extension` | the files' extension, without its dot; else `NAME` |
 | `description` | what `madrip formats` says of it |
 | `lossless` | `true` if its files keep the audio exactly; `false` by default |
+| `changes_input` | `true` for a command that changes or removes the file `%input%` names: it gets a copy of its own, not the one the others share; `false` by default |
 | `input` | `wav` (the default) or `raw`: the samples alone, 16-bit little-endian stereo at 44.1 kHz, for an encoder that takes no header |
 | `tags` | the tags madrip writes into the file after the command: `auto` (the default, by the extension), `flac`, `mp4`, `id3v2`, `ogg` (Opus or Vorbis), `apev2`, or `none` |
 | `option.OPTION` | an option `-O` and `[format.NAME]` set: its default, what it takes (`(1 to 5)`, `(fast\|slow)`, or any text if neither), then `:` and what it does |
