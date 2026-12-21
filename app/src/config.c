@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "app_internal.h"
+#include "command.h"
 #include <madrip-app/codes.h>
 #include <madrip/rip.h>
 #include <madrip/core.h>
@@ -548,6 +549,11 @@ bool madrip_config_get_int(const madrip_config *c, const char *section,
         return false;
     *value = n;
     return true;
+}
+
+const char *madrip_config_name(const madrip_config *c)
+{
+    return c && c->name ? c->name : "configuration";
 }
 
 int madrip_config_line(const madrip_config *c, const char *section,
@@ -1249,6 +1255,8 @@ madrip_status madrip_config_check_value(madrip_ctx *ctx, const char *section,
                    : app_error_forward(err, &e);
             madrip_provider_free(p);
         }
+    } else if (starts_with(section, "command.")) {
+        st = app_command_check_value(after_dot(section), key, value, err);
     } else if (starts_with(section, "drive.")) {
         /* A drive's own: [drive.MODEL], as [drive] has them. */
         k = same(key, "offset")     ? madrip_config_schema_find("drive", key)
@@ -1314,6 +1322,8 @@ madrip_status madrip_config_validate(const madrip_config *c, madrip_ctx *ctx,
                       unknown_name(&e, true, after_dot(l->section));
             } else if (starts_with(l->section, "drive.")) {
                 known = true; /* a drive's own: any model */
+            } else if (starts_with(l->section, "command.")) {
+                known = true; /* an encoder of the user's own */
             } else if (starts_with(l->section, "metadata.")) {
                 known = true;
                 bad = !madrip_provider_find(after_dot(l->section)) &&
@@ -1352,6 +1362,7 @@ madrip_status madrip_config_validate(const madrip_config *c, madrip_ctx *ctx,
             (!schema_section(l->section) && !same(l->section, "tags") &&
              !starts_with(l->section, "format.") &&
              !starts_with(l->section, "drive.") &&
+             !starts_with(l->section, "command.") &&
              !starts_with(l->section, "metadata.")))
             continue; /* warned about with its section */
         madrip_error e;

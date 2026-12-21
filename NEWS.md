@@ -1,5 +1,15 @@
 # madrip's news
 
+## 0.2.0 (not yet released)
+
+- **Encoders of your own:** a `[command.NAME]` section in the
+  configuration file makes any command-line encoder a format, `-f NAME`
+  (fdkaac, oggenc, qaac, Monkey's Audio...): the track given as a WAV
+  file on its standard input or in a temporary file, its file taken from
+  its standard output or a temporary file, its arguments a template of
+  the tags and its options, with no shell between (docs/guide.md,
+  "Encoders of your own").
+
 ## 0.1.0 (2026-12-21)
 
 The first release: a command-line ripper, `madrip`, a window,

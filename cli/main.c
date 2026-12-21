@@ -2223,7 +2223,26 @@ static int load_settings(struct options *o)
         fprintf(stderr, _("madrip: %s\n"), err.message);
         return EXIT_FAILURE;
     }
-    int ret = given_settings(o, overrides);
+    /* The file first, alone: its command formats ([command.NAME]) are
+     * then the context's, for -f and -O to name.  Its warnings once. */
+    int ret = EXIT_SUCCESS;
+    bool warned = false;
+    if (!o->no_config) {
+        madrip_settings_options fo;
+        madrip_settings_options_init(&fo);
+        fo.path = o->config_path;
+        fo.warn = config_warning;
+        madrip_settings *file = madrip_settings_new(o->ctx, &fo, &err);
+        if (!file) {
+            fprintf(stderr, _("madrip: %s\n"), err.message);
+            ret =
+                err.status == MADRIP_ERR_NO_MEMORY ? EXIT_FAILURE : EXIT_USAGE;
+        }
+        madrip_settings_free(file);
+        warned = true;
+    }
+    if (ret == EXIT_SUCCESS)
+        ret = given_settings(o, overrides);
     if (ret == EXIT_SUCCESS) {
         madrip_settings_options so;
         madrip_settings_options_init(&so);
@@ -2231,7 +2250,7 @@ static int load_settings(struct options *o)
         so.path = o->config_path;
         so.overrides = overrides;
         so.tags = o->tags;
-        so.warn = config_warning;
+        so.warn = warned ? NULL : config_warning;
         o->rip_settings = madrip_settings_new(o->ctx, &so, &err);
         o->first_settings = o->rip_settings;
         if (!o->rip_settings) {

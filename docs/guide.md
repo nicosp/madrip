@@ -637,6 +637,82 @@ after the samples, with every tag and the cover, which iTunes, Picard,
 foobar2000 and FFmpeg read. `madrip verify`, `--resume` and `madrip repair`
 read them back, repair changing the damaged samples in place.
 
+## Encoders of your own
+
+Any encoder with a command line can be one of madrip's formats: a
+`[command.NAME]` section in the [configuration file](#configuration-file)
+says how to run it, and `NAME` is then a format as `flac` is (`-f NAME`,
+`-O NAME:OPTION=VALUE`, `[format.NAME]`, `madrip formats`, the window's
+settings):
+
+```ini
+[command.fdkaac]
+encode = fdkaac --silent -m %vbr% [--title %title%] -o %output% -
+extension = m4a
+option.vbr = 5 (1 to 5): fdkaac's VBR mode, 5 the best
+
+[command.vorbis]
+encode = oggenc -Q -q %quality% [-t %title%] [-a %artist%] -o - -
+extension = ogg
+option.quality = 6 (-1 to 10): oggenc's quality
+```
+
+madrip runs it for each track, and gives it the track as a WAV file of
+CD audio, its length in the header:
+
+- on its standard input, unless `encode` has `%input%`: then in a
+  temporary file, whose path `%input%` is, for an encoder that cannot
+  read a pipe;
+- its file is what it writes to its standard output, unless `encode` has
+  `%output%`: then a temporary file it writes, whose path `%output%` is
+  (ending in the extension), for an encoder that goes back to its file's
+  start, as most `.m4a`'s do.
+
+The temporary files are in a directory of madrip's own in the system's,
+removed after: on Windows by its short name, which has no accents, for
+an encoder that cannot open a file whose name has them. Such a program
+(one that reads its arguments in the ANSI code page) gets a tag's
+accents only as far as that code page has them.
+
+`encode` is a [template](#file-names), split into the arguments where it
+has spaces: a tag's value, a path or an option's value is one argument
+however many spaces it has, and nothing in it is read as anything else.
+No shell runs it, so `|`, `>`, `$` and the like are only characters (a
+script, `sh -c '...'`, is a program like another). `'...'` keeps spaces,
+and a template's characters, in one argument: `'C:\Program Files\qaac\qaac64.exe'`.
+Besides the tags (`%title%`, `%album artist%`...) it has:
+
+| Field | |
+|---|---|
+| `%input%`, `%output%` | the temporary files, as above |
+| `%cover%` | the front cover, in a temporary file, if the rip has one |
+| `%OPTION%` | an option's value, `option.OPTION`'s |
+
+`[...]` leaves out what is in it, all its arguments, when a field in it
+is not there: `[--title %title%]` is nothing for a track without a title,
+where `%title%` alone would be `?`.
+
+| Key | |
+|---|---|
+| `encode` | the command, its program first: a name looked for in the `PATH` (and on macOS in Homebrew's directories), or its path |
+| `extension` | the files' extension, without its dot; else `NAME` |
+| `description` | what `madrip formats` says of it |
+| `lossless` | `true` if its files keep the audio exactly; `false` by default |
+| `input` | `wav` (the default) or `raw`: the samples alone, 16-bit little-endian stereo at 44.1 kHz, for an encoder that takes no header |
+| `option.OPTION` | an option `-O` and `[format.NAME]` set: its default, what it takes (`(1 to 5)`, `(fast\|slow)`, or any text if neither), then `:` and what it does |
+
+The program has finished a track when it ends: madrip takes an exit
+status other than 0 as a failure, and says the last line it printed;
+nothing written is one too. `NAME` cannot be one of madrip's own
+formats. On Windows a `.bat` or `.cmd` file is not run: `cmd.exe` would
+read its arguments again, and a tag's text could be a command there.
+
+Its files have the tags it writes itself, with what `encode` gives it,
+and their tags are not rewritten after the rip (ReplayGain's,
+AccurateRip's); the cue sheet and the log are written as for any
+format. In the Flatpak, only the programs in it can be run: not those
+installed on the system.
+
 ## Configuration file
 
 Each option but `-t`, `--release` and `-T` has a setting in a

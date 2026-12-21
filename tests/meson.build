@@ -221,6 +221,16 @@ test_settings = executable('test_settings', 'test_settings.c',
   dependencies: madrip_app_internal)
 test('settings', test_settings, workdir: meson.current_build_dir())
 
+# Command formats ([command.NAME]), command_tool their encoder.
+command_tool = executable('command_tool', 'command_tool.c',
+  override_options: strict_options)
+test_command = executable('test_command', 'test_command.c',
+  override_options: strict_options,
+  dependencies: madrip_app_dep)
+test('command', test_command, args: [command_tool.full_path()],
+  depends: command_tool,
+  workdir: meson.current_build_dir())
+
 # With the library's objects, for the CTDB's TOC and the offset list's
 # parser, which are its own.
 test_accuraterip = executable('test_accuraterip', 'test_accuraterip.c',

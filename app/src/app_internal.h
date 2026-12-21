@@ -112,6 +112,9 @@ madrip_config *madrip_config_copy(const madrip_config *config,
 int madrip_config_line(const madrip_config *config, const char *section,
                        const char *key);
 
+/* The name its errors start with: its file's path, or "configuration". */
+const char *madrip_config_name(const madrip_config *config);
+
 /* The configuration read, or NULL. */
 const madrip_config *madrip_settings_file(const madrip_settings *settings);
 

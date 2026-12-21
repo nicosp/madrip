@@ -87,6 +87,38 @@ typedef enum madrip_app_code {
     MADRIP_APP_E_AFTER_RUN = 1026,
     /** ""%s" did not end" */
     MADRIP_APP_E_AFTER_WAIT = 1027,
+    /** "cannot run %s (%s)" */
+    MADRIP_APP_E_COMMAND_START = 1028,
+    /** "%s: a batch file is not run, for cmd.exe would read its arguments as commands" */
+    MADRIP_APP_E_COMMAND_BATCH = 1029,
+    /** "%s stopped reading its input" */
+    MADRIP_APP_E_COMMAND_INPUT = 1030,
+    /** "[command.%s] %s: %s" */
+    MADRIP_APP_E_COMMAND_DEFINITION = 1031,
+    /** "[command.%s] has no encode: the command that writes a track" */
+    MADRIP_APP_E_COMMAND_NO_ENCODE = 1032,
+    /** "%s: %s is at most %d bytes" */
+    MADRIP_APP_E_COMMAND_OPTION_LONG = 1033,
+    /** "[%s]: at most %d commands are taken" */
+    MADRIP_APP_E_COMMAND_TOO_MANY = 1034,
+    /** "[command.%s]: %s is one of madrip's own formats" */
+    MADRIP_APP_E_COMMAND_BUILTIN = 1035,
+    /** "cannot make a temporary directory in %s" */
+    MADRIP_APP_E_COMMAND_TEMP = 1036,
+    /** "cannot write the temporary file %s" */
+    MADRIP_APP_E_COMMAND_TEMP_FILE = 1037,
+    /** "%s: its encode gives no command" */
+    MADRIP_APP_E_COMMAND_EMPTY_LINE = 1038,
+    /** "%s: cannot find the program %s" */
+    MADRIP_APP_E_COMMAND_NOT_FOUND = 1039,
+    /** "%s ended with status %d (%s)" */
+    MADRIP_APP_E_COMMAND_EXIT = 1040,
+    /** "%s wrote no file to %s" */
+    MADRIP_APP_E_COMMAND_NO_OUTPUT = 1041,
+    /** "cannot read the temporary file %s" */
+    MADRIP_APP_E_COMMAND_READ_OUT = 1042,
+    /** "%s wrote nothing" */
+    MADRIP_APP_E_COMMAND_NOTHING = 1043,
 } madrip_app_code;
 /* clang-format on */
 

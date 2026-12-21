@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "app_internal.h"
+#include "command.h"
 #include <madrip-app/codes.h>
 #include <madrip/core.h>
 #include <madrip/tags.h>
@@ -179,6 +180,10 @@ static madrip_status read_file(madrip_settings *s, const char *path,
     madrip_error e;
     if (!(s->file = madrip_config_load(s->path, false, &e)))
         return app_error_forward(err, &e);
+    /* Its own encoders first: [format.NAME] may be one's options. */
+    st = app_command_register(ctx, s->file, err);
+    if (st != MADRIP_OK)
+        return st;
     return madrip_config_validate(s->file, ctx, warn, warn_data, err);
 }
 
@@ -209,8 +214,6 @@ madrip_settings *madrip_settings_new(madrip_ctx *ctx,
                                : madrip_config_new(err);
     if (!s->overrides)
         return fail(s);
-    if (o.overrides && check_overrides(ctx, s->overrides, err) != MADRIP_OK)
-        return fail(s);
     if (o.tags && !(s->added = madrip_tags_copy(o.tags, NULL)))
         return out_of_memory(s, err);
     if (!o.no_file) {
@@ -218,6 +221,9 @@ madrip_settings *madrip_settings_new(madrip_ctx *ctx,
         if (read_file(s, o.path, ctx, o.warn, o.warn_data, err) != MADRIP_OK)
             return fail(s);
     }
+    /* After the file, whose command formats the overrides may name. */
+    if (o.overrides && check_overrides(ctx, s->overrides, err) != MADRIP_OK)
+        return fail(s);
     if (derive(s, err) != MADRIP_OK)
         return fail(s);
     app_clear_error(err);

@@ -1,0 +1,416 @@
+/*
+ * This file is part of madrip.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Command formats ([command.NAME]): command_tool (its first argument) run
+ * as their encoder, through the pipes and through temporary files; its
+ * arguments; what fails, and how it says so; definitions that are not.
+ */
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <madrip-app/madrip-app.h>
+#include <madrip/codec.h>
+
+static int failures;
+
+#define CHECK(cond)                                                            \
+    do {                                                                       \
+        if (!(cond)) {                                                         \
+            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__,   \
+                    #cond);                                                    \
+            failures++;                                                        \
+        }                                                                      \
+    } while (0)
+
+#define CHECK_OK(call, err)                                                    \
+    do {                                                                       \
+        if ((call) != MADRIP_OK) {                                             \
+            fprintf(stderr, "%s:%d: %s: %s\n", __FILE__, __LINE__, #call,      \
+                    (err).message);                                            \
+            failures++;                                                        \
+        }                                                                      \
+    } while (0)
+
+#define CONF "test-command.conf"
+#define OUT "test-command.out"
+#define ARGS "test-command.args"
+
+static const char *tool;
+static madrip_ctx *ctx;
+
+static void write_text(const char *path, const char *text)
+{
+    FILE *f = fopen(path, "wb");
+    if (!f) {
+        failures++;
+        return;
+    }
+    fputs(text, f);
+    fclose(f);
+}
+
+/* Read @path whole (malloc'd), its length in @size; NULL if it is not. */
+static unsigned char *read_all(const char *path, size_t *size)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return NULL;
+    size_t cap = 4096, n = 0, got;
+    unsigned char *d = malloc(cap);
+    while (d && (got = fread(d + n, 1, cap - n, f)) > 0) {
+        n += got;
+        if (n == cap) {
+            unsigned char *p = realloc(d, cap * 2);
+            if (!p) {
+                free(d);
+                d = NULL;
+                break;
+            }
+            d = p;
+            cap *= 2;
+        }
+    }
+    fclose(f);
+    *size = n;
+    return d;
+}
+
+/* A configuration of @body, each "TOOL" in it command_tool's path, read
+ * into new settings: NULL if it fails, why in @err. */
+static madrip_settings *settings_of(const char *body, madrip_error *err)
+{
+    size_t len = strlen(body) + 1;
+    for (const char *p = body; (p = strstr(p, "TOOL")); p += 4)
+        len += strlen(tool);
+    char *text = malloc(len);
+    if (!text)
+        return NULL;
+    char *o = text;
+    for (const char *p = body; *p;) {
+        if (strncmp(p, "TOOL", 4) == 0) {
+            o += sprintf(o, "%s", tool);
+            p += 4;
+        } else {
+            *o++ = *p++;
+        }
+    }
+    *o = '\0';
+    write_text(CONF, text);
+    free(text);
+    madrip_settings_options so;
+    madrip_settings_options_init(&so);
+    so.path = CONF;
+    return madrip_settings_new(ctx, &so, err);
+}
+
+#define FRAMES 10000
+
+static int16_t samples[FRAMES * 2];
+
+/* Encode the samples with @format (@option=@value if given) to OUT, with
+ * @tags; @frames is what the writer is told of their length. */
+static madrip_status encode(const char *format, const char *option,
+                            const char *value, const madrip_tags *tags,
+                            uint64_t frames, madrip_error *err)
+{
+    remove(OUT);
+    madrip_output *out = madrip_output_new(ctx, format, err);
+    if (!out)
+        return err->status;
+    madrip_status st = MADRIP_OK;
+    if (option)
+        st = madrip_output_set_option(out, option, value, err);
+    const char *path = OUT;
+    madrip_writer *w =
+        st == MADRIP_OK ? madrip_writer_open(1, &out, &path, tags, frames, err)
+                        : NULL;
+    if (w) {
+        /* In pieces, as a rip gives them. */
+        for (size_t at = 0; st == MADRIP_OK && at < FRAMES; at += 1176)
+            st = madrip_writer_feed(w, samples + at * 2,
+                                    FRAMES - at < 1176 ? FRAMES - at : 1176,
+                                    err);
+        if (st == MADRIP_OK)
+            st = madrip_writer_finish(w, err);
+        else
+            madrip_writer_abort(w);
+    } else if (st == MADRIP_OK) {
+        st = err->status;
+    }
+    madrip_output_free(out);
+    return st;
+}
+
+/* Whether OUT is command_tool's file of the samples. */
+static bool written_right(void)
+{
+    size_t n = 0;
+    unsigned char *d = read_all(OUT, &n);
+    bool ok = d && n == 12 + FRAMES * 4 && memcmp(d, "CMDT", 4) == 0;
+    uint64_t frames = 0;
+    for (int i = 0; ok && i < 8; i++)
+        frames |= (uint64_t)d[4 + i] << (8 * i);
+    ok = ok && frames == FRAMES;
+    for (size_t i = 0; ok && i < FRAMES * 2; i++)
+        ok = (int16_t)(d[12 + 2 * i] | d[13 + 2 * i] << 8) == samples[i];
+    free(d);
+    return ok;
+}
+
+static void test_ways(void)
+{
+    madrip_error err;
+    madrip_settings *s = settings_of(
+        "[command.pipes]\n"
+        "encode = 'TOOL' encode - -\n"
+        "[command.in-file]\n"
+        "encode = 'TOOL' encode %input% -\n"
+        "[command.out-file]\n"
+        "encode = 'TOOL' encode - %output%\n"
+        "extension = cmdt\n"
+        "[command.files]\n"
+        "encode = 'TOOL' encode %input% %output%\n"
+        "[command.raw]\n"
+        "encode = 'TOOL' raw - -\n"
+        "input = raw\n",
+        &err);
+    CHECK(s != NULL);
+    if (!s) {
+        fprintf(stderr, "%s\n", err.message);
+        return;
+    }
+    static const char *const names[] = {"pipes", "in-file", "out-file",
+                                        "files", "raw"};
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        CHECK_OK(encode(names[i], NULL, NULL, NULL, FRAMES, &err), err);
+        if (!written_right())
+            fprintf(stderr, "%s: not as written\n", names[i]);
+        CHECK(written_right());
+        /* A length not known up front: the temporary file's header is
+         * made right after, the pipe's says the longest. */
+        CHECK_OK(encode(names[i], NULL, NULL, NULL, 0, &err), err);
+        CHECK(written_right());
+    }
+    const madrip_encoder_info *info = madrip_encoder_find(ctx, "out-file");
+    CHECK(info && strcmp(info->extension, "cmdt") == 0 && !info->lossless);
+    info = madrip_encoder_find(ctx, "pipes");
+    CHECK(info && strcmp(info->extension, "pipes") == 0);
+    CHECK(info && strstr(info->description, "pipes, with ") ==
+                      info->description);
+    madrip_settings_free(s);
+}
+
+/* What its arguments are made of: the tags, the options, quotes; a group
+ * of what is not there dropped whole. */
+static void test_arguments(void)
+{
+    madrip_error err;
+    madrip_settings *s = settings_of(
+        "[command.args]\n"
+        "encode = 'TOOL' encode - - " ARGS " %title% [--artist %artist%] "
+        "[--genre %genre%] 'two  words' %level% x%level%y '%title%'\n"
+        "option.level = 3 (1 to 5): how hard\n"
+        "option.mode = fast (fast|slow)\n",
+        &err);
+    CHECK(s != NULL);
+    if (!s) {
+        fprintf(stderr, "%s\n", err.message);
+        return;
+    }
+    const madrip_encoder_info *info = madrip_encoder_find(ctx, "args");
+    CHECK(info && strcmp(info->options,
+                         "level=3 (1 to 5): how hard\n"
+                         "mode=fast (fast|slow): \n") == 0);
+    madrip_tags *tags = madrip_tags_new(&err);
+    madrip_tags_set(tags, "TITLE", "T\xc3\xadtulo; rm -rf ~", &err);
+    madrip_tags_set(tags, "ARTIST", "A\tB\nC", &err);
+    CHECK_OK(encode("args", "level", "4", tags, FRAMES, &err), err);
+    CHECK(written_right());
+    size_t n = 0;
+    char *got = (char *)read_all(ARGS, &n);
+    const char *want = "T\xc3\xadtulo; rm -rf ~\n--artist\nA B C\n"
+                       "two  words\n4\nx4y\n%title%\n";
+    CHECK(got && n == strlen(want) && memcmp(got, want, n) == 0);
+    if (got && (n != strlen(want) || memcmp(got, want, n) != 0))
+        fprintf(stderr, "arguments:\n%.*s", (int)n, got);
+    free(got);
+    madrip_tags_free(tags);
+
+    /* An option's value is checked, as -O's and [format.args]'s are. */
+    CHECK(encode("args", "level", "9", NULL, FRAMES, &err) ==
+              MADRIP_ERR_INVALID_ARGUMENT &&
+          err.code == MADRIP_E_OPTION_RANGE);
+    CHECK(encode("args", "mode", "medium", NULL, FRAMES, &err) ==
+              MADRIP_ERR_INVALID_ARGUMENT &&
+          err.code == MADRIP_E_OPTION_CHOICE);
+    CHECK(encode("args", "speed", "1", NULL, FRAMES, &err) ==
+              MADRIP_ERR_INVALID_ARGUMENT &&
+          err.code == MADRIP_E_OPTION_UNKNOWN);
+    CHECK(madrip_config_check_value(ctx, "format.args", "level", "0", &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK_OK(madrip_config_check_value(ctx, "format.args", "mode", "slow",
+                                       &err),
+             err);
+    madrip_settings_free(s);
+}
+
+static void test_failures(void)
+{
+    madrip_error err;
+    madrip_settings *s = settings_of(
+        "[command.fails]\n"
+        "encode = 'TOOL' fail 3 'bad bitrate'\n"
+        "[command.missing]\n"
+        "encode = no-such-program-for-madrip -\n"
+        "[command.stops]\n"
+        "encode = 'TOOL' encode - - " ARGS " %unclosed\n"
+        "[command.nothing]\n"
+        "encode = 'TOOL' fail 0 ok\n"
+        "[command.no-file]\n"
+        "encode = 'TOOL' fail 0 ok %output%\n"
+        "[command.flood]\n"
+        "encode = 'TOOL' flood 3000000\n",
+        &err);
+    if (!s) {
+        /* %unclosed is a syntax error: a definition's, said with its
+         * line. */
+        CHECK((int)err.code == MADRIP_APP_E_COMMAND_DEFINITION);
+        CHECK(strstr(err.message, CONF ":6:") != NULL);
+        s = settings_of("[command.fails]\n"
+                        "encode = 'TOOL' fail 3 'bad bitrate'\n"
+                        "[command.missing]\n"
+                        "encode = no-such-program-for-madrip -\n"
+                        "[command.nothing]\n"
+                        "encode = 'TOOL' fail 0 ok\n"
+                        "[command.no-file]\n"
+                        "encode = 'TOOL' fail 0 ok %output%\n"
+                        "[command.flood]\n"
+                        "encode = 'TOOL' flood 3000000\n",
+                        &err);
+    } else {
+        CHECK(!"a definition with %unclosed taken");
+    }
+    CHECK(s != NULL);
+    if (!s) {
+        fprintf(stderr, "%s\n", err.message);
+        return;
+    }
+    CHECK(encode("fails", NULL, NULL, NULL, FRAMES, &err) == MADRIP_ERR_WRITE);
+    CHECK((int)err.code == MADRIP_APP_E_COMMAND_EXIT);
+    CHECK(strstr(err.message, "status 3") && strstr(err.message, "bad bitrate"));
+    CHECK(encode("missing", NULL, NULL, NULL, FRAMES, &err) ==
+          MADRIP_ERR_NOT_FOUND);
+    CHECK((int)err.code == MADRIP_APP_E_COMMAND_NOT_FOUND);
+    CHECK(strstr(err.message, "no-such-program-for-madrip") != NULL);
+    CHECK(encode("nothing", NULL, NULL, NULL, FRAMES, &err) ==
+          MADRIP_ERR_WRITE);
+    CHECK((int)err.code == MADRIP_APP_E_COMMAND_NOTHING);
+    CHECK(encode("no-file", NULL, NULL, NULL, FRAMES, &err) ==
+          MADRIP_ERR_WRITE);
+    CHECK((int)err.code == MADRIP_APP_E_COMMAND_NO_OUTPUT);
+    /* Megabytes on its standard error, while it is fed: read as it goes,
+     * so neither waits for the other. */
+    CHECK_OK(encode("flood", NULL, NULL, NULL, FRAMES, &err), err);
+    size_t n = 0;
+    unsigned char *d = read_all(OUT, &n);
+    CHECK(d && n == 44 + FRAMES * 4);
+    free(d);
+    madrip_settings_free(s);
+}
+
+static void test_definitions(void)
+{
+    madrip_error err;
+    struct {
+        const char *text;
+        int code;
+        const char *where;
+    } bad[] = {
+        {"[command.x]\nextension = x\n", MADRIP_APP_E_COMMAND_NO_ENCODE,
+         CONF ":2:"},
+        {"[command.x]\nencode = a\noption.q = 9 (1 to 5)\n",
+         MADRIP_APP_E_COMMAND_DEFINITION, CONF ":3:"},
+        {"[command.x]\nencode = a\noption.input = 1\n",
+         MADRIP_APP_E_COMMAND_DEFINITION, CONF ":3:"},
+        {"[command.x]\nencode = a\noption.q = 1 (one)\n",
+         MADRIP_APP_E_COMMAND_DEFINITION, CONF ":3:"},
+        {"[command.x]\nencode = a\nextension = .mp3\n",
+         MADRIP_APP_E_COMMAND_DEFINITION, CONF ":3:"},
+        {"[command.x]\nencode = a\ninput = flac\n",
+         MADRIP_APP_E_COMMAND_DEFINITION, CONF ":3:"},
+        {"[command.x]\nencode = a\nlossy = yes\n",
+         MADRIP_APP_E_SETTING_UNKNOWN, CONF ":3:"},
+        {"[command.flac]\nencode = flac -\n", MADRIP_APP_E_COMMAND_BUILTIN,
+         CONF ":2:"},
+    };
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        madrip_settings *s = settings_of(bad[i].text, &err);
+        CHECK(!s);
+        if (s) {
+            fprintf(stderr, "taken:\n%s", bad[i].text);
+            madrip_settings_free(s);
+            continue;
+        }
+        if (err.code != (madrip_code)bad[i].code ||
+            !strstr(err.message, bad[i].where))
+            fprintf(stderr, "%s: %d %s\n", bad[i].text, (int)err.code,
+                    err.message);
+        CHECK(err.code == (madrip_code)bad[i].code);
+        CHECK(strstr(err.message, bad[i].where) != NULL);
+    }
+
+    /* A command the file no longer has is no longer the context's; one
+     * it still has is, its options as now defined. */
+    madrip_settings *s = settings_of("[command.one]\nencode = a\n"
+                                     "[command.two]\nencode = b\n",
+                                     &err);
+    CHECK(s && madrip_encoder_find(ctx, "one") &&
+          madrip_encoder_find(ctx, "two"));
+    madrip_settings_free(s);
+    s = settings_of("[command.one]\nencode = a\noption.q = 1 (0 to 2)\n"
+                    "[format.one]\nq = 2\n",
+                    &err);
+    CHECK(s && madrip_encoder_find(ctx, "one") &&
+          !madrip_encoder_find(ctx, "two"));
+    const madrip_encoder_info *info = madrip_encoder_find(ctx, "one");
+    CHECK(info && strstr(info->options, "q=1 (0 to 2)") != NULL);
+    madrip_settings_free(s);
+    /* [format.one]'s value is checked against [command.one]'s option. */
+    s = settings_of("[command.one]\nencode = a\noption.q = 1 (0 to 2)\n"
+                    "[format.one]\nq = 3\n",
+                    &err);
+    CHECK(!s && err.code == MADRIP_E_OPTION_RANGE);
+    madrip_settings_free(s);
+}
+
+int main(int argc, char **argv)
+{
+    if (argc != 2) {
+        fprintf(stderr, "usage: test_command COMMAND_TOOL\n");
+        return 2;
+    }
+    tool = argv[1];
+    for (size_t i = 0; i < FRAMES * 2; i++)
+        samples[i] = (int16_t)((i * 7919) % 65536 - 32768);
+    madrip_error err;
+    if (!(ctx = madrip_ctx_new(&err))) {
+        fprintf(stderr, "%s\n", err.message);
+        return 1;
+    }
+    test_ways();
+    test_arguments();
+    test_failures();
+    test_definitions();
+    madrip_ctx_free(ctx);
+    remove(CONF);
+    remove(OUT);
+    remove(ARGS);
+    if (failures)
+        fprintf(stderr, "%d failures\n", failures);
+    return failures ? 1 : 0;
+}
