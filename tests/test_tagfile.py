@@ -36,9 +36,9 @@ def png(width, height):
 
 
 # kind, extension, the encoder's command (IN a WAV, OUT its file), and
-# whether a cover madrip gives is written (FLAC's is the encoder's).
+# whether a cover madrip gives is written.
 ENCODERS = [
-    ('flac', 'flac', ['flac', '--silent', '-o', 'OUT', 'IN'], False),
+    ('flac', 'flac', ['flac', '--silent', '-o', 'OUT', 'IN'], True),
     ('id3v2', 'mp3', ['lame', '--quiet', 'IN', 'OUT'], True),
     ('mp4', 'm4a', ['fdkaac', '--silent', '-m', '4', '-o', 'OUT', 'IN'],
      True),
@@ -137,15 +137,18 @@ def main():
             assert tags.get('itunsmpb') == before.get('itunsmpb'), tags
             assert before.get('itunsmpb'), before
             assert tags.get('encoder') == before.get('encoder'), tags
+        # Given again: one cover still.
+        run_tool(kind, path, every, cover)
+        assert probe(path)[1] == (1 if takes_cover else 0), ext
 
-        # Fewer: the others gone, the audio as it was.  Ogg's and APEv2's
-        # cover kept with none given; MP4's and ID3v2's not.
+        # Fewer: the others gone, the audio as it was.  Ogg's, APEv2's and
+        # FLAC's cover kept with none given; MP4's and ID3v2's not.
         run_tool(kind, path, ['TITLE=Short'])
         assert decoded(path) == audio, ext
         tags, pictures = probe(path)
         assert tags.get('title') == 'Short', (ext, tags)
         assert 'artist' not in tags and 'album' not in tags, (ext, tags)
-        keeps = kind in ('ogg', 'apev2')
+        keeps = kind in ('ogg', 'apev2', 'flac')
         assert pictures == (1 if takes_cover and keeps else 0), \
             (ext, pictures)
         # The same again: the same file.

@@ -138,6 +138,36 @@ static const char *encoder_state(const flac_stream *s)
         s->encoder)];
 }
 
+/* A PICTURE block of @picture, the front cover, in *out. */
+static madrip_status new_picture(const madrip_picture *picture,
+                                 FLAC__StreamMetadata **out, madrip_error *err)
+{
+    FLAC__StreamMetadata *pic =
+        FLAC__metadata_object_new(FLAC__METADATA_TYPE_PICTURE);
+    if (!pic)
+        return madrip_fail_memory(err);
+    pic->data.picture.type = FLAC__STREAM_METADATA_PICTURE_TYPE_FRONT_COVER;
+    pic->data.picture.width = (uint32_t)picture->width;
+    pic->data.picture.height = (uint32_t)picture->height;
+    pic->data.picture.depth = (uint32_t)picture->depth;
+    if (picture->size > 0xFFFFFFu - 64 ||
+        !FLAC__metadata_object_picture_set_mime_type(
+            pic,
+            (char *)(uintptr_t)(picture->mime ? picture->mime : "image/jpeg"),
+            true) ||
+        !FLAC__metadata_object_picture_set_description(
+            pic, (FLAC__byte *)(uintptr_t)"", true) ||
+        !FLAC__metadata_object_picture_set_data(
+            pic, (FLAC__byte *)(uintptr_t)picture->data,
+            (FLAC__uint32)picture->size, true)) {
+        FLAC__metadata_object_delete(pic);
+        return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_PICTURE,
+                           N_("%s: the picture cannot be stored"), "flac");
+    }
+    *out = pic;
+    return MADRIP_OK;
+}
+
 static madrip_status flac_open(void *stream, const void *settings, FILE *file,
                                const madrip_tags *tags,
                                const madrip_picture *picture, uint64_t frames,
@@ -169,26 +199,11 @@ static madrip_status flac_open(void *stream, const void *settings, FILE *file,
     s->metadata[s->metadata_count++] = comments;
     if (picture && picture->size) {
         /* The front cover, before the padding. */
-        FLAC__StreamMetadata *pic =
-            FLAC__metadata_object_new(FLAC__METADATA_TYPE_PICTURE);
-        if (!pic)
-            return madrip_fail_memory(err);
+        FLAC__StreamMetadata *pic = NULL;
+        madrip_status st = new_picture(picture, &pic, err);
+        if (st != MADRIP_OK)
+            return st;
         s->metadata[s->metadata_count++] = pic;
-        pic->data.picture.type = FLAC__STREAM_METADATA_PICTURE_TYPE_FRONT_COVER;
-        pic->data.picture.width = (uint32_t)picture->width;
-        pic->data.picture.height = (uint32_t)picture->height;
-        pic->data.picture.depth = (uint32_t)picture->depth;
-        if (picture->size > 0xFFFFFFu - 64 ||
-            !FLAC__metadata_object_picture_set_mime_type(
-                pic, (char *)(uintptr_t)picture->mime, true) ||
-            !FLAC__metadata_object_picture_set_description(
-                pic, (FLAC__byte *)(uintptr_t)"", true) ||
-            !FLAC__metadata_object_picture_set_data(
-                pic, (FLAC__byte *)(uintptr_t)picture->data,
-                (FLAC__uint32)picture->size, true))
-            return madrip_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
-                               MADRIP_E_PICTURE,
-                               N_("%s: the picture cannot be stored"), "flac");
     }
     if (cfg->padding > 0) {
         FLAC__StreamMetadata *padding =
@@ -289,7 +304,8 @@ static madrip_status flac_update_tags(const void *settings, const char *path,
                                       const madrip_picture *picture,
                                       madrip_error *err)
 {
-    (void)picture; /* the PICTURE block stays as it was written */
+    /* A PICTURE block stays as it was written; @picture is added to a file
+     * with no front cover, such as another encoder's. */
     (void)settings;
     madrip_status st = MADRIP_OK;
     FLAC__Metadata_Chain *chain = FLAC__metadata_chain_new();
@@ -336,6 +352,32 @@ static madrip_status flac_update_tags(const void *settings, const char *path,
     if (!set_comments(comments, tags)) {
         st = madrip_fail_memory(err);
         goto out;
+    }
+    if (picture && picture->data && picture->size) {
+        bool has_cover = false;
+        FLAC__metadata_iterator_init(it, chain);
+        do {
+            FLAC__StreamMetadata *b = FLAC__metadata_iterator_get_block(it);
+            if (b->type == FLAC__METADATA_TYPE_PICTURE &&
+                b->data.picture.type ==
+                    FLAC__STREAM_METADATA_PICTURE_TYPE_FRONT_COVER)
+                has_cover = true;
+        } while (!has_cover && FLAC__metadata_iterator_next(it));
+        if (!has_cover) {
+            /* After the comments. */
+            FLAC__metadata_iterator_init(it, chain);
+            while (FLAC__metadata_iterator_get_block(it) != comments &&
+                   FLAC__metadata_iterator_next(it))
+                ;
+            FLAC__StreamMetadata *pic = NULL;
+            if ((st = new_picture(picture, &pic, err)) != MADRIP_OK)
+                goto out;
+            if (!FLAC__metadata_iterator_insert_block_after(it, pic)) {
+                FLAC__metadata_object_delete(pic);
+                st = madrip_fail_memory(err);
+                goto out;
+            }
+        }
     }
 
     bool ok;

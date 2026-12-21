@@ -671,7 +671,10 @@ CD audio, its length in the header:
 - its file is what it writes to its standard output, unless `encode` has
   `%output%`: then a temporary file it writes, whose path `%output%` is
   (ending in the extension), for an encoder that goes back to its file's
-  start, as most `.m4a`'s do.
+  start, as most `.m4a`'s do. LAME is one too: on its standard output
+  an MP3 has no VBR header, so players show it the wrong length and
+  play it without its gapless playback; give it `%output%`
+  (`lame -V 2 - %output%`).
 
 The temporary files are in a directory of madrip's own in the system's,
 removed after: on Windows by its short name, which has no accents, for
@@ -722,7 +725,7 @@ extension:
 
 | Extension | Tags |
 |---|---|
-| `flac` | FLAC's: its cover is the one the command embeds (`flac --picture=%cover%`) |
+| `flac` | FLAC's: the cover added if the command embedded none |
 | `m4a`, `m4b`, `mp4` | iTunes', the encoder's gapless playback (`iTunSMPB`) kept |
 | `mp3` | ID3v2 |
 | `ogg`, `oga`, `opus` | Vorbis comments, Opus's ReplayGain as R128 gains |
