@@ -52,6 +52,45 @@ def atoms(data, start=0, end=None):
     return out
 
 
+def add_encoder_items(path):
+    """Give @path's ilst, at the end of the file, what an encoder such as
+    fdkaac writes there for players: a freeform iTunSMPB (gapless
+    playback's delay and padding) and the encoder's name, \xa9too."""
+    with open(path, 'rb') as f:
+        data = bytearray(f.read())
+
+    def item(kind, body):
+        return struct.pack('>I4s', 8 + len(body), kind) + body
+
+    def text(value):
+        return item(b'data', struct.pack('>II', 1, 0) + value)
+
+    # No delay or padding, the 264600 frames of the ALAC: FFmpeg trims
+    # by it as a player does.
+    smpb = b' 00000000 00000000 00000000 0000000000040998'
+    extra = (item(b'----', item(b'mean', b'\0' * 4 + b'com.apple.iTunes') +
+                  item(b'name', b'\0' * 4 + b'iTunSMPB') + text(smpb)) +
+             item(b'\xa9too', text(b'an encoder')))
+    # moov/udta/meta/ilst, each grown by extra; ilst last in meta, meta
+    # in udta and udta in moov, as mp4tags.c writes them.
+    chain = []
+    start, end = 0, len(data)
+    for kind, skip in (('moov', 0), ('udta', 0), ('meta', 4), ('ilst', 0)):
+        found = [a for a in atoms(data, start, end) if a[0] == kind]
+        assert found, kind
+        _, at, size = found[-1]
+        assert at + size == end, kind  # last, so nothing moves
+        chain.append(at)
+        start, end = at + 8 + skip, at + size
+    for at in chain:
+        size = struct.unpack('>I', data[at:at + 4])[0]
+        data[at:at + 4] = struct.pack('>I', size + len(extra))
+    data[end:end] = extra
+    with open(path, 'wb') as f:
+        f.write(data)
+    return smpb.decode()
+
+
 def main():
     tool, bin_path, work = sys.argv[1:4]
     ffmpeg, ffprobe = shutil.which('ffmpeg'), shutil.which('ffprobe')
@@ -94,7 +133,8 @@ def main():
         # A cover is a picture stream to FFmpeg, which says so of its own
         # covers too.
         noise = [line for line in p.stderr.decode().splitlines()
-                 if not line.endswith('timescale not set')]
+                 if not line.endswith('timescale not set')
+                 and 'Discarding format metadata' not in line]
         assert not noise, p.stderr
         return p.stdout
 
@@ -213,6 +253,34 @@ def main():
         assert os.path.getsize(path) < len(data) - 300000
         assert decoded(path) == pcm
         assert probe(path)['title'] == 'Short'
+
+    # What the encoder wrote for players kept when the tags are rewritten:
+    # gapless playback's iTunSMPB, and its name unless ENCODEDBY is given.
+    path = os.path.join(work, 'encoder.m4a')
+    subprocess.run([ffmpeg, '-v', 'error', '-f', 's16le', '-ar', '44100',
+                    '-ac', '2', '-i', raw, '-c:a', 'alac', '-map_metadata',
+                    '-1', '-fflags', '+bitexact', path],
+                   check=True, env=TOOL_ENV)
+    run_tool(path, 'TITLE=Before')
+    smpb = add_encoder_items(path)
+    tags = probe(path)
+    assert tags['itunsmpb'] == smpb and tags['encoder'] == 'an encoder', tags
+    for n in range(2):
+        run_tool(path, 'TITLE=After')
+        tags = probe(path)
+        assert tags['title'] == 'After', tags
+        assert tags['itunsmpb'] == smpb, tags
+        assert tags['encoder'] == 'an encoder', tags
+        assert decoded(path) == pcm
+    if mutagen:
+        t = mutagen.mp4.MP4(path).tags
+        assert t['----:com.apple.iTunes:iTunSMPB'] == [smpb.encode()], t
+        assert t['\xa9too'] == ['an encoder'], t
+    run_tool(path, 'TITLE=After', 'ENCODEDBY=madrip')
+    tags = probe(path)
+    assert tags['encoder'] == 'madrip' and tags['itunsmpb'] == smpb, tags
+    if mutagen:
+        assert mutagen.mp4.MP4(path).tags['\xa9too'] == ['madrip']
 
     # Not MP4: refused, left alone.
     with open(raw, 'rb') as f:

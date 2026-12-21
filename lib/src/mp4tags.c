@@ -367,6 +367,100 @@ static const unsigned char *find_meta(const unsigned char *moov, size_t n,
     return NULL;
 }
 
+/* The child @type of the atom of @n bytes at @p, after @skip bytes of
+ * its body (a full atom's version and flags); NULL if none.  *@len its
+ * length, *@at its offset in @p. */
+static const unsigned char *child(const unsigned char *p, size_t n, size_t skip,
+                                  const char *type, size_t *at, size_t *len)
+{
+    char t[4];
+    size_t h, s;
+    if (!atom_at(p, n, t, &h, &s) || s < h + skip)
+        return NULL;
+    for (size_t q = h + skip; q < s;) {
+        size_t h1, s1;
+        if (!atom_at(p + q, s - q, t, &h1, &s1))
+            return NULL;
+        if (memcmp(t, type, 4) == 0) {
+            *at = q;
+            *len = s1;
+            return p + q;
+        }
+        q += s1;
+    }
+    return NULL;
+}
+
+/* Whether the ilst item of @n bytes at @item is one an encoder wrote
+ * for players, not a tag: kept when the tags are rewritten.  A "----"
+ * item's name is its second child's, after a mean atom. */
+static bool encoder_item(const unsigned char *item, size_t n,
+                         const unsigned char *ilst, size_t ilst_len)
+{
+    char t[4];
+    size_t h, s;
+    if (!atom_at(item, n, t, &h, &s))
+        return false;
+    if (memcmp(t, "\xa9too", 4) == 0) {
+        /* The encoder's name, unless the tags give one (ENCODEDBY). */
+        size_t at, len;
+        return !child(ilst, ilst_len, 0, "\xa9too", &at, &len);
+    }
+    if (memcmp(t, "----", 4) != 0)
+        return false;
+    size_t at, len;
+    const unsigned char *name = child(item, s, 0, "name", &at, &len);
+    if (!name || len < 12)
+        return false;
+    static const char *const kept[] = {"iTunSMPB", "Encoding Params"};
+    for (size_t i = 0; i < sizeof(kept) / sizeof(kept[0]); i++)
+        if (len - 12 == strlen(kept[i]) &&
+            memcmp(name + 12, kept[i], len - 12) == 0)
+            return true;
+    return false;
+}
+
+/* @meta, the @meta_len bytes put_meta() built, with the encoder's items
+ * of the meta atom in @old (gapless playback's iTunSMPB, the encoder's
+ * name) added to its ilst, in @out.  False if @meta is not as
+ * put_meta() builds it. */
+static bool keep_encoder_items(const unsigned char *meta, size_t meta_len,
+                               const unsigned char *old, size_t old_len,
+                               madrip_bytes *out)
+{
+    size_t ilst_at, ilst_len;
+    const unsigned char *ilst =
+        child(meta, meta_len, 4, "ilst", &ilst_at, &ilst_len);
+    if (!ilst || ilst_at + ilst_len != meta_len || meta_len > UINT32_MAX)
+        return false;
+    madrip_bytes extra = {0};
+    size_t at, len;
+    const unsigned char *was =
+        old ? child(old, old_len, 4, "ilst", &at, &len) : NULL;
+    if (was) {
+        char t[4];
+        size_t h, s;
+        atom_at(was, len, t, &h, &s);
+        for (size_t q = h; q < s;) {
+            size_t h1, s1;
+            if (!atom_at(was + q, s - q, t, &h1, &s1))
+                break;
+            if (encoder_item(was + q, s1, ilst, ilst_len))
+                madrip_bytes_put(&extra, was + q, s1);
+            q += s1;
+        }
+    }
+    /* Both are 8-byte headers, as put_meta() writes them. */
+    madrip_bytes_put_be32(out, (uint32_t)(meta_len + extra.len));
+    madrip_bytes_put(out, meta + 4, ilst_at - 4);
+    madrip_bytes_put_be32(out, (uint32_t)(ilst_len + extra.len));
+    madrip_bytes_put(out, ilst + 4, ilst_len - 4);
+    madrip_bytes_put(out, extra.data, extra.len);
+    out->failed |= extra.failed;
+    free(extra.data);
+    return true;
+}
+
 /* An error: @fmt is N_() marked. */
 static madrip_status fail(madrip_error *err, madrip_status st, madrip_code code,
                           const char *fmt, ...) MADRIP_PRINTF(4, 5);
@@ -446,9 +540,11 @@ static madrip_status read_moov(FILE *f, const char *path, unsigned char **moov,
 
 /* @f's moov with @meta (@meta_len bytes; NULL: none) as udta's meta,
  * written back without moving the audio. */
+/* Replace the file's tags with @meta (NULL: none).  @keep: with the
+ * encoder's items of those it had (keep_encoder_items()). */
 static madrip_status replace_meta(FILE *f, const char *path,
                                   const unsigned char *meta, size_t meta_len,
-                                  madrip_error *err)
+                                  bool keep, madrip_error *err)
 {
     unsigned char *old;
     int64_t moov_at, moov_size;
@@ -457,8 +553,18 @@ static madrip_status replace_meta(FILE *f, const char *path,
         read_moov(f, path, &old, &moov_at, &moov_size, &last, err);
     if (st != MADRIP_OK)
         return st;
-    madrip_bytes b = {0};
-    bool parsed = new_moov(old, (size_t)moov_size, meta, meta_len, &b);
+    madrip_bytes b = {0}, merged = {0};
+    bool parsed = true;
+    if (keep && meta) {
+        size_t old_len = 0;
+        const unsigned char *was = find_meta(old, (size_t)moov_size, &old_len);
+        parsed = keep_encoder_items(meta, meta_len, was, old_len, &merged);
+        meta = merged.data;
+        meta_len = merged.len;
+        b.failed = merged.failed;
+    }
+    parsed = parsed && new_moov(old, (size_t)moov_size, meta, meta_len, &b);
+    free(merged.data);
     free(old);
     if (!parsed)
         st = fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_DAMAGED,
@@ -511,9 +617,9 @@ madrip_status madrip_mp4_write_tags(FILE *f, const char *path,
 {
     madrip_bytes meta = {0};
     put_meta(&meta, tags, picture);
-    madrip_status st = meta.failed
-                           ? madrip_fail_memory(err)
-                           : replace_meta(f, path, meta.data, meta.len, err);
+    madrip_status st =
+        meta.failed ? madrip_fail_memory(err)
+                    : replace_meta(f, path, meta.data, meta.len, true, err);
     free(meta.data);
     return st;
 }
@@ -530,7 +636,7 @@ madrip_status madrip_mp4_copy_tags(FILE *from, const char *from_path, FILE *to,
         return st;
     size_t len = 0;
     const unsigned char *meta = find_meta(moov, (size_t)size, &len);
-    st = replace_meta(to, to_path, meta, len, err);
+    st = replace_meta(to, to_path, meta, len, false, err);
     free(moov);
     return st;
 }
