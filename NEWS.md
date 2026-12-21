@@ -15,6 +15,10 @@
   written once; `changes_input = true` gives a command that changes it
   a copy of its own.  The temporary files are beside the track's file,
   `.madrip-...`, not in the system's temporary directory.
+- **Settings, Commands:** a tab to add, change and remove these
+  encoders: their command, extension, input, tags (Auto by default, or
+  a container) and options, each option a number in a range, a choice
+  or any text, whose value the Formats tab then sets.
 - **libmadrip 0.2:** `madrip_file_writer()`, for an encoder to share
   work among the formats of one writer; libmadrip-app 0.2:
   `madrip_config_remove_section()`.

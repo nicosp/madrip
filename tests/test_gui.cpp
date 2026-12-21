@@ -24,6 +24,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMessageBox>
+#include <QTableWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSpinBox>
@@ -45,6 +46,7 @@
 #include "player.h"
 #include "ripworker.h"
 #include "translations.h"
+#include "commandstab.h"
 #include "settingsdialog.h"
 #include "tagdialog.h"
 #include "theme.h"
@@ -79,6 +81,7 @@ class TestGui : public QObject {
     void replaceFiles();
     void replaceAfterBulk();
     void driveOffsetSetting();
+    void commandsTab();
 };
 
 static void writeFile(const QString &path, const QByteArray &text)
@@ -1687,6 +1690,195 @@ void TestGui::driveOffsetSetting()
         SettingsDialog d(ctx, conf, conf);
         QVERIFY(!d.findChild<QGroupBox *>(QStringLiteral("thisDrive")));
     }
+    madrip_ctx_free(ctx);
+}
+
+/* The Commands tab: the file's [command.NAME] shown, edited, renamed,
+ * added and removed; saved so that madrip reads the file. */
+void TestGui::commandsTab()
+{
+    madrip_error err;
+    madrip_ctx *ctx = madrip_ctx_new(&err);
+    QVERIFY2(ctx, err.message);
+    QString conf = QStringLiteral("gui-work/commands.conf");
+    writeFile(conf, "[output]\n"
+                    "format = pcm,lame-cli,gone\n"
+                    "\n"
+                    "# LAME, run\n"
+                    "[command.lame-cli]\n"
+                    "encode = lame --quiet -V %quality% - -\n"
+                    "extension = mp3\n"
+                    "option.quality = 2 (0 to 9): LAME's VBR quality\n"
+                    "\n"
+                    "[format.lame-cli]\n"
+                    "quality = 4\n"
+                    "\n"
+                    "[command.gone]\n"
+                    "encode = gone -\n"
+                    "\n"
+                    "[format.gone]\n");
+    /* The window's context has the file's commands. */
+    madrip_settings_options so;
+    madrip_settings_options_init(&so);
+    QByteArray path = conf.toUtf8();
+    so.path = path.constData();
+    madrip_settings *s = madrip_settings_new(ctx, &so, &err);
+    QVERIFY2(s, err.message);
+    madrip_settings_free(s);
+
+    {
+        SettingsDialog d(ctx, conf, conf);
+        auto *tabs = d.findChild<QTabWidget *>();
+        auto *tab = d.findChild<CommandsTab *>();
+        QVERIFY(tabs && tab);
+        tabs->setCurrentWidget(tab);
+        d.resize(900, 640);
+        d.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&d));
+        auto *list = tab->findChild<QListWidget *>(QStringLiteral("commands"));
+        auto field = [&](const char *name) {
+            return tab->findChild<QLineEdit *>(
+                QStringLiteral("command/") + QLatin1String(name));
+        };
+        auto *tags = tab->findChild<QComboBox *>(QStringLiteral("command/tags"));
+        auto *options =
+            tab->findChild<QTableWidget *>(QStringLiteral("command/options"));
+        QVERIFY(list && tags && options && field("name"));
+        QCOMPARE(list->count(), 2);
+        QCOMPARE(field("name")->text(), QStringLiteral("lame-cli"));
+        QCOMPARE(field("encode")->text(),
+                 QStringLiteral("lame --quiet -V %quality% - -"));
+        /* Tags: Auto, the default, as the file has none. */
+        QCOMPARE(tags->currentData().toString(), QString());
+        QCOMPARE(tags->currentText(), QStringLiteral("Auto (by the extension)"));
+        QCOMPARE(tags->count(), 7);
+        QCOMPARE(options->rowCount(), 1);
+        QCOMPARE(options->item(0, 0)->text(), QStringLiteral("quality"));
+        QCOMPARE(options->item(0, 1)->text(), QStringLiteral("2"));
+        /* Its type in words; its range in the fields under the table. */
+        QCOMPARE(options->item(0, 2)->text(), QStringLiteral("0 to 9 (a number)"));
+        options->setCurrentCell(0, 0);
+        auto *type = tab->findChild<QComboBox *>(QStringLiteral("command/option-type"));
+        auto *max = tab->findChild<QSpinBox *>(QStringLiteral("command/option-max"));
+        auto *choices = tab->findChild<QLineEdit *>(QStringLiteral("command/option-choices"));
+        QVERIFY(type && max && choices);
+        QCOMPARE(type->currentData().toString(), QStringLiteral("number"));
+        QCOMPARE(max->value(), 9);
+        QCOMPARE(options->item(0, 3)->text(), QStringLiteral("LAME's VBR quality"));
+        QVERIFY(d.grab().save(QStringLiteral("gui-work/settings-commands.png")));
+
+        /* Renamed, its range narrowed (the file's 4 out of it), tagged
+         * ID3v2. */
+        field("name")->setText(QStringLiteral("lame"));
+        Q_EMIT field("name")->textEdited(QStringLiteral("lame"));
+        QCOMPARE(list->item(0)->text(), QStringLiteral("lame"));
+        max->setValue(3);
+        QCOMPARE(options->item(0, 2)->text(), QStringLiteral("0 to 3 (a number)"));
+        /* A choice, and back: the type's fields as they were. */
+        type->setCurrentIndex(type->findData(QStringLiteral("choice")));
+        choices->setText(QStringLiteral("fast, slow"));
+        Q_EMIT choices->textEdited(choices->text());
+        QCOMPARE(options->item(0, 2)->text(), QStringLiteral("fast, slow"));
+        type->setCurrentIndex(type->findData(QStringLiteral("number")));
+        QCOMPARE(options->item(0, 2)->text(), QStringLiteral("0 to 3 (a number)"));
+        tags->setCurrentIndex(tags->findData(QStringLiteral("id3v2")));
+
+        /* Another removed; one added. */
+        list->setCurrentRow(1);
+        QCOMPARE(field("name")->text(), QStringLiteral("gone"));
+        for (QPushButton *b : tab->findChildren<QPushButton *>())
+            if (b->text() == QLatin1String("Remove"))
+                b->click();
+        QCOMPARE(list->count(), 1);
+        for (QPushButton *b : tab->findChildren<QPushButton *>())
+            if (b->text() == QLatin1String("Add"))
+                b->click();
+        QCOMPARE(list->count(), 2);
+        QCOMPARE(field("name")->text(), QStringLiteral("command"));
+        field("name")->setText(QStringLiteral("opus-cli"));
+        Q_EMIT field("name")->textEdited(QStringLiteral("opus-cli"));
+        /* Changes input: only for a command that reads %input%. */
+        auto *changes =
+            tab->findChild<QCheckBox *>(QStringLiteral("command/changes_input"));
+        QVERIFY(changes);
+        QVERIFY(!changes->isEnabled());
+        field("encode")->setText(QStringLiteral("opusenc --quiet %input% -"));
+        QVERIFY(changes->isEnabled());
+        changes->setChecked(true);
+        field("extension")->setText(QStringLiteral("opus"));
+        Q_EMIT field("extension")->textEdited(QStringLiteral("opus"));
+
+        /* The Output tab's formats follow: lame ticked as lame-cli was,
+         * gone gone, opus-cli there to tick. */
+        auto *formats = d.findChild<QListWidget *>(QStringLiteral("output/format"));
+        QVERIFY(formats);
+        QStringList names;
+        for (int i = 0; i < formats->count(); i++) {
+            QListWidgetItem *it = formats->item(i);
+            names << it->data(Qt::UserRole).toString();
+            if (it->data(Qt::UserRole).toString() == QLatin1String("lame"))
+                QCOMPARE(it->checkState(), Qt::Checked);
+            if (it->data(Qt::UserRole).toString() == QLatin1String("opus-cli")) {
+                QCOMPARE(it->text(), QStringLiteral("OPUS-CLI (.opus)"));
+                it->setCheckState(Qt::Checked);
+            }
+        }
+        QVERIFY(names.contains(QStringLiteral("lame")));
+        QVERIFY(names.contains(QStringLiteral("opus-cli")));
+        QVERIFY(!names.contains(QStringLiteral("lame-cli")));
+        QVERIFY(!names.contains(QStringLiteral("gone")));
+
+        d.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Save)->click();
+        QCOMPARE(d.result(), int(QDialog::Accepted));
+    }
+    QByteArray saved = readFile(conf);
+    QVERIFY2(saved.contains("format = pcm,lame,opus-cli\n"), saved);
+    QVERIFY2(!saved.contains("lame-cli") && !saved.contains("gone"), saved);
+    /* Renamed: a section written afresh, at the end. */
+    QVERIFY2(saved.contains("[command.lame]\n"
+                            "encode = lame --quiet -V %quality% - -\n"
+                            "extension = mp3\n"
+                            "tags = id3v2\n"
+                            "option.quality = 2 (0 to 3): LAME's VBR quality\n"),
+             saved);
+    QVERIFY2(saved.contains("[command.opus-cli]\n"
+                            "encode = opusenc --quiet %input% -\n"
+                            "extension = opus\n"
+                            "changes_input = true\n"),
+             saved);
+    /* 4 is not in 0 to 3: out, its empty section with it. */
+    QVERIFY2(!saved.contains("[format.lame]"), saved);
+
+    /* madrip reads it: the commands are formats. */
+    madrip_ctx *fresh = madrip_ctx_new(&err);
+    s = madrip_settings_new(fresh, &so, &err);
+    QVERIFY2(s, err.message);
+    QVERIFY(madrip_encoder_find(fresh, "lame") &&
+            madrip_encoder_find(fresh, "opus-cli") &&
+            !madrip_encoder_find(fresh, "lame-cli"));
+    madrip_settings_free(s);
+    madrip_ctx_free(fresh);
+
+    /* A name that is madrip's own: refused, saying so, nothing saved. */
+    {
+        SettingsDialog d(ctx, conf, conf);
+        auto *tab = d.findChild<CommandsTab *>();
+        auto *name = tab->findChild<QLineEdit *>(QStringLiteral("command/name"));
+        name->setText(QStringLiteral("flac"));
+        Q_EMIT name->textEdited(QStringLiteral("flac"));
+        QString said;
+        QTimer::singleShot(25, qApp, [&said] {
+            auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            if (box) {
+                said = box->text();
+                box->accept();
+            }
+        });
+        d.findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Save)->click();
+        QVERIFY2(said.contains(QStringLiteral("madrip's own formats")), qPrintable(said));
+        QCOMPARE(d.result(), int(QDialog::Rejected));
+    }
+    QCOMPARE(readFile(conf), saved);
     madrip_ctx_free(ctx);
 }
 

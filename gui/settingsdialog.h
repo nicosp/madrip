@@ -14,6 +14,7 @@
 #include <madrip/core.h>
 #include <madrip-app/config.h>
 
+class CommandsTab;
 class QCheckBox;
 class QComboBox;
 class QFormLayout;
@@ -96,6 +97,11 @@ class SettingsDialog : public QDialog {
     void addOptionRows(QFormLayout *form, const QString &section,
                        const char *options);
     QString value(const Field &f) const;
+    /* The Output tab's formats as the Commands tab has them: added,
+     * renamed and removed ones, their ticks kept. */
+    void syncCommands();
+    /* The field of [output] format, or null. */
+    Field *formatsField();
 
     madrip_ctx *ctx_;
     madrip_config *config_ = nullptr;
@@ -103,6 +109,7 @@ class SettingsDialog : public QDialog {
     QTabWidget *tabs_;
     QVector<Field> fields_;
     QPlainTextEdit *tags_;
+    CommandsTab *commands_ = nullptr;
     bool hasDrive_ = false;
     madrip_drive_info drive_{};
     QString device_;

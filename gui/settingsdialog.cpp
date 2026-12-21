@@ -4,6 +4,7 @@
  */
 
 #include "settingsdialog.h"
+#include "commandstab.h"
 #include "translations.h"
 
 #include <madrip/encode.h>
@@ -23,6 +24,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QLocale>
+#include <QHash>
 #include <QMap>
 #include <QMessageBox>
 #include <QPlainTextEdit>
@@ -201,6 +203,10 @@ SettingsDialog::SettingsDialog(madrip_ctx *ctx, const QString &readPath,
     tabs_->addTab(schemaTab({QStringLiteral("replaygain")}), tr("ReplayGain"));
     tabs_->addTab(schemaTab({QStringLiteral("gui")}), tr("Window"));
     tabs_->addTab(optionsTab(true), tr("Formats"));
+    commands_ = new CommandsTab(ctx_, config_);
+    tabs_->addTab(commands_, tr("Commands"));
+    connect(commands_, &CommandsTab::namesChanged, this,
+            &SettingsDialog::syncCommands);
 
     /* Tags: KEY=VALUE, one a line. */
     QWidget *tagsTab = new QWidget;
@@ -959,12 +965,83 @@ QString SettingsDialog::value(const Field &f) const
     return f.line->text().trimmed();
 }
 
+SettingsDialog::Field *SettingsDialog::formatsField()
+{
+    for (Field &f : fields_)
+        if (f.list && f.section == QLatin1String("output") &&
+            f.key == QLatin1String("format"))
+            return &f;
+    return nullptr;
+}
+
+void SettingsDialog::syncCommands()
+{
+    Field *f = formatsField();
+    if (!f || !commands_)
+        return;
+    /* Each command's item keyed by the file's name for it (a role of its
+     * own), or its name: its tick kept through a rename. */
+    const int keyRole = Qt::UserRole + 1;
+    QSet<QString> commandNames;
+    for (const auto &n : commands_->names())
+        commandNames << n.name << n.original;
+    for (const QString &n : commands_->removed())
+        commandNames << n;
+    QHash<QString, Qt::CheckState> ticks;
+    for (int i = f->list->count(); i-- > 0;) {
+        QListWidgetItem *it = f->list->item(i);
+        QString key = it->data(keyRole).toString();
+        QString name = it->data(Qt::UserRole).toString();
+        if (key.isEmpty() && !commandNames.contains(name))
+            continue; /* one of madrip's own */
+        ticks[key.isEmpty() ? name : key] = it->checkState();
+        delete f->list->takeItem(i);
+    }
+    for (const auto &n : commands_->names()) {
+        if (n.name.isEmpty())
+            continue;
+        QString key = n.original.isEmpty() ? n.name : n.original;
+        auto *it = new QListWidgetItem(
+            QStringLiteral("%1 (.%2)").arg(n.name.toUpper(), n.extension),
+            f->list);
+        it->setData(Qt::UserRole, n.name);
+        it->setData(keyRole, key);
+        it->setFlags(it->flags() | Qt::ItemIsUserCheckable);
+        it->setCheckState(ticks.value(key, ticks.value(n.name, Qt::Unchecked)));
+    }
+}
+
 void SettingsDialog::save()
 {
     madrip_error err;
+    QString why;
+    if (commands_ && !commands_->check(&why)) {
+        QMessageBox::warning(this, tr("Settings"), why);
+        tabs_->setCurrentWidget(commands_);
+        return;
+    }
+    /* What a command changed, renamed or removed had on the Formats tab:
+     * the Commands tab's to write. */
+    auto owned = [this](const Field &f) {
+        return commands_ &&
+               f.section.startsWith(QLatin1String("format.")) &&
+               commands_->owns(f.section.mid(7));
+    };
     /* Every value checked before anything is written. */
     for (const Field &f : fields_) {
         QString v = value(f);
+        if (owned(f))
+            continue;
+        if (&f == formatsField()) {
+            /* Commands added or renamed are not this context's yet: the
+             * Commands tab checked them. */
+            QStringList known;
+            for (const QString &n : v.split(QLatin1Char(','),
+                                            Qt::SkipEmptyParts))
+                if (madrip_encoder_find(ctx_, n.toUtf8().constData()))
+                    known << n;
+            v = known.join(QLatin1Char(','));
+        }
         if (v.isEmpty())
             continue;
         QByteArray s = f.section.toUtf8(), k = f.key.toUtf8(),
@@ -1008,6 +1085,8 @@ void SettingsDialog::save()
 
     madrip_status st = MADRIP_OK;
     for (const Field &f : fields_) {
+        if (owned(f))
+            continue;
         QString v = value(f);
         QByteArray s = f.section.toUtf8(), k = f.key.toUtf8(),
                    val = v.toUtf8();
@@ -1058,6 +1137,8 @@ void SettingsDialog::save()
         if (st == MADRIP_OK)
             st = madrip_config_add(config_, "tags", t.first.constData(),
                                    t.second.constData(), &err);
+    if (st == MADRIP_OK && commands_)
+        st = commands_->apply(config_, &err);
     QByteArray path = writePath_.toUtf8();
     if (st == MADRIP_OK)
         st = madrip_config_save(config_, path.constData(), &err);
