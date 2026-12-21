@@ -422,7 +422,7 @@ static bool encoder_item(const unsigned char *item, size_t n,
 
 /* @meta, the @meta_len bytes put_meta() built, with the encoder's items
  * of the meta atom in @old (gapless playback's iTunSMPB, the encoder's
- * name) added to its ilst, in @out.  False if @meta is not as
+ * name) at the start of its ilst, in @out.  False if @meta is not as
  * put_meta() builds it. */
 static bool keep_encoder_items(const unsigned char *meta, size_t meta_len,
                                const unsigned char *old, size_t old_len,
@@ -453,9 +453,12 @@ static bool keep_encoder_items(const unsigned char *meta, size_t meta_len,
     /* Both are 8-byte headers, as put_meta() writes them. */
     madrip_bytes_put_be32(out, (uint32_t)(meta_len + extra.len));
     madrip_bytes_put(out, meta + 4, ilst_at - 4);
+    /* First, as encoders write them: FFmpeg gives iTunSMPB to the stream
+     * it read last, and covr is a stream of its own to it. */
     madrip_bytes_put_be32(out, (uint32_t)(ilst_len + extra.len));
-    madrip_bytes_put(out, ilst + 4, ilst_len - 4);
+    madrip_bytes_put(out, ilst + 4, 4);
     madrip_bytes_put(out, extra.data, extra.len);
+    madrip_bytes_put(out, ilst + 8, ilst_len - 8);
     out->failed |= extra.failed;
     free(extra.data);
     return true;

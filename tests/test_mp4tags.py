@@ -65,8 +65,8 @@ def add_encoder_items(path):
     def text(value):
         return item(b'data', struct.pack('>II', 1, 0) + value)
 
-    # No delay or padding, the 264600 frames of the ALAC: FFmpeg trims
-    # by it as a player does.
+    # No delay or padding, the 264600 frames of the ALAC.  (FFmpeg trims
+    # AAC by it, not ALAC: test_tagfile.py's fdkaac file shows that.)
     smpb = b' 00000000 00000000 00000000 0000000000040998'
     extra = (item(b'----', item(b'mean', b'\0' * 4 + b'com.apple.iTunes') +
                   item(b'name', b'\0' * 4 + b'iTunSMPB') + text(smpb)) +
@@ -263,6 +263,7 @@ def main():
                    check=True, env=TOOL_ENV)
     run_tool(path, 'TITLE=Before')
     smpb = add_encoder_items(path)
+    trimmed = pcm
     tags = probe(path)
     assert tags['itunsmpb'] == smpb and tags['encoder'] == 'an encoder', tags
     for n in range(2):
@@ -271,11 +272,16 @@ def main():
         assert tags['title'] == 'After', tags
         assert tags['itunsmpb'] == smpb, tags
         assert tags['encoder'] == 'an encoder', tags
-        assert decoded(path) == pcm
+        assert decoded(path) == trimmed
     if mutagen:
         t = mutagen.mp4.MP4(path).tags
         assert t['----:com.apple.iTunes:iTunSMPB'] == [smpb.encode()], t
         assert t['\xa9too'] == ['an encoder'], t
+    # With a cover, still the audio's: FFmpeg gives iTunSMPB to the stream
+    # it read last, and the cover is one.
+    run_tool(path, '--cover', cover, 'TITLE=After')
+    assert probe(path)['itunsmpb'] == smpb
+    assert decoded(path) == trimmed
     run_tool(path, 'TITLE=After', 'ENCODEDBY=madrip')
     tags = probe(path)
     assert tags['encoder'] == 'madrip' and tags['itunsmpb'] == smpb, tags
