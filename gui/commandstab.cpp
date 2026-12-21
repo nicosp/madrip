@@ -215,7 +215,13 @@ CommandsTab::CommandsTab(madrip_ctx *ctx, const madrip_config *config,
 
     options_->setHorizontalHeaderLabels(
         {tr("Name"), tr("Default"), tr("Type"), tr("Description")});
-    options_->horizontalHeader()->setStretchLastSection(true);
+    /* The short ones as wide as what they hold, the description the rest,
+     * as rows come and go. */
+    for (int col = 0; col < DESCRIPTION; col++)
+        options_->horizontalHeader()->setSectionResizeMode(
+            col, QHeaderView::ResizeToContents);
+    options_->horizontalHeader()->setSectionResizeMode(DESCRIPTION,
+                                                       QHeaderView::Stretch);
     options_->verticalHeader()->hide();
     options_->setToolTip(tr("Each option is a field, %name%, in the "
                             "command, whose value is set on the Formats "
@@ -431,8 +437,6 @@ void CommandsTab::showCommand(int index)
         options_->setItem(r, DESCRIPTION,
                           new QTableWidgetItem(o.description));
     }
-    options_->resizeColumnsToContents();
-    options_->horizontalHeader()->setStretchLastSection(true);
     Q_EMIT encode_->textEdited(c.encode); /* its placeholder */
     loading_ = false;
 }
