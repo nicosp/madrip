@@ -387,6 +387,8 @@ typedef enum madrip_code {
     MADRIP_E_REPAIR_OUTSIDE = 178,
     /** "%s is busy: it is not to be asked again for %ld seconds" */
     MADRIP_E_SERVER_BUSY = 179,
+    /** "CTDB: entry %lu's parity is not at an https address: %s" */
+    MADRIP_E_CTDB_PARITY_HTTP = 180,
 } madrip_code;
 /* clang-format on */
 

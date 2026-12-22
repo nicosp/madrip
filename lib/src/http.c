@@ -239,16 +239,6 @@ static size_t write_cb(char *ptr, size_t size, size_t n, void *opaque)
     return b->bytes.failed ? 0 : bytes;
 }
 
-/* Whether @s starts with @prefix, in ASCII letters of either case. */
-static bool starts_nocase(const char *s, const char *prefix)
-{
-    for (; *prefix; s++, prefix++)
-        if (madrip_ascii_tolower((unsigned char)*s) !=
-            madrip_ascii_tolower((unsigned char)*prefix))
-            return false;
-    return true;
-}
-
 /* A Retry-After of more than a day is a day. */
 #define MAX_RETRY_AFTER_MS (24 * 3600 * INT64_C(1000))
 

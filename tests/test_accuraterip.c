@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "ctdb_private.h"
 #include "internal.h"
 
 #include <madrip/madrip.h>
@@ -318,6 +319,57 @@ static void test_drive_offsets(void)
 }
 
 /* The CTDB: its TOC, the frames its CRCs leave out, and its answers. */
+/* Where an entry's parity file is asked for: never over http by itself
+ * when the CTDB is asked over https. */
+static void test_parity_url(void)
+{
+#define REAL "https://s3.amazonaws.com/p.cuetools.net"
+    static const struct {
+        const char *given, *server, *parity, *want; /* NULL: refused */
+        madrip_code code;
+    } cases[] = {
+        {"http://p.cuetools.net/7", NULL, NULL, REAL "/7", 0},
+        {"HTTP://P.cuetools.net/7", "", "", REAL "/7", 0},
+        {"https://p.cue.tools/7", NULL, NULL, REAL "/7", 0},
+        {"http://p.cuetools.net/7", "http://db.cuetools.net", NULL, REAL "/7",
+         0},
+        {"http://p.cuetools.net/7", NULL, "https://m.example/p//",
+         "https://m.example/p/7", 0},
+        {"http://p.cuetools.net/7", NULL, "http://p.cuetools.net",
+         "http://p.cuetools.net/7", 0},
+        {"/parity/7", NULL, NULL, "https://db.cue.tools/parity/7", 0},
+        {"/parity/7", "http://h:1/", NULL, "http://h:1/parity/7", 0},
+        {"https://other.example/7", NULL, NULL, "https://other.example/7", 0},
+        {"http://other.example/7", "http://h:1", NULL, "http://other.example/7",
+         0},
+        {"http://other.example/7", NULL, NULL, NULL, MADRIP_E_CTDB_PARITY_HTTP},
+        {"http://p.cuetools.net.example/7", NULL, NULL, NULL,
+         MADRIP_E_CTDB_PARITY_HTTP},
+        {"ftp://p.cuetools.net/7", NULL, NULL, NULL, MADRIP_E_CTDB_PARITY},
+        {"http://p.cuetools.net", NULL, NULL, NULL, MADRIP_E_CTDB_PARITY},
+        {"http://p.cuetools.net/7", NULL, "m.example", NULL,
+         MADRIP_E_OPTION_URL},
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(*cases); i++) {
+        ctdb_entry e = {.id = 7};
+        snprintf(e.parity_url, sizeof(e.parity_url), "%s", cases[i].given);
+        char url[128] = "";
+        madrip_error err;
+        madrip_status st = ctdb_parity_url(&e, cases[i].server, cases[i].parity,
+                                           url, sizeof(url), &err);
+        if (cases[i].want)
+            CHECK(st == MADRIP_OK && strcmp(url, cases[i].want) == 0);
+        else
+            CHECK(st != MADRIP_OK && err.code == cases[i].code);
+    }
+    ctdb_entry e = {.parity_url = "http://p.cuetools.net/7"};
+    char small[16];
+    madrip_error err;
+    CHECK(ctdb_parity_url(&e, NULL, NULL, small, sizeof(small), &err) !=
+          MADRIP_OK);
+#undef REAL
+}
+
 static void test_ctdb(void)
 {
     /* Three audio tracks and an Enhanced CD's data track, ending as the
@@ -491,6 +543,7 @@ int main(int argc, char **argv)
     test_detect(drive, &toc);
     test_drive_offsets();
     test_ctdb();
+    test_parity_url();
 
     madrip_drive_close(drive);
     free(bin);

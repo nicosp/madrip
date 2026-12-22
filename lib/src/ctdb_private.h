@@ -63,12 +63,19 @@ madrip_ctdb *ctdb_fetch_fuzzy(madrip_ctx *ctx, const madrip_toc *toc,
                               const char *server, madrip_cancel_cb cancel,
                               void *opaque, madrip_error *err);
 
+/* The URL of the entry's parity file into @url, of @size: under
+ * @parity_server if one is given, else under MADRIP_CTDB_PARITY_SERVER for
+ * what is at p.cuetools.net, else where the entry says (one starting with
+ * / is @server's), but not over http if @server is asked over https. */
+madrip_status ctdb_parity_url(const ctdb_entry *e, const char *server,
+                              const char *parity_server, char *url, size_t size,
+                              madrip_error *err);
+
 /* The entry's syndromes for every column, x * 11760 + y, from its parity
- * file (a URL starting with / is @server's).  The caller frees
- * *syndromes. */
+ * file, at ctdb_parity_url().  The caller frees *syndromes. */
 madrip_status ctdb_fetch_parity(madrip_ctx *ctx, const ctdb_entry *e,
-                                const char *server, madrip_cancel_cb cancel,
-                                void *opaque, uint16_t **syndromes,
-                                madrip_error *err);
+                                const char *server, const char *parity_server,
+                                madrip_cancel_cb cancel, void *opaque,
+                                uint16_t **syndromes, madrip_error *err);
 
 #endif

@@ -24,6 +24,7 @@
  * laststride = stride + audio samples * 2 % stride.
  */
 
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -377,6 +378,15 @@ madrip_ctdb *madrip_ctdb_parse(const char *xml, size_t size, madrip_error *err)
     return d;
 }
 
+/* @base without the slashes at its end. */
+static int base_length(const char *base)
+{
+    size_t n = strlen(base);
+    while (n > 0 && base[n - 1] == '/')
+        n--;
+    return n < INT_MAX ? (int)n : INT_MAX;
+}
+
 static madrip_ctdb *fetch(madrip_ctx *ctx, const madrip_toc *toc,
                           const char *server, bool fuzzy,
                           madrip_cancel_cb cancel, void *opaque,
@@ -389,13 +399,13 @@ static madrip_ctdb *fetch(madrip_ctx *ctx, const madrip_toc *toc,
     char tocs[MADRIP_CTDB_TOC_SIZE];
     if (madrip_ctdb_toc(toc, tocs, sizeof(tocs), err) != MADRIP_OK)
         return NULL;
-    if (!server)
+    if (!server || !*server)
         server = MADRIP_CTDB_SERVER;
     char url[MADRIP_CTDB_TOC_SIZE + 512];
     /* The TOC is digits, '-' and ':' alone: nothing to escape. */
     snprintf(url, sizeof(url),
-             "%s/lookup2.php?version=3&ctdb=1&fuzzy=%d&metadata=none&toc=%s",
-             server, fuzzy, tocs);
+             "%.*s/lookup2.php?version=3&ctdb=1&fuzzy=%d&metadata=none&toc=%s",
+             base_length(server), server, fuzzy, tocs);
     madrip_http_response res;
     if (madrip_http_get(ctx, url, "application/xml", cancel, opaque, &res,
                         err) != MADRIP_OK)
@@ -417,10 +427,73 @@ const ctdb_entry *ctdb_entry_at(const madrip_ctdb *db, size_t i)
     return db && i < db->count ? &db->entries[i] : NULL;
 }
 
+/* What follows http:// or https:// in @url, or NULL if neither starts it. */
+static const char *after_scheme(const char *url)
+{
+    static const char *const schemes[] = {"https://", "http://"};
+    for (size_t i = 0; i < 2; i++) {
+        size_t n = strlen(schemes[i]);
+        if (starts_nocase(url, schemes[i]))
+            return url + n;
+    }
+    return NULL;
+}
+
+static bool is_https(const char *url)
+{
+    return starts_nocase(url, "https://");
+}
+
+madrip_status ctdb_parity_url(const ctdb_entry *e, const char *server,
+                              const char *parity_server, char *url, size_t size,
+                              madrip_error *err)
+{
+    static const char *const real[] = {"p.cuetools.net/", "p.cue.tools/"};
+    if (!server || !*server)
+        server = MADRIP_CTDB_SERVER;
+    if (parity_server && !*parity_server)
+        parity_server = NULL;
+    if (parity_server && !after_scheme(parity_server))
+        return madrip_fail(
+            err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_OPTION_URL,
+            N_("%s: %s is an http:// or https:// URL, not \"%s\""), "ctdb",
+            "parity-server", parity_server);
+    const char *given = e->parity_url;
+    const char *host = after_scheme(given);
+    const char *path = *given == '/' ? given : host ? strchr(host, '/') : NULL;
+    if (!path)
+        return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_CTDB_PARITY,
+                           N_("CTDB: entry %lu's parity cannot be used"),
+                           (unsigned long)e->id);
+    const char *base = parity_server;
+    for (size_t i = 0; !base && host && i < 2; i++)
+        if (starts_nocase(host, real[i]))
+            base = MADRIP_CTDB_PARITY_SERVER;
+    if (!base && !host)
+        base = server;
+    int n;
+    if (base)
+        n = snprintf(url, size, "%.*s%s", base_length(base), base, path);
+    else if (is_https(server) && !is_https(given))
+        return madrip_fail(err, MADRIP_ERR_UNSUPPORTED,
+                           MADRIP_E_CTDB_PARITY_HTTP,
+                           N_("CTDB: entry %lu's parity is not at an https "
+                              "address: %s"),
+                           (unsigned long)e->id, given);
+    else
+        n = snprintf(url, size, "%s", given);
+    if (n < 0 || (size_t)n >= size)
+        return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_CTDB_PARITY,
+                           N_("CTDB: entry %lu's parity cannot be used"),
+                           (unsigned long)e->id);
+    madrip_clear_error(err);
+    return MADRIP_OK;
+}
+
 madrip_status ctdb_fetch_parity(madrip_ctx *ctx, const ctdb_entry *e,
-                                const char *server, madrip_cancel_cb cancel,
-                                void *opaque, uint16_t **syndromes,
-                                madrip_error *err)
+                                const char *server, const char *parity_server,
+                                madrip_cancel_cb cancel, void *opaque,
+                                uint16_t **syndromes, madrip_error *err)
 {
     *syndromes = NULL;
     if (!e->parity_url[0] || e->npar < 1 || e->npar > CTDB_MAX_NPAR ||
@@ -428,20 +501,14 @@ madrip_status ctdb_fetch_parity(madrip_ctx *ctx, const ctdb_entry *e,
         return madrip_fail(err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_CTDB_PARITY,
                            N_("CTDB: entry %lu's parity cannot be used"),
                            (unsigned long)e->id);
-    char url[sizeof(e->parity_url) + 512];
-    if (e->parity_url[0] == '/')
-        snprintf(url, sizeof(url), "%s%s", server ? server : MADRIP_CTDB_SERVER,
-                 e->parity_url);
-    else if (strncmp(e->parity_url, "http://", 7) == 0 ||
-             strncmp(e->parity_url, "https://", 8) == 0)
-        snprintf(url, sizeof(url), "%s", e->parity_url);
-    else
-        return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_CTDB_PARITY,
-                           N_("CTDB: entry %lu's parity cannot be used"),
-                           (unsigned long)e->id);
+    char url[1024];
+    madrip_status st =
+        ctdb_parity_url(e, server, parity_server, url, sizeof(url), err);
+    if (st != MADRIP_OK)
+        return st;
     madrip_http_response res;
-    madrip_status st = madrip_http_get(ctx, url, "application/octet-stream",
-                                       cancel, opaque, &res, err);
+    st = madrip_http_get(ctx, url, "application/octet-stream", cancel, opaque,
+                         &res, err);
     if (st != MADRIP_OK)
         return st;
     /* npar syndromes a column, syndrome-major, little-endian. */

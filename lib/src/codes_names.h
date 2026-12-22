@@ -182,5 +182,6 @@ static const char *const code_names[] = {
     "track-unknown",
     "repair-outside",
     "server-busy",
+    "ctdb-parity-http",
 };
 /* clang-format on */

@@ -544,6 +544,11 @@ typedef struct madrip_rip_options {
      * rewritten (true by default).  Only rips whose formats are all
      * lossless, and that are not de-emphasised. */
     bool repair;
+    /** Where the CTDB's parity data, for @c repair, is: "BASE", its files
+     * BASE/ID, ID as in the address the CTDB gives.  NULL:
+     * MADRIP_CTDB_PARITY_SERVER for the real one's, else where the CTDB says.
+     * Since 0.3. */
+    const char *ctdb_parity_server;
 } madrip_rip_options;
 
 /**

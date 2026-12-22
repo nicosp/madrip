@@ -130,6 +130,7 @@ struct options {
     const char *offset;                 /* --offset N or auto */
     const char *accuraterip_server;     /* NULL: the real one */
     const char *ctdb_server;            /* NULL: the real one */
+    const char *ctdb_parity_server; /* NULL: the real one */
     int single_file;                    /* -1, 0 or 1: --[no-]single-file */
     int overwrite; /* -1, 0 or 1: --[no-]overwrite */
     int resume;    /* -1, 0 or 1: --[no-]resume */
@@ -377,6 +378,13 @@ static void usage(void)
             "                        parity data as the rip ends (default),\n"
             "                        for lossless rips\n"),
           stdout);
+    fputs(
+        _("      --ctdb-server URL  another CTDB server than\n"
+          "                        https://db.cue.tools\n"
+          "      --ctdb-parity-server URL  where its parity data is, if not "
+          "at\n"
+          "                        https://s3.amazonaws.com/p.cuetools.net\n"),
+        stdout);
     fputs(_("  -p, --paranoia LEVEL  off, overlap or full (default: full for\n"
             "                        drives, off for images)\n"),
           stdout);
@@ -1272,6 +1280,7 @@ static int cmd_repair(struct options *o)
     ro.log = o->verify_log;
     ro.out_dir = o->output;
     ro.ctdb_server = o->ctdb_server && *o->ctdb_server ? o->ctdb_server : NULL;
+    ro.ctdb_parity_server = o->ctdb_parity_server;
     ro.cancel = verify_cancel;
     struct files_report report = {!o->quiet && isatty(fileno(stderr)), -1};
     ro.progress = verify_progress;
@@ -2316,6 +2325,7 @@ static int given_settings(struct options *o, madrip_config *overrides)
         {"accuraterip", "server", o->accuraterip_server},
         {"verify", "methods", o->verify},
         {"ctdb", "server", o->ctdb_server},
+        {"ctdb", "parity-server", o->ctdb_parity_server},
         {"replaygain", "enabled", tri(o->replaygain)},
         {"replaygain", "peak",
          o->true_peak < 0 ? NULL
@@ -2380,6 +2390,8 @@ static int read_settings(struct options *o)
     o->offset = madrip_settings_get(st, "drive", "offset", NULL);
     o->verify_methods = madrip_settings_get(st, "verify", "methods", NULL);
     o->ctdb_server = madrip_settings_get(st, "ctdb", "server", NULL);
+    o->ctdb_parity_server =
+        madrip_settings_get(st, "ctdb", "parity-server", NULL);
     const char *level = madrip_settings_get(st, "drive", "paranoia", NULL);
     o->paranoia = MADRIP_PARANOIA_AUTO; /* by the drive */
     if (level)
@@ -2662,6 +2674,8 @@ static int run(int argc, char **argv, struct options *o)
             o->verify_log = v;
         } else if (take(argc, argv, &i, NULL, "--ctdb-server", &v)) {
             o->ctdb_server = v;
+        } else if (take(argc, argv, &i, NULL, "--ctdb-parity-server", &v)) {
+            o->ctdb_parity_server = v;
         } else if (take(argc, argv, &i, NULL, "--offset", &v)) {
             o->offset = v;
         } else if (take(argc, argv, &i, NULL, "--accuraterip-server", &v)) {

@@ -597,6 +597,15 @@ No progress, or progress.
 .BR \-v ", " \-\-verbose
 More messages; twice for debugging.
 .TP
+.BI \-\-ctdb-server " URL"
+Another CTDB server than
+.IR https://db.cue.tools .
+.TP
+.BI \-\-ctdb-parity-server " URL"
+Where the CTDB's parity data, which repairs a rip, is, if not at
+.IR https://s3.amazonaws.com/p.cuetools.net .
+Over http, someone on the network could change what a repair writes.
+.TP
 .BI \-\-config " FILE"
 Read this configuration file instead of the one found; it must be there.
 .TP
@@ -611,8 +620,6 @@ The version, the libraries madrip uses with theirs, and its license.
 .SS For tests
 .TP
 .BI \-\-accuraterip-server " URL"
-.TQ
-.BI \-\-ctdb-server " URL"
 .TQ
 .BI \-\-cover-art-server " URL"
 Another AccurateRip, CTDB or Cover Art Archive than the real one.

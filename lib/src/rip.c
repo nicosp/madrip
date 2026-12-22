@@ -127,7 +127,7 @@ static void iso_problem(struct ripped *d, const madrip_error *e)
 }
 
 /* The string options a session copies. */
-#define OPTION_STRINGS 13
+#define OPTION_STRINGS 14
 
 struct madrip_rip {
     madrip_ctx *ctx;
@@ -424,7 +424,7 @@ void madrip_rip_callbacks_init_sized(madrip_rip_callbacks *cb, size_t size)
     cb->size = size;
 }
 
-/* The first version's fields, 0.1's: all of them. */
+/* The first version's fields, 0.1's (the callbacks' all of them). */
 #define RIP_OPTIONS_FIRST MADRIP_FIELD_END(madrip_rip_options, repair)
 #define RIP_CALLBACKS_FIRST MADRIP_FIELD_END(madrip_rip_callbacks, status)
 
@@ -439,7 +439,7 @@ static bool copy_strings(madrip_rip_options *o, char **store)
         &o->album_naming,     &o->providers,
         &o->provider_options, &o->accuraterip_server,
         &o->ctdb_server,      &o->cover_file,
-        &o->cover_art_server,
+        &o->cover_art_server, &o->ctdb_parity_server,
     };
     for (size_t i = 0; i < OPTION_STRINGS; i++) {
         store[i] = NULL;
@@ -471,7 +471,11 @@ static bool rip_options_in(const madrip_rip_options *in,
     madrip_rip_options_init(out);
     /* Fields added after 0.1 are copied here, if the caller has them
      * (MADRIP_HAS_FIELD()). */
-    return madrip_sized_in(out, sizeof(*out), in, RIP_OPTIONS_FIRST);
+    if (!madrip_sized_in(out, sizeof(*out), in, RIP_OPTIONS_FIRST))
+        return false;
+    if (MADRIP_HAS_FIELD(in, ctdb_parity_server))
+        out->ctdb_parity_server = in->ctdb_parity_server;
+    return true;
 }
 
 /* The caller's callbacks as this library has them; false for callbacks
@@ -5070,6 +5074,7 @@ static madrip_status repair_rip(madrip_rip *r, bool whole, madrip_error *err)
         ro.log = r->log_path;
         ro.out_dir = tmp;
         ro.ctdb_server = r->o.ctdb_server;
+        ro.ctdb_parity_server = r->o.ctdb_parity_server;
         ro.cancel = cancelled;
         ro.cancel_data = r;
         madrip_error e;

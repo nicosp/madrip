@@ -607,11 +607,11 @@ const madrip_provider_class madrip_provider_ctdb = {
         {
             .size = sizeof(madrip_provider_info),
             .name = "ctdb",
-            .description = "The CUETools database (db.cuetools.net): the "
+            .description = "The CUETools database (db.cue.tools): the "
                            "Discogs and freedb releases it has for the TOC",
             .network = true,
             .options =
-                "server=http://db.cuetools.net: the CTDB server (by default "
+                "server=https://db.cue.tools: the CTDB server (by default "
                 "the one the rip verifies with)\n"
                 "discogs=true: Discogs's releases\n"
                 "freedb=true: freedb's\n"

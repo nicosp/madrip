@@ -733,6 +733,7 @@ void RipWorker::repairRip(const QString &cue, const QString &dir)
     ro.cue = path.constData();
     ro.out_dir = out.constData();
     ro.ctdb_server = o.ctdb_server;
+    ro.ctdb_parity_server = o.ctdb_parity_server;
     ro.cancel = onCancelled;
     ro.cancel_data = this;
     ro.progress = onFilesProgress;

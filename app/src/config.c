@@ -970,7 +970,13 @@ static const madrip_config_key schema[] = {
 
     {"ctdb", "server", MADRIP_CONFIG_TYPE_STRING, NULL, 0, 0, NULL,
      "--ctdb-server",
-     "Another CTDB server than the real one, as http://host:port."},
+     "Another CTDB server than https://db.cue.tools, as https://host:port."},
+    {"ctdb", "parity-server", MADRIP_CONFIG_TYPE_STRING, NULL, 0, 0, NULL,
+     "--ctdb-parity-server",
+     "Where the CTDB's parity data, which repairs a rip, is, if not at "
+     "https://s3.amazonaws.com/p.cuetools.net: as https://host/directory.  "
+     "Over http, someone on the network could change what a repair "
+     "writes."},
 
     {"network", "offline", MADRIP_CONFIG_TYPE_BOOL, NULL, 0, 0, "false",
      "--offline, --no-offline",

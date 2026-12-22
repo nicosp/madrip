@@ -55,6 +55,10 @@ typedef struct madrip_repair_options {
      * once).  NULL: none.  @c cancel stops it. */
     madrip_progress_cb progress;
     void *progress_data;   /**< for @c progress */
+    /** Where the CTDB's parity data is: "BASE", its files BASE/ID, ID as
+     * in the address the CTDB gives.  NULL: MADRIP_CTDB_PARITY_SERVER for
+     * the real one's, else where the CTDB says.  Since 0.3. */
+    const char *ctdb_parity_server;
 } madrip_repair_options;
 
 /**

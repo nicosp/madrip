@@ -46,4 +46,14 @@ void madrip_http_response_free(madrip_http_response *response);
  * %XX (RFC 3986). */
 char *madrip_url_escape(const char *s);
 
+/* Whether @s starts with @prefix, in ASCII letters of either case. */
+static inline bool starts_nocase(const char *s, const char *prefix)
+{
+    for (; *prefix; s++, prefix++)
+        if (madrip_ascii_tolower((unsigned char)*s) !=
+            madrip_ascii_tolower((unsigned char)*prefix))
+            return false;
+    return true;
+}
+
 #endif

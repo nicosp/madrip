@@ -312,6 +312,37 @@ def check_repair(madrip, cue, disc, work, base, nocaa):
     # Not over what is there.
     err = run('repair', bad_wav, '-o', out, *server, expect=1)
     assert 'is there already' in err, err
+    # Parity data damaged on its way: the entry's CRC says that what it
+    # would make is not the disc, and nothing is written.
+    out = os.path.join(work, 'repaired-bad')
+    err = run('repair', bad_wav, '-o', out, '--ctdb-server',
+              f'{base}/badparity', expect=3)
+    assert 'too much is damaged' in err, err
+    assert not os.path.exists(out), err
+    # Parity data at another place than the CTDB says, from the command
+    # line and from the configuration file.
+    conf = os.path.join(work, 'parity.conf')
+    with open(conf, 'w', encoding='utf-8') as f:
+        f.write(f'[ctdb]\nserver = {base}/elsewhere/\n'
+                f'parity-server = {base}/mirror/\n')
+    for i, args in enumerate((
+            ['--no-config', '--ctdb-server', f'{base}/elsewhere',
+             '--ctdb-parity-server', f'{base}/mirror'],
+            ['--config', conf])):
+        out = os.path.join(work, f'repaired-mirror{i}')
+        p = subprocess.run([madrip, *args, 'repair', bad_wav, '-o', out],
+                           capture_output=True, text=True, encoding='utf-8')
+        assert p.returncode == 0, p.stderr
+        assert files(out, '.wav') == files(os.path.dirname(good_wav), '.wav')
+    asked = [p for p, _, _, _ in Handler.requests if '/mirror' in p]
+    assert asked == ['/mirror/parity/7'] * 2, asked
+    # Not there: said, and nothing written.
+    out = os.path.join(work, 'repaired-nowhere')
+    err = run('repair', bad_wav, '-o', out, '--ctdb-server',
+              f'{base}/elsewhere', '--ctdb-parity-server', f'{base}/nowhere',
+              expect=1)
+    assert '/nowhere/parity/7 answered 4' in err, err
+    assert not os.path.exists(out), err
     # Another pressing's entry, 77 samples off: the same repair.
     out = os.path.join(work, 'repaired-shift')
     err = run('repair', bad_wav, '-o', out, '--ctdb-server',
@@ -474,7 +505,9 @@ def check_repair(madrip, cue, disc, work, base, nocaa):
     # one file.
     def rip_repaired(fmt, out, *more, expect=0):
         return run('rip', '-d', bad, '-f', fmt, '-m', 'none', *nocaa,
-                   '--verify', 'ctdb', *server, '--deemphasis', 'never',
+                   '--verify', 'ctdb', '--ctdb-server', f'{base}/elsewhere',
+                   '--ctdb-parity-server', f'{base}/mirror',
+                   '--deemphasis', 'never',
                    '-n', '%tracknumber%', '-o', out, *more, expect=expect)
 
     good = {n: b for n, b in files(os.path.dirname(good_wav), '.wav')}
@@ -683,14 +716,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.reply(200, ctdb(self.data['bin'], q['toc'][0]),
                               'application/xml')
         if parts[0] in ('repairctdb', 'shiftrepair', 'fuzzyrepair',
-                        'startrepair') and \
+                        'startrepair', 'badparity',
+                        'elsewhere') and \
                 parts[1] == 'lookup2.php':
             xml = self.data[parts[0]][0]
             return self.reply(200, xml, 'application/xml')
         if parts[0] in ('repairctdb', 'shiftrepair', 'fuzzyrepair',
-                        'startrepair') and \
+                        'startrepair', 'badparity',
+                        'elsewhere') and \
                 parts[1] == 'parity':
             return self.reply(200, self.data[parts[0]][1],
+                              'application/octet-stream')
+        if parts[0] == 'mirror':
+            return self.reply(200, self.data['repairctdb'][1],
                               'application/octet-stream')
         # Text that is not UTF-8, and that a terminal or a log would obey;
         # and far more releases than there are.
@@ -1073,6 +1111,17 @@ def main():
         toc = '0:450:1500:2200'
         Handler.data['repairctdb'] = repair_entry(
             disc, toc, ctdbfix, work, f'{base}/repairctdb/parity/7')
+        # The same entry, its parity data with one error more in a column
+        # (of its last row, which adds the same to every syndrome).
+        xml, parity = Handler.data['repairctdb']
+        parity = bytearray(parity)
+        for x in range(8):
+            parity[2 * (x * 2 * 5880 + 1)] ^= 0x01
+        Handler.data['badparity'] = (
+            xml.replace('/repairctdb/', '/badparity/'), bytes(parity))
+        # Its parity data where nobody is, but for the mirror given.
+        Handler.data['elsewhere'] = (
+            xml.replace(f'{base}/repairctdb', 'http://127.0.0.1:1'), b'')
         Handler.data['shiftrepair'] = repair_entry(
             disc, toc, ctdbfix, work, f'{base}/shiftrepair/parity/7', -77)
         Handler.data['fuzzyrepair'] = repair_entry(

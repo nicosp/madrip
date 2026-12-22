@@ -1,5 +1,17 @@
 # madrip's news
 
+## 0.3.0 (not yet released)
+
+- **The CTDB is asked over https,** at `db.cue.tools`, and so is the parity
+  data a rip is repaired from, which someone on the network could have
+  changed to alter a few samples of a repair.  Nothing turns to http by
+  itself.
+- **The CTDB's addresses can be changed:** `--ctdb-parity-server` is new
+  beside `--ctdb-server`, with `parity-server` under `[ctdb]` in the
+  configuration file, and both are on Verification in the settings.  For
+  programs, `ctdb_parity_server` in `madrip_rip_options` and
+  `madrip_repair_options`.
+
 ## 0.2.0 (2026-12-22)
 
 Security fixes, which everyone with 0.1.0 should have, and encoders of

@@ -44,7 +44,7 @@ void madrip_repair_options_init_sized(madrip_repair_options *o, size_t size)
     MADRIP_SET_DEFAULT(o, find_log, true);
 }
 
-/* The first version's fields, 0.1's: all of them. */
+/* The first version's fields, 0.1's. */
 #define REPAIR_OPTIONS_FIRST                                                   \
     MADRIP_FIELD_END(madrip_repair_options, progress_data)
 
@@ -921,6 +921,8 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
     const madrip_repair_options *o =
         madrip_sized_in(&own, sizeof(own), caller, REPAIR_OPTIONS_FIRST) ? &own
                                                                          : NULL;
+    if (o && MADRIP_HAS_FIELD(caller, ctdb_parity_server))
+        own.ctdb_parity_server = caller->ctdb_parity_server;
     if (!ctx || !o || !o->cue || !o->out_dir) {
         madrip_fail_arguments(err, __func__);
         return NULL;
@@ -1074,7 +1076,8 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
         }
         free(parity);
         parity = NULL;
-        if ((st = ctdb_fetch_parity(ctx, e, o->ctdb_server, o->cancel,
+        if ((st = ctdb_fetch_parity(ctx, e, o->ctdb_server,
+                                    o->ctdb_parity_server, o->cancel,
                                     o->cancel_data, &parity, err)) != MADRIP_OK)
             break;
         if (ctdbfix_decode(fix, parity, (int)e->npar, e->crc32, offsets[i],

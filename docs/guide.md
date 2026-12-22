@@ -109,13 +109,19 @@ drive.Optiarc_DVD_RW_AD-7740H.offset 48` sets one by hand. In the window,
 disc**, which fills it in. One configuration file holds it all, so it goes
 where the file goes.
 
-MusicBrainz, the Cover Art Archive and AccurateRip are asked over https.
-The CTDB has none, so it is asked over http: someone on the network
-between could read which disc is asked about, and change the answer. A
-track AccurateRip vouches for is not in doubt for that; one that only the
-CTDB does, or that was repaired from its parity data, is as good as that
-network. `--verify accuraterip` and `--no-repair` leave the CTDB out, and
-the `metadata` providers without `ctdb` leave its releases out.
+MusicBrainz, the Cover Art Archive, AccurateRip and the CTDB are asked over
+https, and so is the CTDB's parity data, which repairs a rip. madrip never
+turns to http by itself: if one cannot be had over https, it says so.
+
+The CTDB is at `https://db.cue.tools`, and its parity data at
+`https://s3.amazonaws.com/p.cuetools.net`, the storage behind the
+`http://p.cuetools.net` it gives. Should either move, or for a mirror,
+`--ctdb-server URL` and `--ctdb-parity-server URL` name others, as do
+`server` and `parity-server` under `[ctdb]` in the configuration file, and
+Verification in the window's settings. An entry's parity file is its name
+at the CTDB under that URL (`URL/26838`). An `http://` one is taken as
+given, but a repair is checked by a CRC-32 alone, so someone on the network
+between could then change a few samples of what it writes.
 
 ### A drive's read size
 

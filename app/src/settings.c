@@ -785,6 +785,8 @@ static madrip_status rip_options(const madrip_settings *s,
     o->accuraterip_server = v && *v ? v : NULL;
     v = madrip_settings_get(s, "ctdb", "server", NULL);
     o->ctdb_server = v && *v ? v : NULL;
+    v = madrip_settings_get(s, "ctdb", "parity-server", NULL);
+    o->ctdb_parity_server = v && *v ? v : NULL;
 
     o->cover_art = setting_bool(s, "cover", "enabled");
     v = madrip_settings_get(s, "cover", "size", NULL);

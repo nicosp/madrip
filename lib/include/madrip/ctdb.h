@@ -36,11 +36,17 @@
 extern "C" {
 #endif
 
-/** The CTDB server, when NULL is passed for one.  It has no https (its
- * certificate is another name's): someone on the way to it could change
- * what it says, a rip's confidence and the parity data that repairs one
- * included. */
-#define MADRIP_CTDB_SERVER "http://db.cuetools.net"
+/** The CTDB server, when NULL is passed for one.  (Its older name,
+ * db.cuetools.net, is not in its certificate.) */
+#define MADRIP_CTDB_SERVER "https://db.cue.tools"
+
+/** Where the CTDB's parity data, which repairs a rip, is asked for when no
+ * other place is given: the storage behind p.cuetools.net, the address the
+ * server gives, which has no https of its own.  A repair is checked by a
+ * CRC-32 alone, which someone on the way who means to can keep, so the
+ * data is never asked over http when the server was asked over https,
+ * unless the caller names an http place for it. */
+#define MADRIP_CTDB_PARITY_SERVER "https://s3.amazonaws.com/p.cuetools.net"
 
 /**
  * The frames (of 588 a sector) the CTDB leaves out of the disc's
