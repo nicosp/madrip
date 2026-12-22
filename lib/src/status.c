@@ -117,6 +117,68 @@ void madrip_sized_out(void *out, size_t size, const void *full,
     memcpy(out, &size, sizeof(size));
 }
 
+size_t madrip_utf8_sequence(const unsigned char *d, size_t left)
+{
+    size_t n = d[0] < 0x80   ? 1
+               : d[0] < 0xC2 ? 0
+               : d[0] < 0xE0 ? 2
+               : d[0] < 0xF0 ? 3
+               : d[0] < 0xF5 ? 4
+                             : 0;
+    if (!n || n > left)
+        return 0;
+    for (size_t i = 1; i < n; i++)
+        if ((d[i] & 0xC0) != 0x80)
+            return 0;
+    if ((d[0] == 0xE0 && d[1] < 0xA0) || (d[0] == 0xED && d[1] >= 0xA0) ||
+        (d[0] == 0xF0 && d[1] < 0x90) || (d[0] == 0xF4 && d[1] >= 0x90))
+        return 0;
+    return n;
+}
+
+/* A control character (C0, DEL or C1) at @d, of a sequence of @n bytes. */
+static bool control(const unsigned char *d, size_t n)
+{
+    return (n == 1 && (d[0] < 0x20 || d[0] == 0x7F)) ||
+           (n == 2 && d[0] == 0xC2 && d[1] < 0xA0);
+}
+
+char *madrip_text(const char *s, bool controls)
+{
+    const unsigned char *d = (const unsigned char *)s;
+    size_t left = strlen(s), o = 0;
+    char *out = malloc(3 * left + 1);
+    if (!out)
+        return NULL;
+    while (left) {
+        size_t n = madrip_utf8_sequence(d, left);
+        if (!n) {
+            memcpy(out + o, "\xEF\xBF\xBD", 3); /* U+FFFD */
+            o += 3;
+            n = 1;
+        } else if (!controls && control(d, n)) {
+            out[o++] = ' ';
+        } else {
+            memcpy(out + o, d, n);
+            o += n;
+        }
+        d += n;
+        left -= n;
+    }
+    out[o] = '\0';
+    return out;
+}
+
+void madrip_plain(char *s)
+{
+    unsigned char *d = (unsigned char *)s;
+    for (; *d; d++) {
+        size_t n = d[0] == 0xC2 && d[1] ? 2 : 1;
+        if (*d != '\n' && *d != '\t' && control(d, n))
+            memset(d, '?', n);
+    }
+}
+
 char *madrip_strdup(const char *s)
 {
     size_t n = strlen(s) + 1;

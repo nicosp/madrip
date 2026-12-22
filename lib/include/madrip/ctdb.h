@@ -36,7 +36,10 @@
 extern "C" {
 #endif
 
-/** The CTDB server, when NULL is passed for one. */
+/** The CTDB server, when NULL is passed for one.  It has no https (its
+ * certificate is another name's): someone on the way to it could change
+ * what it says, a rip's confidence and the parity data that repairs one
+ * included. */
 #define MADRIP_CTDB_SERVER "http://db.cuetools.net"
 
 /**

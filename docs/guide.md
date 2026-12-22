@@ -109,6 +109,14 @@ drive.Optiarc_DVD_RW_AD-7740H.offset 48` sets one by hand. In the window,
 disc**, which fills it in. One configuration file holds it all, so it goes
 where the file goes.
 
+MusicBrainz, the Cover Art Archive and AccurateRip are asked over https.
+The CTDB has none, so it is asked over http: someone on the network
+between could read which disc is asked about, and change the answer. A
+track AccurateRip vouches for is not in doubt for that; one that only the
+CTDB does, or that was repaired from its parity data, is as good as that
+network. `--verify accuraterip` and `--no-repair` leave the CTDB out, and
+the `metadata` providers without `ctdb` leave its releases out.
+
 ### A drive's read size
 
 madrip asks a drive for 26 sectors (61,152 bytes) in one read, under the

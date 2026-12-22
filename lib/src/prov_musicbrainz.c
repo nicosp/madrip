@@ -96,35 +96,47 @@ static madrip_status mb_set_option(void *settings, const char *name,
 #define BUSY_DEFAULT_MS 2000
 #define BUSY_MAX_WAIT_MS 60000
 #define ATTEMPTS 4
+/* How long it is let be at most: one answer is not to end the lookups of
+ * a context that lasts for days. */
+#define BUSY_MAX_MS (10 * 60000)
 /* How often a wait polls the cancel callback, in milliseconds. */
 #define WAIT_POLL_MS 100
 
 /* Waits until @l's context may ask MusicBrainz, polling @l's cancel
- * callback; the next request then not before @interval_ms from now.
- * Under the context's lock: one request waits its turn at a time. */
+ * callback; the next request then not before @interval_ms from now.  Not
+ * if it was busy, and is not to be asked for longer than is waited: that
+ * fails at once.  The lock is not held as it waits, nor over the
+ * callback, so that others can wait, and be cancelled, too. */
 static madrip_status wait_turn(const madrip_lookup *l, long interval_ms,
                                madrip_error *err)
 {
     madrip_ctx *ctx = l->ctx;
-    madrip_mutex_lock(&ctx->musicbrainz_lock);
     for (;;) {
-        int64_t left = ctx->musicbrainz_next_ms - madrip_monotonic_ms();
+        madrip_mutex_lock(&ctx->musicbrainz_lock);
+        int64_t now = madrip_monotonic_ms();
+        int64_t left = ctx->musicbrainz_next_ms - now;
         if (left <= 0)
-            break;
-        if (l->cancel && l->cancel(l->cancel_data)) {
-            madrip_mutex_unlock(&ctx->musicbrainz_lock);
+            ctx->musicbrainz_next_ms = now + interval_ms;
+        madrip_mutex_unlock(&ctx->musicbrainz_lock);
+        if (left <= 0)
+            return MADRIP_OK;
+        if (left > BUSY_MAX_WAIT_MS)
+            return madrip_fail(err, MADRIP_ERR_NETWORK, MADRIP_E_SERVER_BUSY,
+                               N_("%s is busy: it is not to be asked again "
+                                  "for %ld seconds"),
+                               "MusicBrainz", (long)(left / 1000));
+        if (l->cancel && l->cancel(l->cancel_data))
             return madrip_fail_cancelled(err);
-        }
         madrip_sleep_ms(left < WAIT_POLL_MS ? left : WAIT_POLL_MS);
     }
-    ctx->musicbrainz_next_ms = madrip_monotonic_ms() + interval_ms;
-    madrip_mutex_unlock(&ctx->musicbrainz_lock);
-    return MADRIP_OK;
 }
 
-/* A busy answer: no request before @delay_ms from now. */
+/* A busy answer: no request before @delay_ms from now, or BUSY_MAX_MS if
+ * that is sooner. */
 static void busy(madrip_ctx *ctx, int64_t delay_ms)
 {
+    if (delay_ms > BUSY_MAX_MS)
+        delay_ms = BUSY_MAX_MS;
     madrip_mutex_lock(&ctx->musicbrainz_lock);
     int64_t next = madrip_monotonic_ms() + delay_ms;
     if (next > ctx->musicbrainz_next_ms)
@@ -489,9 +501,11 @@ static madrip_status parse(const char *body, const madrip_lookup *l,
     bool exact = id && strcmp(id, l->ids->musicbrainz) == 0;
     madrip_status st = MADRIP_OK;
     const cJSON *rel;
+    int left = MAX_RELEASES;
     FOR_EACH(rel, arr(root, "releases"))
     {
-        if ((st = parse_release(rel, l, exact, out, err)) != MADRIP_OK)
+        if (left-- == 0 ||
+            (st = parse_release(rel, l, exact, out, err)) != MADRIP_OK)
             break;
     }
     cJSON_Delete(root);

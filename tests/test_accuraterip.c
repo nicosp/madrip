@@ -421,6 +421,32 @@ static void test_ctdb(void)
     db = NULL;
     CHECK(!(db = madrip_ctdb_parse("<html>", 6, &err)) &&
           err.status == MADRIP_ERR_PARSE && !db);
+    /* More entries, and more rips of each, than any disc has: as many as
+     * any might, and no sum of them overflows. */
+    {
+        static const char entry[] =
+            "<entry confidence=\"999999999\" trackcrcs=\"00000001\"/>";
+        enum { ENTRIES = 5000 };
+        char *many = malloc(ENTRIES * sizeof(entry) + 16);
+        CHECK(many != NULL);
+        if (many) {
+            size_t n = (size_t)sprintf(many, "<ctdb>");
+            for (int i = 0; i < ENTRIES; i++, n += sizeof(entry) - 1)
+                memcpy(many + n, entry, sizeof(entry));
+            CHECK_NEW(db, madrip_ctdb_parse(many, n, &err), err);
+            CHECK(madrip_ctdb_count(db) == 1000);
+            madrip_checksums sums = {0};
+            sums.ctdb_crc32 = 1;
+            madrip_ctdb_result *all = NULL;
+            CHECK_NEW(all, madrip_ctdb_verify(db, 1, &sums, &err), err);
+            CHECK(all && all->accurate && all->confidence == 1000000000 &&
+                  all->total == all->confidence);
+            madrip_free(all);
+            madrip_ctdb_free(db);
+            db = NULL;
+        }
+        free(many);
+    }
     CHECK_NEW(db, madrip_ctdb_parse("<ctdb/>", 7, &err), err);
     CHECK(db && madrip_ctdb_count(db) == 0);
     r = ctdb_check(db, 1, 0);

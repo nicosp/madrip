@@ -742,6 +742,10 @@ struct candidate {
     bool same_toc;
 };
 
+/* The most entries a rip is held against, the likeliest: each takes
+ * seconds. */
+#define MAX_CANDIDATES 50
+
 /* The disc's own TOC's entries first, then the most confident. */
 static int by_confidence(const void *a, const void *b)
 {
@@ -999,6 +1003,8 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
         order[usable++].same_toc = same_toc;
     }
     qsort(order, usable, sizeof(*order), by_confidence);
+    if (usable > MAX_CANDIDATES)
+        usable = MAX_CANDIDATES;
     if (!same) {
         /* Only other TOCs': the disc itself is not in the CTDB. */
         r->entries = 0;
@@ -1029,6 +1035,10 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
     for (size_t i = 0; i < usable; i++) {
         const ctdb_entry *e = order[i].e;
         bool exact = false;
+        if (o->cancel && o->cancel(o->cancel_data)) {
+            st = madrip_fail_cancelled(err);
+            break;
+        }
         int npar = e->syndromes;
         if (e->stride != CTDB_STRIDE_SAMPLES || !e->has_crc32 || npar < 2)
             continue;
@@ -1045,7 +1055,8 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
         }
     }
     /* Else the most confident one whose parity repairs it. */
-    for (size_t i = 0; i < usable && r->outcome != MADRIP_REPAIR_NOT_NEEDED;
+    for (size_t i = 0; i < usable && st == MADRIP_OK &&
+                       r->outcome != MADRIP_REPAIR_NOT_NEEDED;
          i++) {
         const ctdb_entry *e = order[i].e;
         if (!e->parity_url[0])

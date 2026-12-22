@@ -385,6 +385,8 @@ typedef enum madrip_code {
     MADRIP_M_TRACK_UNKNOWN = 177,
     /** "%s: outside the cue sheet's directory, so it is not repaired" */
     MADRIP_E_REPAIR_OUTSIDE = 178,
+    /** "%s is busy: it is not to be asked again for %ld seconds" */
+    MADRIP_E_SERVER_BUSY = 179,
 } madrip_code;
 /* clang-format on */
 

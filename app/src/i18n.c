@@ -103,6 +103,12 @@ static madrip_status set(madrip_error *err, madrip_status status,
     err->status = status;
     err->code = code;
     vsnprintf(err->message, sizeof(err->message), app_tr(fmt), ap);
+    /* A file's own words are not a terminal's to obey (madrip_plain(),
+     * the library's). */
+    for (char *p = err->message; *p; p++)
+        if (((unsigned char)*p < 0x20 && *p != '\n' && *p != '\t') ||
+            *p == 0x7f)
+            *p = '?';
     return status;
 }
 

@@ -35,7 +35,7 @@ extern "C" {
 typedef struct madrip_accuraterip madrip_accuraterip;
 
 /** The AccurateRip server, when NULL is passed for one. */
-#define MADRIP_ACCURATERIP_SERVER "http://www.accuraterip.com"
+#define MADRIP_ACCURATERIP_SERVER "https://www.accuraterip.com"
 
 /**
  * Fetch the disc's entries.  An Enhanced CD is asked for under both of

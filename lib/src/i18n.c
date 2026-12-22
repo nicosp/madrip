@@ -153,12 +153,14 @@ const char *madrip_tr_n(const char *singular, const char *plural,
 void madrip_vformat(char *out, size_t size, const char *fmt, va_list ap)
 {
     vsnprintf(out, size, madrip_tr(fmt), ap);
+    madrip_plain(out);
 }
 
 void madrip_vformat_n(char *out, size_t size, const char *singular,
                       const char *plural, unsigned long n, va_list ap)
 {
     vsnprintf(out, size, madrip_tr_n(singular, plural, n), ap);
+    madrip_plain(out);
 }
 
 /* The English of the last errors this thread set, by where it set them:
@@ -205,8 +207,10 @@ static madrip_status set(madrip_error *err, madrip_status status,
     err->status = status;
     err->code = code;
     vsnprintf(err->message, sizeof(err->message), fmt, ap);
+    madrip_plain(err->message);
     struct english *e = english_slot(err);
     vsnprintf(e->text, sizeof(e->text), english_fmt, again);
+    madrip_plain(e->text);
     va_end(again);
     return status;
 }

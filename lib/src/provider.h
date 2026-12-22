@@ -50,6 +50,10 @@ extern const madrip_provider_class madrip_provider_musicbrainz;
 extern const madrip_provider_class madrip_provider_cdtext;
 extern const madrip_provider_class madrip_provider_ctdb;
 
+/* The most releases taken from one answer: more than any disc has, and
+ * than anyone would look through. */
+#define MAX_RELEASES 200
+
 /* Building releases. */
 madrip_releases *madrip_releases_new(void);
 /* A new release, added to @list, from @provider; NULL when out of

@@ -10,6 +10,9 @@
 
 #define _POSIX_C_SOURCE 200809L /* clock_gettime */
 
+#ifndef _WIN32
+#include <pthread.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -640,6 +643,25 @@ static void test_musicbrainz(const madrip_toc *toc, const char *server)
     CHECK(lookup_alone(server, "slow", toc, cancel_fifth, &seconds, &err) ==
           MADRIP_ERR_CANCELLED);
     CHECK(seconds < 10);
+    /* So long that it is not waited for: the next lookup in that context
+     * fails at once too, rather than wait. */
+    madrip_ctx *alone = NULL;
+    CHECK_NEW(alone, madrip_ctx_new(&err), err);
+    CHECK_OK(madrip_ctx_set_user_agent(alone, "madrip-test/1.0", &err), err);
+    CHECK(madrip_ctx_set_user_agent(alone, "a\r\nX-Evil: 1", &err) ==
+          MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK_NEW(p, madrip_provider_new(alone, "musicbrainz", &err), err);
+    char url[512];
+    snprintf(url, sizeof(url), "%s/toolong", server);
+    CHECK_OK(madrip_provider_set_option(p, "server", url, &err), err);
+    time_t start = time(NULL);
+    CHECK(!madrip_provider_lookup(p, NULL, toc, &err) &&
+          err.code == MADRIP_E_SERVER_ANSWER);
+    CHECK(!madrip_provider_lookup(p, NULL, toc, &err) &&
+          err.status == MADRIP_ERR_NETWORK && err.code == MADRIP_E_SERVER_BUSY);
+    CHECK(difftime(time(NULL), start) < 10);
+    madrip_provider_free(p);
+    madrip_ctx_free(alone);
     /* Busy for two minutes: not waited for, but said. */
     CHECK(lookup_alone(server, "toolong", toc, NULL, &seconds, &err) ==
           MADRIP_ERR_NETWORK);
@@ -804,10 +826,53 @@ static void test_ctdb(const madrip_toc *toc, const char *server)
     madrip_provider_free(p);
 }
 
+#ifndef _WIN32
+static const char *threads_server;
+static const madrip_toc *threads_toc;
+
+static void *asks(void *opaque)
+{
+    bool *ok = opaque;
+    char url[512];
+    snprintf(url, sizeof(url), "%s/ctdb", threads_server);
+    madrip_fetch_options fo;
+    madrip_fetch_options_init(&fo);
+    fo.server = url;
+    *ok = true;
+    for (int i = 0; i < 60 && *ok; i++) {
+        madrip_error err;
+        madrip_ctdb *db = madrip_ctdb_fetch(ctx, threads_toc, &fo, &err);
+        *ok = db && madrip_ctdb_count(db) > 0;
+        madrip_ctdb_free(db);
+    }
+    return NULL;
+}
+
+/* One context, asked with by several threads at once. */
+static void test_threads(const madrip_toc *toc, const char *server)
+{
+    enum { THREADS = 6 };
+    pthread_t t[THREADS];
+    bool ok[THREADS] = {false}, started[THREADS];
+    threads_server = server;
+    threads_toc = toc;
+    for (int i = 0; i < THREADS; i++)
+        started[i] = pthread_create(&t[i], NULL, asks, &ok[i]) == 0;
+    for (int i = 0; i < THREADS; i++) {
+        CHECK(started[i]);
+        if (started[i])
+            pthread_join(t[i], NULL);
+        CHECK(ok[i]);
+    }
+}
+#endif
+
 int main(int argc, char **argv)
 {
-    if (argc != 4) {
-        fprintf(stderr, "usage: test_metadata DISC.cue LATIN1.cue SERVER\n");
+    bool threads = argc == 5 && strcmp(argv[4], "threads") == 0;
+    if (argc != 4 && !threads) {
+        fprintf(stderr, "usage: test_metadata DISC.cue LATIN1.cue SERVER "
+                        "[threads]\n");
         return 2;
     }
 
@@ -824,6 +889,15 @@ int main(int argc, char **argv)
         return 1;
     madrip_toc_init(&toc);
     CHECK_OK(madrip_read_toc(drive, &toc, &err), err);
+
+    if (threads) {
+#ifndef _WIN32
+        test_threads(&toc, argv[3]);
+#endif
+        madrip_drive_close(drive);
+        madrip_ctx_free(ctx);
+        return failures ? 1 : 0;
+    }
 
     test_disc_ids(&toc);
     test_registry();

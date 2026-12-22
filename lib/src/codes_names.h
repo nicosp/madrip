@@ -181,5 +181,6 @@ static const char *const code_names[] = {
     "track-unasked",
     "track-unknown",
     "repair-outside",
+    "server-busy",
 };
 /* clang-format on */

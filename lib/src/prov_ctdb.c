@@ -352,6 +352,9 @@ static int map_tracks(const madrip_toc *toc, int count,
     return n;
 }
 
+/* The most labels taken of a release. */
+#define MAX_LABELS 32
+
 static bool album_tags(madrip_tags *t, const meta *m, int tracks)
 {
     const char *a = m->attrs, *e = m->tag_end;
@@ -397,7 +400,8 @@ static bool album_tags(madrip_tags *t, const meta *m, int tracks)
         ok = tags_set(t, "ORIGINALYEAR", year);
     free(year);
 
-    for (const char *p = m->body; ok;) {
+    int labels = 0;
+    for (const char *p = m->body; ok && labels < MAX_LABELS; labels++) {
         close = next_element(p, m->body_end, "<label", &attrs);
         if (!close)
             break;
@@ -480,6 +484,9 @@ static madrip_status parse_meta(const meta *m, const madrip_lookup *l,
     return ok ? MADRIP_OK : madrip_fail_memory(err);
 }
 
+/* The most <metadata> read, of which the best MAX_RELEASES are kept. */
+#define MAX_METAS 2000
+
 madrip_status ctdb_meta_parse(const char *xml, size_t size,
                               const bool sources[3], const madrip_lookup *l,
                               madrip_releases *out, madrip_error *err)
@@ -526,6 +533,8 @@ madrip_status ctdb_meta_parse(const char *xml, size_t size,
             cap = want;
         }
         metas[n++] = m;
+        if (n == MAX_METAS)
+            break;
     }
     if (n)
         qsort(metas, n, sizeof(*metas), by_relevance);
@@ -533,6 +542,12 @@ madrip_status ctdb_meta_parse(const char *xml, size_t size,
     size_t first = madrip_releases_count(out);
     for (size_t i = 0; i < n && st == MADRIP_OK; i++) {
         size_t had = madrip_releases_count(out);
+        if (had - first >= MAX_RELEASES)
+            break;
+        if (l->cancel && l->cancel(l->cancel_data)) {
+            st = madrip_fail_cancelled(err);
+            break;
+        }
         st = parse_meta(&metas[i], l, out, err);
         if (st != MADRIP_OK || madrip_releases_count(out) == had)
             continue;

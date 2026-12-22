@@ -128,6 +128,40 @@ void madrip_provider_set_cancel(madrip_provider *provider,
     }
 }
 
+struct madrip_release {
+    char *provider;
+    char *description;
+    bool exact;
+    madrip_tags *album;
+    madrip_tags *tracks[MADRIP_MAX_TRACKS + 1];
+};
+
+struct madrip_releases {
+    madrip_release **items;
+    size_t count, capacity;
+};
+
+/* What a server or a disc said, as text alone: invalid UTF-8, which some
+ * formats refuse, and control characters, which a terminal obeys and a
+ * log's lines break at, are not kept. */
+static bool releases_clean(madrip_releases *list)
+{
+    for (size_t i = 0; i < list->count; i++) {
+        madrip_release *r = list->items[i];
+        char *d = r->description ? madrip_text(r->description, false) : NULL;
+        if (r->description && !d)
+            return false;
+        free(r->description);
+        r->description = d;
+        if (!madrip_tags_clean(r->album))
+            return false;
+        for (int n = 0; n <= MADRIP_MAX_TRACKS; n++)
+            if (!madrip_tags_clean(r->tracks[n]))
+                return false;
+    }
+    return true;
+}
+
 static madrip_releases *provider_lookup_in(madrip_provider *provider,
                                            madrip_drive *drive,
                                            const madrip_toc *toc,
@@ -154,6 +188,11 @@ static madrip_releases *provider_lookup_in(madrip_provider *provider,
     if (provider->cls->lookup(provider->settings, &lookup, list, err) !=
         MADRIP_OK) {
         madrip_releases_free(list);
+        return NULL;
+    }
+    if (!releases_clean(list)) {
+        madrip_releases_free(list);
+        madrip_fail_memory(err);
         return NULL;
     }
     madrip_clear_error(err);
@@ -212,6 +251,11 @@ static madrip_releases *provider_search_in(madrip_provider *provider,
         madrip_releases_free(list);
         return NULL;
     }
+    if (!releases_clean(list)) {
+        madrip_releases_free(list);
+        madrip_fail_memory(err);
+        return NULL;
+    }
     madrip_clear_error(err);
     return list;
 }
@@ -229,19 +273,6 @@ madrip_releases *madrip_provider_search(madrip_provider *provider,
 }
 
 /* --------------------------------------------------------------------- */
-
-struct madrip_release {
-    char *provider;
-    char *description;
-    bool exact;
-    madrip_tags *album;
-    madrip_tags *tracks[MADRIP_MAX_TRACKS + 1];
-};
-
-struct madrip_releases {
-    madrip_release **items;
-    size_t count, capacity;
-};
 
 madrip_releases *madrip_releases_new(void)
 {

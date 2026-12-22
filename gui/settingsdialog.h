@@ -6,6 +6,8 @@
 #ifndef MADRIP_GUI_SETTINGSDIALOG_H
 #define MADRIP_GUI_SETTINGSDIALOG_H
 
+#include <atomic>
+
 #include <QDialog>
 #include <QPointer>
 #include <QString>
@@ -119,6 +121,7 @@ class SettingsDialog : public QDialog {
     QPushButton *find_ = nullptr;
     QLabel *found_ = nullptr;
     QPointer<QThread> finder_;      /* Find's, while it runs */
+    std::atomic_bool findStop_{false}; /* it is to stop */
 };
 
 #endif

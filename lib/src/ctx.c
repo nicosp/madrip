@@ -46,6 +46,7 @@ void madrip_log(const madrip_ctx *ctx, madrip_log_level level, const char *fmt,
     va_start(ap, fmt);
     vsnprintf(message, sizeof(message), fmt, ap);
     va_end(ap);
+    madrip_plain(message);
     ctx->log_handler(ctx->log_opaque, level, message);
 }
 
@@ -155,6 +156,10 @@ madrip_status madrip_ctx_set_user_agent(madrip_ctx *ctx, const char *agent,
 {
     if (!ctx)
         return madrip_fail_arguments(err, __func__);
+    /* It is a header: a line break in it would begin another. */
+    for (const char *p = agent; p && *p; p++)
+        if ((unsigned char)*p < 0x20 || *p == 0x7f)
+            return madrip_fail_arguments(err, __func__);
     char *copy = NULL;
     if (agent && *agent && !(copy = madrip_strdup(agent)))
         return madrip_fail_memory(err);

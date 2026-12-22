@@ -76,12 +76,15 @@ uint32_t ar_crc450(const madrip_accuraterip *db, size_t pressing, int nth)
     return p->entries[nth - 1].crc450;
 }
 
+/* The most pressings taken: more than any disc has. */
+#define MAX_PRESSINGS 2000
+
 /* Add a dBAR file's pressings to @db. */
 static madrip_status add_dbar(madrip_accuraterip *db, const unsigned char *p,
                               size_t size, madrip_error *err)
 {
     size_t pos = 0;
-    while (pos < size) {
+    while (pos < size && db->count < MAX_PRESSINGS) {
         if (size - pos < 13)
             return madrip_fail(
                 err, MADRIP_ERR_PARSE, MADRIP_E_ANSWER_UNREADABLE,

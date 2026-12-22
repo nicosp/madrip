@@ -18,6 +18,10 @@
 
 #define CTDB_MAX_NPAR 16
 #define CTDB_STRIDE_SAMPLES 5880
+/* The most entries taken of an answer, and rips of one: more than any
+ * disc has. */
+#define CTDB_MAX_ENTRIES 1000
+#define CTDB_MAX_CONFIDENCE 1000000
 
 typedef struct ctdb_entry {
     int32_t confidence;

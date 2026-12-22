@@ -299,6 +299,9 @@ static bool parse_entry(const char *p, const char *end, ctdb_entry *e)
             return false;
         e->confidence = e->confidence * 10 + (v[i] - '0');
     }
+    /* So that no sum of CTDB_MAX_ENTRIES of them overflows. */
+    if (e->confidence > CTDB_MAX_CONFIDENCE)
+        e->confidence = CTDB_MAX_CONFIDENCE;
     v = ctdb_attribute(p, end, "trackcrcs", &len);
     if (!v)
         return false;
@@ -367,6 +370,8 @@ madrip_ctdb *madrip_ctdb_parse(const char *xml, size_t size, madrip_error *err)
         }
         d->entries = grown;
         d->entries[d->count++] = e;
+        if (d->count == CTDB_MAX_ENTRIES)
+            break;
     }
     madrip_clear_error(err);
     return d;

@@ -36,6 +36,21 @@
   that overlap, or a great many Rock Ridge areas) no longer does.
 - **Repair of one FLAC, ALAC or WavPack file for the disc** that begins
   before track 1's INDEX 01, which always failed.
+- **Security, servers' answers:**
+  - two requests at once with one `madrip_ctx` (the window's cover art
+    and Settings' Find, say) could crash in libcurl: each has its own
+    connection now;
+  - a small answer could take a gigabyte of memory, or half an hour that
+    Ctrl-C did not stop: the entries, pressings and releases taken are
+    as many as any disc might have, and what is slow can be cancelled;
+  - titles that are not UTF-8 failed a FLAC rip ("out of memory"), and
+    control characters in them reached the terminal, and the log as lines
+    of their own: neither is kept;
+  - a MusicBrainz busy for long had later lookups wait, for up to a day:
+    they fail at once, and it is asked again after ten minutes;
+  - an answer that trickles in is given up after ten minutes.
+- **AccurateRip over https,** and no redirect from https to http.  The
+  CTDB has no https (docs/guide.md).
 - **Saving the settings** through a symbolic link writes the file it is
   to, where it put a file in the link's place; and the file keeps its
   permissions.

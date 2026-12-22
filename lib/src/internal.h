@@ -40,8 +40,7 @@ struct madrip_ctx {
     bool offline;
     /* MusicBrainz: when this context may next ask it (madrip_monotonic_ms(),
      * 0 for now), after its last request (the provider's interval) or a
-     * busy answer (Retry-After); under its own lock, held while a request
-     * waits its turn. */
+     * busy answer (Retry-After); under its own lock. */
     madrip_mutex musicbrainz_lock;
     int64_t musicbrainz_next_ms;
     /* AccurateRip's drive offsets, fetched on first use. */
@@ -566,6 +565,20 @@ static inline void madrip_frames_progress(madrip_progress_cb progress,
     if (progress)
         progress(progress_data, (int64_t)done, (int64_t)total);
 }
+
+/* The length of the UTF-8 sequence at @d (of @left bytes), or 0 if none
+ * is there: overlong forms, surrogates and past U+10FFFF are none. */
+size_t madrip_utf8_sequence(const unsigned char *d, size_t left);
+/* @s, malloc'd, in UTF-8: what is not is U+FFFD; and without @controls,
+ * each control character a space.  NULL out of memory. */
+char *madrip_text(const char *s, bool controls);
+/* The control characters in @s, but line breaks and tabs, made '?': a
+ * message may hold a file's or a disc's own words, and is shown on a
+ * terminal, which would obey them. */
+void madrip_plain(char *s);
+/* Every value of @tags without control characters, and in UTF-8: a
+ * server's or a disc's.  False if out of memory. */
+bool madrip_tags_clean(madrip_tags *tags);
 
 /* madrip_tags_set(), _add() and _merge(), as the library uses them: true
  * when they did, the details let go (the caller says what failed). */

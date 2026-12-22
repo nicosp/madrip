@@ -225,7 +225,8 @@ MADRIP_API void madrip_ctx_set_log_handler(madrip_ctx *ctx,
  * "madrip/VERSION ( https://github.com/nicosp/madrip )".  MusicBrainz asks
  * for the application's name, version and a contact URL or e-mail address
  * in it: an application built on libmadrip should give its own.  NULL
- * restores the default.
+ * restores the default.  MADRIP_ERR_INVALID_ARGUMENT for one with a
+ * control character, a line break say.
  */
 MADRIP_API madrip_status madrip_ctx_set_user_agent(madrip_ctx *ctx,
                                                    const char *user_agent,
@@ -262,7 +263,8 @@ MADRIP_API madrip_status madrip_ctx_set_application(madrip_ctx *ctx,
 /**
  * How long, in seconds, the context's network requests wait before they
  * give up with MADRIP_ERR_NETWORK: to connect to a server, and then for
- * its answer while less than a byte a second comes.  1 to
+ * its answer while less than a byte a second comes.  One that comes, but
+ * takes more than twenty times that, is given up too.  1 to
  * MADRIP_NETWORK_TIMEOUT_MAX; 0 restores the default,
  * MADRIP_NETWORK_TIMEOUT_DEFAULT.  A request under way keeps the one it
  * began with.  A cancel callback stops a request sooner (madrip_cancel_cb).

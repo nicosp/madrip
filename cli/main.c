@@ -183,6 +183,22 @@ static void on_signal(int sig)
     interrupted = 1;
 }
 
+/* A path as a cue sheet or a log has it, for a terminal, which would obey
+ * the control characters in it: '?' for each.  Good for the next call
+ * alone. */
+static const char *shown(const char *path)
+{
+    static char out[4096];
+    snprintf(out, sizeof(out), "%s", path ? path : "");
+    for (unsigned char *p = (unsigned char *)out; *p; p++) {
+        if (*p < 0x20 || *p == 0x7f)
+            *p = '?';
+        else if (p[0] == 0xC2 && p[1] >= 0x80 && p[1] < 0xA0)
+            p[0] = p[1] = '?';
+    }
+    return out;
+}
+
 static int log_verbosity;
 static bool log_quiet; /* the session's information too */
 
@@ -1117,7 +1133,7 @@ static int cmd_verify(struct options *o)
     for (size_t i = 0; i < r->count; i++) {
         const madrip_verify_track *t = madrip_verify_track_at(r, i);
         fprintf(stderr, _("Track %02d: %s\n          CRC32 %08X"), t->number,
-                t->path, t->sums.crc32);
+                shown(t->path), t->sums.crc32);
         if (t->in_log && !t->deemphasized)
             fprintf(stderr,
                     t->log_matches ? _(", as the log's\n")
@@ -1173,7 +1189,7 @@ static int cmd_verify(struct options *o)
                 d->extracted ? _("kept as its files")
                 : d->raw     ? "raw"
                              : _("its user data (an ISO)"),
-                d->path);
+                shown(d->path));
         if (d->extracted) {
             fprintf(stderr, _("          Its files are not checked\n"));
             continue;
@@ -1301,7 +1317,7 @@ static int cmd_repair(struct options *o)
         }
         fprintf(stderr, _("Written:\n"));
         for (size_t i = 0; i < r->written_count; i++)
-            fprintf(stderr, "  %s\n", r->written[i]);
+            fprintf(stderr, "  %s\n", shown(r->written[i]));
         break;
     case MADRIP_REPAIR_UNKNOWN:
     case MADRIP_REPAIR_NO_PARITY:

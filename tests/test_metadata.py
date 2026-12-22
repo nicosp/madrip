@@ -692,6 +692,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 parts[1] == 'parity':
             return self.reply(200, self.data[parts[0]][1],
                               'application/octet-stream')
+        # Text that is not UTF-8, and that a terminal or a log would obey;
+        # and far more releases than there are.
+        if parts == ['badtext', 'lookup2.php']:
+            return self.reply(
+                200, b'<ctdb><metadata source="discogs" relevance="100" '
+                b'album="Bad\xff\xfeAlbum&#27;]0;X&#7;&#13;&#10;FAKE LINE'
+                b'\xc2\x9b" artist="A&#x9b;B"><track name="O&#27;[2Jne"/>'
+                b'<track name="Two"/><track name="Three"/></metadata></ctdb>',
+                'application/xml')
+        if parts == ['many', 'lookup2.php']:
+            return self.reply(200, '<ctdb>' + ''.join(
+                f'<metadata source="freedb" album="{i}"/>'
+                for i in range(100000)) + '</ctdb>', 'application/xml')
         # The CTDB's metadata, as it answers an extensive search.
         if parts == ['ctdbmeta', 'lookup2.php']:
             q = urllib.parse.parse_qs(url.query)
@@ -794,6 +807,42 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if kind == 'garbage':
             return self.reply(200, '<html>not json')
         return self.reply(400, '{}')
+
+
+def check_hostile(test, madrip, cue, latin1, work, base):
+    """Servers that mean harm, and one context asked by several threads."""
+    p = subprocess.run([test, cue, latin1, base, 'threads'],
+                       capture_output=True, text=True)
+    assert p.returncode == 0, (p.returncode, p.stderr)
+
+    out = os.path.join(work, 'badtext')
+    p = subprocess.run([madrip, '--no-config', 'rip', '-d', cue, '-o', out,
+                        '-f', 'flac', '-n', '%tracknumber%', '-m', 'ctdb',
+                        '--verify', 'none', '--cover-art-server',
+                        f'{base}/nocaa', '-M', f'ctdb:server={base}/badtext'],
+                       capture_output=True)
+    said = p.stderr.decode('utf-8')  # all of it is UTF-8
+    assert p.returncode == 0, said
+    log = glob.glob(os.path.join(glob.escape(out), '*.log'))[0]
+    with open(log, encoding='utf-8', newline='') as f:
+        text = f.read()
+    for t in (said, text):
+        assert 'Bad\ufffd\ufffdAlbum' in t, t
+        assert not re.search('[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]', t), t
+        assert not any(line.startswith('FAKE') for line in
+                       t.splitlines()), t
+    p = subprocess.run([madrip, '--no-config', 'lookup', '-d', cue, '-v',
+                        '-m', 'ctdb', '-M', f'ctdb:server={base}/badtext'],
+                       capture_output=True)
+    assert p.returncode == 0 and b'\x1b' not in p.stdout, p.stdout
+
+    start = time.monotonic()
+    p = subprocess.run([madrip, '--no-config', 'lookup', '-d', cue, '-m',
+                        'ctdb', '-M', f'ctdb:server={base}/many'],
+                       capture_output=True, text=True, timeout=60)
+    assert p.returncode == 0, p.stderr
+    assert '200 releases found' in p.stdout, p.stdout[:500]
+    assert time.monotonic() - start < 30
 
 
 def check_enhanced_cue(madrip, cue, work, base):
@@ -1505,6 +1554,7 @@ def main():
         assert p.returncode == 2, (args, p.returncode, p.stderr)
 
     check_enhanced_cue(madrip, cue, work, base)
+    check_hostile(test, madrip, cue, latin1, work, base)
 
     server.shutdown()
     shutil.rmtree(work)

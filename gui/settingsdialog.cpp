@@ -243,6 +243,7 @@ SettingsDialog::SettingsDialog(madrip_ctx *ctx, const QString &readPath,
 SettingsDialog::~SettingsDialog()
 {
     /* Find reads with the window's context: done before it can go. */
+    findStop_ = true;
     if (finder_)
         finder_->wait();
     madrip_config_free(config_);
@@ -357,7 +358,14 @@ QWidget *SettingsDialog::driveRow()
 /* Find the read offset of @device's drive, as madrip offset does: from
  * the disc, if AccurateRip knows it and its tracks agree; else
  * AccurateRip's list of drives.  On a thread of Find's. */
+/* The dialog closed: Find need not go on. */
+static bool findCancelled(void *flag)
+{
+    return static_cast<std::atomic_bool *>(flag)->load();
+}
+
 static SettingsDialog::FoundOffset findDriveOffset(madrip_ctx *ctx,
+                                                   std::atomic_bool *stop,
                                                    const QByteArray &device,
                                                    const QByteArray &server,
                                                    int maxRead)
@@ -380,6 +388,12 @@ static SettingsDialog::FoundOffset findDriveOffset(madrip_ctx *ctx,
     madrip_fetch_options fo;
     madrip_fetch_options_init(&fo);
     fo.server = srv;
+    fo.cancel = findCancelled;
+    fo.cancel_data = stop;
+    madrip_read_options read;
+    madrip_read_options_init(&read);
+    read.cancel = findCancelled;
+    read.cancel_data = stop;
     if (madrip_drive_get_info(drive, &info, nullptr) == MADRIP_OK)
         madrip_offset_lookup(ctx, &info, &fo, &listed, &listedOffset,
                              &submissions, nullptr);
@@ -396,7 +410,7 @@ static SettingsDialog::FoundOffset findDriveOffset(madrip_ctx *ctx,
         if (!madrip_accuraterip_count(db))
             disc = QCoreApplication::translate(
                 "SettingsDialog", "AccurateRip does not know this disc");
-        else if (madrip_offset_detect(drive, &toc, db, nullptr, c, 8, &n,
+        else if (madrip_offset_detect(drive, &toc, db, &read, c, 8, &n,
                                       &err) != MADRIP_OK)
             disc = QString::fromUtf8(err.message);
         else if (n && c[0].tracks >= 2 &&
@@ -448,8 +462,9 @@ void SettingsDialog::findOffset()
                       : 0;
     madrip_ctx *ctx = ctx_;
     QPointer<SettingsDialog> self(this);
-    finder_ = QThread::create([ctx, device, server, self, maxRead] {
-        FoundOffset r = findDriveOffset(ctx, device, server, maxRead);
+    std::atomic_bool *stop = &findStop_; /* the dialog waits for it */
+    finder_ = QThread::create([ctx, stop, device, server, self, maxRead] {
+        FoundOffset r = findDriveOffset(ctx, stop, device, server, maxRead);
         QMetaObject::invokeMethod(
             qApp,
             [self, r] {

@@ -22,8 +22,7 @@ advisory are published, crediting you if you wish.
 
 ## Versions
 
-madrip has had no release yet: fixes go into `main`. Once there are
-releases, the latest one is fixed.
+The latest release is fixed, by a new one.
 
 ## What is done already
 

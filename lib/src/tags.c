@@ -51,6 +51,18 @@ madrip_tags *madrip_tags_copy(const madrip_tags *tags, madrip_error *err)
     return copy;
 }
 
+bool madrip_tags_clean(madrip_tags *tags)
+{
+    for (size_t i = 0; tags && i < tags->count; i++) {
+        char *v = madrip_text(tags->entries[i].value, false);
+        if (!v)
+            return false;
+        free(tags->entries[i].value);
+        tags->entries[i].value = v;
+    }
+    return true;
+}
+
 /* Vorbis comment field names: 0x20 to 0x7D, without '='. */
 static bool valid_key(const char *key)
 {

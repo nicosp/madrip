@@ -292,7 +292,7 @@ test('ctdbfix', test_ctdbfix, timeout: 120)
 
 test_metadata = executable('test_metadata', 'test_metadata.c',
   override_options: strict_options,
-  dependencies: madrip_dep)
+  dependencies: [dependency('threads'), madrip_dep])
 # The programs' configuration file is never the user's or the system's:
 # these name a directory that does not exist, so there is none unless a
 # test gives one.  (The build's SYSCONFDIR cannot be moved: test_cli.py

@@ -120,8 +120,14 @@ static bool set_comments(FLAC__StreamMetadata *block, const madrip_tags *tags)
     const char *key, *value;
     for (size_t i = 0; madrip_tags_at(tags, i, &key, &value); i++) {
         FLAC__StreamMetadata_VorbisComment_Entry entry;
-        if (!FLAC__metadata_object_vorbiscomment_entry_from_name_value_pair(
-                &entry, key, value))
+        /* libFLAC refuses what is not UTF-8. */
+        char *text = madrip_text(value, true);
+        bool made =
+            text &&
+            FLAC__metadata_object_vorbiscomment_entry_from_name_value_pair(
+                &entry, key, text);
+        free(text);
+        if (!made)
             return false;
         if (!FLAC__metadata_object_vorbiscomment_append_comment(block, entry,
                                                                 false)) {
