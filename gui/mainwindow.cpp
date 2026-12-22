@@ -13,6 +13,7 @@
 #include "icons.h"
 
 #include <functional>
+#include <vector>
 
 #include <QAction>
 #include <QApplication>
@@ -57,6 +58,7 @@
 #include <QVBoxLayout>
 #include <madrip/core.h>
 #include <madrip/vocab.h>
+#include <madrip-app/after.h>
 #include <madrip-app/config.h>
 #include <madrip-app/settings.h>
 
@@ -2248,7 +2250,25 @@ void MainWindow::onRunAfter(const QString &command,
     p->setProcessChannelMode(QProcess::MergedChannels);
 #ifdef Q_OS_WIN
     p->setProgram(qEnvironmentVariable("COMSPEC", QStringLiteral("cmd.exe")));
-    p->setNativeArguments(QStringLiteral("/d /s /c \"%1\"").arg(command));
+    /* The paths' variables in quotes where they need them. */
+    QList<QByteArray> bytes;
+    for (const QString &e : environment)
+        bytes.append(e.toUtf8());
+    std::vector<char *> entries;
+    for (QByteArray &e : bytes)
+        entries.push_back(e.data());
+    entries.push_back(nullptr);
+    madrip_error err;
+    char *line = madrip_app_after_command_line(command.toUtf8().constData(),
+                                               entries.data(), &err);
+    if (!line) {
+        onMessage(MADRIP_LOG_WARNING, QString::fromUtf8(err.message));
+        p->deleteLater();
+        return;
+    }
+    p->setNativeArguments(QStringLiteral("/d /s /c \"") +
+                          QString::fromUtf8(line) + QLatin1Char('"'));
+    madrip_app_free(line);
 #else
     p->setProgram(QStringLiteral("/bin/sh"));
     p->setArguments({QStringLiteral("-c"), command});

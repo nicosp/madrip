@@ -379,6 +379,71 @@ static void test_saving_links(void)
 }
 #endif
 
+/* The command run after a rip, as Windows' cmd is given it: what a tag or
+ * a path holds is not read as part of the command. */
+static void test_after(void)
+{
+    char text[] = "x\" & del | \xC3\xA9 (100%) ^<a>\n!";
+    app_after_cmd_text(text);
+    CHECK(strcmp(text, "x' _ del _ \xC3\xA9 [100_] __a__!") == 0);
+
+    char dir[] = "MADRIP_DIR=C:\\A & B", log[] = "MADRIP_LOG=C:\\A - B",
+         album[] = "MADRIP_ALBUM=A & B";
+    char *const env[] = {dir, log, album, NULL};
+    static const struct {
+        const char *command, *line;
+    } cases[] = {
+        {"echo %MADRIP_DIR%", "echo \"%MADRIP_DIR%\""},
+        {"echo %madrip_dir%>x & y", "echo \"%madrip_dir%\">x & y"},
+        {"copy a %MADRIP_DIR%\\b", "copy a \"%MADRIP_DIR%\"\\b"},
+        {"echo %MADRIP_DIR:~0,3%!", "echo \"%MADRIP_DIR:~0,3%\"!"},
+        /* In quotes already; and a quote that '^' makes only text. */
+        {"echo \"%MADRIP_DIR%\" %MADRIP_DIR%",
+         "echo \"%MADRIP_DIR%\" \"%MADRIP_DIR%\""},
+        {"echo ^\"%MADRIP_DIR%", "echo ^\"\"%MADRIP_DIR%\""},
+        {"echo ^%MADRIP_DIR%", "echo \"%MADRIP_DIR%\""},
+        /* Nothing to guard against: as typed. */
+        {"echo %MADRIP_LOG% %MADRIP_ALBUM% 100% %PATH% %MADRIP_DIRS%",
+         "echo %MADRIP_LOG% %MADRIP_ALBUM% 100% %PATH% %MADRIP_DIRS%"},
+        {"echo %MADRIP_DIR", "echo %MADRIP_DIR"},
+        {"", ""},
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(*cases); i++) {
+        char *line = app_after_cmd_line(cases[i].command, env);
+        CHECK(line && strcmp(line, cases[i].line) == 0);
+        if (line && strcmp(line, cases[i].line) != 0)
+            fprintf(stderr, "  %s: %s\n", cases[i].command, line);
+        free(line);
+    }
+
+    madrip_error err;
+    char *line = madrip_app_after_command_line("echo %MADRIP_DIR%", env, &err);
+#ifdef _WIN32
+    CHECK(line && strcmp(line, "echo \"%MADRIP_DIR%\"") == 0);
+#else
+    CHECK(line && strcmp(line, "echo %MADRIP_DIR%") == 0);
+#endif
+    madrip_app_free(line);
+    CHECK(!madrip_app_after_command_line(NULL, env, &err) &&
+          err.status == MADRIP_ERR_INVALID_ARGUMENT);
+
+#ifdef _WIN32
+    /* By cmd itself: each would end with 7, were the value a command. */
+    char bad[] = "MADRIP_DIR=C:\\A & exit 7",
+         tag[] = "MADRIP_ALBUM=A\" & exit 7";
+    app_after_cmd_text(tag + strlen("MADRIP_ALBUM="));
+    char *const run[] = {bad, tag, NULL};
+    static const char *const commands[] = {
+        "echo %MADRIP_DIR%", "echo \"%MADRIP_DIR%\"", "echo %MADRIP_ALBUM%",
+        "echo \"%MADRIP_ALBUM%\""};
+    for (size_t i = 0; i < sizeof(commands) / sizeof(*commands); i++) {
+        int status = -1;
+        CHECK_OK(madrip_app_after_run(commands[i], run, &status, &err), err);
+        CHECK(status == 0);
+    }
+#endif
+}
+
 /* madrip_config_remove_section(): a section gone, with its comment
  * above it; the next section's comment kept. */
 static void test_removing(void)
@@ -894,6 +959,7 @@ int main(int argc, char **argv)
 #ifndef _WIN32
     test_saving_links();
 #endif
+    test_after();
     test_removing();
     test_schema(ctx);
     test_validate(ctx);

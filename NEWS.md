@@ -19,12 +19,19 @@
   encoders: their command, extension, input, tags (Auto by default, or
   a container) and options, each option a number in a range, a choice
   or any text, whose value the Formats tab then sets.
+- **Security, on Windows:** an album's or artist's name, or a folder's
+  named after them, could run a command where the one given to `--after`
+  used `%MADRIP_ALBUM%`, `%MADRIP_ARTIST%` or a path outside quotes: `cmd`
+  reads a variable's value as part of the command.  What it would take
+  for more than text is now replaced in the names, and the paths are put
+  in quotes.  Batch files should have the paths in quotes.
 - **Saving the settings** through a symbolic link writes the file it is
   to, where it put a file in the link's place; and the file keeps its
   permissions.
 - **libmadrip 0.2:** `madrip_file_writer()`, for an encoder to share
   work among the formats of one writer; libmadrip-app 0.2:
-  `madrip_config_remove_section()`.
+  `madrip_config_remove_section()`, and `madrip_app_after_command_line()`
+  for a program that runs the command after a rip itself.
 - **MP4 tags rewritten** keep what the encoder wrote for players: its
   gapless playback (`iTunSMPB`), which went with them, so an `.m4a`
   from another encoder played its priming and padding.

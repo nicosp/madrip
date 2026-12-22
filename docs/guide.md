@@ -481,6 +481,13 @@ pasted into its text, so no tag can change what it does:
 | `MADRIP_ARTIST`, `MADRIP_ALBUM` | the release's album artist and title |
 | `MADRIP_DEVICE` | the drive or image read |
 
+On Windows, `cmd` reads a variable's value as part of the command. So
+there, what it would take for more than text is replaced in the artist
+and album (`&` by `_`, `"` by `'`, `(` by `[`), and madrip puts
+`%MADRIP_DIR%` and the other paths in quotes where the command does not
+and they need them. In a batch file the command runs, put them in quotes
+yourself: `"%MADRIP_DIR%"`.
+
 ```sh
 madrip rip --after 'beet import -q "$MADRIP_DIR"'
 madrip rip --after '[ "$MADRIP_EXIT" = 0 ] && rsync -a "$MADRIP_DIR" nas:music/'

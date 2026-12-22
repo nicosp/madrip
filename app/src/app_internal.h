@@ -92,6 +92,15 @@ bool app_parse_bool(const char *value, bool *out);
 /* A whole number from @min to @max, and nothing after it. */
 bool app_parse_int(const char *value, long min, long max, long *out);
 
+/* The command run after a rip, for Windows' cmd (after.c), built and
+ * tested everywhere.  @text, a tag's, with what cmd takes for more than
+ * text replaced, in place: it is text wherever the variable is used. */
+void app_after_cmd_text(char *text);
+/* @command with quotes around each path's variable (%MADRIP_DIR%...)
+ * outside them whose value, in @environment, cmd would take for more
+ * than text ("A & B"); malloc'd, NULL if out of memory. */
+char *app_after_cmd_line(const char *command, char *const *environment);
+
 /* A letter's case, A to Z alone, whatever LC_CTYPE says (in Turkish,
  * tolower('I') is not 'i'): keys and keywords are ASCII. */
 static inline int app_ascii_tolower(int c)

@@ -24,6 +24,11 @@
  *   MusicBrainz release ID tagged with, MADRIP_ARTIST and MADRIP_ALBUM
  *   its album artist and title, each empty if there are none;
  * - MADRIP_DEVICE: the drive or image read.
+ *
+ * On Windows, where cmd reads a variable's value as part of the command,
+ * the artist, album and IDs have what it would take for more than text
+ * replaced ("&" by "_", '"' by "'", "(" by "["); the paths are as they
+ * are, so a batch file has them in quotes: "%MADRIP_DIR%".
  */
 
 #ifndef MADRIP_APP_AFTER_H
@@ -46,6 +51,21 @@ MADRIP_APP_API char **madrip_app_after_environment(const madrip_rip *rip,
 
 /** Free what madrip_app_after_environment() gave; NULL does nothing. */
 MADRIP_APP_API void madrip_app_after_environment_free(char **environment);
+
+/**
+ * @p command as the system's shell is to be given it, for a program that
+ * runs it itself rather than with madrip_app_after_run(), which does this
+ * too.  On Windows, cmd puts a variable's value in the line before it
+ * reads the line, so a path's variable (%MADRIP_DIR%, say) that is not in
+ * quotes is put in them where its value in @p environment needs it
+ * ("A & B").  Elsewhere it is @p command as it is.
+ * @return the line, which madrip_app_free() frees, or NULL: why in
+ *   @p err.
+ * @since 0.2
+ */
+MADRIP_APP_AVAILABLE_IN_0_2 char *
+madrip_app_after_command_line(const char *command, char *const *environment,
+                              madrip_error *err);
 
 /**
  * Run @p command through the system's shell (sh -c, or cmd /c on

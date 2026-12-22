@@ -28,6 +28,102 @@ extern char **environ;
 #include <madrip/metadata.h>
 #include <madrip/tags.h>
 
+/* --------------------------------------------------------------------- */
+/* cmd: it puts a %VARIABLE%'s value in the line before it reads the line,
+ * so that what the value holds is read as part of the command. */
+
+void app_after_cmd_text(char *text)
+{
+    static const char from[] = "\"()&|<>^%", to[] = "'[]______";
+    for (char *p = text; *p; p++) {
+        const char *at = strchr(from, *p);
+        if (at)
+            *p = to[at - from];
+        else if ((unsigned char)*p < 0x20 || *p == 0x7f)
+            *p = '_';
+    }
+}
+
+/* The variables that are paths, which stay as they are. */
+static const char *const path_names[] = {
+    "MADRIP_DIR", "MADRIP_LOG", "MADRIP_CUE", "MADRIP_FILES", "MADRIP_DEVICE"};
+
+/* The length of the %NAME% or %NAME:...% at @p, if it is one of a path's
+ * whose value in @environment cmd would read as more than text; else 0. */
+static size_t unsafe_path(const char *p, char *const *environment)
+{
+    const char *end = strchr(p + 1, '%');
+    size_t n = strcspn(p + 1, ":%");
+    if (!end)
+        return 0;
+    for (size_t i = 0; i < sizeof(path_names) / sizeof(*path_names); i++) {
+        const char *name = path_names[i];
+        size_t k = 0;
+        while (k < n && name[k] &&
+               app_ascii_tolower((unsigned char)p[1 + k]) ==
+                   app_ascii_tolower((unsigned char)name[k]))
+            k++;
+        if (k != n || name[k])
+            continue;
+        for (size_t j = 0; environment && environment[j]; j++)
+            if (strncmp(environment[j], name, n) == 0 &&
+                environment[j][n] == '=' &&
+                strpbrk(environment[j] + n + 1, "&|<>^()"))
+                return (size_t)(end - p) + 1;
+    }
+    return 0;
+}
+
+char *app_after_cmd_line(const char *command, char *const *environment)
+{
+    /* Two quotes more for each variable, of "%X%" at the least. */
+    char *out = malloc(strlen(command) * 2 + 1), *o = out;
+    bool quoted = false, escaped = false;
+    for (const char *p = command; out && *p;) {
+        size_t n = *p == '%' && !quoted ? unsafe_path(p, environment) : 0;
+        if (n) {
+            if (escaped)
+                o--; /* a '^' that would escape the quote */
+            *o++ = '"';
+            memcpy(o, p, n);
+            o += n;
+            *o++ = '"';
+            p += n;
+            escaped = false;
+            continue;
+        }
+        if (*p == '"' && !escaped)
+            quoted = !quoted;
+        escaped = *p == '^' && !quoted && !escaped;
+        *o++ = *p++;
+    }
+    if (out)
+        *o = '\0';
+    return out;
+}
+
+char *madrip_app_after_command_line(const char *command,
+                                    char *const *environment, madrip_error *err)
+{
+    if (!command) {
+        app_fail_arguments(err, __func__);
+        return NULL;
+    }
+#ifdef _WIN32
+    char *line = app_after_cmd_line(command, environment);
+#else
+    (void)environment;
+    char *line = app_strdup(command);
+#endif
+    if (!line)
+        app_fail_memory(err);
+    else
+        app_clear_error(err);
+    return line;
+}
+
+/* --------------------------------------------------------------------- */
+
 /* A growing list of "NAME=VALUE" strings, NULL-terminated. */
 struct env {
     char **v;
@@ -58,6 +154,16 @@ static void env_add(struct env *e, const char *name, const char *value)
     snprintf(s, len, "%s=%s", name, value ? value : "");
     e->v[e->n++] = s;
     e->v[e->n] = NULL;
+}
+
+/* A server's or the disc's text. */
+static void env_text(struct env *e, const char *name, const char *value)
+{
+    env_add(e, name, value);
+#ifdef _WIN32
+    if (!e->failed)
+        app_after_cmd_text(e->v[e->n - 1] + strlen(name) + 1);
+#endif
 }
 
 static void env_int(struct env *e, const char *name, int value)
@@ -145,15 +251,16 @@ char **madrip_app_after_environment(const madrip_rip *rip, madrip_error *err)
 
     const madrip_toc *toc = madrip_rip_toc(rip);
     madrip_disc_ids *ids = toc ? madrip_disc_ids_compute(toc, NULL) : NULL;
-    env_add(&e, "MADRIP_DISCID", ids ? ids->musicbrainz : "");
+    env_text(&e, "MADRIP_DISCID", ids ? ids->musicbrainz : "");
     madrip_free(ids);
     const madrip_release *rel = madrip_rip_chosen(rip);
     const madrip_tags *tags = rel ? madrip_release_album_tags(rel) : NULL;
-    env_add(&e, "MADRIP_RELEASE", madrip_tags_get(tags, "MUSICBRAINZ_ALBUMID"));
+    env_text(&e, "MADRIP_RELEASE",
+             madrip_tags_get(tags, "MUSICBRAINZ_ALBUMID"));
     const char *artist = madrip_tags_get(tags, "ALBUMARTIST");
-    env_add(&e, "MADRIP_ARTIST",
-            artist ? artist : madrip_tags_get(tags, "ARTIST"));
-    env_add(&e, "MADRIP_ALBUM", madrip_tags_get(tags, "ALBUM"));
+    env_text(&e, "MADRIP_ARTIST",
+             artist ? artist : madrip_tags_get(tags, "ARTIST"));
+    env_text(&e, "MADRIP_ALBUM", madrip_tags_get(tags, "ALBUM"));
     madrip_drive *drive = madrip_rip_drive(rip);
     env_add(&e, "MADRIP_DEVICE", drive ? madrip_drive_device(drive) : "");
 
@@ -280,10 +387,12 @@ madrip_status madrip_app_after_run(const char *command,
     DWORD got = GetEnvironmentVariableW(L"COMSPEC", shell, MAX_PATH);
     if (!got || got >= MAX_PATH)
         wcscpy(shell, L"cmd.exe");
-    size_t len = strlen(command) + 3;
-    char *quoted = malloc(len);
+    char *safe = app_after_cmd_line(command, environment);
+    size_t len = safe ? strlen(safe) + 3 : 0;
+    char *quoted = safe ? malloc(len) : NULL;
     if (quoted)
-        snprintf(quoted, len, "\"%s\"", command);
+        snprintf(quoted, len, "\"%s\"", safe);
+    free(safe);
     wchar_t *cmd = quoted ? wide(quoted) : NULL;
     free(quoted);
     wchar_t *line = NULL;
