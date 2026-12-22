@@ -157,7 +157,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           meson setup build -Dtest-hooks=true --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled -Dplayback=enabled --native-file msvc-gettext.ini -Dtranslations=enabled "-Dc_args=/I$env:VCPKG_INSTALLED_DIR\include" "-Dc_link_args=/LIBPATH:$env:VCPKG_INSTALLED_DIR\lib" "-Dcpp_link_args=/LIBPATH:$env:VCPKG_INSTALLED_DIR\lib"
-          meson compile -C build
+          meson compile -C build --ninja-args=-k0 # every error, not the first
           meson test -C build --print-errorlogs
       # What the tests said, kept when one fails.
       - uses: actions/upload-artifact@v7

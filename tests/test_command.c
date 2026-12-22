@@ -290,8 +290,8 @@ static void test_ansi(void)
 {
     static const char *const titles[] = {
         /* fullwidth quotes (U+FF02) */
-        "a\xEF\xBC\x82 --output=evil \xEF\xBC\x82"
-        "b",
+        ("a\xEF\xBC\x82 --output=evil \xEF\xBC\x82"
+         "b"),
         /* a yen sign (U+00A5), before the quote that ends the argument */
         "a b\xC2\xA5",
         /* a wide space (U+3000) */

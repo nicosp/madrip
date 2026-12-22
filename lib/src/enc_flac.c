@@ -119,7 +119,7 @@ static bool set_comments(FLAC__StreamMetadata *block, const madrip_tags *tags)
         return false;
     const char *key, *value;
     for (size_t i = 0; madrip_tags_at(tags, i, &key, &value); i++) {
-        FLAC__StreamMetadata_VorbisComment_Entry entry;
+        FLAC__StreamMetadata_VorbisComment_Entry entry = {0, NULL};
         /* libFLAC refuses what is not UTF-8. */
         char *text = madrip_text(value, true);
         bool made =
