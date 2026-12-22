@@ -1084,7 +1084,9 @@ def check_offline(madrip, cue, work):
     p = run(madrip, 'rip', '--offline', '-f', 'pcm', '-n', '%tracknumber%',
             '--deemphasis', 'never', '-d', cue, '-o', out)
     err = p.stderr.decode()
-    for said in ('musicbrainz: not asked, offline',
+    formats = run(madrip, 'formats').stdout.decode()
+    network = not re.search(r'^musicbrainz .*not built', formats, re.M)
+    for said in (*(['musicbrainz: not asked, offline'] if network else []),
                  'AccurateRip: not asked, offline',
                  'CTDB: not asked, offline',
                  'track 1 is not verified: no database asked, offline'):

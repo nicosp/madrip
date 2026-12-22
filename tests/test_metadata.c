@@ -205,7 +205,7 @@ static void test_registry(void)
         CHECK(!(p = madrip_provider_new(ctx, "musicbrainz", &err)) &&
               err.status == MADRIP_ERR_UNSUPPORTED);
         CHECK(p == NULL);
-        CHECK(strstr(err.message, "without libcurl") != NULL);
+        CHECK(strstr(err.message, "libcurl") != NULL);
         CHECK_NEW(p, madrip_provider_new(ctx, "cdtext", &err), err);
         madrip_provider_free(p);
         return;
@@ -911,7 +911,8 @@ int main(int argc, char **argv)
         test_offline(&toc, argv[3]);
     }
 #ifdef __linux__
-    test_cancel_connecting(&toc);
+    if (madrip_provider_find("musicbrainz")->available) /* with libcurl */
+        test_cancel_connecting(&toc);
 #endif
 
     /* A Latin-1 cue sheet gives the same text. */

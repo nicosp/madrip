@@ -27,6 +27,10 @@ jobs:
           - name: sanitizers
             setup: -Db_sanitize=address,undefined
             werror: -Dstrict=true
+          # Without libcurl: no database, nothing asked
+          - name: no network
+            setup: -Dnetwork=disabled
+            werror: -Dstrict=true
           # from the wraps, statically, as the release builds will be; curl
           # from the system, as its wrap would build OpenSSL too
           - name: wraps-static
