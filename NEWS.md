@@ -1,6 +1,39 @@
 # madrip's news
 
-## 0.2.0 (not yet released)
+## 0.2.0 (2026-12-22)
+
+Security fixes, which everyone with 0.1.0 should have, and encoders of
+your own.
+
+### Security
+
+- **On Windows, a command run after a rip** (`--after`): an album's or
+  artist's name, or a folder's named after them, could run a command of
+  its own where the one given used `%MADRIP_ALBUM%`, `%MADRIP_ARTIST%` or
+  a path outside quotes, for `cmd` reads a variable's value as part of the
+  command.  What it would take for more than text is replaced in the
+  names, and the paths are put in quotes.  Batch files should have the
+  paths in quotes.
+- **`madrip repair`:** a cue sheet naming a file outside its own directory
+  (`../../name`) had it written outside the directory given.  Refused.
+- **Rip logs and cue sheets** made to name sectors no disc has: a log's
+  could write past the end of the disc IDs' text, and a cue sheet's keep
+  `madrip verify` reading silence without end.  Nothing is taken past 1000
+  minutes.
+- **Servers' answers:** two requests at once (the window's cover art and
+  Settings' Find, say) could crash in libcurl; a small answer could take a
+  gigabyte of memory, or half an hour that Ctrl-C did not stop; control
+  characters in a title reached the terminal, and the log as lines of
+  their own.  Each request has its own connection, what is taken of an
+  answer has limits, and text is text alone.
+- **A data track's file system** made to take hours to fix (directories
+  that overlap, or a great many Rock Ridge areas) no longer does.
+- **AccurateRip is asked over https,** and no redirect goes from https to
+  http.  The CTDB has no https: docs/guide.md says what that means.
+- **Built with hardening flags** (docs/building.md), and what madrip runs
+  is not given its open files, the drive among them.
+
+### New
 
 - **Encoders of your own:** a `[command.NAME]` section in the
   configuration file makes any command-line encoder a format, `-f NAME`
@@ -13,66 +46,35 @@
   ReplayGain included, as it tags its own formats' files.
   The commands that read a temporary WAV file share one for a track,
   written once; `changes_input = true` gives a command that changes it
-  a copy of its own.  The temporary files are beside the track's file,
-  `.madrip-...`, not in the system's temporary directory.
+  a copy of its own.
 - **Settings, Commands:** a tab to add, change and remove these
   encoders: their command, extension, input, tags (Auto by default, or
   a container) and options, each option a number in a range, a choice
   or any text, whose value the Formats tab then sets.
-- **Security, on Windows:** an album's or artist's name, or a folder's
-  named after them, could run a command where the one given to `--after`
-  used `%MADRIP_ALBUM%`, `%MADRIP_ARTIST%` or a path outside quotes: `cmd`
-  reads a variable's value as part of the command.  What it would take
-  for more than text is now replaced in the names, and the paths are put
-  in quotes.  Batch files should have the paths in quotes.
-- **Security, `madrip repair`:** a cue sheet naming a file outside its
-  own directory (`../../name`) had it written outside the directory
-  given.  Refused.
-- **Security, rip logs and cue sheets** made to name sectors no disc has:
-  a log's could write past the end of the disc IDs' text, and a cue
-  sheet's keep `madrip verify` reading silence without end.  Nothing is
-  taken past 1000 minutes.
-- **A data track's file system** made to take hours to fix (directories
-  that overlap, or a great many Rock Ridge areas) no longer does.
-- **Repair of one FLAC, ALAC or WavPack file for the disc** that begins
-  before track 1's INDEX 01, which always failed.
-- **Security, servers' answers:**
-  - two requests at once with one `madrip_ctx` (the window's cover art
-    and Settings' Find, say) could crash in libcurl: each has its own
-    connection now;
-  - a small answer could take a gigabyte of memory, or half an hour that
-    Ctrl-C did not stop: the entries, pressings and releases taken are
-    as many as any disc might have, and what is slow can be cancelled;
-  - titles that are not UTF-8 failed a FLAC rip ("out of memory"), and
-    control characters in them reached the terminal, and the log as lines
-    of their own: neither is kept;
-  - a MusicBrainz busy for long had later lookups wait, for up to a day:
-    they fail at once, and it is asked again after ten minutes;
-  - an answer that trickles in is given up after ten minutes.
-- **Encoders of your own, stopped:** a rip given up ends the encoder at
-  once, even one still at work on its file or not reading what it is
-  fed, and what it started with it; something an encoder leaves running
-  no longer holds the rip up; and one that ends as it is fed does not
-  end madrip.
-- **What madrip runs** (encoders, the command after a rip) is not given
-  madrip's open files, the drive among them.
-- **Tags rewritten** through a file of a name of its own, never one
-  (`NAME.tmp`) that is there already.
-- **Lists in the settings** may have spaces: `format = flac, mp3`.
-- **Built with hardening flags** (docs/building.md).
-- **AccurateRip over https,** and no redirect from https to http.  The
-  CTDB has no https (docs/guide.md).
-- **Saving the settings** through a symbolic link writes the file it is
-  to, where it put a file in the link's place; and the file keeps its
-  permissions.
 - **libmadrip 0.2:** `madrip_file_writer()`, for an encoder to share
   work among the formats of one writer; `madrip_writer_set_cancel()` and
   `madrip_file_cancelled()`, to give up a slow one; libmadrip-app 0.2:
   `madrip_config_remove_section()`, and `madrip_app_after_command_line()`
   for a program that runs the command after a rip itself.
+
+### Fixed
+
+- **Repair of one FLAC, ALAC or WavPack file for the disc** that begins
+  before track 1's INDEX 01, which always failed.
+- **Titles that are not UTF-8** failed a FLAC rip ("out of memory").
+- **MusicBrainz busy for long** had later lookups wait, for up to a day:
+  they fail at once, and it is asked again after ten minutes.  An answer
+  that trickles in is given up after ten minutes.
+- **FLAC tags rewritten** add the cover to a file that has none.
 - **MP4 tags rewritten** keep what the encoder wrote for players: its
   gapless playback (`iTunSMPB`), which went with them, so an `.m4a`
   from another encoder played its priming and padding.
+- **Tags rewritten** go through a file of a name of its own, never one
+  (`NAME.tmp`) that is there already.
+- **Saving the settings** through a symbolic link writes the file it is
+  to, where it put a file in the link's place; and the file keeps its
+  permissions.
+- **Lists in the settings** may have spaces: `format = flac, mp3`.
 
 ## 0.1.0 (2026-12-21)
 
