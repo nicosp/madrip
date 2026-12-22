@@ -55,7 +55,6 @@ endif
 # libraries built from the wraps too, which read the same files: global,
 # so before any subproject.  Each flag only where the compiler has it.
 if get_option('hardening')
-  hardened_langs = ['c'] + (add_languages('cpp', required: false, native: false) ? ['cpp'] : [])
   if cc.get_argument_syntax() == 'msvc'
     # Control Flow Guard, and Intel's shadow stack.  (The stack protector,
     # /GS, ASLR and DEP are MSVC's defaults.)
@@ -95,10 +94,11 @@ if get_option('hardening')
       endforeach
     endif
   endif
-  foreach lang : hardened_langs
-    add_global_arguments(hardened_args, language: lang)
-    add_global_link_arguments(hardened_link, language: lang)
-  endforeach
+  # C++'s too, the window's, which is not added as a language here: with
+  # it, dependency() would look for gettext with its compiler, without the
+  # C compiler's -I.
+  add_global_arguments(hardened_args, language: ['c', 'cpp'])
+  add_global_link_arguments(hardened_link, language: ['c', 'cpp'])
 endif
 
 # Fuzzing: madrip's code instrumented for libFuzzer (tests/fuzz).
