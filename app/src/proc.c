@@ -313,11 +313,46 @@ char *app_proc_find(const char *name)
     return found;
 }
 
+char *app_proc_text(const char *s)
+{
+    wchar_t *w = wide(s);
+    if (!w)
+        return NULL;
+    for (wchar_t *c = w; *c; c++) {
+        if (*c < 0x80)
+            continue;
+        /* What an ANSI program's line has for it: Windows takes the most
+         * like it that the code page has. */
+        char a[8];
+        int n =
+            WideCharToMultiByte(CP_ACP, 0, c, 1, a, (int)sizeof(a), NULL, NULL);
+        if (n == 1 && a[0] == '"')
+            *c = L'\'';
+        else if (n == 1 && a[0] == '\\')
+            *c = L'_';
+    }
+    char *out = narrow(w);
+    free(w);
+    return out;
+}
+
+/* Whether @arg is to be quoted: it has what parts arguments, or may have
+ * in an ANSI program's line (a wide space made a plain one). */
+static bool needs_quotes(const wchar_t *arg)
+{
+    if (!*arg || wcspbrk(arg, L" \t\n\v\""))
+        return true;
+    for (; *arg; arg++)
+        if (*arg >= 0x80)
+            return true;
+    return false;
+}
+
 /* @arg added to @line as CommandLineToArgvW() and the C runtimes read it
  * back: quoted if it has to be, its backslashes doubled before a quote. */
 static void quote_arg(wchar_t *line, size_t *at, const wchar_t *arg)
 {
-    bool q = !*arg || wcspbrk(arg, L" \t\n\v\"") != NULL;
+    bool q = needs_quotes(arg);
     if (q)
         line[(*at)++] = L'"';
     for (const wchar_t *c = arg;; c++) {
@@ -742,6 +777,11 @@ void app_proc_free(app_proc *p)
 
 /* --------------------------------------------------------------------- */
 #else
+
+char *app_proc_text(const char *s)
+{
+    return app_strdup(s);
+}
 
 static bool executable(const char *path)
 {

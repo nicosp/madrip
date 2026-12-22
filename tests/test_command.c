@@ -284,6 +284,46 @@ static void test_nothing_left(void)
     madrip_settings_free(s);
 }
 
+/* Titles that would be more than one argument, to a program that reads its
+ * command line in Windows' ANSI code page. */
+static void test_ansi(void)
+{
+    static const char *const titles[] = {
+        /* fullwidth quotes (U+FF02) */
+        "a\xEF\xBC\x82 --output=evil \xEF\xBC\x82"
+        "b",
+        /* a yen sign (U+00A5), before the quote that ends the argument */
+        "a b\xC2\xA5",
+        /* a wide space (U+3000) */
+        "a\xE3\x80\x80--output=evil", "a\"b\\"};
+    madrip_error err;
+    madrip_settings *s =
+        settings_of("[command.ansi]\n"
+                    "encode = 'TOOL' ansi " ARGS " - - %title% --end\n",
+                    &err);
+    CHECK(s != NULL);
+    if (!s)
+        return;
+    for (size_t i = 0; i < sizeof(titles) / sizeof(*titles); i++) {
+        madrip_tags *tags = madrip_tags_new(&err);
+        madrip_tags_set(tags, "TITLE", titles[i], &err);
+        CHECK_OK(encode("ansi", NULL, NULL, tags, FRAMES, &err), err);
+        madrip_tags_free(tags);
+        size_t n = 0;
+        char *got = (char *)read_all(ARGS, &n);
+        int lines = 0;
+        for (size_t k = 0; got && k < n; k++)
+            lines += got[k] == '\n';
+        CHECK(lines == 2);
+        CHECK(got && n > 6 && memcmp(got + n - 6, "--end\n", 6) == 0);
+        if (lines != 2)
+            fprintf(stderr, "title %d is:\n%.*s", (int)i, (int)n,
+                    got ? got : "");
+        free(got);
+    }
+    madrip_settings_free(s);
+}
+
 static time_t cancel_from;
 
 static bool cancel_after_a_second(void *data)
@@ -787,6 +827,7 @@ int main(int argc, char **argv)
     }
     test_ways();
     test_arguments();
+    test_ansi();
     test_failures();
     test_tagged();
     test_shared_input();

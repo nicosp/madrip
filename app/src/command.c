@@ -814,7 +814,7 @@ static madrip_tags *fields(const command_stream *s, const command_settings *set,
     const char *key, *value;
     bool ok = true;
     for (size_t i = 0; ok && madrip_tags_at(tags, i, &key, &value); i++) {
-        char *v = app_strdup(value);
+        char *v = app_proc_text(value);
         if (!(ok = v != NULL))
             break;
         for (char *p = v; *p; p++)

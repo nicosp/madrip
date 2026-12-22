@@ -695,7 +695,8 @@ The temporary files are in a directory of madrip's own in the system's,
 removed after: on Windows by its short name, which has no accents, for
 an encoder that cannot open a file whose name has them. Such a program
 (one that reads its arguments in the ANSI code page) gets a tag's
-accents only as far as that code page has them.
+accents only as far as that code page has them, and `'` or `_` for a
+character it would read as a quote or a backslash.
 
 `encode` is a [template](#file-names), split into the arguments where it
 has spaces: a tag's value, a path or an option's value is one argument

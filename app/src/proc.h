@@ -40,6 +40,16 @@ typedef struct app_proc app_proc;
 char *app_proc_find(const char *name);
 
 /*
+ * @s, a tag's, as it may be in an argument, malloc'd; NULL if out of
+ * memory.  On Windows a program is given one line, which it parts itself,
+ * and one that reads it in the ANSI code page has the characters that
+ * lacks as others like them: a fullwidth quote as '"', which would end the
+ * argument, and what follows be options; a yen sign as a backslash.  Those
+ * are replaced ("'", "_").  Elsewhere it is @s as it is.
+ */
+char *app_proc_text(const char *s);
+
+/*
  * Start @program (app_proc_find()'s) with @argv (argv[0] its name, as
  * the program sees it; NULL-terminated).  With @feed, its standard input
  * is a pipe for app_proc_write(); else it has none (an empty file).

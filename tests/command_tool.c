@@ -26,6 +26,10 @@
  *   command_tool leave IN OUT
  *       Start itself, as late 20, with the standard output and error it
  *       has; then as encode, and end without waiting.
+ *   command_tool ansi FILE IN OUT ARG...
+ *       Write its ARGs to FILE, one a line, as a program that has its
+ *       command line in the ANSI code page reads them (on Windows; else
+ *       as they are), then as encode.
  *   command_tool files FILE IN OUT
  *       Write which descriptors but the standard ones it was given to
  *       FILE (Linux), then as encode.
@@ -242,6 +246,29 @@ int main(int argc, char **argv)
         start_late(argv[0], "20", "test-command-left.out");
         return encode(argv[2], argv[3], true);
     }
+    if (argc >= 5 && strcmp(argv[1], "ansi") == 0) {
+        FILE *f = fopen(argv[2], "wb");
+        if (!f)
+            return 2;
+#ifdef _WIN32
+        static wchar_t line[32768];
+        int n = 0;
+        MultiByteToWideChar(CP_ACP, 0, GetCommandLineA(), -1, line, 32768);
+        wchar_t **w = CommandLineToArgvW(line, &n);
+        for (int i = 5; w && i < n; i++) {
+            char u[1024] = "";
+            WideCharToMultiByte(CP_UTF8, 0, w[i], -1, u, (int)sizeof(u), NULL,
+                                NULL);
+            fprintf(f, "%s\n", u);
+        }
+        LocalFree(w);
+#else
+        for (int i = 5; i < argc; i++)
+            fprintf(f, "%s\n", argv[i]);
+#endif
+        fclose(f);
+        return encode(argv[3], argv[4], true);
+    }
     if (argc == 5 && strcmp(argv[1], "files") == 0) {
         FILE *f = fopen(argv[2], "wb");
         if (!f)
@@ -260,6 +287,6 @@ int main(int argc, char **argv)
         return encode(argv[3], argv[4], true);
     }
     fprintf(stderr, "usage: command_tool encode|raw|spoil|fail|flood|late|"
-                    "hang|leave|files ...\n");
+                    "hang|leave|ansi|files ...\n");
     return 1;
 }
