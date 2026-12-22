@@ -2,9 +2,10 @@
  * This file is part of madrip.
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * HTTP for the network providers, with libcurl.  Every request goes
- * through its context's curl share handle, so connections, DNS lookups and
- * TLS sessions are reused between requests and providers.
+ * HTTP for the network providers, with libcurl.  A context keeps the
+ * handles its requests were made with, and their connections, for its
+ * next ones; each is one thread's at a time.  DNS lookups and TLS sessions
+ * are shared by all of them.
  */
 
 #ifndef MADRIP_HTTP_H

@@ -92,10 +92,25 @@ madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
 
 #include <curl/curl.h>
 
-/* A context's share handle and its locks, one per kind of data shared. */
+/* What a request is made with: one thread's at a time.  The connections it
+ * has made, kept open, are the multi handle's. */
+struct link {
+    CURL *easy;
+    CURLM *multi;
+};
+
+/* Links no request is using, at most. */
+#define MAX_IDLE 4
+
+/* A context's share handle and its locks, one per kind of data shared
+ * (names and TLS sessions; not connections, which libcurl cannot share
+ * among threads at once), and its idle links, the last used last. */
 struct madrip_http {
     CURLSH *share;
     madrip_mutex locks[CURL_LOCK_DATA_LAST];
+    madrip_mutex idle_lock;
+    struct link idle[MAX_IDLE];
+    int idle_count;
 };
 
 static void lock_cb(CURL *handle, curl_lock_data data, curl_lock_access access,
@@ -131,6 +146,7 @@ madrip_status madrip_http_new(madrip_http **http, madrip_error *err)
     }
     for (int i = 0; i < CURL_LOCK_DATA_LAST; i++)
         madrip_mutex_init(&h->locks[i]);
+    madrip_mutex_init(&h->idle_lock);
     if ((h->share = curl_share_init())) {
         curl_share_setopt(h->share, CURLSHOPT_LOCKFUNC, lock_cb);
         curl_share_setopt(h->share, CURLSHOPT_UNLOCKFUNC, unlock_cb);
@@ -138,16 +154,59 @@ madrip_status madrip_http_new(madrip_http **http, madrip_error *err)
         curl_share_setopt(h->share, CURLSHOPT_SHARE, CURL_LOCK_DATA_DNS);
         curl_share_setopt(h->share, CURLSHOPT_SHARE,
                           CURL_LOCK_DATA_SSL_SESSION);
-        curl_share_setopt(h->share, CURLSHOPT_SHARE, CURL_LOCK_DATA_CONNECT);
     }
     *http = h;
     return MADRIP_OK;
+}
+
+static void link_close(struct link *l)
+{
+    if (l->easy)
+        curl_easy_cleanup(l->easy);
+    if (l->multi)
+        curl_multi_cleanup(l->multi);
+    l->easy = NULL;
+    l->multi = NULL;
+}
+
+/* An idle link, or a new one; false if out of memory. */
+static bool link_take(madrip_http *http, struct link *l)
+{
+    l->easy = NULL;
+    l->multi = NULL;
+    madrip_mutex_lock(&http->idle_lock);
+    if (http->idle_count)
+        *l = http->idle[--http->idle_count];
+    madrip_mutex_unlock(&http->idle_lock);
+    if (l->easy) {
+        curl_easy_reset(l->easy);
+        return true;
+    }
+    if ((l->easy = curl_easy_init()) && (l->multi = curl_multi_init()))
+        return true;
+    link_close(l);
+    return false;
+}
+
+/* @l, its request over, for the next one. */
+static void link_give(madrip_http *http, struct link *l)
+{
+    madrip_mutex_lock(&http->idle_lock);
+    bool kept = http->idle_count < MAX_IDLE;
+    if (kept)
+        http->idle[http->idle_count++] = *l;
+    madrip_mutex_unlock(&http->idle_lock);
+    if (!kept)
+        link_close(l);
 }
 
 void madrip_http_free(madrip_http *http)
 {
     if (!http)
         return;
+    while (http->idle_count)
+        link_close(&http->idle[--http->idle_count]);
+    madrip_mutex_destroy(&http->idle_lock);
     if (http->share)
         curl_share_cleanup(http->share);
     for (int i = 0; i < CURL_LOCK_DATA_LAST; i++)
@@ -156,10 +215,15 @@ void madrip_http_free(madrip_http *http)
     curl_global_cleanup();
 }
 
+/* The most of an answer taken, once decompressed: an image or a list of
+ * drives; and text to parse (XML, JSON), which takes many times its size
+ * in memory. */
 #define MAX_BODY (32u << 20)
+#define MAX_TEXT (8u << 20)
 
 struct body {
     madrip_bytes bytes; /* NUL-terminated once the transfer is done */
+    size_t max;
     bool too_big;
 };
 
@@ -167,7 +231,7 @@ static size_t write_cb(char *ptr, size_t size, size_t n, void *opaque)
 {
     struct body *b = opaque;
     size_t bytes = size * n;
-    if (b->bytes.len + bytes + 1 > MAX_BODY) {
+    if (b->bytes.len + bytes + 1 > b->max) {
         b->too_big = true;
         return 0;
     }
@@ -234,32 +298,25 @@ static size_t header_cb(char *buffer, size_t size, size_t n, void *opaque)
 /* How often a request polls its cancel callback, in milliseconds. */
 #define CANCEL_POLL_MS 100
 
-/* curl_easy_perform(), but polling @cancel every CANCEL_POLL_MS as it goes:
- * through the name's lookup and the connection too, which libcurl's
- * progress callback is not called in.  *cancelled is set if it was. */
-static CURLcode perform(CURL *curl, madrip_cancel_cb cancel, void *opaque,
+/* @l's request, polling @cancel every CANCEL_POLL_MS as it goes: through
+ * the name's lookup and the connection too, which libcurl's progress
+ * callback is not called in.  *cancelled is set if it was. */
+static CURLcode perform(struct link *l, madrip_cancel_cb cancel, void *opaque,
                         bool *cancelled)
 {
     *cancelled = false;
-    if (!cancel)
-        return curl_easy_perform(curl);
-    if (cancel(opaque)) {
+    if (cancel && cancel(opaque)) {
         *cancelled = true;
         return CURLE_ABORTED_BY_CALLBACK;
     }
-    CURLM *multi = curl_multi_init();
-    if (!multi)
+    if (curl_multi_add_handle(l->multi, l->easy) != CURLM_OK)
         return CURLE_OUT_OF_MEMORY;
-    if (curl_multi_add_handle(multi, curl) != CURLM_OK) {
-        curl_multi_cleanup(multi);
-        return CURLE_OUT_OF_MEMORY;
-    }
     CURLcode rc = CURLE_OK;
     for (;;) {
         int running = 0;
-        CURLMcode mc = curl_multi_perform(multi, &running);
+        CURLMcode mc = curl_multi_perform(l->multi, &running);
         if (mc == CURLM_OK && running)
-            mc = curl_multi_poll(multi, NULL, 0, CANCEL_POLL_MS, NULL);
+            mc = curl_multi_poll(l->multi, NULL, 0, CANCEL_POLL_MS, NULL);
         if (mc != CURLM_OK) {
             rc = mc == CURLM_OUT_OF_MEMORY ? CURLE_OUT_OF_MEMORY
                                            : CURLE_FAILED_INIT;
@@ -267,19 +324,18 @@ static CURLcode perform(CURL *curl, madrip_cancel_cb cancel, void *opaque,
         }
         if (!running) {
             int left;
-            for (CURLMsg *m; (m = curl_multi_info_read(multi, &left));)
-                if (m->msg == CURLMSG_DONE && m->easy_handle == curl)
+            for (CURLMsg *m; (m = curl_multi_info_read(l->multi, &left));)
+                if (m->msg == CURLMSG_DONE && m->easy_handle == l->easy)
                     rc = m->data.result;
             break;
         }
-        if (cancel(opaque)) {
+        if (cancel && cancel(opaque)) {
             *cancelled = true;
             rc = CURLE_ABORTED_BY_CALLBACK;
             break;
         }
     }
-    curl_multi_remove_handle(multi, curl);
-    curl_multi_cleanup(multi);
+    curl_multi_remove_handle(l->multi, l->easy);
     return rc;
 }
 
@@ -294,9 +350,10 @@ madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
         return off;
     madrip_http *http = ctx->http;
 
-    CURL *curl = curl_easy_init();
-    if (!curl)
+    struct link l;
+    if (!http || !link_take(http, &l))
         return madrip_fail_memory(err);
+    CURL *curl = l.easy;
 
     char agent[256];
     madrip_mutex_lock(&ctx->lock);
@@ -313,17 +370,21 @@ madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
     }
 
     struct body body = {0};
+    bool text = accept && (strstr(accept, "/xml") || strstr(accept, "/json"));
+    body.max = text ? MAX_TEXT : MAX_BODY;
     char errbuf[CURL_ERROR_SIZE] = "";
 
     curl_easy_setopt(curl, CURLOPT_URL, url);
     curl_easy_setopt(curl, CURLOPT_USERAGENT, agent);
     curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, errbuf);
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
-    if (http && http->share)
+    if (http->share)
         curl_easy_setopt(curl, CURLOPT_SHARE, http->share);
 #if LIBCURL_VERSION_NUM >= 0x075500
     curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
-    curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
+    /* From https, never to http. */
+    curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR,
+                     starts_nocase(url, "https:") ? "https" : "http,https");
 #endif
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L);
@@ -333,6 +394,8 @@ madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, timeout);
     curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L);
     curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, timeout);
+    /* And one that trickles, in all. */
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, timeout * 20);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_cb);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
     int64_t retry = -1;
@@ -343,14 +406,14 @@ madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
 
     madrip_log(ctx, MADRIP_LOG_DEBUG, "GET %s", url);
     bool cancelled;
-    CURLcode rc = perform(curl, cancel, opaque, &cancelled);
+    CURLcode rc = perform(&l, cancel, opaque, &cancelled);
     madrip_status st = MADRIP_OK;
     if (cancelled) {
         st = madrip_fail_cancelled(err);
     } else if (body.too_big) {
         st = madrip_fail(err, MADRIP_ERR_NETWORK, MADRIP_E_ANSWER_TOO_BIG,
                          N_("%s: the answer is over %u MiB"), url,
-                         MAX_BODY >> 20);
+                         (unsigned)(body.max >> 20));
     } else if (body.bytes.failed) {
         st = madrip_fail_memory(err);
     } else if (rc != CURLE_OK) {
@@ -374,8 +437,9 @@ madrip_status madrip_http_get(madrip_ctx *ctx, const char *url,
     } else {
         free(body.bytes.data);
     }
+    curl_easy_reset(curl); /* the options' pointers are this call's */
     curl_slist_free_all(headers);
-    curl_easy_cleanup(curl);
+    link_give(http, &l);
     return st;
 }
 
