@@ -1314,15 +1314,18 @@ static command_def *make_def(const madrip_config *c, const char *section,
              append(&keytext, &klen, &kcap, value);
         if (same_ascii(key, "encode")) {
             free(d->encode);
+            d->encode = NULL; /* def_free()'s, if memory runs out */
             madrip_template_free(d->args);
             d->args = NULL;
             ok = ok && (d->encode = app_strdup(value)) &&
                  parse_encode(d->name, value, &d->args, err) == MADRIP_OK;
         } else if (same_ascii(key, "description")) {
             free(d->description);
+            d->description = NULL;
             ok = ok && (d->description = app_strdup(value));
         } else if (same_ascii(key, "extension")) {
             free(d->extension);
+            d->extension = NULL;
             ok = ok && (d->extension = app_strdup(value));
         } else if (same_ascii(key, "lossless")) {
             app_parse_bool(value, &d->lossless);
@@ -1332,6 +1335,7 @@ static command_def *make_def(const madrip_config *c, const char *section,
             d->raw = same_ascii(value, "raw");
         } else if (same_ascii(key, "tags")) {
             free(d->tags_word);
+            d->tags_word = NULL;
             ok = ok && (d->tags_word = app_strdup(value));
         } else if (strncmp(key, "option.", 7) == 0) {
             const char *oname = key + 7;
