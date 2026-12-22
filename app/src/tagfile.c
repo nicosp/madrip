@@ -266,30 +266,22 @@ static madrip_status read_whole(const char *path, bytes *out, madrip_error *err)
 static madrip_status replace_file(const char *path, const unsigned char *data,
                                   size_t n, madrip_error *err)
 {
-    size_t pl = strlen(path);
-    char *tmp = malloc(pl + 5);
-    if (!tmp)
-        return app_fail_memory(err);
-    memcpy(tmp, path, pl);
-    memcpy(tmp + pl, ".tmp", 5);
-    madrip_status st = MADRIP_OK;
-    FILE *f = app_fopen(tmp, "wb");
-    if (!f)
-        st = app_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_CREATE,
-                           N_("%s: cannot create"), tmp);
-    else if (fwrite(data, 1, n, f) != n)
-        st = app_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
-                           N_("%s: cannot write"), tmp);
-    if (f && fclose(f) != 0 && st == MADRIP_OK)
-        st = app_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
-                           N_("%s: cannot write"), tmp);
-    if (st == MADRIP_OK && app_rename(tmp, path) != 0)
-        st = app_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_REPLACE,
-                           N_("%s: cannot replace it"), path);
-    if (st != MADRIP_OK)
-        app_remove(tmp);
+    char *tmp;
+    FILE *f = app_replace_begin(path, &tmp);
+    if (!f) {
+        madrip_status st =
+            tmp ? app_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_CREATE,
+                                N_("%s: cannot create"), tmp)
+                : app_fail_memory(err);
+        free(tmp);
+        return st;
+    }
+    bool ok = fwrite(data, 1, n, f) == n;
+    ok = app_replace_end(f, ok, tmp, path);
     free(tmp);
-    return st;
+    return ok ? MADRIP_OK
+              : app_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                              N_("%s: cannot write"), path);
 }
 
 static madrip_status damaged(madrip_error *err, const char *path)

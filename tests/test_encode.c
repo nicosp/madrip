@@ -91,6 +91,26 @@ static unsigned char *read_file(const char *path, long *size)
     return data;
 }
 
+/* Someone's own file named @path.tmp, made (@before); then there still, as
+ * it was, when @path's tags were rewritten, and removed. */
+static void bystander(const char *path, bool before)
+{
+    char name[1024];
+    snprintf(name, sizeof(name), "%s.tmp", path);
+    if (before) {
+        FILE *f = fopen(name, "wb");
+        CHECK(f && fputs("mine", f) >= 0);
+        if (f)
+            fclose(f);
+        return;
+    }
+    long size = 0;
+    unsigned char *data = read_file(name, &size);
+    CHECK(data && size == 4 && memcmp(data, "mine", 4) == 0);
+    free(data);
+    remove(name);
+}
+
 static void path_of(char *buf, size_t size, const char *name)
 {
     snprintf(buf, size, "%s/%s", work, name);
@@ -681,7 +701,9 @@ static void test_encoders(madrip_drive *drive, const madrip_toc *toc)
     memset(big, 'x', 20000);
     big[20000] = '\0';
     CHECK(madrip_tags_set(tags, "COMMENT", big, NULL) == MADRIP_OK);
+    bystander(flac, true);
     CHECK_OK(madrip_output_update_tags(out[0], flac, tags, &err), err);
+    bystander(flac, false);
     CHECK(tag_is(flac, "COMMENT", big));
     CHECK(tag_is(flac, "REPLAYGAIN_TRACK_GAIN", "-1.23 dB"));
     check_flac_audio(flac, t->start, t->length);
@@ -1084,7 +1106,9 @@ static void test_mp3(madrip_drive *drive, const madrip_toc *toc)
         memset(big, 'x', 20000);
         big[20000] = '\0';
         CHECK(madrip_tags_set(tags, "COMMENT", big, NULL) == MADRIP_OK);
+        bystander(path, true);
         CHECK_OK(madrip_output_update_tags(mp3, path, tags, &err), err);
+        bystander(path, false);
         data = read_file(path, &size);
         size_t tag2 = data ? id3_size(data) : 0;
         CHECK(tag2 > tag + 20000);

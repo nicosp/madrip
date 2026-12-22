@@ -279,16 +279,13 @@ static madrip_status mp3_update_tags(const void *settings, const char *path,
 
     /* It does not: a new file, the tag with fresh room, then the audio. */
     tag = build_tag(tags, picture, (size_t)cfg->padding, &size);
-    size_t n = strlen(path);
-    char *tmp = tag ? malloc(n + 5) : NULL;
+    char *tmp = NULL;
+    FILE *out = tag ? madrip_fopen_beside(path, &tmp) : NULL;
     if (!tmp) {
         free(tag);
         fclose(f);
         return madrip_fail_memory(err);
     }
-    memcpy(tmp, path, n);
-    memcpy(tmp + n, ".tmp", 5);
-    FILE *out = madrip_fopen(tmp, "wb");
     if (!out)
         st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_CREATE,
                               N_("%s: cannot create"), tmp);
@@ -307,7 +304,7 @@ static madrip_status mp3_update_tags(const void *settings, const char *path,
     if (st == MADRIP_OK && madrip_rename(tmp, path) != 0)
         st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_REPLACE,
                               N_("%s: cannot replace it"), path);
-    if (st != MADRIP_OK)
+    if (st != MADRIP_OK && out)
         madrip_remove(tmp);
     free(tmp);
     return st;

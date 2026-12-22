@@ -392,16 +392,11 @@ static madrip_status flac_update_tags(const void *settings, const char *path,
         ok = FLAC__metadata_chain_write_with_callbacks(chain, true, f, io);
     } else {
         /* They outgrew it: write a new file and replace the old one. */
-        size_t n = strlen(path);
-        if (!(tmp_path = malloc(n + 5))) {
-            st = madrip_fail_memory(err);
-            goto out;
-        }
-        memcpy(tmp_path, path, n);
-        memcpy(tmp_path + n, ".tmp", 5);
-        if (!(tmp = madrip_fopen(tmp_path, "w+b"))) {
-            st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_CREATE,
-                                  N_("%s: cannot create"), tmp_path);
+        if (!(tmp = madrip_fopen_beside(path, &tmp_path))) {
+            st = tmp_path ? madrip_fail_file(err, MADRIP_ERR_WRITE,
+                                             MADRIP_E_FILE_CREATE,
+                                             N_("%s: cannot create"), tmp_path)
+                          : madrip_fail_memory(err);
             goto out;
         }
         ok = FLAC__metadata_chain_write_with_callbacks_and_tempfile(

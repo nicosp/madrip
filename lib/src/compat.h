@@ -20,6 +20,10 @@ bool madrip_parse_int(const char *value, long min, long max, long *out);
 /* Files, with UTF-8 names on Windows too.  What fails sets errno, from
  * GetLastError() where Windows' call is not the C library's. */
 FILE *madrip_fopen(const char *path, const char *mode);
+/* A new file beside @path, to take its place (madrip_rename()), read and
+ * written: made by this call, never one, or a link, that is there already.
+ * *@tmp is its name (malloc'd; NULL out of memory).  NULL if it cannot be. */
+FILE *madrip_fopen_beside(const char *path, char **tmp);
 int madrip_remove(const char *path);
 /* Rename @from to @to, replacing @to. */
 int madrip_rename(const char *from, const char *to);

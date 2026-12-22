@@ -16,6 +16,7 @@
 
 #ifdef _WIN32
 #include <direct.h> /* _wmkdir */
+#include <fcntl.h>
 #include <io.h>     /* _chsize_s, _fileno */
 #include <sys/stat.h>
 #include <time.h>
@@ -87,6 +88,37 @@ FILE *madrip_fopen(const char *path, const char *mode)
     free(wpath);
     free(wmode);
     errno = error;
+    return f;
+}
+
+FILE *madrip_fopen_beside(const char *path, char **tmp)
+{
+    size_t len = strlen(path) + 48;
+    if (!(*tmp = malloc(len))) {
+        errno = ENOMEM;
+        return NULL;
+    }
+    int fd = -1;
+    for (unsigned n = 0; n < 100 && fd < 0; n++) {
+        snprintf(*tmp, len, "%s.%lu-%u.tmp", path,
+                 (unsigned long)GetCurrentProcessId(), n);
+        wchar_t *w = widen(*tmp);
+        errno = EINVAL;
+        if (w)
+            fd = _wopen(w,
+                        _O_RDWR | _O_CREAT | _O_EXCL | _O_BINARY | _O_NOINHERIT,
+                        _S_IREAD | _S_IWRITE);
+        int error = errno;
+        free(w);
+        errno = error;
+        if (fd < 0 && error != EEXIST)
+            break;
+    }
+    FILE *f = fd >= 0 ? _fdopen(fd, "w+b") : NULL;
+    if (fd >= 0 && !f) {
+        _close(fd);
+        madrip_remove(*tmp);
+    }
     return f;
 }
 
@@ -201,6 +233,28 @@ FILE *madrip_fopen(const char *path, const char *mode)
     FILE *f = fopen(path, m);
     if (f)
         fcntl(fileno(f), F_SETFD, FD_CLOEXEC);
+    return f;
+}
+
+FILE *madrip_fopen_beside(const char *path, char **tmp)
+{
+    size_t len = strlen(path) + 48;
+    if (!(*tmp = malloc(len))) {
+        errno = ENOMEM;
+        return NULL;
+    }
+    int fd = -1;
+    for (unsigned n = 0; n < 100 && fd < 0; n++) {
+        snprintf(*tmp, len, "%s.%ld-%u.tmp", path, (long)getpid(), n);
+        fd = open(*tmp, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
+        if (fd < 0 && errno != EEXIST)
+            break;
+    }
+    FILE *f = fd >= 0 ? fdopen(fd, "w+b") : NULL;
+    if (fd >= 0 && !f) {
+        close(fd);
+        remove(*tmp);
+    }
     return f;
 }
 

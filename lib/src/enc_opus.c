@@ -574,15 +574,12 @@ static madrip_status opus_update_tags(const void *settings, const char *path,
                                   N_("%s: cut short or damaged"), path));
     }
 
-    size_t pl = strlen(path);
-    char *tmp = malloc(pl + 5);
+    char *tmp;
+    FILE *f = madrip_fopen_beside(path, &tmp);
     if (!tmp) {
         free(file.data);
         return madrip_fail_memory(err);
     }
-    memcpy(tmp, path, pl);
-    memcpy(tmp + pl, ".tmp", 5);
-    FILE *f = madrip_fopen(tmp, "wb");
     if (!f)
         st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_CREATE,
                               N_("%s: cannot create"), tmp);
@@ -595,7 +592,7 @@ static madrip_status opus_update_tags(const void *settings, const char *path,
     if (st == MADRIP_OK && madrip_rename(tmp, path) != 0)
         st = madrip_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_REPLACE,
                               N_("%s: cannot replace it"), path);
-    if (st != MADRIP_OK)
+    if (st != MADRIP_OK && f)
         madrip_remove(tmp);
     free(tmp);
     free(file.data);
