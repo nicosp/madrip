@@ -120,7 +120,10 @@ static wchar_t *widen(const char *s)
 
 FILE *app_fopen(const char *path, const char *mode)
 {
-    wchar_t *wpath = widen(path), *wmode = widen(mode);
+    /* "N": not for a program started meanwhile. */
+    char m[8];
+    snprintf(m, sizeof(m), "%sN", mode);
+    wchar_t *wpath = widen(path), *wmode = widen(m);
     errno = EINVAL; /* not UTF-8, unless _wfopen() says otherwise */
     FILE *f = wpath && wmode ? _wfopen(wpath, wmode) : NULL;
     int error = errno;
@@ -169,8 +172,9 @@ FILE *app_replace_begin(const char *path, char **tmp)
         wchar_t *w = widen(*tmp);
         errno = EINVAL;
         if (w)
-            fd = _wopen(w, _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY,
-                        _S_IREAD | _S_IWRITE);
+            fd = _wopen(
+                w, _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY | _O_NOINHERIT,
+                _S_IREAD | _S_IWRITE);
         int error = errno;
         free(w);
         errno = error;
@@ -285,7 +289,18 @@ bool app_replace_end(FILE *f, bool good, const char *tmp, const char *path)
 
 FILE *app_fopen(const char *path, const char *mode)
 {
-    return fopen(path, mode);
+    /* Not for a program started from any thread meanwhile. */
+    char m[8];
+#if defined(__linux__) || defined(__FreeBSD__) || defined(__NetBSD__) ||       \
+    defined(__OpenBSD__)
+    snprintf(m, sizeof(m), "%se", mode); /* O_CLOEXEC */
+#else
+    snprintf(m, sizeof(m), "%s", mode);
+#endif
+    FILE *f = fopen(path, m);
+    if (f)
+        fcntl(fileno(f), F_SETFD, FD_CLOEXEC);
+    return f;
 }
 
 int app_remove(const char *path)

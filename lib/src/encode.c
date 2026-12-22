@@ -189,6 +189,8 @@ struct madrip_writer {
     size_t count;
     struct stream *streams;
     madrip_error error;
+    madrip_cancel_cb cancel; /* madrip_writer_set_cancel()'s */
+    void *cancel_data;
 };
 
 static void close_streams(madrip_writer *w, bool remove_files)
@@ -288,6 +290,21 @@ madrip_writer *madrip_writer_open(size_t count, madrip_output *const *outputs,
     return w;
 }
 
+void madrip_writer_set_cancel(madrip_writer *writer, madrip_cancel_cb cancel,
+                              void *cancel_data)
+{
+    if (writer) {
+        writer->cancel = cancel;
+        writer->cancel_data = cancel_data;
+    }
+}
+
+bool madrip_file_cancelled(const madrip_file *file)
+{
+    const madrip_writer *w = file ? file->writer : NULL;
+    return w && w->cancel && w->cancel(w->cancel_data);
+}
+
 madrip_status madrip_writer_feed(madrip_writer *w, const int16_t *samples,
                                  size_t frames, madrip_error *err)
 {
@@ -340,9 +357,12 @@ madrip_status madrip_writer_finish(madrip_writer *writer, madrip_error *err)
                 *err = e;
         }
     }
-    /* A file that failed is incomplete: remove it, keep the others. */
+    /* A file that failed is incomplete: remove it, keep the others; but
+     * none of a track given up. */
     for (size_t i = 0; st != MADRIP_OK && i < writer->count; i++) {
         struct stream *s = &writer->streams[i];
+        if (!s->file && st == MADRIP_ERR_CANCELLED)
+            madrip_remove(s->path);
         if (s->file && !s->is_stdout) {
             fclose(s->file);
             s->file = NULL;

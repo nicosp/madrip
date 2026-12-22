@@ -697,6 +697,7 @@ static madrip_status reencode_program(madrip_ctx *ctx,
         st = err ? err->status : MADRIP_ERR_WRITE;
         goto out;
     }
+    madrip_writer_set_cancel(r->w, o->cancel, o->cancel_data);
     st = ripfiles_read_file(cf, reencode_program_feed, r, err);
     if (st == MADRIP_OK)
         st = madrip_writer_finish(r->w, err);

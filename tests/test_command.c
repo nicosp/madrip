@@ -7,11 +7,16 @@
  * arguments; what fails, and how it says so; definitions that are not.
  */
 
+#ifndef _WIN32
+#define _POSIX_C_SOURCE 200809L /* sleep() */
+#endif
+
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -19,6 +24,8 @@
 #undef OUT /* a file's name here */
 #else
 #include <dirent.h>
+#include <fcntl.h>
+#include <unistd.h>
 #endif
 
 #include <madrip-app/madrip-app.h>
@@ -274,6 +281,115 @@ static void test_nothing_left(void)
         remove("test-command-0.out");
         remove("test-command-1.out");
     }
+    madrip_settings_free(s);
+}
+
+static time_t cancel_from;
+
+static bool cancel_after_a_second(void *data)
+{
+    ++*(int *)data;
+    return time(NULL) > cancel_from + 1;
+}
+
+static bool there(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    if (f)
+        fclose(f);
+    return f != NULL;
+}
+
+static void wait_seconds(int s)
+{
+#ifdef _WIN32
+    Sleep((DWORD)s * 1000);
+#else
+    sleep((unsigned)s);
+#endif
+}
+
+/* A track given up as its encoder does not read what it is fed, or is
+ * not done with its file: at once, the encoder ended with what it
+ * started, and nothing left; and an encoder done, but for something it
+ * left running with its output, not waited for. */
+static void test_giving_up(void)
+{
+    madrip_error err;
+    madrip_settings *s =
+        settings_of("[command.deaf]\n"
+                    "encode = 'TOOL' hang test-command-late.out\n"
+                    "[command.slow]\n"
+                    "encode = 'TOOL' hang test-command-late.out %input%\n"
+                    "[command.leaves]\n"
+                    "encode = 'TOOL' leave - -\n"
+                    "[command.files]\n"
+                    "encode = 'TOOL' files " ARGS " - -\n",
+                    &err);
+    CHECK(s != NULL);
+    if (!s) {
+        fprintf(stderr, "%s\n", err.message);
+        return;
+    }
+    int before = temp_files();
+    static const char *const names[] = {"deaf", "slow"};
+    for (int i = 0; i < 2; i++) {
+        remove("test-command-late.out");
+        remove(OUT);
+        madrip_output *out = NULL;
+        out = madrip_output_new(ctx, names[i], &err);
+        CHECK(out != NULL);
+        const char *path = OUT;
+        /* More than a pipe holds. */
+        madrip_writer *w =
+            madrip_writer_open(1, &out, &path, NULL, 100 * FRAMES, &err);
+        CHECK(w != NULL);
+        if (!w) {
+            madrip_output_free(out);
+            continue;
+        }
+        int polled = 0;
+        cancel_from = time(NULL);
+        madrip_writer_set_cancel(w, cancel_after_a_second, &polled);
+        madrip_status st = MADRIP_OK;
+        for (int k = 0; k < 100 && st == MADRIP_OK; k++)
+            st = madrip_writer_feed(w, samples, FRAMES, &err);
+        /* The one that reads a file is fed it all, and waited for. */
+        CHECK((st == MADRIP_OK) == (i == 1));
+        if (st == MADRIP_OK)
+            st = madrip_writer_finish(w, &err);
+        else
+            madrip_writer_abort(w);
+        CHECK(st == MADRIP_ERR_CANCELLED);
+        CHECK(polled > 0 && time(NULL) < cancel_from + 8);
+        CHECK(!there(OUT));
+        CHECK(temp_files() == before);
+        madrip_output_free(out);
+        /* What it started, which would make this file, is ended too. */
+        wait_seconds(4);
+        CHECK(!there("test-command-late.out"));
+    }
+
+    time_t start = time(NULL);
+    CHECK_OK(encode("leaves", NULL, NULL, NULL, FRAMES, &err), err);
+    CHECK(written_right());
+    CHECK(time(NULL) < start + 12);
+
+#ifdef __linux__
+    /* A file opened as libcdio opens a drive, without O_CLOEXEC. */
+    int fd = open(CONF, O_RDONLY);
+    CHECK(fd > 2);
+    CHECK_OK(encode("files", NULL, NULL, NULL, FRAMES, &err), err);
+    CHECK(written_right());
+    size_t n = 1;
+    unsigned char *given = read_all(ARGS, &n);
+    CHECK(given && n == 0);
+    if (given && n)
+        fprintf(stderr, "given: %.*s\n", (int)n, (const char *)given);
+    free(given);
+    if (fd >= 0)
+        close(fd);
+#endif
     madrip_settings_free(s);
 }
 
@@ -675,6 +791,7 @@ int main(int argc, char **argv)
     test_tagged();
     test_shared_input();
     test_nothing_left();
+    test_giving_up();
     test_definitions();
     madrip_ctx_free(ctx);
     remove(CONF);

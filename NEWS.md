@@ -49,13 +49,22 @@
   - a MusicBrainz busy for long had later lookups wait, for up to a day:
     they fail at once, and it is asked again after ten minutes;
   - an answer that trickles in is given up after ten minutes.
+- **Encoders of your own, stopped:** a rip given up ends the encoder at
+  once, even one still at work on its file or not reading what it is
+  fed, and what it started with it; something an encoder leaves running
+  no longer holds the rip up; and one that ends as it is fed does not
+  end madrip.
+- **What madrip runs** (encoders, the command after a rip) is not given
+  madrip's open files, the drive among them.
+- **Built with hardening flags** (docs/building.md).
 - **AccurateRip over https,** and no redirect from https to http.  The
   CTDB has no https (docs/guide.md).
 - **Saving the settings** through a symbolic link writes the file it is
   to, where it put a file in the link's place; and the file keeps its
   permissions.
 - **libmadrip 0.2:** `madrip_file_writer()`, for an encoder to share
-  work among the formats of one writer; libmadrip-app 0.2:
+  work among the formats of one writer; `madrip_writer_set_cancel()` and
+  `madrip_file_cancelled()`, to give up a slow one; libmadrip-app 0.2:
   `madrip_config_remove_section()`, and `madrip_app_after_command_line()`
   for a program that runs the command after a rip itself.
 - **MP4 tags rewritten** keep what the encoder wrote for players: its

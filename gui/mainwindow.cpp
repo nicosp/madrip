@@ -2272,6 +2272,11 @@ void MainWindow::onRunAfter(const QString &command,
 #else
     p->setProgram(QStringLiteral("/bin/sh"));
     p->setArguments({QStringLiteral("-c"), command});
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+    /* Of madrip's files, only the standard ones. */
+    p->setUnixProcessParameters(
+        QProcess::UnixProcessFlag::CloseFileDescriptors);
+#endif
 #endif
     connect(p, &QProcess::readyRead, this, [this, p] {
         while (p->canReadLine())

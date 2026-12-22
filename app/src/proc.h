@@ -8,7 +8,8 @@
  * output goes to a callback, or with its standard error into the
  * messages kept for when it fails.  Both are read all the time, by a
  * thread each, so that a program that prints a lot never stops waiting
- * for madrip to read it.
+ * for madrip to read it.  It has no other of madrip's files, and it and
+ * what it starts are ended together.
  */
 
 #ifndef MADRIP_APP_PROC_H
@@ -43,11 +44,15 @@ char *app_proc_find(const char *name);
  * the program sees it; NULL-terminated).  With @feed, its standard input
  * is a pipe for app_proc_write(); else it has none (an empty file).
  * With @out, its standard output goes to @out; else to the messages.
+ * @cancel (NULL for never) is polled as app_proc_write() and
+ * app_proc_wait() wait for it, on the thread that calls them: true ends
+ * it, and they return MADRIP_ERR_CANCELLED.
  * Errors: MADRIP_ERR_NOT_FOUND, MADRIP_ERR_PERMISSION or
  * MADRIP_ERR_UNSUPPORTED if it cannot be run.
  */
 app_proc *app_proc_start(const char *program, char *const *argv, bool feed,
                          app_proc_out_fn out, void *out_data,
+                         madrip_cancel_cb cancel, void *cancel_data,
                          madrip_error *err);
 
 /* Write @size bytes to its standard input.  MADRIP_ERR_WRITE if it has
@@ -57,14 +62,16 @@ madrip_status app_proc_write(app_proc *p, const void *data, size_t size,
 
 /* Close its standard input, read what it has left to say, and wait for
  * it to end: its exit status in @exit_status, 128 + the signal for one a
- * signal ended.  @out's error, if it had one. */
+ * signal ended.  What it started and left running is not waited for once
+ * it says nothing.  @out's error, if it had one. */
 madrip_status app_proc_wait(app_proc *p, int *exit_status, madrip_error *err);
 
 /* The end of what it printed but for the data (at most 8 KiB, its
  * last lines), so far; "" for nothing.  Complete after app_proc_wait(). */
 const char *app_proc_messages(app_proc *p);
 
-/* End it if it is running (killed: for a rip given up), and free it. */
+/* End it if it is running, and all it started (killed: for a rip given
+ * up), and free it. */
 void app_proc_free(app_proc *p);
 
 #endif

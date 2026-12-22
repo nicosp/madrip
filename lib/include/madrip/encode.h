@@ -151,6 +151,18 @@ madrip_writer_open(size_t count, madrip_output *const *outputs,
                    const char *const *paths, const madrip_tags *tags,
                    uint64_t frames, madrip_error *err);
 
+/**
+ * What to poll to give @p writer's track up, with @p cancel_data; NULL, the
+ * default, for never.  An encoder that takes long to finish asks
+ * (madrip_file_cancelled()), as libmadrip-app's commands do: feeding or
+ * finishing then fails with MADRIP_ERR_CANCELLED, on the thread that calls
+ * them, and finishing leaves none of the track's files.
+ * @since 0.2
+ */
+MADRIP_AVAILABLE_IN_0_2 void madrip_writer_set_cancel(madrip_writer *writer,
+                                                      madrip_cancel_cb cancel,
+                                                      void *cancel_data);
+
 /** Encode @p frames more into every file. */
 MADRIP_API madrip_status madrip_writer_feed(madrip_writer *writer,
                                             const int16_t *samples,

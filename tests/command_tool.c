@@ -19,7 +19,21 @@
  *   command_tool flood BYTES
  *       Print BYTES on standard error, then copy standard input to
  *       standard output.
+ *   command_tool late SECONDS FILE
+ *       Wait, then make FILE.
+ *   command_tool hang FILE
+ *       Start itself, as late 3 FILE, and read nothing, for a minute.
+ *   command_tool leave IN OUT
+ *       Start itself, as late 20, with the standard output and error it
+ *       has; then as encode, and end without waiting.
+ *   command_tool files FILE IN OUT
+ *       Write which descriptors but the standard ones it was given to
+ *       FILE (Linux), then as encode.
  */
+
+#ifndef _WIN32
+#define _POSIX_C_SOURCE 200809L /* fork(), nanosleep() */
+#endif
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -33,7 +47,43 @@
 #include <shellapi.h>
 #include <fcntl.h>
 #include <io.h>
+#else
+#include <dirent.h>
+#include <time.h>
+#include <unistd.h>
 #endif
+
+static void wait_seconds(int s)
+{
+#ifdef _WIN32
+    Sleep((DWORD)s * 1000);
+#else
+    struct timespec t = {s, 0};
+    nanosleep(&t, NULL);
+#endif
+}
+
+/* Itself again, as "late @seconds @file", not waited for. */
+static void start_late(const char *self, const char *seconds, const char *file)
+{
+#ifdef _WIN32
+    char line[1024];
+    snprintf(line, sizeof(line), "\"%s\" late %s %s", self, seconds, file);
+    STARTUPINFOA si;
+    PROCESS_INFORMATION pi;
+    memset(&si, 0, sizeof(si));
+    si.cb = sizeof(si);
+    if (CreateProcessA(NULL, line, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi)) {
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+    }
+#else
+    if (fork() == 0) {
+        execl(self, self, "late", seconds, file, (char *)NULL);
+        _exit(127);
+    }
+#endif
+}
 
 static FILE *open_in(const char *path)
 {
@@ -176,6 +226,40 @@ int main(int argc, char **argv)
             fwrite(buf, 1, got, stdout);
         return 0;
     }
-    fprintf(stderr, "usage: command_tool encode|raw|spoil|fail|flood ...\n");
+    if (argc == 4 && strcmp(argv[1], "late") == 0) {
+        wait_seconds(atoi(argv[2]));
+        FILE *f = fopen(argv[3], "wb");
+        if (f)
+            fclose(f);
+        return 0;
+    }
+    if (argc >= 3 && strcmp(argv[1], "hang") == 0) {
+        start_late(argv[0], "3", argv[2]);
+        wait_seconds(60);
+        return 0;
+    }
+    if (argc == 4 && strcmp(argv[1], "leave") == 0) {
+        start_late(argv[0], "20", "test-command-left.out");
+        return encode(argv[2], argv[3], true);
+    }
+    if (argc == 5 && strcmp(argv[1], "files") == 0) {
+        FILE *f = fopen(argv[2], "wb");
+        if (!f)
+            return 2;
+#ifdef __linux__
+        DIR *d = opendir("/proc/self/fd");
+        for (struct dirent *e; d && (e = readdir(d)) != NULL;) {
+            int n = atoi(e->d_name);
+            if (n > 2 && n != dirfd(d) && n != fileno(f))
+                fprintf(f, "%d ", n);
+        }
+        if (d)
+            closedir(d);
+#endif
+        fclose(f);
+        return encode(argv[3], argv[4], true);
+    }
+    fprintf(stderr, "usage: command_tool encode|raw|spoil|fail|flood|late|"
+                    "hang|leave|files ...\n");
     return 1;
 }

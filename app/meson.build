@@ -30,6 +30,13 @@ endif
 # The POSIX threads its once-only set-up needs, where it is not Windows.
 if host_machine.system() != 'windows'
   app_deps += dependency('threads')
+  # What closes madrip's own files in the programs it starts (glibc 2.34),
+  # with the macros the sources have.
+  if cc.has_function('posix_spawn_file_actions_addclosefrom_np',
+                     prefix: '#include <spawn.h>',
+                     args: ['-D_GNU_SOURCE', '-D_POSIX_C_SOURCE=200809L'])
+    app_args += '-DMADRIP_HAVE_SPAWN_CLOSEFROM'
+  endif
 endif
 
 libmadrip_app = library('madrip-app',

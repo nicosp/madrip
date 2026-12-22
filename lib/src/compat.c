@@ -21,6 +21,7 @@
 #include <time.h>
 #else
 #include <dirent.h>
+#include <fcntl.h>
 #include <unistd.h> /* ftruncate */
 #include <sys/stat.h>
 #include <time.h>
@@ -76,7 +77,10 @@ static wchar_t *widen(const char *s)
 
 FILE *madrip_fopen(const char *path, const char *mode)
 {
-    wchar_t *wpath = widen(path), *wmode = widen(mode);
+    /* "N": not for a program started meanwhile. */
+    char m[8];
+    snprintf(m, sizeof(m), "%sN", mode);
+    wchar_t *wpath = widen(path), *wmode = widen(m);
     errno = EINVAL; /* not UTF-8, unless _wfopen() says otherwise */
     FILE *f = wpath && wmode ? _wfopen(wpath, wmode) : NULL;
     int error = errno;
@@ -186,7 +190,18 @@ int madrip_system_error(void)
 
 FILE *madrip_fopen(const char *path, const char *mode)
 {
-    return fopen(path, mode);
+    /* Not for a program started from any thread meanwhile. */
+    char m[8];
+#if defined(__linux__) || defined(__FreeBSD__) || defined(__NetBSD__) ||       \
+    defined(__OpenBSD__)
+    snprintf(m, sizeof(m), "%se", mode); /* O_CLOEXEC */
+#else
+    snprintf(m, sizeof(m), "%s", mode);
+#endif
+    FILE *f = fopen(path, m);
+    if (f)
+        fcntl(fileno(f), F_SETFD, FD_CLOEXEC);
+    return f;
 }
 
 int madrip_remove(const char *path)

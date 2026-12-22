@@ -690,7 +690,7 @@ static int create_new(const char *path)
     }
     return e == ERROR_FILE_EXISTS || e == ERROR_ALREADY_EXISTS ? 0 : -1;
 #else
-    int fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0644);
+    int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
     if (fd >= 0) {
         close(fd);
         return 1;
@@ -778,6 +778,11 @@ static void wav_header(unsigned char h[44], uint64_t frames)
     h[35] = 0;
     memcpy(h + 36, "data", 4);
     put_le32(h + 40, data);
+}
+
+static bool cancelled(void *data)
+{
+    return madrip_file_cancelled(((const command_stream *)data)->file);
 }
 
 static madrip_status out_cb(void *data, const unsigned char *buf, size_t n,
@@ -1067,7 +1072,8 @@ static madrip_status open_parts(void *stream, const void *settings,
     unsigned char h[44];
     wav_header(h, frames);
     if (!(s->proc = app_proc_start(s->program, s->argv, true,
-                                   d->uses_output ? NULL : out_cb, s, err)))
+                                   d->uses_output ? NULL : out_cb, s, cancelled,
+                                   s, err)))
         return err ? err->status : MADRIP_ERR_UNSUPPORTED;
     return d->raw ? MADRIP_OK : app_proc_write(s->proc, h, 44, err);
 }
@@ -1159,12 +1165,16 @@ static madrip_status stream_finish(void *stream, madrip_error *err)
 {
     command_stream *s = stream;
     const command_def *d = s->def;
+    if (cancelled(s)) /* another's, before it */
+        return app_fail(err, MADRIP_ERR_CANCELLED, MADRIP_E_CANCELLED,
+                        N_("cancelled"));
     if (s->input) {
         madrip_status closed = input_close(s, err);
         if (closed != MADRIP_OK)
             return closed;
         if (!(s->proc = app_proc_start(s->program, s->argv, false,
-                                       d->uses_output ? NULL : out_cb, s, err)))
+                                       d->uses_output ? NULL : out_cb, s,
+                                       cancelled, s, err)))
             return err ? err->status : MADRIP_ERR_UNSUPPORTED;
     }
     int status = -1;

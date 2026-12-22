@@ -3,6 +3,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+#if defined(__linux__) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE /* posix_spawn_file_actions_addclosefrom_np() */
+#endif
 #if !defined(_WIN32)
 #define _POSIX_C_SOURCE 200809L /* posix_spawn(), waitpid() */
 #endif
@@ -19,7 +22,11 @@
 #else
 #include <spawn.h>
 #include <sys/wait.h>
-extern char **environ;
+#ifndef __USE_GNU
+extern char **environ; /* glibc declares it with _GNU_SOURCE */
+#else
+#include <unistd.h>
+#endif
 #endif
 
 #include "app_internal.h"
@@ -466,8 +473,18 @@ madrip_status madrip_app_after_run(const char *command,
     char *line = app_strdup(command);
     char *argv[] = {sh, c, line, NULL};
     pid_t pid;
-    int rc =
-        line ? posix_spawn(&pid, "/bin/sh", NULL, NULL, argv, env) : ENOMEM;
+    posix_spawn_file_actions_t fa;
+    int rc = line ? posix_spawn_file_actions_init(&fa) : ENOMEM;
+    if (!rc) {
+#ifdef MADRIP_HAVE_SPAWN_CLOSEFROM
+        /* Of madrip's files, only the standard ones: not the drive, which
+         * something it starts would keep from being opened. */
+        rc = posix_spawn_file_actions_addclosefrom_np(&fa, 3);
+#endif
+        if (!rc)
+            rc = posix_spawn(&pid, "/bin/sh", &fa, NULL, argv, env);
+        posix_spawn_file_actions_destroy(&fa);
+    }
     free(line);
     free(env);
     if (rc != 0) {

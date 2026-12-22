@@ -108,6 +108,15 @@ MADRIP_API const char *madrip_file_path(const madrip_file *file);
  * @since 0.2
  */
 MADRIP_AVAILABLE_IN_0_2 const void *madrip_file_writer(const madrip_file *file);
+/**
+ * Whether the track @p file is of is to be given up
+ * (madrip_writer_set_cancel(); a rip's cancel callback, or
+ * madrip_rip_cancel()): for an encoder to ask as it works, from write or
+ * finish alone, if they may take more than a moment, and then return
+ * MADRIP_ERR_CANCELLED.
+ * @since 0.2
+ */
+MADRIP_AVAILABLE_IN_0_2 bool madrip_file_cancelled(const madrip_file *file);
 
 /**
  * An encoder of a program's own, for madrip_ctx_add_encoder().  Make it

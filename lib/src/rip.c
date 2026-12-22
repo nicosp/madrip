@@ -3364,6 +3364,7 @@ static madrip_status write_track(madrip_rip *r, struct ripped *done,
         st = madrip_wrap(err, &e, N_("track %d"), n);
         goto out;
     }
+    madrip_writer_set_cancel(writer, cancelled, r);
     madrip_tee written;
     madrip_tee_init(&written);
     madrip_tee_add(&written, madrip_writer_sink, writer);
@@ -3592,6 +3593,7 @@ static madrip_status rip_image(madrip_rip *r, madrip_error *err)
         (uint64_t)(end - r->image_start) * MADRIP_FRAMES_PER_SECTOR, &e);
     if (!r->image)
         return madrip_error_forward(err, &e);
+    madrip_writer_set_cancel(r->image, cancelled, r);
 
     if (before) {
         /* What is before track 1: in the file, as it is. */

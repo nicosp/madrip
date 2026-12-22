@@ -17,6 +17,7 @@
 #endif
 
 #include <errno.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -28,16 +29,25 @@
 #include <process.h>
 #else
 #include <fcntl.h>
+#include <poll.h>
 #include <pthread.h>
 #include <signal.h>
 #include <spawn.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 #ifndef __USE_GNU
 extern char **environ; /* glibc declares it with _GNU_SOURCE */
 #endif
 #endif
+
+/* How often a wait polls the cancel callback at the least, in
+ * milliseconds. */
+#define POLL_MS 50
+/* A program that has ended, but whose output something it started has
+ * open still: how long that may say nothing before it is let be. */
+#define QUIET_MS 2000
 
 /* What is kept of what it prints: its last 8 KiB. */
 #define MESSAGES_MAX 8192
@@ -76,7 +86,23 @@ struct app_proc {
     struct reader out, errs;
     app_proc_out_fn cb;
     void *cb_data;
+    madrip_cancel_cb cancel;
+    void *cancel_data;
+#ifdef _WIN32
+    HANDLE job; /* it and all it starts; NULL if it could not be made */
+    volatile LONG stop; /* the readers are to end */
+    /* Its input, written by a thread of its own, so that a program that
+     * does not read it can be given up: one piece at a time. */
+    HANDLE writer, go, written;
+    const unsigned char *piece;
+    DWORD piece_size;
+    bool piece_ok, quit;
+#else
+    int wake[2]; /* closed at its writing end: the readers are to end */
+#endif
     /* Under lock: */
+    uint64_t seen;    /* bytes read of what it says */
+    int reading;      /* the readers still at it */
     bool failed;      /* the callback failed: error says why */
     madrip_error error;
     char messages[MESSAGES_MAX + 1];
@@ -135,9 +161,44 @@ static void add_messages(app_proc *p, const char *buf, size_t n)
     unlock(p);
 }
 
+static bool asked_to_stop(const app_proc *p)
+{
+    return p->cancel && p->cancel(p->cancel_data);
+}
+
+static madrip_status fail_cancelled(madrip_error *err)
+{
+    return app_fail(err, MADRIP_ERR_CANCELLED, MADRIP_E_CANCELLED,
+                    N_("cancelled"));
+}
+
+/* A reader begins or ends. */
+static void count_reader(app_proc *p, int by)
+{
+    lock(p);
+    p->reading += by;
+    unlock(p);
+}
+
+/* Whether what a program that has ended left behind may be heard still:
+ * its readers are not done, and it said something in the last QUIET_MS.
+ * @seen and @quiet are the wait's, which passed @ms more. */
+static bool heard_still(app_proc *p, uint64_t *seen, int *quiet, int ms)
+{
+    lock(p);
+    bool done = p->reading == 0, more = p->seen != *seen;
+    *seen = p->seen;
+    unlock(p);
+    *quiet = more ? 0 : *quiet + ms;
+    return !done && *quiet < QUIET_MS;
+}
+
 static void got(struct reader *r, const unsigned char *buf, size_t n)
 {
     app_proc *p = r->p;
+    lock(p);
+    p->seen += n;
+    unlock(p);
     if (!r->data) {
         add_messages(p, (const char *)buf, n);
         return;
@@ -317,25 +378,34 @@ static unsigned __stdcall read_thread(void *arg)
     struct reader *r = arg;
     unsigned char buf[65536];
     DWORD n;
-    while (ReadFile(r->fd, buf, sizeof(buf), &n, NULL) && n > 0)
+    while (!InterlockedCompareExchange(&r->p->stop, 0, 0) &&
+           ReadFile(r->fd, buf, sizeof(buf), &n, NULL) && n > 0)
         got(r, buf, n);
+    count_reader(r->p, -1);
     return 0;
 }
 
 static bool start_reader(struct reader *r)
 {
+    count_reader(r->p, 1);
     uintptr_t t = _beginthreadex(NULL, 0, read_thread, r, 0, NULL);
-    if (!t)
+    if (!t) {
+        count_reader(r->p, -1);
         return false;
+    }
     r->thread = (HANDLE)t;
     r->started = true;
     return true;
 }
 
+/* Its thread ended, and its pipe closed.  With p->stop set, one waiting on
+ * a pipe that something else has open is called off. */
 static void join_reader(struct reader *r)
 {
     if (r->started) {
-        WaitForSingleObject(r->thread, INFINITE);
+        while (WaitForSingleObject(r->thread, 20) == WAIT_TIMEOUT)
+            if (InterlockedCompareExchange(&r->p->stop, 0, 0))
+                CancelSynchronousIo(r->thread);
         CloseHandle(r->thread);
         r->started = false;
     }
@@ -351,6 +421,62 @@ static void close_fd(app_fd *fd)
         CloseHandle(*fd);
         *fd = NULL;
     }
+}
+
+static unsigned __stdcall write_thread(void *arg)
+{
+    app_proc *p = arg;
+    for (;;) {
+        WaitForSingleObject(p->go, INFINITE);
+        if (p->quit)
+            return 0;
+        DWORD at = 0, n = 0;
+        while (at < p->piece_size &&
+               WriteFile(p->in, p->piece + at, p->piece_size - at, &n, NULL) &&
+               n)
+            at += n;
+        p->piece_ok = at == p->piece_size;
+        SetEvent(p->written);
+    }
+}
+
+static bool start_writer(app_proc *p)
+{
+    uintptr_t t = 0;
+    if ((p->go = CreateEventW(NULL, FALSE, FALSE, NULL)) &&
+        (p->written = CreateEventW(NULL, FALSE, FALSE, NULL)))
+        t = _beginthreadex(NULL, 0, write_thread, p, 0, NULL);
+    p->writer = (HANDLE)t;
+    return t != 0;
+}
+
+/* Its input's end. */
+static void close_input(app_proc *p)
+{
+    if (p->writer) {
+        p->quit = true;
+        SetEvent(p->go);
+        WaitForSingleObject(p->writer, INFINITE);
+        CloseHandle(p->writer);
+        p->writer = NULL;
+    }
+    if (p->go)
+        CloseHandle(p->go);
+    if (p->written)
+        CloseHandle(p->written);
+    p->go = p->written = NULL;
+    close_fd(&p->in);
+}
+
+/* It, and all it started, ended now; and its readers. */
+static void end_now(app_proc *p)
+{
+    if (p->running) {
+        if (!p->job || !TerminateJobObject(p->job, 1))
+            TerminateProcess(p->process, 1);
+        WaitForSingleObject(p->process, INFINITE);
+    }
+    InterlockedExchange(&p->stop, 1);
 }
 
 /* A pipe, the child's end inheritable: @child_reads says which end that
@@ -392,6 +518,7 @@ static madrip_status start_failed(madrip_error *err, const char *program,
 
 app_proc *app_proc_start(const char *program, char *const *argv, bool feed,
                          app_proc_out_fn out, void *out_data,
+                         madrip_cancel_cb cancel, void *cancel_data,
                          madrip_error *err)
 {
     if (!program || !argv || !argv[0]) {
@@ -413,6 +540,8 @@ app_proc *app_proc_start(const char *program, char *const *argv, bool feed,
     InitializeCriticalSection(&p->lock);
     p->cb = out;
     p->cb_data = out_data;
+    p->cancel = cancel;
+    p->cancel_data = cancel_data;
     p->out.p = p->errs.p = p;
     p->out.data = out != NULL;
     HANDLE child_in = NULL, child_out = NULL, child_err = NULL;
@@ -465,11 +594,19 @@ app_proc *app_proc_start(const char *program, char *const *argv, bool feed,
     PROCESS_INFORMATION pi;
     /* No console window of its own: from the window, none would flash. */
     if (!CreateProcessW(wprogram, line, NULL, NULL, TRUE,
-                        EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW, NULL,
-                        NULL, &si.StartupInfo, &pi)) {
+                        EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW |
+                            CREATE_SUSPENDED,
+                        NULL, NULL, &si.StartupInfo, &pi)) {
         start_failed(err, program, GetLastError());
         goto fail;
     }
+    /* In a job before it runs, and so all it starts is. */
+    if ((p->job = CreateJobObjectW(NULL, NULL)) &&
+        !AssignProcessToJobObject(p->job, pi.hProcess)) {
+        CloseHandle(p->job);
+        p->job = NULL;
+    }
+    ResumeThread(pi.hThread);
     CloseHandle(pi.hThread);
     p->process = pi.hProcess;
     p->running = true;
@@ -482,7 +619,8 @@ app_proc *app_proc_start(const char *program, char *const *argv, bool feed,
     child_in = child_out = child_err = NULL;
     free(wprogram);
     free(line);
-    if (!start_reader(&p->out) || !start_reader(&p->errs)) {
+    if (!start_reader(&p->out) || !start_reader(&p->errs) ||
+        (feed && !start_writer(p))) {
         app_fail_memory(err);
         app_proc_free(p);
         return NULL;
@@ -520,12 +658,25 @@ madrip_status app_proc_write(app_proc *p, const void *data, size_t size,
             unlock(p);
             return app_error_forward(err, &e);
         }
-        DWORD chunk = size > 65536 ? 65536 : (DWORD)size, n = 0;
-        if (!WriteFile(p->in, d, chunk, &n, NULL) || !n)
+        p->piece = d;
+        p->piece_size = size > 65536 ? 65536 : (DWORD)size;
+        SetEvent(p->go);
+        bool stopped = false;
+        while (WaitForSingleObject(p->written, POLL_MS) == WAIT_TIMEOUT) {
+            if (!stopped && asked_to_stop(p)) {
+                end_now(p); /* which breaks the pipe */
+                stopped = true;
+            }
+            if (stopped)
+                CancelSynchronousIo(p->writer);
+        }
+        if (stopped)
+            return fail_cancelled(err);
+        if (!p->piece_ok)
             return app_fail(err, MADRIP_ERR_WRITE, MADRIP_APP_E_COMMAND_INPUT,
                             N_("%s stopped reading its input"), p->program);
-        d += n;
-        size -= n;
+        d += p->piece_size;
+        size -= p->piece_size;
     }
     return MADRIP_OK;
 }
@@ -536,16 +687,31 @@ madrip_status app_proc_wait(app_proc *p, int *exit_status, madrip_error *err)
         *exit_status = -1;
     if (!p || !p->running)
         return app_fail_arguments(err, __func__);
-    close_fd(&p->in);
-    WaitForSingleObject(p->process, INFINITE);
+    close_input(p);
+    uint64_t seen = 0;
+    int quiet = 0;
+    bool cancelled = false;
+    while (!cancelled &&
+           WaitForSingleObject(p->process, POLL_MS) == WAIT_TIMEOUT)
+        cancelled = asked_to_stop(p);
+    /* The pipes end once it, and whatever it started, has closed them:
+     * what it left running is not waited for once it says nothing. */
+    while (!cancelled && heard_still(p, &seen, &quiet, 10)) {
+        Sleep(10);
+        cancelled = asked_to_stop(p);
+    }
+    if (cancelled)
+        end_now(p);
+    InterlockedExchange(&p->stop, 1);
     DWORD code = 0;
     GetExitCodeProcess(p->process, &code);
     CloseHandle(p->process);
     p->process = NULL;
     p->running = false;
-    /* The pipes end once it, and whatever it started, has closed them. */
     join_reader(&p->out);
     join_reader(&p->errs);
+    if (cancelled)
+        return fail_cancelled(err);
     if (exit_status)
         *exit_status = (int)code;
     if (p->failed)
@@ -558,13 +724,15 @@ void app_proc_free(app_proc *p)
 {
     if (!p)
         return;
-    close_fd(&p->in);
+    /* It first: a write to it under way ends with it. */
+    end_now(p);
+    close_input(p);
     if (p->running) {
-        TerminateProcess(p->process, 1);
-        WaitForSingleObject(p->process, INFINITE);
         CloseHandle(p->process);
         p->running = false;
     }
+    if (p->job)
+        CloseHandle(p->job);
     join_reader(&p->out);
     join_reader(&p->errs);
     DeleteCriticalSection(&p->lock);
@@ -625,24 +793,41 @@ char *app_proc_find(const char *name)
     return found;
 }
 
+/* Reads until the pipe ends; or once woken, what is in it already (16
+ * reads at most, for something that never stops). */
 static void *read_thread(void *arg)
 {
     struct reader *r = arg;
     unsigned char buf[65536];
+    int left = 16;
     for (;;) {
+        struct pollfd f[2] = {{r->fd, POLLIN, 0}, {r->p->wake[0], POLLIN, 0}};
+        if (poll(f, 2, -1) < 0) {
+            if (errno == EINTR)
+                continue;
+            break;
+        }
+        if (f[1].revents && (!f[0].revents || left-- == 0))
+            break;
+        if (!f[0].revents)
+            continue;
         ssize_t n = read(r->fd, buf, sizeof(buf));
         if (n > 0)
             got(r, buf, (size_t)n);
         else if (n == 0 || errno != EINTR)
             break;
     }
+    count_reader(r->p, -1);
     return NULL;
 }
 
 static bool start_reader(struct reader *r)
 {
-    if (pthread_create(&r->thread, NULL, read_thread, r) != 0)
+    count_reader(r->p, 1);
+    if (pthread_create(&r->thread, NULL, read_thread, r) != 0) {
+        count_reader(r->p, -1);
         return false;
+    }
     r->started = true;
     return true;
 }
@@ -681,6 +866,7 @@ static int make_pipe(int fds[2])
 
 app_proc *app_proc_start(const char *program, char *const *argv, bool feed,
                          app_proc_out_fn out, void *out_data,
+                         madrip_cancel_cb cancel, void *cancel_data,
                          madrip_error *err)
 {
     if (!program || !argv || !argv[0]) {
@@ -694,8 +880,11 @@ app_proc *app_proc_start(const char *program, char *const *argv, bool feed,
     }
     pthread_mutex_init(&p->lock, NULL);
     p->in = p->out.fd = p->errs.fd = -1;
+    p->wake[0] = p->wake[1] = -1;
     p->cb = out;
     p->cb_data = out_data;
+    p->cancel = cancel;
+    p->cancel_data = cancel_data;
     p->out.p = p->errs.p = p;
     p->out.data = out != NULL;
     int in[2] = {-1, -1}, o[2] = {-1, -1}, e[2] = {-1, -1};
@@ -708,7 +897,7 @@ app_proc *app_proc_start(const char *program, char *const *argv, bool feed,
         goto fail;
     }
     if ((feed && make_pipe(in) != 0) || make_pipe(o) != 0 ||
-        make_pipe(e) != 0) {
+        make_pipe(e) != 0 || make_pipe(p->wake) != 0) {
         rc = errno;
         goto spawn_failed;
     }
@@ -724,6 +913,11 @@ app_proc *app_proc_start(const char *program, char *const *argv, bool feed,
         rc = posix_spawn_file_actions_adddup2(&fa, o[1], 1);
     if (!rc)
         rc = posix_spawn_file_actions_adddup2(&fa, e[1], 2);
+#ifdef MADRIP_HAVE_SPAWN_CLOSEFROM
+    /* No other: the drive's, which libcdio opens without FD_CLOEXEC. */
+    if (!rc)
+        rc = posix_spawn_file_actions_addclosefrom_np(&fa, 3);
+#endif
     if (rc)
         goto spawn_failed;
     if ((rc = posix_spawnattr_init(&attr)) != 0)
@@ -736,6 +930,10 @@ app_proc *app_proc_start(const char *program, char *const *argv, bool feed,
     sigaddset(&def, SIGPIPE);
     sigemptyset(&none);
     short flags = POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK;
+    /* A process group of its own, with all it starts: ended together.  So
+     * Ctrl-C at a terminal is madrip's alone, which ends them. */
+    flags |= POSIX_SPAWN_SETPGROUP;
+    posix_spawnattr_setpgroup(&attr, 0);
 #ifdef POSIX_SPAWN_CLOEXEC_DEFAULT
     /* macOS: no descriptor but the three, whatever another thread opened
      * without FD_CLOEXEC. */
@@ -753,6 +951,8 @@ app_proc *app_proc_start(const char *program, char *const *argv, bool feed,
     if (feed) {
         close(in[0]);
         p->in = in[1];
+        /* So that a program that does not read it can be given up. */
+        fcntl(p->in, F_SETFL, O_NONBLOCK);
 #ifdef F_SETNOSIGPIPE
         fcntl(p->in, F_SETNOSIGPIPE, 1);
 #endif
@@ -795,13 +995,16 @@ static ssize_t write_nosig(int fd, const void *data, size_t size)
 #ifdef F_SETNOSIGPIPE
     return write(fd, data, size); /* set on the descriptor */
 #else
-    sigset_t pipe_set, old;
+    sigset_t pipe_set, old, pending;
     sigemptyset(&pipe_set);
     sigaddset(&pipe_set, SIGPIPE);
     pthread_sigmask(SIG_BLOCK, &pipe_set, &old);
+    bool before = sigpending(&pending) == 0 && sigismember(&pending, SIGPIPE);
     ssize_t n = write(fd, data, size);
     int saved = errno;
-    if (n < 0 && saved == EPIPE) {
+    /* It may come with a write that wrote some of it, too. */
+    if (!before && sigpending(&pending) == 0 &&
+        sigismember(&pending, SIGPIPE)) {
         struct timespec zero = {0, 0};
         while (sigtimedwait(&pipe_set, NULL, &zero) < 0 && errno == EINTR)
             ;
@@ -828,6 +1031,12 @@ madrip_status app_proc_write(app_proc *p, const void *data, size_t size,
         ssize_t n = write_nosig(p->in, d, size);
         if (n < 0 && errno == EINTR)
             continue;
+        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            struct pollfd f = {p->in, POLLOUT, 0};
+            if (poll(&f, 1, POLL_MS) == 0 && asked_to_stop(p))
+                return fail_cancelled(err);
+            continue;
+        }
         if (n <= 0)
             return app_fail(err, MADRIP_ERR_WRITE, MADRIP_APP_E_COMMAND_INPUT,
                             N_("%s stopped reading its input"), p->program);
@@ -837,6 +1046,26 @@ madrip_status app_proc_write(app_proc *p, const void *data, size_t size,
     return MADRIP_OK;
 }
 
+/* The readers told to end, and ended. */
+static void stop_readers(app_proc *p)
+{
+    close_fd(&p->wake[1]);
+    join_reader(&p->out);
+    join_reader(&p->errs);
+}
+
+/* It, and all it started that is in its group, ended now. */
+static void end_now(app_proc *p)
+{
+    if (!p->running)
+        return;
+    if (kill(-p->pid, SIGKILL) != 0)
+        kill(p->pid, SIGKILL);
+    while (waitpid(p->pid, NULL, 0) < 0 && errno == EINTR)
+        ;
+    p->running = false;
+}
+
 madrip_status app_proc_wait(app_proc *p, int *exit_status, madrip_error *err)
 {
     if (exit_status)
@@ -844,20 +1073,37 @@ madrip_status app_proc_wait(app_proc *p, int *exit_status, madrip_error *err)
     if (!p || !p->running)
         return app_fail_arguments(err, __func__);
     close_fd(&p->in);
-    /* What it prints first: then it ends (a program may wait for its
-     * output to be read before it ends). */
-    join_reader(&p->out);
-    join_reader(&p->errs);
-    int status = 0;
-    while (waitpid(p->pid, &status, 0) < 0)
-        if (errno != EINTR) {
-            p->running = false;
-            return app_fail(err, MADRIP_ERR_UNSUPPORTED,
-                            MADRIP_APP_E_COMMAND_START,
-                            N_("cannot run %s (%s)"), p->program,
-                            APP_STRERROR(errno));
+    int status = 0, quiet = 0, ms = 1;
+    uint64_t seen = 0;
+    /* Until it has ended, and what it said is read: what it left running,
+     * with its output open, is not waited for once that says nothing. */
+    while (p->running || heard_still(p, &seen, &quiet, ms)) {
+        if (asked_to_stop(p)) {
+            end_now(p);
+            stop_readers(p);
+            return fail_cancelled(err);
         }
-    p->running = false;
+        if (p->running) {
+            pid_t ended = waitpid(p->pid, &status, WNOHANG);
+            if (ended == p->pid) {
+                p->running = false;
+                ms = 1;
+                continue;
+            }
+            if (ended < 0 && errno != EINTR) {
+                int error = errno;
+                p->running = false;
+                stop_readers(p);
+                return app_fail(
+                    err, MADRIP_ERR_UNSUPPORTED, MADRIP_APP_E_COMMAND_START,
+                    N_("cannot run %s (%s)"), p->program, APP_STRERROR(error));
+            }
+        }
+        struct timespec nap = {0, ms * 1000000L};
+        nanosleep(&nap, NULL);
+        ms = ms * 2 < POLL_MS ? ms * 2 : POLL_MS;
+    }
+    stop_readers(p);
     if (exit_status)
         *exit_status = WIFEXITED(status)     ? WEXITSTATUS(status)
                        : WIFSIGNALED(status) ? 128 + WTERMSIG(status)
@@ -873,16 +1119,11 @@ void app_proc_free(app_proc *p)
     if (!p)
         return;
     close_fd(&p->in);
-    if (p->running) {
-        kill(p->pid, SIGKILL);
-        while (waitpid(p->pid, NULL, 0) < 0 && errno == EINTR)
-            ;
-        p->running = false;
-    }
-    /* Killed, its pipes end, but for what it started that still has
-     * them: those are not waited for. */
-    join_reader(&p->out);
-    join_reader(&p->errs);
+    end_now(p);
+    /* Its pipes end with it, but for what left its group and has them
+     * still: that is not waited for. */
+    stop_readers(p);
+    close_fd(&p->wake[0]);
     pthread_mutex_destroy(&p->lock);
     free(p->program);
     free(p);
