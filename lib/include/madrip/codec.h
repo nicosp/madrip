@@ -107,7 +107,8 @@ MADRIP_API const char *madrip_file_path(const madrip_file *file);
  * read.  It is the writer only while it is open.
  * @since 0.2
  */
-MADRIP_AVAILABLE_IN_0_2 const void *madrip_file_writer(const madrip_file *file);
+MADRIP_AVAILABLE_IN_0_2 const madrip_writer *
+madrip_file_writer(const madrip_file *file);
 /**
  * Whether the track @p file is of is to be given up
  * (madrip_writer_set_cancel(); a rip's cancel callback, or

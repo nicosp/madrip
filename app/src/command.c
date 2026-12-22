@@ -458,7 +458,7 @@ static bool append(char **buf, size_t *len, size_t *cap, const char *s)
  * commands a writer runs, which madrip writes once; one of its own for a
  * command that changes its input. */
 typedef struct shared_input {
-    const void *writer; /* NULL: a command's own */
+    const madrip_writer *writer; /* NULL: a command's own */
     bool raw;
     char *dir, *path;
     FILE *f;            /* till the first finish */
@@ -931,7 +931,8 @@ static madrip_status input_get(command_stream *s, uint64_t frames,
                                madrip_error *err)
 {
     const command_def *d = s->def;
-    const void *writer = d->changes_input ? NULL : madrip_file_writer(s->file);
+    const madrip_writer *writer =
+        d->changes_input ? NULL : madrip_file_writer(s->file);
     if (writer) {
         registry_enter();
         shared_input *in = inputs;
