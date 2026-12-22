@@ -25,6 +25,17 @@
   reads a variable's value as part of the command.  What it would take
   for more than text is now replaced in the names, and the paths are put
   in quotes.  Batch files should have the paths in quotes.
+- **Security, `madrip repair`:** a cue sheet naming a file outside its
+  own directory (`../../name`) had it written outside the directory
+  given.  Refused.
+- **Security, rip logs and cue sheets** made to name sectors no disc has:
+  a log's could write past the end of the disc IDs' text, and a cue
+  sheet's keep `madrip verify` reading silence without end.  Nothing is
+  taken past 1000 minutes.
+- **A data track's file system** made to take hours to fix (directories
+  that overlap, or a great many Rock Ridge areas) no longer does.
+- **Repair of one FLAC, ALAC or WavPack file for the disc** that begins
+  before track 1's INDEX 01, which always failed.
 - **Saving the settings** through a symbolic link writes the file it is
   to, where it put a file in the link's place; and the file keeps its
   permissions.

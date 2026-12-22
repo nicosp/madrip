@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "internal.h"
+#include "ripfiles.h"
 
 #include <madrip/madrip.h>
 
@@ -137,9 +138,78 @@ static void test_cue_indexes(void)
     remove(cue);
 }
 
+/* Logs and cue sheets that say sectors no disc has: not believed. */
+static void test_far_sectors(void)
+{
+    static const char head[] =
+        "madrip 0.1.0, rip log, x\n\n"
+        "Track   Start  Length  Duration  Pregap    Type   ISRC\n";
+    char text[8192];
+    size_t n = (size_t)snprintf(text, sizeof(text), "%s", head);
+    for (int i = 0; i < 99; i++)
+        n += (size_t)snprintf(text + n, sizeof(text) - n,
+                              "%d %d 10 00:00.10 00:00.00 audio\n", i + 1,
+                              2000000000 + 10 * i);
+    snprintf(text + n, sizeof(text) - n, "Lead-out 2000000990\n");
+    madrip_error err;
+    madrip_rip_log *log = NULL;
+    CHECK_NEW(log, madrip_log_parse(text, strlen(text), &err), err);
+    CHECK(log && !log->has_toc);
+    free(log);
+    static const char *const beyond[] = {
+        "1 0 2147483647 00:00.10 00:00.00 audio\nLead-out 5\n",
+        "1 -2147483648 10 00:00.10 00:03.00 audio\nLead-out 5\n",
+        "1 0 10 00:00.10 00:00.00 audio\nLead-out 99999999999999999999\n"};
+    for (size_t i = 0; i < sizeof(beyond) / sizeof(*beyond); i++) {
+        snprintf(text, sizeof(text), "%s%s", head, beyond[i]);
+        CHECK_NEW(log, madrip_log_parse(text, strlen(text), &err), err);
+        CHECK(log && !log->has_toc);
+        free(log);
+    }
+
+    /* A program's own TOC: refused, not written past the IDs' text. */
+    static madrip_toc toc;
+    madrip_toc_init(&toc);
+    toc.first_track = 1;
+    toc.track_count = 99;
+    toc.leadout = 2000000990;
+    for (int i = 0; i < 99; i++) {
+        toc.tracks[i].number = i + 1;
+        toc.tracks[i].audio = true;
+        toc.tracks[i].start = 2000000000 + 10 * i;
+        toc.tracks[i].length = 10;
+    }
+    CHECK(!madrip_disc_ids_compute(&toc, &err) &&
+          err.status == MADRIP_ERR_INVALID_ARGUMENT);
+    /* The furthest there may be: whole. */
+    for (int i = 0; i < 99; i++)
+        toc.tracks[i].start = MADRIP_MAX_SECTORS - 990 + 10 * i;
+    toc.leadout = MADRIP_MAX_SECTORS;
+    madrip_disc_ids *ids = NULL;
+    CHECK_NEW(ids, madrip_disc_ids_compute(&toc, &err), err);
+    CHECK(ids && strlen(ids->musicbrainz_toc) == strlen("1 99") + 100 * 8);
+    madrip_free(ids);
+
+    /* PREGAPs that add up past any disc. */
+    n = (size_t)snprintf(text, sizeof(text),
+                         "FILE \"a.wav\" WAVE\n  TRACK 01 AUDIO\n");
+    for (int i = 0; i < 60; i++)
+        n += (size_t)snprintf(text + n, sizeof(text) - n,
+                              "    PREGAP 900:59:74\n");
+    snprintf(text + n, sizeof(text) - n, "    INDEX 01 00:00:00\n");
+    struct cue *c = calloc(1, sizeof(*c));
+    CHECK(c != NULL);
+    if (c) {
+        CHECK(ripfiles_parse_cue("a.cue", text, c, &err) == MADRIP_ERR_PARSE);
+        ripfiles_cue_free(c);
+    }
+    free(c);
+}
+
 int main(void)
 {
     test_rip_logs();
+    test_far_sectors();
     test_cue_indexes();
     if (failures)
         fprintf(stderr, "%d failures\n", failures);

@@ -383,6 +383,8 @@ typedef enum madrip_code {
     MADRIP_M_TRACK_UNASKED = 176,
     /** "track %d is not verified: no database knows it" */
     MADRIP_M_TRACK_UNKNOWN = 177,
+    /** "%s: outside the cue sheet's directory, so it is not repaired" */
+    MADRIP_E_REPAIR_OUTSIDE = 178,
 } madrip_code;
 /* clang-format on */
 

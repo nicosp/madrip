@@ -157,8 +157,17 @@ madrip_status madrip_disc_ids_compute_into(const madrip_toc *toc,
                                            madrip_disc_ids *ids,
                                            madrip_error *err)
 {
-    if (!toc || !ids || toc->track_count < 1)
+    if (!toc || !ids || toc->track_count < 1 ||
+        toc->track_count > MADRIP_MAX_TRACKS || toc->leadout < 0 ||
+        toc->leadout > MADRIP_MAX_SECTORS)
         return madrip_fail_arguments(err, __func__);
+    for (int i = 0; i < toc->track_count; i++) {
+        const madrip_track *t = &toc->tracks[i];
+        if (t->start < -MADRIP_LEAD_IN_SECTORS ||
+            t->start > MADRIP_MAX_SECTORS || t->length < 0 ||
+            t->length > MADRIP_MAX_SECTORS - (t->start > 0 ? t->start : 0))
+            return madrip_fail_arguments(err, __func__);
+    }
     memset(ids, 0, sizeof(*ids));
     ids->size = sizeof(*ids);
 
@@ -206,10 +215,14 @@ madrip_status madrip_disc_ids_compute_into(const madrip_toc *toc,
     int len =
         snprintf(ids->musicbrainz_toc, sizeof(ids->musicbrainz_toc), "%d %d %d",
                  toc->tracks[first].number, end->number, leadout + LEADIN);
-    for (int i = first; i <= last; i++)
-        len += snprintf(ids->musicbrainz_toc + len,
-                        sizeof(ids->musicbrainz_toc) - (size_t)len, " %d",
-                        toc->tracks[i].start + LEADIN);
+    for (int i = first; i <= last; i++) {
+        size_t left = sizeof(ids->musicbrainz_toc) - (size_t)len;
+        int n = snprintf(ids->musicbrainz_toc + len, left, " %d",
+                         toc->tracks[i].start + LEADIN);
+        if (n < 0 || (size_t)n >= left)
+            return madrip_fail_arguments(err, __func__);
+        len += n;
+    }
 
     /* AccurateRip: the audio tracks, numbered from 1, and a lead-out.
      * Most submissions of an Enhanced CD (EAC's) end it at the disc's

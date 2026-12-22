@@ -288,6 +288,37 @@ static const char *relative(const char *cue, const char *path)
     return base;
 }
 
+/* Whether @name, relative(), stays in the directory it is put in: no part
+ * of it is "..", and on Windows none names a drive or a file's stream. */
+static bool stays_in(const char *name)
+{
+    for (const char *p = name; *p;) {
+        size_t n = 0;
+        while (p[n] && !is_separator(p[n])) {
+#ifdef _WIN32
+            if (p[n] == ':')
+                return false;
+#endif
+            n++;
+        }
+        size_t dots = 0;
+        while (dots < n && p[dots] == '.')
+            dots++;
+        size_t rest = dots;
+#ifdef _WIN32
+        /* Windows takes dots and spaces off a name's end. */
+        while (rest < n && (p[rest] == ' ' || p[rest] == '.'))
+            rest++;
+#endif
+        if (dots >= 2 && rest == n)
+            return false;
+        p += n;
+        while (is_separator(*p))
+            p++;
+    }
+    return true;
+}
+
 static bool exists(const char *path)
 {
     FILE *f = madrip_fopen(path, "rb");
@@ -345,7 +376,7 @@ static void fixes_in(const ctdbfix_fix *fixes, size_t count, uint64_t from,
 /* WAV or raw: the copy, its samples changed in place. */
 static madrip_status patch_file(const struct cue_file *cf, const char *path,
                                 const ctdbfix_fix *fixes, size_t count,
-                                uint64_t first_word, madrip_error *err)
+                                int64_t first_word, madrip_error *err)
 {
     FILE *f = madrip_fopen(path, "r+b");
     if (!f)
@@ -353,9 +384,11 @@ static madrip_status patch_file(const struct cue_file *cf, const char *path,
                                 N_("%s: cannot open"), path);
     bool ok = true;
     for (size_t i = 0; i < count && ok; i++) {
-        uint64_t at = cf->data_offset + 2 * (fixes[i].word - first_word);
+        uint64_t at = cf->data_offset +
+                      2 * (uint64_t)((int64_t)fixes[i].word - first_word);
         unsigned char b[2];
-        ok = fseek(f, (long)at, SEEK_SET) == 0 && fread(b, 1, 2, f) == 2;
+        ok = madrip_fseek64(f, (int64_t)at, SEEK_SET) == 0 &&
+             fread(b, 1, 2, f) == 2;
         unsigned m = fixes[i].mask;
         if (cf->kind == FILE_RAW_BE) {
             b[0] ^= (unsigned char)(m >> 8);
@@ -364,7 +397,8 @@ static madrip_status patch_file(const struct cue_file *cf, const char *path,
             b[0] ^= (unsigned char)m;
             b[1] ^= (unsigned char)(m >> 8);
         }
-        ok = ok && fseek(f, (long)at, SEEK_SET) == 0 && fwrite(b, 1, 2, f) == 2;
+        ok = ok && madrip_fseek64(f, (int64_t)at, SEEK_SET) == 0 &&
+             fwrite(b, 1, 2, f) == 2;
     }
     if (fclose(f) != 0)
         ok = false;
@@ -377,16 +411,18 @@ static madrip_status patch_file(const struct cue_file *cf, const char *path,
 struct fix_cursor {
     const ctdbfix_fix *fixes;
     size_t count, next;
-    uint64_t word; /* the next sample's, on the disc */
+    /* The next sample's, on the disc: negative before track 1's INDEX 01,
+     * where no fix is. */
+    int64_t word;
 };
 
 /* The next sample, @sample, fixed. */
 static int16_t fix_sample(struct fix_cursor *c, int16_t sample)
 {
     unsigned v = (uint16_t)sample;
-    while (c->next < c->count && c->fixes[c->next].word < c->word)
+    while (c->next < c->count && (int64_t)c->fixes[c->next].word < c->word)
         c->next++;
-    if (c->next < c->count && c->fixes[c->next].word == c->word)
+    if (c->next < c->count && (int64_t)c->fixes[c->next].word == c->word)
         v ^= c->fixes[c->next++].mask;
     c->word++;
     return (int16_t)(v >= 0x8000 ? (int)v - 0x10000 : (int)v);
@@ -427,7 +463,7 @@ static madrip_status reencode_feed(void *opaque, const int16_t *samples,
 static madrip_status reencode_flac(const madrip_repair_options *o,
                                    struct cue_file *cf, const char *path,
                                    const ctdbfix_fix *fixes, size_t count,
-                                   uint64_t first_word, madrip_error *err)
+                                   int64_t first_word, madrip_error *err)
 {
     FLAC__Metadata_Chain *chain = FLAC__metadata_chain_new();
     FLAC__StreamMetadata *blocks[64];
@@ -555,7 +591,7 @@ static madrip_status copy_mp4_tags(const char *from, FILE *to,
 static madrip_status reencode_with(const madrip_repair_options *o,
                                    struct cue_file *cf, const char *path,
                                    const ctdbfix_fix *fixes, size_t count,
-                                   uint64_t first_word, const madrip_encoder *e,
+                                   int64_t first_word, const madrip_encoder *e,
                                    const void *settings, copy_tags_fn copy,
                                    madrip_error *err)
 {
@@ -631,7 +667,7 @@ static madrip_status reencode_program(madrip_ctx *ctx,
                                       const madrip_repair_options *o,
                                       struct cue_file *cf, const char *path,
                                       const ctdbfix_fix *fixes, size_t count,
-                                      uint64_t first_word, madrip_error *err)
+                                      int64_t first_word, madrip_error *err)
 {
     const char *name = cf->decoder->info->name;
     madrip_error e;
@@ -679,7 +715,7 @@ out:
 static madrip_status reencode_wavpack(const madrip_repair_options *o,
                                       struct cue_file *cf, const char *path,
                                       const ctdbfix_fix *fixes, size_t count,
-                                      uint64_t first_word, madrip_error *err)
+                                      int64_t first_word, madrip_error *err)
 {
     const madrip_encoder *e = &madrip_encoder_wavpack;
     void *settings = calloc(1, e->settings_size);
@@ -758,11 +794,25 @@ static madrip_status write_rip(madrip_ctx *ctx, const madrip_repair_options *o,
         return madrip_fail_memory(err);
     /* Nothing written over, and none twice. */
     for (int i = -1; i < c->file_count && st == MADRIP_OK; i++) {
-        char *p = i < 0 ? madrip_strdup(cue_out)
-                        : join(o->out_dir, relative(o->cue, c->files[i].path));
+        const char *name = relative(o->cue, i < 0 ? o->cue : c->files[i].path);
+        /* The cue sheet names the files, and may be anyone's. */
+        if (!stays_in(name)) {
+            st = madrip_fail(err, MADRIP_ERR_UNSUPPORTED,
+                             MADRIP_E_REPAIR_OUTSIDE,
+                             N_("%s: outside the cue sheet's directory, so it "
+                                "is not repaired"),
+                             c->files[i].path);
+            break;
+        }
+        bool twice = false;
+        for (int j = -1; j < i && !twice; j++)
+            twice =
+                strcmp(name, relative(o->cue,
+                                      j < 0 ? o->cue : c->files[j].path)) == 0;
+        char *p = join(o->out_dir, name);
         if (!p)
             st = madrip_fail_memory(err);
-        else if (exists(p))
+        else if (twice || exists(p))
             st = madrip_fail(err, MADRIP_ERR_EXISTS, MADRIP_E_EXISTS,
                              N_("%s is there already: it is not written over"),
                              p);
@@ -798,26 +848,23 @@ static madrip_status write_rip(madrip_ctx *ctx, const madrip_repair_options *o,
         if (a == b) {
             st = copy_file(cf->path, path, err);
         } else if (cf->kind == FILE_OTHER) {
-            st = reencode_program(ctx, o, cf, path, fixes + a, b - a,
-                                  (uint64_t)first, err);
+            st = reencode_program(ctx, o, cf, path, fixes + a, b - a, first,
+                                  err);
         } else if (cf->kind == FILE_ALAC) {
-            st = reencode_with(o, cf, path, fixes + a, b - a, (uint64_t)first,
+            st = reencode_with(o, cf, path, fixes + a, b - a, first,
                                &madrip_encoder_alac, NULL, copy_mp4_tags, err);
         } else if (cf->kind == FILE_WAVPACK) {
 #ifdef MADRIP_HAVE_WAVPACK
-            st = reencode_wavpack(o, cf, path, fixes + a, b - a,
-                                  (uint64_t)first, err);
+            st = reencode_wavpack(o, cf, path, fixes + a, b - a, first, err);
 #endif
         } else if (cf->kind == FILE_FLAC) {
 #ifdef MADRIP_HAVE_FLAC
-            st = reencode_flac(o, cf, path, fixes + a, b - a, (uint64_t)first,
-                               err);
+            st = reencode_flac(o, cf, path, fixes + a, b - a, first, err);
 #endif
         } else {
             st = copy_file(cf->path, path, err);
             if (st == MADRIP_OK)
-                st = patch_file(cf, path, fixes + a, b - a, (uint64_t)first,
-                                err);
+                st = patch_file(cf, path, fixes + a, b - a, first, err);
         }
         if (!add_written(r, path) && st == MADRIP_OK)
             st = madrip_fail_memory(err);

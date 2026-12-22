@@ -296,6 +296,19 @@ def check_repair(madrip, cue, disc, work, base, nocaa):
     assert files(out, '.wav') == files(os.path.dirname(good_wav), '.wav')
     assert files(out, '.cue') == files(os.path.dirname(bad_wav), '.cue')
     assert files(os.path.dirname(bad_wav), '.wav') != files(out, '.wav')
+    # A cue sheet, which may be anyone's, naming a file outside its own
+    # directory: not written outside the one given.
+    climb = os.path.join(work, 'climb', 'a', 'b')
+    shutil.copytree(os.path.dirname(bad_wav), climb)
+    with open(os.path.join(work, 'climb', 'evil'), 'wb') as f:
+        f.write(b'evil')
+    sheet = glob.glob(os.path.join(climb, '*.cue'))[0]
+    with open(sheet, 'ab') as f:
+        f.write(b'FILE "../../evil" BINARY\r\n')
+    err = run('repair', sheet, '-o', os.path.join(work, 'climbed', 'a', 'b'),
+              *server, expect=1)
+    assert 'outside the cue sheet' in err, err
+    assert not os.path.exists(os.path.join(work, 'climbed')), err
     # Not over what is there.
     err = run('repair', bad_wav, '-o', out, *server, expect=1)
     assert 'is there already' in err, err
@@ -332,6 +345,27 @@ def check_repair(madrip, cue, disc, work, base, nocaa):
         assert 4 in flac_blocks(os.path.join(out, n)), n  # VORBIS_COMMENT
     err = run('verify', bad_flac, '--verify', 'ctdb', *server, expect=3)
     assert err.count('Verified by the CTDB') == 2, err
+
+    # One FLAC file that begins before track 1's INDEX 01, whose samples
+    # are not the CTDB's: the repairs are where they should be all the same.
+    before = 32
+    d = os.path.join(work, 'start')
+    os.makedirs(d)
+    with open(os.path.join(d, 'disc.bin'), 'wb') as f:
+        f.write(bytes(before * 2352) + damage(disc, hurt))
+    with open(os.path.join(d, 'disc.cue'), 'w') as f:
+        f.write('FILE "disc.bin" BINARY\n  TRACK 01 AUDIO\n'
+                '    INDEX 00 00:00:00\n    INDEX 01 00:00:32\n'
+                '  TRACK 02 AUDIO\n    INDEX 01 00:06:32\n'
+                '  TRACK 03 AUDIO\n    INDEX 01 00:20:32\n')
+    run('rip', '-q', '-d', os.path.join(d, 'disc.cue'), '-f', 'flac',
+        '--single-file', '-m', 'none', *nocaa, '--verify', 'none', '-o',
+        os.path.join(d, 'rip'))
+    sheet = glob.glob(os.path.join(d, 'rip', '**', '*.cue'),
+                      recursive=True)[0]
+    err = run('repair', sheet, '-o', os.path.join(d, 'repaired'),
+              '--ctdb-server', f'{base}/startrepair')
+    assert 'Track 02: 150 samples repaired' in err, err
 
     # WavPack, where built: encoded again as it was, its APEv2 tag (all of
     # what follows the audio) copied byte for byte; wvunpack's checks
@@ -648,11 +682,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             q = urllib.parse.parse_qs(url.query)
             return self.reply(200, ctdb(self.data['bin'], q['toc'][0]),
                               'application/xml')
-        if parts[0] in ('repairctdb', 'shiftrepair', 'fuzzyrepair') and \
+        if parts[0] in ('repairctdb', 'shiftrepair', 'fuzzyrepair',
+                        'startrepair') and \
                 parts[1] == 'lookup2.php':
             xml = self.data[parts[0]][0]
             return self.reply(200, xml, 'application/xml')
-        if parts[0] in ('repairctdb', 'shiftrepair', 'fuzzyrepair') and \
+        if parts[0] in ('repairctdb', 'shiftrepair', 'fuzzyrepair',
+                        'startrepair') and \
                 parts[1] == 'parity':
             return self.reply(200, self.data[parts[0]][1],
                               'application/octet-stream')
@@ -993,6 +1029,9 @@ def main():
         Handler.data['fuzzyrepair'] = repair_entry(
             disc, toc, ctdbfix, work, f'{base}/fuzzyrepair/parity/8',
             entries=[('0:450:1500:2210', 50, 9), ('0:600:1500:2200', 3, 8)])
+        Handler.data['startrepair'] = repair_entry(
+            bytes(32 * 2352) + disc[:2200 * 2352], '32:482:1532:2232', ctdbfix,
+            work, f'{base}/startrepair/parity/7')
         check_repair(madrip, cue, disc, work + '-repair', base, nocaa)
     with open(os.path.join(work, name + '.cue'), 'rb') as f:
         sheet = f.read()

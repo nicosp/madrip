@@ -591,6 +591,12 @@ static inline bool tags_merge(madrip_tags *tags, const madrip_tags *src)
  * log shows it, as EAC, XLD, CUERipper and cyanrip do. */
 #define MADRIP_LEAD_IN_SECTORS 150
 
+/* The furthest sector a TOC, a cue sheet or a rip log can name: 1000
+ * minutes, ten times a CD's 99.  Files say what they like, and sums of
+ * what they say stay far from an int32_t's end, their digits (7) within
+ * the disc IDs' text. */
+#define MADRIP_MAX_SECTORS (1000 * 60 * MADRIP_SECTORS_PER_SECOND)
+
 /* The disc's TOC as the CTDB knows it: each track's start in sectors
  * from the disc's (no 150 added), a data track's after a "-", then the
  * lead-out, all separated by ":". */

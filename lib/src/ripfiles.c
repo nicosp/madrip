@@ -178,7 +178,9 @@ static int track_heading(const char *line)
 static bool toc_add(madrip_toc *toc, int number, int32_t start, int32_t length,
                     bool audio, int32_t pregap)
 {
-    if (toc->track_count == MADRIP_MAX_TRACKS || start < 0 || length < 0 ||
+    if (toc->track_count == MADRIP_MAX_TRACKS || start < 0 ||
+        start > MADRIP_MAX_SECTORS || length < 0 ||
+        length > MADRIP_MAX_SECTORS - start ||
         (toc->track_count &&
          number != toc->tracks[toc->track_count - 1].number + 1))
         return false;
@@ -255,12 +257,17 @@ static void parse_madrip_log(char *text, madrip_rip_log *log)
             char dur[16], pre[16], type[8];
             if (strncmp(line, "Lead-out", 8) == 0) {
                 in_toc = false;
-                log->toc.leadout = (int32_t)atol(line + 8);
-                log->has_toc = log->toc.track_count > 0 && log->toc.leadout > 0;
+                int leadout = 0;
+                if (sscanf(line + 8, "%9d", &leadout) == 1 && leadout > 0 &&
+                    leadout <= MADRIP_MAX_SECTORS) {
+                    log->toc.leadout = leadout;
+                    log->has_toc = log->toc.track_count > 0;
+                }
                 continue;
             }
-            if (sscanf(line, "%d %d %d %15s %15s %7s", &n, &start, &length, dur,
-                       pre, type) == 6) {
+            /* 9 digits: %d is undefined past INT_MAX. */
+            if (sscanf(line, "%9d %9d %9d %15s %15s %7s", &n, &start, &length,
+                       dur, pre, type) == 6) {
                 int32_t gap = duration(pre);
                 /* The first track's counts the two seconds before sector
                  * 0 (logs before that did not: less than them is one). */
@@ -539,6 +546,10 @@ static madrip_status cue_parse(const char *path, char *text, struct cue *c,
                         err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_CUE_UNSUPPORTED,
                         N_("%s, line %d: madrip does not read this"), path,
                         line_no);
+                if (at > MADRIP_MAX_SECTORS - f->lead)
+                    return madrip_fail(
+                        err, MADRIP_ERR_PARSE, MADRIP_E_CUE_BAD,
+                        N_("%s: not a cue sheet madrip can read"), path);
                 f->lead += at;
             } else if (which == 0 || which == 1) {
                 f->has_index = true;
@@ -595,11 +606,11 @@ static unsigned le16(const unsigned char *b)
 static madrip_status file_size(FILE *f, const char *path, uint64_t *size,
                                madrip_error *err)
 {
-    if (fseek(f, 0, SEEK_END) != 0)
+    if (madrip_fseek64(f, 0, SEEK_END) != 0)
         return madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
                            N_("%s: cannot read"), path);
-    long n = ftell(f);
-    if (n < 0 || fseek(f, 0, SEEK_SET) != 0)
+    int64_t n = madrip_ftell64(f);
+    if (n < 0 || madrip_fseek64(f, 0, SEEK_SET) != 0)
         return madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
                            N_("%s: cannot read"), path);
     *size = (uint64_t)n;
@@ -642,7 +653,8 @@ static madrip_status wav_probe(FILE *f, struct cue_file *cf, madrip_error *err)
                     err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_FILE_NOT_CD_AUDIO,
                     N_("%s: not CD audio (16-bit stereo at 44100 Hz)"),
                     cf->path);
-            if (fseek(f, (long)(pos + len + (len & 1)), SEEK_SET) != 0)
+            if (madrip_fseek64(f, (int64_t)(pos + len + (len & 1)), SEEK_SET) !=
+                0)
                 return madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
                                    N_("%s: cannot read"), cf->path);
         } else if (memcmp(c, "data", 4) == 0) {
@@ -655,7 +667,8 @@ static madrip_status wav_probe(FILE *f, struct cue_file *cf, madrip_error *err)
             cf->frames = len / 4;
             cf->kind = FILE_WAV;
             return MADRIP_OK;
-        } else if (fseek(f, (long)(pos + len + (len & 1)), SEEK_SET) != 0) {
+        } else if (madrip_fseek64(f, (int64_t)(pos + len + (len & 1)),
+                                  SEEK_SET) != 0) {
             return madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
                                N_("%s: cannot read"), cf->path);
         }
@@ -838,7 +851,7 @@ static madrip_status aiff_probe(FILE *f, struct cue_file *cf, madrip_error *err)
             cf->kind = FILE_RAW_BE;
             return MADRIP_OK;
         }
-        if (fseek(f, (long)(pos + len + (len & 1)), SEEK_SET) != 0)
+        if (madrip_fseek64(f, (int64_t)(pos + len + (len & 1)), SEEK_SET) != 0)
             return madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
                                N_("%s: cannot read"), cf->path);
         pos += len + (len & 1);
@@ -1032,7 +1045,8 @@ madrip_status ripfiles_read_file(struct cue_file *cf, madrip_pcm_sink sink,
     if (!f)
         return madrip_fail_file(err, MADRIP_ERR_OPEN, MADRIP_E_FILE_OPEN,
                                 N_("%s: cannot open"), cf->path);
-    if (cf->data_offset && fseek(f, (long)cf->data_offset, SEEK_SET) != 0) {
+    if (cf->data_offset &&
+        madrip_fseek64(f, (int64_t)cf->data_offset, SEEK_SET) != 0) {
         fclose(f);
         return madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
                            N_("%s: cannot read"), cf->path);
@@ -1192,9 +1206,17 @@ madrip_status ripfiles_load(const madrip_ctx *ctx, const char *cue,
         struct cue_file *f = &c->files[i];
         if ((st = file_probe(ctx, f, err)) != MADRIP_OK)
             goto fail;
+        /* What a file says of its length is not believed past a disc's. */
+        uint64_t sectors = f->frames / MADRIP_FRAMES_PER_SECTOR +
+                           (f->frames % MADRIP_FRAMES_PER_SECTOR != 0);
+        if (f->lead > MADRIP_MAX_SECTORS - pos ||
+            sectors > (uint64_t)(MADRIP_MAX_SECTORS - pos - f->lead)) {
+            st = madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_CUE_BAD,
+                             N_("%s: not a cue sheet madrip can read"), cue);
+            goto fail;
+        }
         f->base = pos + f->lead;
-        pos = f->base + (int32_t)((f->frames + MADRIP_FRAMES_PER_SECTOR - 1) /
-                                  MADRIP_FRAMES_PER_SECTOR);
+        pos = f->base + (int32_t)sectors;
     }
     c->end = pos;
 
