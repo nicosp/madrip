@@ -73,6 +73,57 @@ static bool holds(const char *path, const char *iso, long sector, size_t n)
     return s;
 }
 
+static void both(unsigned char *at, unsigned v)
+{
+    for (int i = 0; i < 4; i++)
+        at[i] = at[7 - i] = (unsigned char)(v >> 8 * i);
+}
+
+/* A directory's record at @at, of @length bytes at LSN @extent. */
+static size_t record(unsigned char *at, unsigned extent, unsigned length,
+                     unsigned char name)
+{
+    at[0] = 34;
+    both(at + 2, extent);
+    both(at + 10, length);
+    at[25] = 2;
+    at[32] = 1;
+    at[33] = name;
+    return 34;
+}
+
+/* Directories one in another's sectors, each as long as the file: reading
+ * each would take the square of its size, for ever for a disc's. */
+static void test_overlapping(void)
+{
+    enum { SECTORS = 400, ROOT = 20, START = 1000, DIRS = 50 };
+    unsigned char *b = calloc(SECTORS, 2048);
+    CHECK(b != NULL);
+    if (!b)
+        return;
+    unsigned char *vd = b + 16 * 2048, *root = b + ROOT * 2048;
+    vd[0] = 1;
+    memcpy(vd + 1, "CD001", 5);
+    vd[129] = vd[130] = 8; /* 2048, both ways round */
+    record(vd + 156, START + ROOT, 2048, 0);
+    vd[2048] = 255;
+    memcpy(vd + 2049, "CD001", 5);
+    size_t at = record(root, START + ROOT, 2048, 0);
+    at += record(root + at, START + ROOT, 2048, 1);
+    for (unsigned i = 0; i < DIRS; i++)
+        at += record(root + at, START + ROOT + 1 + i, 300 * 2048,
+                     (unsigned char)('A' + i));
+    FILE *f = fopen("iso-overlap.iso", "wb");
+    CHECK(f && fwrite(b, 2048, SECTORS, f) == SECTORS);
+    if (f)
+        fclose(f);
+    free(b);
+    madrip_error err;
+    CHECK(madrip_iso_relocate("iso-overlap.iso", START, NULL, &err) ==
+          MADRIP_ERR_PARSE);
+    remove("iso-overlap.iso");
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 5) {
@@ -152,6 +203,8 @@ int main(int argc, char **argv)
               MADRIP_OK);
         CHECK(!x);
     }
+
+    test_overlapping();
 
     if (failures)
         fprintf(stderr, "%d failures\n", failures);

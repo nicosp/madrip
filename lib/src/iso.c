@@ -23,9 +23,10 @@ struct patch {
     bool big_endian;
 };
 
+/* A set of numbers, hashed: each is kept as one more, 0 an empty place. */
 struct visited {
-    uint32_t *v;
-    size_t n, cap;
+    uint64_t *v;
+    size_t n, cap; /* cap a power of two, twice n or more */
 };
 
 struct walk {
@@ -35,6 +36,8 @@ struct walk {
     struct patch *p;
     size_t n, cap;
     struct visited dirs, ces;
+    uint64_t left;       /* bytes to read yet: each is read once, if no two
+                          * things are in the same place */
     int32_t outside;
     bool susp;           /* Rock Ridge's SUSP: CE entries to follow */
     unsigned susp_skip;  /* SP's bytes to skip in each system use area */
@@ -75,21 +78,46 @@ static bool get(struct walk *w, long offset, void *buf, size_t n)
     return true;
 }
 
-static bool seen(struct visited *s, uint32_t key)
+/* Where @key is in @v, of @cap places, or the empty one it would have. */
+static size_t place(const uint64_t *v, size_t cap, uint64_t key)
 {
-    for (size_t i = 0; i < s->n; i++)
-        if (s->v[i] == key)
-            return true;
-    if (s->n == s->cap) {
-        size_t cap = s->cap ? s->cap * 2 : 64;
-        uint32_t *v = realloc(s->v, cap * sizeof(*v));
+    size_t at = (size_t)(key * UINT64_C(0x9E3779B97F4A7C15) >> 32) & (cap - 1);
+    while (v[at] && v[at] != key + 1)
+        at = (at + 1) & (cap - 1);
+    return at;
+}
+
+/* Whether @key is in @s, which it is after. */
+static bool seen(struct visited *s, uint64_t key)
+{
+    if (2 * (s->n + 1) > s->cap) {
+        size_t cap = s->cap ? s->cap * 2 : 128;
+        uint64_t *v = calloc(cap, sizeof(*v));
         if (!v)
             return true; /* out of memory: add() fails too */
+        for (size_t i = 0; i < s->cap; i++)
+            if (s->v[i])
+                v[place(v, cap, s->v[i] - 1)] = s->v[i];
+        free(s->v);
         s->v = v;
         s->cap = cap;
     }
-    s->v[s->n++] = key;
+    size_t at = place(s->v, s->cap, key);
+    if (s->v[at])
+        return true;
+    s->v[at] = key + 1;
+    s->n++;
     return false;
+}
+
+/* @n more bytes to read, of directories or continuation areas: a file
+ * system has each once, so they are no more than the file. */
+static bool spend(struct walk *w, uint32_t n)
+{
+    if (n > w->left)
+        return fail(w, "directories that overlap");
+    w->left -= n;
+    return true;
 }
 
 static bool add(struct walk *w, long offset, bool big_endian)
@@ -142,7 +170,7 @@ static bool susp(struct walk *w, long offset, const unsigned char *b, size_t n,
             uint32_t block = le32(b + i + 4), off = le32(b + i + 12),
                      size = le32(b + i + 20), rel;
             if (address(w, offset + (long)i + 4, block, true, false, &rel) &&
-                !seen(&w->ces, rel * BLOCK + off)) {
+                !seen(&w->ces, (uint64_t)rel * BLOCK + off)) {
                 if (off >= BLOCK || size > BLOCK - off || !size)
                     return fail(w,
                                 "a Rock Ridge CE entry at byte %ld makes "
@@ -150,7 +178,7 @@ static bool susp(struct walk *w, long offset, const unsigned char *b, size_t n,
                                 offset + (long)i);
                 unsigned char area[BLOCK];
                 long at = (long)rel * BLOCK + (long)off;
-                if (!get(w, at, area, size) ||
+                if (!spend(w, size) || !get(w, at, area, size) ||
                     !susp(w, at, area, size, depth + 1))
                     return false;
             }
@@ -188,7 +216,7 @@ static bool tree(struct walk *w, uint32_t root, uint32_t length, bool primary)
         unsigned char b[BLOCK];
         for (uint32_t s = 0; ok && s * BLOCK < d.length; s++) {
             long base = ((long)d.extent + (long)s) * BLOCK;
-            if (!(ok = get(w, base, b, BLOCK)))
+            if (!(ok = spend(w, BLOCK) && get(w, base, b, BLOCK)))
                 break;
             for (unsigned pos = 0;
                  ok && pos + 34 <= BLOCK && s * BLOCK + pos < d.length;) {
@@ -252,7 +280,7 @@ static bool path_table(struct walk *w, long field, uint32_t at, uint32_t size,
     if (!t)
         return fail(w, "out of memory");
     long base = (long)rel * BLOCK;
-    bool ok = get(w, base, t, size);
+    bool ok = spend(w, size) && get(w, base, t, size);
     for (uint32_t i = 0; ok && i + 8 <= size;) {
         unsigned name = t[i];
         if (name == 0)
@@ -351,6 +379,7 @@ madrip_status madrip_iso_relocate_into(const char *path, int32_t start,
         goto done;
     }
     w.shift = (uint32_t)start;
+    w.left = (uint64_t)w.size + BLOCK;
 
     /* Rock Ridge (SUSP): the root's "." record says, with SP. */
     {
@@ -538,6 +567,42 @@ static madrip_status copy_file(struct extract *x, const iso9660_stat_t *s,
     return st;
 }
 
+/* The names made in a directory, hashed: NULL an empty place. */
+struct names {
+    char **v;
+    size_t n, cap; /* cap a power of two, twice n or more */
+};
+
+/* Where @name is in @v, of @cap places, or the empty one it would have. */
+static char **names_at(char **v, size_t cap, const char *name)
+{
+    uint64_t h = UINT64_C(0xCBF29CE484222325); /* FNV-1a */
+    for (const char *p = name; *p; p++)
+        h = (h ^ (unsigned char)*p) * UINT64_C(0x100000001B3);
+    size_t at = (size_t)(h ^ h >> 32) & (cap - 1);
+    while (v[at] && strcmp(v[at], name) != 0)
+        at = (at + 1) & (cap - 1);
+    return &v[at];
+}
+
+/* Room for one more; false if out of memory. */
+static bool names_room(struct names *s)
+{
+    if (2 * (s->n + 1) <= s->cap)
+        return true;
+    size_t cap = s->cap ? s->cap * 2 : 64;
+    char **v = calloc(cap, sizeof(*v));
+    if (!v)
+        return false;
+    for (size_t i = 0; i < s->cap; i++)
+        if (s->v[i])
+            *names_at(v, cap, s->v[i]) = s->v[i];
+    free(s->v);
+    s->v = v;
+    s->cap = cap;
+    return true;
+}
+
 /* The directory @iso_path ("/DIR/") into @dir. */
 static madrip_status copy_dir(struct extract *x, const char *iso_path,
                               const char *dir, int depth, madrip_error *err)
@@ -556,8 +621,7 @@ static madrip_status copy_dir(struct extract *x, const char *iso_path,
     madrip_status st = MADRIP_OK;
     /* The names made here: two the same once made safe, the first is
      * kept (what was there before is written over). */
-    char **made = NULL;
-    size_t made_count = 0, made_cap = 0;
+    struct names made = {0};
     CdioListNode_t *node;
     _CDIO_LIST_FOREACH(node, list)
     {
@@ -581,19 +645,10 @@ static madrip_status copy_dir(struct extract *x, const char *iso_path,
                           ? join(iso_path, s->filename, "")
                           : NULL;
         char *inner_dir = inner ? join(inner, "/", "") : NULL;
-        bool twice = false;
-        for (size_t i = 0; name && i < made_count && !twice; i++)
-            twice = strcmp(made[i], name) == 0;
-        if (name && !twice && made_count == made_cap) {
-            size_t cap = made_cap ? made_cap * 2 : 32;
-            char **more = realloc(made, cap * sizeof(*more));
-            if (more) {
-                made = more;
-                made_cap = cap;
-            }
-        }
-        if (!path || (s->type == _STAT_DIR && !inner_dir) ||
-            (!twice && made_count == made_cap)) {
+        bool room = names_room(&made);
+        char **at = name && room ? names_at(made.v, made.cap, name) : NULL;
+        bool twice = at && *at;
+        if (!path || (s->type == _STAT_DIR && !inner_dir) || !room) {
             st = madrip_fail_memory(err);
         } else if (twice) {
             x->res->skipped++;
@@ -604,8 +659,9 @@ static madrip_status copy_dir(struct extract *x, const char *iso_path,
         } else {
             st = copy_file(x, s, path, err);
         }
-        if (name && !twice && st == MADRIP_OK && made_count < made_cap) {
-            made[made_count++] = name;
+        if (at && !twice && st == MADRIP_OK) {
+            *at = name;
+            made.n++;
             name = NULL;
         }
         free(name);
@@ -613,9 +669,9 @@ static madrip_status copy_dir(struct extract *x, const char *iso_path,
         free(inner);
         free(inner_dir);
     }
-    for (size_t i = 0; i < made_count; i++)
-        free(made[i]);
-    free(made);
+    for (size_t i = 0; i < made.cap; i++)
+        free(made.v[i]);
+    free(made.v);
     iso9660_filelist_free(list);
     return st;
 }
