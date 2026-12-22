@@ -185,7 +185,8 @@ The tests follow a few rules, and new tests must too:
     library's `sizeof`: a caller built with a newer header checks a
     field added since with `MADRIP_HAS_FIELD()`, in `madrip/core.h`;
   - a struct the library owns and hands out by pointer
-    (`madrip_rip_track`) may gain fields at its end too: a caller never
+    (`madrip_rip_track`, libmadrip-app's `madrip_config_key`) may gain
+    fields at its end too: a caller never
     has a newer one than the library's. It points to a struct that can
     grow (`madrip_rip_track.stats`, `madrip_verify_track.ar`), never
     holds one, which would move the fields after it; nor an array of

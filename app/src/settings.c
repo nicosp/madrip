@@ -623,12 +623,36 @@ static madrip_status drive_value(madrip_error *err, const char *key,
     return app_wrap(err, &e, N_("[%s] %s"), "drive", key);
 }
 
+/* @c's lists (formats, providers...) without the spaces a person puts in
+ * them: libmadrip takes none.  False without memory. */
+static bool tidy_lists(madrip_config *c)
+{
+    const madrip_config_key *k;
+    for (size_t i = 0; c && (k = madrip_config_schema_get(i)) != NULL; i++) {
+        if (k->type != MADRIP_CONFIG_TYPE_FORMATS &&
+            k->type != MADRIP_CONFIG_TYPE_PROVIDERS &&
+            k->type != MADRIP_CONFIG_TYPE_LIST)
+            continue;
+        const char *v = madrip_config_get(c, k->section, k->key);
+        if (!v || !strpbrk(v, " \t"))
+            continue;
+        char *tidy = app_list(v);
+        bool ok = tidy && madrip_config_set(c, k->section, k->key, tidy,
+                                            NULL) == MADRIP_OK;
+        free(tidy);
+        if (!ok)
+            return false;
+    }
+    return true;
+}
+
 /* What the settings work out once, as they are made: the tags, the
  * paths expanded, and the rip options' named settings. */
 static madrip_status derive(madrip_settings *s, madrip_error *err)
 {
     bool none[3];
-    if (!merge_tags(s) || !expand_paths(s))
+    if (!tidy_lists(s->file) || !tidy_lists(s->overrides) || !merge_tags(s) ||
+        !expand_paths(s))
         return app_fail_memory(err);
     s->format_options = section_lines(s, "format.", &none[0]);
     s->provider_options = section_lines(s, "metadata.", &none[1]);
@@ -646,7 +670,7 @@ static madrip_status check_formats(const madrip_settings *s,
 {
     for (const char *p = formats; p && *p;) {
         size_t n = strcspn(p, ",");
-        char name[32];
+        char name[33];
         snprintf(name, sizeof(name), "%.*s", (int)n, p);
         madrip_error e;
         madrip_output *out = madrip_output_new(NULL, name, &e);

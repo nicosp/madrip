@@ -97,6 +97,12 @@ madrip_settings_options_init_sized(madrip_settings_options *options,
  * no_file); @p ctx checks the values (formats' and
  * providers' options), then and as madrip_settings_save() saves one: it
  * must outlive the settings, and those saved from them.
+ *
+ * It changes @p ctx: the file's own encoders ([command.NAME]) are added to
+ * its encoders, and those an earlier call gave it that this file has not
+ * are taken out (madrip_ctx_add_encoder()).  So not while another thread
+ * uses the context, a rip say; and what madrip_encoder_find() and
+ * madrip_encoder_get() gave before is no longer valid.
  * @return the settings, which madrip_settings_free() frees, or NULL: why
  *   in @p err (the file's errors with its file and line).
  */

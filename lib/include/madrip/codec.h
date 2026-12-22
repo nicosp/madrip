@@ -283,11 +283,12 @@ MADRIP_API madrip_status madrip_ctx_remove_decoder(madrip_ctx *ctx,
                                                    madrip_error *err);
 
 /** @p ctx's decoders, in the order they are asked: @p index from 0 until
- * NULL.  A NULL @p ctx gives libmadrip's own. */
+ * NULL.  A NULL @p ctx gives libmadrip's own.  A context's is valid until a
+ * decoder is added to it or taken out, or it is freed. */
 MADRIP_API const madrip_decoder_info *madrip_decoder_get(const madrip_ctx *ctx,
                                                          size_t index);
 /** @p ctx's decoder named @p name, or NULL; a NULL @p ctx looks among
- * libmadrip's own. */
+ * libmadrip's own.  Valid as madrip_decoder_get()'s. */
 MADRIP_API const madrip_decoder_info *madrip_decoder_find(const madrip_ctx *ctx,
                                                           const char *name);
 

@@ -128,6 +128,10 @@ const char *app_strerror(int error, char *buf, size_t size);
 madrip_config *madrip_config_copy(const madrip_config *config,
                                   madrip_error *err);
 
+/* The comma-separated @value without the spaces around its names, as
+ * libmadrip takes it; malloc'd, NULL if out of memory. */
+char *app_list(const char *value);
+
 /* The line @p key's value is on, for messages; 0 if it is not set or
  * was set since the file was read. */
 int madrip_config_line(const madrip_config *config, const char *section,

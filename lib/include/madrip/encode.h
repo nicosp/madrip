@@ -59,11 +59,14 @@ typedef struct madrip_encoder_info {
 } madrip_encoder_info;
 
 /** @p ctx's encoders (codec.h), in order: @p index from 0 until NULL.
- * A NULL @p ctx gives libmadrip's own, built in or not (see available). */
+ * A NULL @p ctx gives libmadrip's own, built in or not (see available),
+ * for as long as it is loaded.  A context's is valid until an encoder is
+ * added to it or taken out, or it is freed: ask again rather than keep
+ * it. */
 MADRIP_API const madrip_encoder_info *madrip_encoder_get(const madrip_ctx *ctx,
                                                          size_t index);
 /** @p ctx's encoder named @p name, or NULL; a NULL @p ctx looks among
- * libmadrip's own. */
+ * libmadrip's own.  Valid as madrip_encoder_get()'s. */
 MADRIP_API const madrip_encoder_info *madrip_encoder_find(const madrip_ctx *ctx,
                                                           const char *name);
 

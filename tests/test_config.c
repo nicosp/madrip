@@ -379,6 +379,44 @@ static void test_saving_links(void)
 }
 #endif
 
+/* A list with spaces, as a person writes one: taken, and given to
+ * libmadrip without them; the file as it was. */
+static void test_lists(madrip_ctx *test_ctx)
+{
+    madrip_error err;
+    static const char text[] = "[output]\nformat = pcm , wav\n"
+                               "[metadata]\nproviders = cdtext, ctdb\n"
+                               "[verify]\nmethods = ctdb ,accuraterip\n";
+    FILE *f = fopen("test-config-lists.conf", "wb");
+    CHECK(f && fputs(text, f) >= 0);
+    if (f)
+        fclose(f);
+    madrip_settings_options o;
+    madrip_settings_options_init(&o);
+    o.path = "test-config-lists.conf";
+    madrip_settings *s = NULL;
+    CHECK_NEW(s, madrip_settings_new(test_ctx, &o, &err), err);
+    if (s) {
+        CHECK(strcmp(madrip_settings_get(s, "output", "format", NULL),
+                     "pcm,wav") == 0);
+        CHECK(strcmp(madrip_settings_get(s, "metadata", "providers", NULL),
+                     "cdtext,ctdb") == 0);
+        madrip_rip_options ro;
+        CHECK_OK(madrip_settings_rip_options(s, &ro, &err), err);
+        CHECK(ro.verify_count == 2 && ro.verify[0] == MADRIP_VERIFY_CTDB);
+        madrip_settings_free(s);
+    }
+    remove("test-config-lists.conf");
+    static const char *const bad[] = {"pcm, pcm", "pcm,, wav", "pcm, ", ", pcm",
+                                      "pcm wav"};
+    for (size_t i = 0; i < sizeof(bad) / sizeof(*bad); i++)
+        CHECK(madrip_config_check_value(test_ctx, "output", "format", bad[i],
+                                        &err) == MADRIP_ERR_INVALID_ARGUMENT);
+    CHECK_OK(madrip_config_check_value(test_ctx, "output", "format",
+                                       " pcm ,wav ", &err),
+             err);
+}
+
 /* The command run after a rip, as Windows' cmd is given it: what a tag or
  * a path holds is not read as part of the command. */
 static void test_after(void)
@@ -960,6 +998,7 @@ int main(int argc, char **argv)
     test_saving_links();
 #endif
     test_after();
+    test_lists(ctx);
     test_removing();
     test_schema(ctx);
     test_validate(ctx);

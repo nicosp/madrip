@@ -200,7 +200,9 @@ typedef enum madrip_config_type {
     MADRIP_CONFIG_TYPE_LIST,
 } madrip_config_type;
 
-/** A key of the schema. */
+/** A key of the schema: libmadrip-app's own, for as long as it is loaded.
+ * A later version may add fields at its end, said with the version that
+ * has them (MADRIP_CHECK_VERSION(), madrip_check_version()). */
 typedef struct madrip_config_key {
     const char *section;     /**< "drive" */
     const char *key;         /**< "paranoia" */

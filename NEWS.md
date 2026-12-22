@@ -56,6 +56,9 @@
   end madrip.
 - **What madrip runs** (encoders, the command after a rip) is not given
   madrip's open files, the drive among them.
+- **Tags rewritten** through a file of a name of its own, never one
+  (`NAME.tmp`) that is there already.
+- **Lists in the settings** may have spaces: `format = flac, mp3`.
 - **Built with hardening flags** (docs/building.md).
 - **AccurateRip over https,** and no redirect from https to http.  The
   CTDB has no https (docs/guide.md).

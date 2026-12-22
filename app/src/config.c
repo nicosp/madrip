@@ -1086,7 +1086,48 @@ static void list_words(const char *words, char *out, size_t size)
     out[o] = '\0';
 }
 
-/* Each name of a comma-separated list: a format or a provider, once. */
+/* The next of the comma-separated @*p, without the spaces around it: its
+ * start, its length in *n; @*p past its comma, or NULL after the last. */
+static const char *list_item(const char **p, size_t *n)
+{
+    const char *item = *p + strspn(*p, " \t");
+    size_t len = strcspn(item, ",");
+    *p = item[len] ? item + len + 1 : NULL;
+    while (len && (item[len - 1] == ' ' || item[len - 1] == '\t'))
+        len--;
+    *n = len;
+    return item;
+}
+
+/* Whether @value has @word (of @n bytes) before @item. */
+static bool listed_before(const char *value, const char *item, const char *word,
+                          size_t n)
+{
+    for (const char *p = value; p && p < item;) {
+        size_t len;
+        const char *q = list_item(&p, &len);
+        if (q < item && len == n && strncmp(q, word, n) == 0)
+            return true;
+    }
+    return false;
+}
+
+char *app_list(const char *value)
+{
+    char *out = malloc(strlen(value) + 1), *o = out;
+    for (const char *p = value; out && p;) {
+        size_t n;
+        const char *item = list_item(&p, &n);
+        memcpy(o, item, n);
+        o += n;
+        if (p)
+            *o++ = ',';
+    }
+    if (out)
+        *o = '\0';
+    return out;
+}
+
 /* MADRIP_CONFIG_TYPE_LIST: words of k->values, each once, or none. */
 static madrip_status check_word_list(const madrip_config_key *k,
                                      const char *value, madrip_error *err)
@@ -1095,28 +1136,25 @@ static madrip_status check_word_list(const madrip_config_key *k,
         return MADRIP_OK;
     char words[256];
     list_words(k->values, words, sizeof(words));
-    for (const char *p = value;;) {
-        size_t n = strcspn(p, ",");
+    for (const char *p = value; p;) {
+        size_t n;
+        const char *item = list_item(&p, &n);
         char word[64];
         if (n == 0 || n >= sizeof(word))
             return app_fail(err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_BAD_LIST,
                             N_("\"%s\" is not a list of names"), value);
-        memcpy(word, p, n);
+        memcpy(word, item, n);
         word[n] = '\0';
         if (!one_of(word, k->values))
             return app_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
                             MADRIP_APP_E_VALUE_CHOICE,
                             N_("\"%s\" is not one of %s"), word, words);
-        for (const char *q = value; q < p; q++)
-            if ((q == value || q[-1] == ',') && strncmp(q, word, n) == 0 &&
-                (q[n] == ',' || q[n] == '\0'))
-                return app_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                MADRIP_E_LISTED_TWICE, N_("%s is listed twice"),
-                                word);
-        if (!p[n])
-            return MADRIP_OK;
-        p += n + 1;
+        if (listed_before(value, item, word, n))
+            return app_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                            MADRIP_E_LISTED_TWICE, N_("%s is listed twice"),
+                            word);
     }
+    return MADRIP_OK;
 }
 
 /* @name is not a format (@format) or a metadata provider madrip knows:
@@ -1139,30 +1177,24 @@ static madrip_status check_list(const madrip_ctx *ctx, const char *value,
 {
     if (!formats && same(value, "none"))
         return MADRIP_OK;
-    const char *p = value;
-    for (;;) {
-        const char *end = strchr(p, ',');
-        size_t n = end ? (size_t)(end - p) : strlen(p);
-        char name[32];
+    for (const char *p = value; p;) {
+        size_t n;
+        const char *item = list_item(&p, &n);
+        char name[33]; /* the longest a format's may be, 32 */
         if (n == 0 || n >= sizeof(name))
             return app_fail(err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_BAD_LIST,
                             N_("\"%s\" is not a list of names"), value);
-        memcpy(name, p, n);
+        memcpy(name, item, n);
         name[n] = '\0';
         if (formats ? !madrip_encoder_find(ctx, name)
                     : !madrip_provider_find(name))
             return unknown_name(err, formats, name);
-        for (const char *q = value; q < p; q++) {
-            if ((q == value || q[-1] == ',') && strncmp(q, name, n) == 0 &&
-                (q[n] == ',' || q[n] == '\0'))
-                return app_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
-                                MADRIP_E_LISTED_TWICE, N_("%s is listed twice"),
-                                name);
-        }
-        if (!end)
-            return MADRIP_OK;
-        p = end + 1;
+        if (listed_before(value, item, name, n))
+            return app_fail(err, MADRIP_ERR_INVALID_ARGUMENT,
+                            MADRIP_E_LISTED_TWICE, N_("%s is listed twice"),
+                            name);
     }
+    return MADRIP_OK;
 }
 
 static madrip_status check_schema_value(const madrip_ctx *ctx,
