@@ -9,6 +9,7 @@ project('madrip', 'c',
     'cpp_std=c++17',
     'warning_level=3',
     'buildtype=debugoptimized',
+    'b_pie=true',
     # Released libraries built from their wraps, whose warnings (hundreds,
     # with MSVC) are their own to fix: not shown.  libcdio's and
     # paranoia's are, as madrip's changes go upstream there.
@@ -49,6 +50,57 @@ if cc.get_argument_syntax() == 'msvc'
   add_project_arguments('-D_CRT_SECURE_NO_WARNINGS', '-D_CRT_NONSTDC_NO_WARNINGS',
                         language: 'c')
 endif
+# Hardening: what turns a bug in reading a file or an answer into a
+# program that stops, rather than one that does as the file says.  For the
+# libraries built from the wraps too, which read the same files: global,
+# so before any subproject.  Each flag only where the compiler has it.
+if get_option('hardening')
+  hardened_langs = ['c'] + (add_languages('cpp', required: false, native: false) ? ['cpp'] : [])
+  if cc.get_argument_syntax() == 'msvc'
+    # Control Flow Guard, and Intel's shadow stack.  (The stack protector,
+    # /GS, ASLR and DEP are MSVC's defaults.)
+    hardened_args = cc.get_supported_arguments('/guard:cf')
+    hardened_link = cc.get_supported_link_arguments('/guard:cf', '/CETCOMPAT')
+  else
+    hardened_args = cc.get_supported_arguments(
+      '-fstack-clash-protection', '-fcf-protection',
+      '-mbranch-protection=standard')
+    hardened_link = cc.get_supported_link_arguments(
+      '-Wl,-z,relro', '-Wl,-z,now', '-Wl,-z,noexecstack')
+    # Its functions are in a library of their own on some systems.
+    if cc.links('int main(int c, char **v) { char b[64]; b[c] = v[0][0]; return b[c - 1]; }',
+                args: '-fstack-protector-strong',
+                name: '-fstack-protector-strong links')
+      hardened_args += '-fstack-protector-strong'
+    endif
+    # The C library's checked functions: with optimization, and not where a
+    # sanitizer checks the same calls itself, or the builder has chosen.
+    sanitized = '@0@'.format(get_option('b_sanitize')) not in ['none', '[]', '']
+    if get_option('optimization') not in ['0', 'plain'] and not sanitized and \
+       not get_option('fuzz') and cc.get_define('_FORTIFY_SOURCE') == '' and \
+       not '@0@'.format(get_option('c_args')).contains('_FORTIFY_SOURCE')
+      foreach level : ['3', '2']
+        fortify = ['-U_FORTIFY_SOURCE', '-D_FORTIFY_SOURCE=' + level]
+        if cc.links('''#include <stdio.h>
+                       #include <string.h>
+                       int main(int c, char **v) {
+                         char b[64];
+                         snprintf(b, sizeof(b), "%s", v[c - 1]);
+                         return (int)strlen(b);
+                       }''', args: ['-O2', '-Werror'] + fortify,
+                    name: '_FORTIFY_SOURCE=' + level)
+          hardened_args += fortify
+          break
+        endif
+      endforeach
+    endif
+  endif
+  foreach lang : hardened_langs
+    add_global_arguments(hardened_args, language: lang)
+    add_global_link_arguments(hardened_link, language: lang)
+  endforeach
+endif
+
 # Fuzzing: madrip's code instrumented for libFuzzer (tests/fuzz).
 if get_option('fuzz')
   if cc.get_id() != 'clang'

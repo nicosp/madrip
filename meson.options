@@ -21,6 +21,10 @@ option('udev', type: 'feature', value: 'auto',
 option('strict', type: 'boolean', value: false,
        description: 'Treat warnings in madrip\'s own code as errors (not ' +
                     'the libraries\', as -Dwerror would)')
+option('hardening', type: 'boolean', value: true,
+       description: 'Compiler and linker flags against memory errors ' +
+                    '(stack protector, _FORTIFY_SOURCE, RELRO, Control ' +
+                    'Flow Guard), where the compiler has them')
 option('tests', type: 'boolean', value: true,
        description: 'Build the tests')
 option('docs', type: 'feature', value: 'auto',

@@ -54,6 +54,13 @@ build proposed for WrapDB (for 8.23.0) brought up to 8.24.0, kept in
 `subprojects/packagefiles/curl` until WrapDB has it; on Windows it uses the
 system's TLS (Schannel).
 
+madrip, and the libraries built from the wraps, are built with what the
+compiler has against memory errors: the stack protector, the C library's
+checked functions (`_FORTIFY_SOURCE`), read-only relocations and
+position-independent programs, and Control Flow Guard with MSVC. A
+distribution's own `_FORTIFY_SOURCE` in `CFLAGS` is left as it is;
+`-Dhardening=false` leaves all of it to the builder.
+
 To build the libraries from the wraps into a self-contained binary (curl
 still from the system on Linux, as its wrap would need OpenSSL; on Windows
 `--wrap-mode=forcefallback` takes it from its wrap too):
