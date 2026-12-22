@@ -788,36 +788,36 @@ madrip_status madrip_config_save(const madrip_config *c, const char *path,
 {
     if (!c || !path)
         return app_fail_arguments(err, __func__);
-    madrip_status st = madrip_path_make_parents(path, err);
-    if (st != MADRIP_OK)
+    /* Of a link, the file it is to: a link stays one. */
+    char *target = app_link_target(path);
+    if (!target)
+        return app_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                             N_("%s: cannot write"), path);
+    madrip_status st = madrip_path_make_parents(target, err);
+    if (st != MADRIP_OK) {
+        free(target);
         return st;
-    size_t n = strlen(path) + 5;
-    char *tmp = malloc(n);
-    if (!tmp)
-        return app_fail_memory(err);
-    snprintf(tmp, n, "%s.tmp", path);
-
-    errno = 0;
-    FILE *f = app_fopen(tmp, "wb");
+    }
+    char *tmp;
+    FILE *f = app_replace_begin(target, &tmp);
     if (!f) {
-        st = app_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_CREATE,
-                           N_("%s: cannot create"), tmp);
+        st = tmp ? app_fail_file(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_CREATE,
+                                 N_("%s: cannot create"), tmp)
+                 : app_fail_memory(err);
         free(tmp);
+        free(target);
         return st;
     }
     const char *eol = c->crlf ? "\r\n" : "\n";
     bool ok = true;
     for (size_t i = 0; i < c->count && ok; i++)
         ok = fputs(c->lines[i].text, f) >= 0 && fputs(eol, f) >= 0;
-    ok = fclose(f) == 0 && ok;
-    if (!ok || app_rename(tmp, path) != 0) {
-        app_remove(tmp);
-        st = app_fail(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
-                      N_("%s: cannot write"), path);
-        free(tmp);
-        return st;
-    }
+    ok = app_replace_end(f, ok, tmp, target);
     free(tmp);
+    free(target);
+    if (!ok)
+        return app_fail(err, MADRIP_ERR_WRITE, MADRIP_E_FILE_WRITE,
+                        N_("%s: cannot write"), path);
     app_clear_error(err);
     return MADRIP_OK;
 }

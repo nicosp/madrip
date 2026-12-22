@@ -22,10 +22,21 @@
 #include <direct.h>
 #define getcwd _getcwd
 #else
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
 static int failures;
+
+/* An empty directory, removed; false for one with anything in it. */
+static int remove_empty_dir(const char *path)
+{
+#ifdef _WIN32
+    return _rmdir(path) == 0;
+#else
+    return rmdir(path) == 0;
+#endif
+}
 
 #define CHECK(cond)                                                            \
     do {                                                                       \
@@ -311,15 +322,62 @@ static void test_changing(void)
     CHECK_OK(madrip_config_save(c, "test-config-dir/sub/madrip.conf", &err),
              err);
     madrip_config_free(c);
-    FILE *f = fopen("test-config-dir/sub/madrip.conf.tmp", "rb");
-    CHECK(f == NULL);
-    if (f)
-        fclose(f);
     CHECK(remove("test-config-dir/sub/madrip.conf") == 0);
-    remove("test-config-dir/sub");
-    remove("test-config-dir");
+    CHECK(remove_empty_dir("test-config-dir/sub")); /* nothing else in it */
+    CHECK(remove_empty_dir("test-config-dir"));
     remove(FILE_NAME);
 }
+
+#ifndef _WIN32
+/* Saving through symbolic links: the file they are to is written, with
+ * the permissions it had, and they stay links. */
+static void test_saving_links(void)
+{
+    static const char real[] = "test-config-links/dots/real.conf";
+    madrip_error err;
+    madrip_config *c;
+    struct stat st;
+    CHECK_NEW(c, madrip_config_new(&err), err);
+    CHECK_OK(madrip_config_set(c, "a", "k", "v", &err), err);
+    CHECK_OK(madrip_config_save(c, real, &err), err);
+    CHECK(chmod(real, 0600) == 0);
+    /* A link to a link, each relative to its own directory. */
+    CHECK(symlink("real.conf", "test-config-links/dots/link") == 0);
+    CHECK(symlink("dots/link", "test-config-links/madrip.conf") == 0);
+    CHECK_OK(madrip_config_set(c, "a", "k", "w", &err), err);
+    CHECK_OK(madrip_config_save(c, "test-config-links/madrip.conf", &err), err);
+    CHECK(lstat("test-config-links/madrip.conf", &st) == 0 &&
+          S_ISLNK(st.st_mode));
+    CHECK(lstat("test-config-links/dots/link", &st) == 0 &&
+          S_ISLNK(st.st_mode));
+    CHECK(lstat(real, &st) == 0 && S_ISREG(st.st_mode) &&
+          (st.st_mode & 0777) == 0600);
+    madrip_config *r;
+    CHECK_NEW(r, madrip_config_load(real, false, &err), err);
+    CHECK(r && strcmp(madrip_config_get(r, "a", "k"), "w") == 0);
+    madrip_config_free(r);
+
+    /* To a file not there yet: made. */
+    CHECK(remove(real) == 0);
+    CHECK_OK(madrip_config_save(c, "test-config-links/madrip.conf", &err), err);
+    CHECK(lstat(real, &st) == 0 && S_ISREG(st.st_mode));
+    CHECK(lstat("test-config-links/madrip.conf", &st) == 0 &&
+          S_ISLNK(st.st_mode));
+
+    /* Links that go round: an error, not for ever. */
+    CHECK(symlink("round", "test-config-links/round") == 0);
+    CHECK(madrip_config_save(c, "test-config-links/round", &err) ==
+          MADRIP_ERR_WRITE);
+    madrip_config_free(c);
+
+    remove("test-config-links/round");
+    remove("test-config-links/madrip.conf");
+    remove("test-config-links/dots/link");
+    remove(real);
+    CHECK(remove_empty_dir("test-config-links/dots"));
+    CHECK(remove_empty_dir("test-config-links"));
+}
+#endif
 
 /* madrip_config_remove_section(): a section gone, with its comment
  * above it; the next section's comment kept. */
@@ -833,6 +891,9 @@ int main(int argc, char **argv)
     }
     test_reading();
     test_changing();
+#ifndef _WIN32
+    test_saving_links();
+#endif
     test_removing();
     test_schema(ctx);
     test_validate(ctx);

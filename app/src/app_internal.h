@@ -74,6 +74,18 @@ FILE *app_fopen(const char *path, const char *mode);
 int app_remove(const char *path);
 /* Rename @from to @to, replacing @to. */
 int app_rename(const char *from, const char *to);
+/* The file @path is, a symbolic link's followed (its last one's, there or
+ * not), malloc'd; NULL, errno saying why.  Windows': @path. */
+char *app_link_target(const char *path);
+/* A new file beside @path (not a link), to take its place whole: made for
+ * this call alone, never one already there, and with the permissions of
+ * the file it replaces.  *@tmp is its name (malloc'd, set even if this
+ * fails, or NULL out of memory).  NULL, errno saying why. */
+FILE *app_replace_begin(const char *path, char **tmp);
+/* Close @f, app_replace_begin()'s, on the disk, and put it in @path's
+ * place; false, with it removed, if it could not be, or is not @good (a
+ * write failed). */
+bool app_replace_end(FILE *f, bool good, const char *tmp, const char *path);
 
 /* "1", "true", "yes", "on" and their opposites, in lower case. */
 bool app_parse_bool(const char *value, bool *out);

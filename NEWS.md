@@ -19,6 +19,9 @@
   encoders: their command, extension, input, tags (Auto by default, or
   a container) and options, each option a number in a range, a choice
   or any text, whose value the Formats tab then sets.
+- **Saving the settings** through a symbolic link writes the file it is
+  to, where it put a file in the link's place; and the file keeps its
+  permissions.
 - **libmadrip 0.2:** `madrip_file_writer()`, for an encoder to share
   work among the formats of one writer; libmadrip-app 0.2:
   `madrip_config_remove_section()`.

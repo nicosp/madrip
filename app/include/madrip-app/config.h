@@ -89,7 +89,9 @@ madrip_config_load(const char *path, bool missing_ok, madrip_error *err);
 /**
  * Write the configuration to @p path, making its directories: to a
  * temporary file beside it first, then put in its place, so that a
- * failure leaves the old file whole.
+ * failure leaves the old file whole.  The file keeps its permissions,
+ * and where @p path is a symbolic link, it is the file the link is to
+ * that is written (but on Windows).
  */
 MADRIP_APP_API madrip_status madrip_config_save(const madrip_config *config,
                                                 const char *path,
