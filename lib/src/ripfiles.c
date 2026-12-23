@@ -23,6 +23,7 @@
 #include "compat.h"
 #include "internal.h"
 #include "codecs.h"
+#include "id3.h"
 #include "ripfiles.h"
 #include "alac.h"
 #ifdef MADRIP_HAVE_WAVPACK
@@ -419,6 +420,48 @@ static char *beside(const char *cue, const char *name)
     return out;
 }
 
+char *ripfiles_from_utf16(const char *text, size_t size)
+{
+    const unsigned char *d = (const unsigned char *)text;
+    if (size < 2 ||
+        !((d[0] == 0xFF && d[1] == 0xFE) || (d[0] == 0xFE && d[1] == 0xFF)))
+        return NULL;
+    const size_t low = d[0] == 0xFF ? 0 : 1; /* the low byte's place */
+    /* A unit is three bytes at most; a pair of them, four. */
+    char *out = malloc(size / 2 * 3 + 1);
+    size_t n = 0;
+    for (size_t i = 2; out && i + 1 < size; i += 2) {
+        uint32_t u = d[i + low] | (uint32_t)d[i + 1 - low] << 8;
+        if (u >= 0xD800 && u < 0xDC00 && i + 3 < size) {
+            uint32_t v = d[i + 2 + low] | (uint32_t)d[i + 3 - low] << 8;
+            if (v >= 0xDC00 && v < 0xE000) {
+                u = 0x10000 + ((u - 0xD800) << 10) + (v - 0xDC00);
+                i += 2;
+            }
+        }
+        if (!u || (u >= 0xD800 && u < 0xE000))
+            u = '?'; /* the text's end, or half a pair */
+        if (u < 0x80) {
+            out[n++] = (char)u;
+        } else if (u < 0x800) {
+            out[n++] = (char)(0xC0 | u >> 6);
+            out[n++] = (char)(0x80 | (u & 0x3F));
+        } else if (u < 0x10000) {
+            out[n++] = (char)(0xE0 | u >> 12);
+            out[n++] = (char)(0x80 | (u >> 6 & 0x3F));
+            out[n++] = (char)(0x80 | (u & 0x3F));
+        } else {
+            out[n++] = (char)(0xF0 | u >> 18);
+            out[n++] = (char)(0x80 | (u >> 12 & 0x3F));
+            out[n++] = (char)(0x80 | (u >> 6 & 0x3F));
+            out[n++] = (char)(0x80 | (u & 0x3F));
+        }
+    }
+    if (out)
+        out[n] = '\0';
+    return out;
+}
+
 static madrip_status cue_parse(const char *path, char *text, struct cue *c,
                                madrip_error *err)
 {
@@ -427,6 +470,7 @@ static madrip_status cue_parse(const char *path, char *text, struct cue *c,
         text += 3;
     int line_no = 0;
     struct cue_track *t = NULL;
+    bool left_out = false; /* the track is one no file holds */
     for (char *line; (line = next_line(&text));) {
         line_no++;
         const char *p = line;
@@ -464,6 +508,11 @@ static madrip_status cue_parse(const char *path, char *text, struct cue *c,
                     err, MADRIP_ERR_PARSE, MADRIP_E_CUE_LINE,
                     N_("%s, line %d: not a cue sheet's line madrip can read"),
                     path, line_no);
+            /* EAC's, of an Enhanced CD's data track, which it does not
+             * read: where the audio before it ends, and no more. */
+            left_out = strcmp(kind, "MODEx/2xxx") == 0;
+            if (left_out)
+                continue;
             int n = atoi(arg);
             if (n < 1 || n > MADRIP_MAX_TRACKS ||
                 (c->track_count &&
@@ -495,6 +544,9 @@ static madrip_status cue_parse(const char *path, char *text, struct cue *c,
                 f->has_data = true;
                 f->data_sector_bytes = t->sector_bytes;
             }
+        } else if (left_out && (strcmp(word, "INDEX") == 0 ||
+                                strcmp(word, "PREGAP") == 0)) {
+            continue;
         } else if (strcmp(word, "INDEX") == 0 || strcmp(word, "PREGAP") == 0) {
             bool index = word[0] == 'I';
             int32_t at;
@@ -873,6 +925,16 @@ static madrip_status file_probe(const madrip_ctx *ctx, struct cue_file *cf,
     size_t got = fread(head, 1, sizeof(head), f);
     madrip_status st = MADRIP_OK;
     const struct decoder_entry *d = codecs_recognise(ctx, head, got);
+    /* A FLAC file with an ID3v2 tag before it, as some programs put:
+     * libFLAC passes over it.  Before anything else, it is an MP3's. */
+    size_t tag = got >= 10 ? madrip_id3_size(head) : 0;
+    if (tag && madrip_fseek64(f, (int64_t)tag, SEEK_SET) == 0) {
+        unsigned char after[MADRIP_DECODER_HEAD] = {0};
+        size_t n = fread(after, 1, sizeof(after), f);
+        const struct decoder_entry *flac = codecs_recognise(ctx, after, n);
+        if (flac && flac->builtin == DECODER_FLAC)
+            d = flac;
+    }
     cf->decoder = NULL;
     if (d && !d->info.lossless) {
         fclose(f);
@@ -1112,6 +1174,189 @@ static void toc_from_cue(const struct cue *c, madrip_toc *toc)
     toc->leadout = c->end + gap;
 }
 
+/* The lossless formats' (the last is some systems' FLAC's). */
+static const char *const extensions[] = {"flac", "wv",  "m4a", "wav",
+                                         "aiff", "aif", "FLAC"};
+
+static bool is_there(const char *path)
+{
+    FILE *f = madrip_fopen(path, "rb");
+    if (f)
+        fclose(f);
+    return f != NULL;
+}
+
+/* A cue sheet names the files as they were ripped, and another program
+ * may have compressed them since: EAC's sheets say "01.wav" of what is
+ * 01.flac.  Where @f's is not there, the file of its name in a lossless
+ * format that is: what it is, is told from its content. */
+static madrip_status find_compressed(const madrip_ctx *ctx, struct cue_file *f,
+                                     madrip_error *err)
+{
+    if (f->has_data || is_there(f->path)) /* data is not compressed */
+        return MADRIP_OK;
+    const char *dot = strrchr(f->path, '.');
+    if (!dot || strpbrk(dot, "/\\"))
+        return MADRIP_OK;
+    size_t stem = (size_t)(dot - f->path) + 1;
+    for (size_t i = 0; i < sizeof(extensions) / sizeof(extensions[0]); i++) {
+        char *path = malloc(stem + strlen(extensions[i]) + 1);
+        if (!path)
+            return madrip_fail_memory(err);
+        memcpy(path, f->path, stem);
+        strcpy(path + stem, extensions[i]);
+        if (is_there(path)) {
+            madrip_log(ctx, MADRIP_LOG_DEBUG, "%s: read from %s", f->path,
+                       path);
+            free(f->path);
+            f->path = path;
+            break;
+        }
+        free(path);
+    }
+    return MADRIP_OK;
+}
+
+/* A directory's files of one extension, by name. */
+struct listing {
+    const char *extension;
+    char *names[MADRIP_MAX_TRACKS + 1];
+    int count;
+    bool more, failed; /* than there is room for; memory ran out */
+};
+
+static bool same_letters(const char *a, const char *b)
+{
+    for (; *a && *b; a++, b++)
+        if (madrip_ascii_tolower((unsigned char)*a) !=
+            madrip_ascii_tolower((unsigned char)*b))
+            return false;
+    return *a == *b;
+}
+
+static void list_file(void *opaque, const char *name)
+{
+    struct listing *l = opaque;
+    const char *dot = strrchr(name, '.');
+    /* ".x" is hidden, and "._x" macOS's, of x. */
+    if (name[0] == '.' || !dot || !same_letters(dot + 1, l->extension))
+        return;
+    if (l->count == MADRIP_MAX_TRACKS + 1)
+        l->more = true;
+    else if ((l->names[l->count] = madrip_strdup(name)))
+        l->count++;
+    else
+        l->failed = true;
+}
+
+/* @l's file of track @number: what is the same at the start of every name
+ * ("Artist - ", a disc's "1-") left out, each must begin with a number.
+ * -1: none, or more than one. */
+static int numbered(const struct listing *l, int number)
+{
+    size_t same = strlen(l->names[0]);
+    for (int i = 1; i < l->count; i++) {
+        size_t n = 0;
+        while (n < same && l->names[i][n] == l->names[0][n])
+            n++;
+        same = n;
+    }
+    /* Not into a number: "01" and "02" both begin with a 0. */
+    while (same && isdigit((unsigned char)l->names[0][same - 1]))
+        same--;
+    int found = -1;
+    for (int i = 0; i < l->count; i++) {
+        const char *p = l->names[i] + same;
+        int n = 0, digits = 0;
+        for (; isdigit((unsigned char)*p) && digits < 4; p++, digits++)
+            n = n * 10 + (*p - '0');
+        if (!digits || digits == 4)
+            return -1;
+        if (n == number) {
+            if (found >= 0)
+                return -1;
+            found = i;
+        }
+    }
+    return found;
+}
+
+/* The track file @i holds the start of, if it is one alone; else 0. */
+static int track_of(const struct cue *c, int i)
+{
+    int number = 0;
+    for (int t = 0; t < c->track_count; t++)
+        if (c->tracks[t].file1 == i) {
+            if (number)
+                return 0;
+            number = c->tracks[t].number;
+        }
+    return number;
+}
+
+/* Where files of the cue sheet @cue's are not there by any extension:
+ * renamed since, or their names not in the sheet's encoding.  Those of
+ * one format beside it, if they are as many as it names, are taken by
+ * their track numbers, or a disc's one file as it is.  A wrong guess does
+ * not pass for the rip: the databases are asked of its audio.
+ * *@matched, how many. */
+static madrip_status find_renamed(const madrip_ctx *ctx, const char *cue,
+                                  struct cue *c, int *matched,
+                                  madrip_error *err)
+{
+    bool missing = false;
+    for (int i = 0; i < c->file_count; i++) {
+        if (c->files[i].has_data)
+            return MADRIP_OK;
+        missing |= !is_there(c->files[i].path);
+    }
+    if (!missing)
+        return MADRIP_OK;
+    char *dir = beside(cue, ".");
+    if (!dir)
+        return madrip_fail_memory(err);
+    madrip_status st = MADRIP_OK;
+    bool done = false;
+    for (size_t e = 0; !done && st == MADRIP_OK &&
+                       e < sizeof(extensions) / sizeof(extensions[0]);
+         e++) {
+        struct listing l = {.extension = extensions[e]};
+        char *paths[MADRIP_MAX_TRACKS + 1] = {0};
+        madrip_dir_each(dir, list_file, &l);
+        bool ok = !l.more && !l.failed && l.count == c->file_count;
+        for (int i = 0; ok && i < c->file_count; i++) {
+            int number = track_of(c, i);
+            int at = c->file_count == 1 ? 0
+                     : number           ? numbered(&l, number)
+                                        : -1;
+            ok = at >= 0 && (paths[i] = beside(cue, l.names[at])) != NULL;
+        }
+        /* Those there by their names are the same ones by number. */
+        for (int i = 0; ok && i < c->file_count; i++)
+            ok = !is_there(c->files[i].path) ||
+                 strcmp(c->files[i].path, paths[i]) == 0;
+        for (int i = 0; ok && i < c->file_count; i++) {
+            if (strcmp(c->files[i].path, paths[i]) == 0)
+                continue;
+            madrip_log(ctx, MADRIP_LOG_DEBUG, "%s: read from %s",
+                       c->files[i].path, paths[i]);
+            free(c->files[i].path);
+            c->files[i].path = paths[i];
+            paths[i] = NULL;
+            (*matched)++;
+        }
+        done = ok;
+        if (l.failed)
+            st = madrip_fail_memory(err);
+        for (int i = 0; i < c->file_count; i++)
+            free(paths[i]);
+        for (int i = 0; i < l.count; i++)
+            free(l.names[i]);
+    }
+    free(dir);
+    return st;
+}
+
 madrip_status ripfiles_load(const madrip_ctx *ctx, const char *cue,
                             const char *log_path, bool find_log,
                             struct ripfiles *rf, madrip_error *err)
@@ -1184,8 +1429,19 @@ madrip_status ripfiles_load(const madrip_ctx *ctx, const char *cue,
     }
 
     /* The cue sheet, and how long each of its files is. */
-    if ((st = ripfiles_read_whole(cue, &text, &size, err)) != MADRIP_OK ||
-        (st = cue_parse(cue, text, c, err)) != MADRIP_OK)
+    if ((st = ripfiles_read_whole(cue, &text, &size, err)) != MADRIP_OK)
+        goto fail;
+    char *utf8 = ripfiles_from_utf16(text, size);
+    if (utf8) {
+        free(text);
+        text = utf8;
+    }
+    if ((st = cue_parse(cue, text, c, err)) != MADRIP_OK)
+        goto fail;
+    for (int i = 0; i < c->file_count; i++)
+        if ((st = find_compressed(ctx, &c->files[i], err)) != MADRIP_OK)
+            goto fail;
+    if ((st = find_renamed(ctx, cue, c, &rf->renamed, err)) != MADRIP_OK)
         goto fail;
     int32_t pos = 0;
     for (int i = 0; i < c->file_count; i++) {

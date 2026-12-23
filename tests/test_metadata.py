@@ -343,6 +343,77 @@ def check_repair(madrip, cue, disc, work, base, nocaa):
               expect=1)
     assert '/nowhere/parity/7 answered 4' in err, err
     assert not os.path.exists(out), err
+    # Compressed since, the cue sheet still naming the WAV files, as EAC's
+    # does: verified and repaired all the same.
+    flac = os.path.join(work, 'compressed')
+    run('rip', '-q', '-d', bad, '-f', 'flac', '-m', 'none', *nocaa,
+        '--verify', 'none', '--deemphasis', 'never', '-n', '%tracknumber%',
+        '-o', flac)
+    sheet = glob.glob(os.path.join(flac, '*.cue'))[0]
+    with open(sheet, 'rb') as f:
+        text = f.read()
+    assert text.count(b'.flac"') == 3, text
+    with open(sheet, 'wb') as f:
+        f.write(text.replace(b'.flac"', b'.wav"'))
+    out = os.path.join(work, 'repaired-compressed')
+    err = run('repair', sheet, '-o', out, *server)
+    assert '300 words changed' in err, err
+    assert len(glob.glob(os.path.join(out, '*.flac'))) == 3, err
+    err = run('repair', glob.glob(os.path.join(out, '*.cue'))[0], '-o',
+              os.path.join(work, 'repaired-twice'), *server)
+    assert 'Nothing to repair' in err, err
+    # Other programs' ways: a sheet in UTF-16, an Enhanced CD's data track
+    # as EAC writes one it does not read, an ID3v2 tag before a FLAC file.
+    with open(sheet, 'rb') as f:
+        text = f.read()
+    odd = os.path.join(work, 'odd')
+    shutil.copytree(flac, odd)
+    odd_sheet = os.path.join(odd, os.path.basename(sheet))
+    with open(os.path.join(odd, '01.flac'), 'rb') as f:
+        first = f.read()
+    with open(os.path.join(odd, '01.flac'), 'wb') as f:
+        f.write(b'ID3\x03\x00\x00\x00\x00\x01\x00' + bytes(128) + first)
+    for encoding, mark in ('utf-16-le', b'\xff\xfe'), ('utf-16-be',
+                                                      b'\xfe\xff'):
+        with open(odd_sheet, 'wb') as f:
+            f.write(mark + (text.decode('utf-8').rstrip() +
+                            '\r\n  TITLE "\U0001F3B5 Ωδή"\r\n'
+                            '  TRACK 04 MODEx/2xxx\r\n'
+                            '    INDEX 00 00:05:00\r\n').encode(encoding))
+        err = run('verify', odd_sheet, '--verify', 'none')
+        assert 'Track 03: ' in err and 'Track 04' not in err, err
+    err = run('repair', odd_sheet, '-o', os.path.join(work, 'repaired-odd'),
+              *server)
+    assert '300 words changed' in err, err
+
+    # Renamed since: by their track numbers, whatever comes before them in
+    # every name, if they are as many as the cue sheet's.
+    def check(expect=0):
+        return run('verify', sheet, '--verify', 'none', expect=expect)
+
+    assert 'track number' not in check()
+    for names in (['01 - Ένα.flac', '02 - 99 Things.flac', '03 - 1.flac'],
+                  ['Me - 1-1 a.flac', 'Me - 1-2 b.flac', 'Me - 1-3 c.flac']):
+        for old, new in zip(sorted(glob.glob(os.path.join(flac, '*.flac'))),
+                            names):
+            os.rename(old, os.path.join(flac, new))
+        err = check()
+        assert '3 not there by the cue sheet\'s names: taken by their ' \
+               'track numbers' in err, err
+    out = os.path.join(work, 'repaired-renamed')
+    err = run('repair', sheet, '-o', out, *server)
+    assert '300 words changed' in err and 'track numbers' in err, err
+    # One too many, one number twice, one without: not guessed at.
+    extra = os.path.join(flac, 'Me - 1-4 d.flac')
+    shutil.copy(os.path.join(flac, names[0]), extra)
+    assert '01.wav: cannot open' in check(expect=1)
+    os.remove(os.path.join(flac, names[1]))
+    assert '01.wav: cannot open' in check(expect=1)
+    os.rename(extra, os.path.join(flac, 'Me - 1-3 d.flac'))
+    assert '01.wav: cannot open' in check(expect=1)
+    os.rename(os.path.join(flac, 'Me - 1-3 d.flac'),
+              os.path.join(flac, 'Me - b.flac'))
+    assert '01.wav: cannot open' in check(expect=1)
     # Another pressing's entry, 77 samples off: the same repair.
     out = os.path.join(work, 'repaired-shift')
     err = run('repair', bad_wav, '-o', out, '--ctdb-server',

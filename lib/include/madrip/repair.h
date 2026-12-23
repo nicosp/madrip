@@ -143,6 +143,11 @@ typedef struct madrip_repair_report {
     /** The log beside the cue sheet is not madrip's (another ripper's):
      * left out, the TOC the cue sheet's. */
     bool log_foreign;
+    /** How many of the cue sheet's files were not there by its names (nor
+     * with another lossless format's extension), and were taken by their
+     * track numbers from those beside it: renamed since, or named in an
+     * encoding madrip does not know. */
+    int files_renamed;
 } madrip_repair_report;
 
 /**

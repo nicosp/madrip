@@ -11,7 +11,9 @@
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
-    char *text = fuzz_text(data, size);
+    char *text = ripfiles_from_utf16((const char *)data, size);
+    if (!text)
+        text = fuzz_text(data, size);
     struct cue *c = calloc(1, sizeof(*c));
     if (text && c) {
         madrip_error err;

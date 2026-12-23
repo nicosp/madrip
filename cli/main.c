@@ -1064,6 +1064,19 @@ static void print_db(const char *name, madrip_db_state s, const char *problem,
  * log's CRC32s. */
 /* Where madrip verify's or repair's TOC came from: the log, or the cue
  * sheet, which has a data track only if it was kept raw. */
+/* Files taken by their track numbers: said, as it is a guess. */
+static void print_renamed(int files)
+{
+    if (files)
+        fprintf(stderr,
+                P_("Files:       %d not there by the cue sheet's name: taken "
+                   "by its track number\n",
+                   "Files:       %d not there by the cue sheet's names: taken "
+                   "by their track numbers\n",
+                   files),
+                files);
+}
+
 static void print_toc_source(const madrip_toc *toc, bool from_log,
                              const char *log_path, bool foreign)
 {
@@ -1127,6 +1140,7 @@ static int cmd_verify(struct options *o)
         return err.status == MADRIP_ERR_CANCELLED ? 130 : EXIT_FAILURE;
     }
     print_toc_source(r->toc, r->toc_from_log, r->log_path, r->log_foreign);
+    print_renamed(r->files_renamed);
     bool changed_log =
         r->log_path && r->log_check == MADRIP_RIP_LOG_CHECK_CHANGED;
     if (changed_log)
@@ -1294,6 +1308,7 @@ static int cmd_repair(struct options *o)
         return err.status == MADRIP_ERR_CANCELLED ? 130 : EXIT_FAILURE;
     }
     print_toc_source(r->toc, r->toc_from_log, r->log_path, r->log_foreign);
+    print_renamed(r->files_renamed);
     char offset[64] = "", conf[96];
     if (r->offset)
         snprintf(offset, sizeof(offset), _(", its audio %+d samples apart"),

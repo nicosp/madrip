@@ -469,6 +469,10 @@ methods, and against the CRC32s of the rip's log, which shows a file
 changed since. The disc's TOC, which the databases' IDs need, comes from
 madrip's log beside the cue sheet, or `--log`'s; without one the disc is
 taken to be the cue sheet's, which an Enhanced CD is not.
+A cue sheet often names the files as they were first written: where there
+is no `01.wav`, `01.flac` (or WavPack, ALAC or AIFF) is read. Files renamed
+since are taken by the track numbers their names begin with, if they are
+exactly as many as the sheet names, and madrip says that it did.
 Tracks de-emphasised when written are not checked: their audio is not the
 disc's. Data tracks kept are checked too: a raw one's every sector
 against its EDC, and each file (raw or ISO) against the log's CRC32; a
@@ -843,8 +847,9 @@ command line, it takes `--config FILE` and `--no-config`.
 
 **Verify…** checks a finished rip from its cue sheet's files, as `madrip
 verify` does, and **Repair…** repairs one from the CTDB's parity data
-into a directory of its own, as `madrip repair` does: the report goes to
-the log, the verdict to the status bar, and **Stop** stops either. A
+into a directory of its own, as `madrip repair` does. Each has a window
+of its own, with every track's result and the verdict; the disc in the
+main one has no part in it. **Stop** stops either. A
 track's row shows how far it is, its reads and then the writing of its
 files.
 

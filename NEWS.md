@@ -14,6 +14,17 @@
 - **`madrip repair` says how far apart a pressing is with the same sign as
   `madrip verify`:** it had the other one.  For programs,
   `madrip_repair_report.offset` changes sign with it.
+- **`madrip verify` and `madrip repair` find files compressed since:** a
+  cue sheet that names `01.wav`, as EAC's do, is read from `01.flac` (or
+  WavPack, ALAC, AIFF) where there is no `01.wav`.  Files renamed since
+  are taken by their track numbers, where they are as many as the sheet
+  names, and madrip says so (`files_renamed` in the reports, for
+  programs).
+- **More cue sheets are read:** in UTF-16, and with an Enhanced CD's data
+  track as EAC writes it, which is left out.  A FLAC file with an ID3v2
+  tag before it is no longer taken for an MP3.
+- **Verify and Repair have a window of their own,** with each track's
+  result, and leave the main one, which shows the disc, as it was.
 - **A cover is asked for again,** up to three times, where the connection
   to the Cover Art Archive fails: one of its servers at times has the
   wrong certificate, which madrip refuses.

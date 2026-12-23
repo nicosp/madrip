@@ -221,6 +221,11 @@ typedef struct madrip_verify_report {
      * compared, the TOC) may not be the rip's.  Without one,
      * MADRIP_RIP_LOG_CHECK_UNSIGNED. */
     madrip_rip_log_check log_check;
+    /** How many of the cue sheet's files were not there by its names (nor
+     * with another lossless format's extension), and were taken by their
+     * track numbers from those beside it: renamed since, or named in an
+     * encoding madrip does not know. */
+    int files_renamed;
 } madrip_verify_report;
 
 /**

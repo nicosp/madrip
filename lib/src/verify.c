@@ -459,6 +459,7 @@ madrip_verify_report *madrip_verify_files(madrip_ctx *ctx,
     r->toc = &OWN(r)->toc;
     r->toc_from_log = rf.toc_from_log;
     r->log_foreign = rf.foreign_log;
+    r->files_renamed = rf.renamed;
     r->log_check = rf.log_path ? rf.log_check : MADRIP_RIP_LOG_CHECK_UNSIGNED;
     if (rf.log_path && !(r->log_path = madrip_strdup(rf.log_path))) {
         st = madrip_fail_memory(err);

@@ -70,6 +70,9 @@ struct ripfiles {
     /* The log beside the cue sheet (find_log) is another ripper's: left
      * out, log and log_path NULL. */
     bool foreign_log;
+    /* Files taken by their track numbers, none being there by the cue
+     * sheet's names. */
+    int renamed;
     /* The log's checksum line against the rest, when there is a log. */
     madrip_rip_log_check log_check;
 };
@@ -86,6 +89,10 @@ void ripfiles_free(struct ripfiles *rf);
 madrip_status ripfiles_read_whole(const char *path, char **out, size_t *size,
                                   madrip_error *err);
 void ripfiles_cue_free(struct cue *c);
+
+/* @text, @size bytes, in UTF-8 (malloc'd), if it begins with UTF-16's byte
+ * order mark, as Medieval CUE Splitter's cue sheets do; else NULL. */
+char *ripfiles_from_utf16(const char *text, size_t size);
 
 /* The cue sheet @text (NUL-terminated, changed) of the file @path, its
  * files named beside it but not opened: for the fuzzer. */
