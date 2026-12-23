@@ -146,7 +146,7 @@ typedef struct madrip_repair_report {
     /** How many of the cue sheet's files were not there by its names (nor
      * with another lossless format's extension), and were taken by their
      * track numbers from those beside it: renamed since, or named in an
-     * encoding madrip does not know. */
+     * encoding madrip does not know.  Since 0.3. */
     int files_renamed;
 } madrip_repair_report;
 

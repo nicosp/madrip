@@ -1,71 +1,85 @@
 # madrip's news
 
-## 0.3.0 (not yet released)
+## 0.3.0 (2026-12-23)
+
+Verifying the rips you have, however their files have been renamed or
+compressed since; a window that keeps your work and says what it does; and
+fixes, a security one among them.
+
+### Security
 
 - **The CTDB is asked over https,** at `db.cue.tools`, and so is the parity
   data a rip is repaired from, which someone on the network could have
   changed to alter a few samples of a repair.  Nothing turns to http by
   itself.
-- **The CTDB's addresses can be changed:** `--ctdb-parity-server` is new
-  beside `--ctdb-server`, with `parity-server` under `[ctdb]` in the
-  configuration file, and both are on Verification in the settings.  For
-  programs, `ctdb_parity_server` in `madrip_rip_options` and
-  `madrip_repair_options`.
-- **`madrip repair` says how far apart a pressing is with the same sign as
-  `madrip verify`:** it had the other one.  For programs,
-  `madrip_repair_report.offset` changes sign with it.
-- **`madrip verify` and `madrip repair` find files compressed since:** a
-  cue sheet that names `01.wav`, as EAC's do, is read from `01.flac` (or
-  WavPack, ALAC, AIFF) where there is no `01.wav`.  Files renamed since
-  are taken by their track numbers, where they are as many as the sheet
-  names (or those of its disc, `1.01`, where several share a folder), and
-  madrip says so (`files_renamed` in the reports, for
-  programs).
-- **More cue sheets are read:** in UTF-16, and with an Enhanced CD's data
-  track as EAC writes it, which is left out.  A FLAC file with an ID3v2
-  tag before it is no longer taken for an MP3.
-- **Verify and Repair have a window of their own,** with each track's
-  result, and leave the main one, which shows the disc, as it was.
-- **A cover is asked for again,** up to three times, where the connection
-  to the Cover Art Archive fails: one of its servers at times has the
-  wrong certificate, which madrip refuses.
-- **A FLAC file without an MD5,** cut short or damaged, was read as if it
-  were whole by `madrip verify` and `madrip repair`.  Its length and its
-  frames' checksums are checked too.
-- **Tags written into an MP4 file** whose audio goes on to the end of the
-  file, by its header, and which has no room for them where they were,
-  could leave it unplayable.
 - **An MP3 file whose ID3v2 tag says it is longer than the file** was
   padded to that length, up to 256 MB, when its tags were replaced.  It is
   refused as damaged.
-- **The window keeps what you typed, and the disc:** a rip done or
-  stopped, Rip rips again, with the tags as they were, without reading
-  the disc again; what was typed over a release is there when it is
-  chosen again.
-- **Finding your edition:** the window says how many releases may be the
-  disc, and **Choose…** lists them with their dates, countries, labels,
-  catalogue numbers and barcodes, to find yours by what is on the case.
-  Bulk Rip asks with the same list.
-- **The window's log is folded** behind Details, which counts the
-  warnings in it, to leave room for the tracks; a window that had it open
-  keeps it open.
-- **Verify its files,** beside what came of a rip, checks them at once.
-  A disc image dropped on the window is opened; a rip's cue sheet,
-  verified or opened.
+
+### Verify and repair
+
+- **Files compressed since are found:** a cue sheet that names `01.wav`, as
+  EAC's do, is read from `01.flac` (or WavPack, ALAC, AIFF) where there is
+  no `01.wav`.
+- **Files renamed since** are taken by the track numbers their names begin
+  with, where they are as many as the sheet names (or as those of its disc,
+  `1.01`, where several share a folder), and madrip says so.
+- **More cue sheets are read:** in UTF-16, and with an Enhanced CD's data
+  track as EAC writes it, which is left out.  A FLAC file with an ID3v2
+  tag before it is no longer taken for an MP3.
+- **A FLAC file without an MD5,** cut short or damaged, was read as if it
+  were whole.  Its length and its frames' checksums are checked too.
+- **`madrip repair` says how far apart a pressing is with the same sign as
+  `madrip verify`:** it had the other one.
+
+### The window
+
+- **It keeps what you typed, and the disc:** a rip done or stopped, Rip
+  rips again, with the tags as they were; what was typed over a release is
+  there when it is chosen again.
+- **It asks before it ends a rip,** closed or by Esc, and no longer loses a
+  Stop pressed right after Rip.
+- **Finding your edition:** it says how many releases may be the disc, and
+  **Choose…** lists them with their dates, countries, labels, catalogue
+  numbers and barcodes, to find yours by what is on the case.  Bulk Rip
+  asks with the same list.
+- **What came of a rip** is under the track list, whole, with links to open
+  its folder and to verify its files.  The title says how far a rip is, and
+  that it is done, for whoever is in another window.
+- **Verify and Repair have a window of their own,** with each track's
+  result.
+- **A disc image dropped on it** is opened; a rip's cue sheet, verified or
+  opened.
+- **The log is folded** behind Details, which counts the warnings in it; a
+  window that had it open keeps it open.
 - **The tags dialog** has the tags by their names, the MusicBrainz IDs
   last.
 - **The drive list says which drive is the default,** and a drive chosen
   from it stays chosen while it is unplugged.
 - **A gap before track 1** of under three seconds, which many discs have,
-  is called one in the window, and not counted as a track.
-- **The window asks before it ends a rip,** closed or by Esc, and no
-  longer loses a Stop pressed right after Rip.
-- **The window says more:** what came of a rip, whole, under the track
-  list, with a link to its folder; how far it is, and that it is done, in
-  its title, for whoever is in another window; what is wrong with a date
-  or genre as it is typed; what each command in the menu does.
-- **Fuzz targets** for the audio files madrip reads and the tags it
-  replaces, which found those three.
+  is called one, and not counted as a track.
+- It says what is wrong with a date or genre as it is typed, and what each
+  command in the menu does.
+
+### Also
+
+- **A cover is asked for again,** up to three times, where the connection
+  to the Cover Art Archive fails: one of its servers at times has the
+  wrong certificate, which madrip refuses.
+- **Tags written into an MP4 file** whose audio goes on to the end of the
+  file, by its header, and which has no room for them where they were,
+  could leave it unplayable.
+- **The CTDB's addresses can be changed:** `--ctdb-parity-server` is new
+  beside `--ctdb-server`, with `parity-server` under `[ctdb]` in the
+  configuration file, and both are on Verification in the settings.
+
+### For programs
+
+- `ctdb_parity_server` in `madrip_rip_options` and `madrip_repair_options`,
+  and `files_renamed` in `madrip_verify_report` and `madrip_repair_report`.
+- **`madrip_repair_report.offset` has the other sign,** as
+  `madrip_ctdb_result.shift` has it.
+- The ABI is 0.2's: a program built with it runs with this.
 
 ## 0.2.0 (2026-12-22)
 

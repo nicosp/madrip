@@ -48,7 +48,13 @@ PREDEFINED             = MADRIP_API= MADRIP_APP_API= \
                          "MADRIP_DEPRECATED_IN_0_2_FOR(f)=" \
                          MADRIP_APP_AVAILABLE_IN_0_2= \
                          MADRIP_APP_DEPRECATED_IN_0_2= \
-                         "MADRIP_APP_DEPRECATED_IN_0_2_FOR(f)="
+                         "MADRIP_APP_DEPRECATED_IN_0_2_FOR(f)=" \
+                         MADRIP_AVAILABLE_IN_0_3= \
+                         MADRIP_DEPRECATED_IN_0_3= \
+                         "MADRIP_DEPRECATED_IN_0_3_FOR(f)=" \
+                         MADRIP_APP_AVAILABLE_IN_0_3= \
+                         MADRIP_APP_DEPRECATED_IN_0_3= \
+                         "MADRIP_APP_DEPRECATED_IN_0_3_FOR(f)="
 
 GENERATE_HTML          = YES
 HTML_OUTPUT            = html
