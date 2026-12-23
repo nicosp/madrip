@@ -29,7 +29,7 @@ endif
 
 moc = qt6.compile_moc(
   headers: files('aboutdialog.h', 'commandstab.h', 'mainwindow.h',
-                 'player.h', 'ripworker.h', 'tagdialog.h',
+                 'player.h', 'releasedialog.h', 'ripworker.h', 'tagdialog.h',
                  'settingsdialog.h'),
   sources: portal ? files('theme.cpp') : [],
   extra_args: portal ? ['-DMADRIP_GUI_PORTAL'] : [],
@@ -105,7 +105,7 @@ endif
 
 madrip_gui_core = static_library('madrip-gui-core',
   'aboutdialog.cpp', 'icons.cpp', 'mainwindow.cpp', 'player.cpp',
-  'ripworker.cpp',
+  'releasedialog.cpp', 'ripworker.cpp',
   'settingsdialog.cpp', 'commandstab.cpp', 'tagdialog.cpp',
   'theme.cpp', 'translations.cpp', moc,
   icons, translations,

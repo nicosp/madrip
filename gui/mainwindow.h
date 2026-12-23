@@ -187,6 +187,10 @@ class MainWindow : public QMainWindow {
     /* Which release tags the disc, for Bulk Rip: the item of release_,
      * or -1 to leave the disc be. */
     int askRelease();
+    /* The Choose… button: any release of those found, or none. */
+    void pickRelease();
+    /* How many releases there are to choose from, if more than one. */
+    void showReleaseNote();
     void showBulk();
     void ejectDevice(const QString &device);
     TagEdits edits() const;
@@ -249,7 +253,8 @@ class MainWindow : public QMainWindow {
         *quitAct_, *escAct_, *bulkAct_, *testAct_, *tagsAct_;
     QSplitter *split_ = nullptr;
     QLabel *cover_ = nullptr;      /* the release's front cover, small */
-    QToolButton *search_ = nullptr;
+    QToolButton *search_ = nullptr, *pick_ = nullptr;
+    QLabel *releaseNote_ = nullptr;
     /* Edited in the tags dialog, over the release's: the tags the album's
      * fields and the track list do not show (which keep their own). */
     TagEdits moreEdits_;

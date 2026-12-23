@@ -23,6 +23,7 @@
 #include <QFileInfo>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QTreeWidget>
 #include <QMessageBox>
 #include <QTableWidget>
 #include <QPlainTextEdit>
@@ -44,6 +45,7 @@
 #include "icons.h"
 #include "mainwindow.h"
 #include "player.h"
+#include "releasedialog.h"
 #include "ripworker.h"
 #include "translations.h"
 #include "commandstab.h"
@@ -89,6 +91,7 @@ class TestGui : public QObject {
     void windowState();
     void coverPreview();
     void searchRelease();
+    void chooseRelease();
     void language();
     void verifyAndRepair();
     void discNotices();
@@ -923,8 +926,9 @@ void TestGui::hiddenTrack()
         QCOMPARE(table->rowCount(), 4);
         QCOMPARE(table->item(0, 2)->text(), QStringLiteral("0"));
         QCOMPARE(table->item(0, 3)->text(),
-                 QStringLiteral("Hidden track (before track 1)"));
-        QCOMPARE(table->item(0, 5)->text(), QStringLiteral("0:01"));
+                 QStringLiteral("Gap before track 1")); /* under 3 s */
+        QVERIFY2(table->item(0, 5)->text().endsWith(QStringLiteral(" s")),
+                 qPrintable(table->item(0, 5)->text()));
         /* Its tick follows track 1's. */
         table->item(1, 0)->setCheckState(Qt::Unchecked);
         QCOMPARE(table->item(0, 0)->checkState(), Qt::Unchecked);
@@ -1440,6 +1444,77 @@ void TestGui::searchRelease()
     QCOMPARE(table->item(0, 3)->text(), QStringLiteral("First Track"));
 }
 
+/* The releases side by side: found by what is on the case, however it is
+ * typed; none is a choice too. */
+void TestGui::chooseRelease()
+{
+    auto release = [](const char *provider, const char *description,
+                      const char *country, const char *number,
+                      const char *barcode, bool exact) {
+        ReleaseInfo r;
+        r.provider = QString::fromLatin1(provider);
+        r.description = QString::fromLatin1(description);
+        r.artist = QStringLiteral("The Testers");
+        r.album = QStringLiteral("Noise");
+        r.date = QStringLiteral("1996-05-21");
+        r.exact = exact;
+        r.albumTags = {
+            {QStringLiteral("RELEASECOUNTRY"), QString::fromLatin1(country)},
+            {QStringLiteral("CATALOGNUMBER"), QString::fromLatin1(number)},
+            {QStringLiteral("BARCODE"), QString::fromLatin1(barcode)},
+            {QStringLiteral("DISCNUMBER"), QStringLiteral("1")},
+            {QStringLiteral("DISCTOTAL"), QStringLiteral("2")}};
+        return r;
+    };
+    const QVector<ReleaseInfo> releases = {
+        release("musicbrainz", "one", "US", "31454 0526 2", "731454052627",
+                true),
+        release("ctdb", "Discogs 3907238: two", "XE", "540 526-2",
+                "731454068321", true),
+        release("ctdb", "freedb: three", "", "", "", false)};
+    ReleaseDialog d(releases, 0, QStringLiteral("Which?"),
+                    QStringLiteral("Choose"), QStringLiteral("Cancel"),
+                    nullptr);
+    auto *list = d.findChild<QTreeWidget *>(QStringLiteral("releases"));
+    auto *filter = d.findChild<QLineEdit *>(QStringLiteral("releaseFilter"));
+    auto *none = d.findChild<QCheckBox *>(QStringLiteral("noRelease"));
+    QVERIFY(list && filter && none);
+    QCOMPARE(list->topLevelItemCount(), 3);
+    QCOMPARE(d.release(), 0);
+    QCOMPARE(list->topLevelItem(1)->text(7), QStringLiteral("Discogs 3907238"));
+    QCOMPARE(list->topLevelItem(0)->text(6), QStringLiteral("1 of 2"));
+    QCOMPARE(list->topLevelItem(2)->text(8), QStringLiteral("Close"));
+
+    auto shown = [list] {
+        QString s;
+        for (int i = 0; i < list->topLevelItemCount(); i++)
+            s += list->topLevelItem(i)->isHidden() ? QLatin1Char('-')
+                                                   : QLatin1Char('x');
+        return s;
+    };
+    for (auto [typed, want] :
+         {std::pair{"7 31454 05262 7", "x--"}, /* as a barcode is printed */
+          std::pair{"0731454068321", "-x-"},   /* as an EAN */
+          std::pair{"540526", "xx-"}, /* in 31454 0526 2 as well */
+          std::pair{"540 526-2 xe", "-x-"}, std::pair{"discogs xe", "-x-"},
+          std::pair{"testers", "xxx"}, std::pair{"nothing such", "---"},
+          std::pair{"", "xxx"}}) {
+        filter->setText(QString::fromLatin1(typed));
+        QCOMPARE(shown(), QString::fromLatin1(want));
+    }
+    /* Hidden by the filter, it was chosen no more. */
+    QCOMPARE(d.release(), -1);
+    list->setCurrentItem(list->topLevelItem(1));
+    QCOMPARE(d.release(), 1);
+    /* Sorted, the release is still the same one. */
+    list->sortItems(2, Qt::DescendingOrder);
+    QCOMPARE(d.release(), 1);
+    none->setChecked(true);
+    QCOMPARE(d.release(), -1);
+    list->setCurrentItem(list->topLevelItem(0));
+    QVERIFY(!none->isChecked());
+}
+
 /* [gui] language: the window in Greek, from its resources, plural forms
  * included; English for en, and for a language with no translation. */
 void TestGui::language()
@@ -1511,10 +1586,14 @@ void TestGui::bulkRip()
         d->accept();
     });
     whenAsked(QStringLiteral("releaseDialog"), [&asked](QDialog *d) {
-        auto *list = d->findChild<QListWidget *>(QStringLiteral("releases"));
-        asked = list && list->count() == 2 && list->currentRow() == 0;
-        if (list)
-            list->setCurrentRow(1);
+        auto *list = d->findChild<QTreeWidget *>(QStringLiteral("releases"));
+        auto *none = d->findChild<QCheckBox *>(QStringLiteral("noRelease"));
+        asked =
+            list && none && list->topLevelItemCount() == 1 && none->isChecked();
+        if (asked) {
+            list->setCurrentItem(list->topLevelItem(0));
+            asked = !none->isChecked();
+        }
         d->accept();
     });
     bulk->trigger();

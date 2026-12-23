@@ -819,7 +819,10 @@ the first time a rip needs it, and keeps it in the settings; the status
 bar says where rips go, a link to open it. Choose a drive, or
 open a disc image: its table of contents is read and looked up, and the
 release found by disc ID is chosen (another, or none, can be; what you
-typed over one is there again when you choose it again). **Refresh**
+typed over one is there again when you choose it again). Where several
+may be the disc, the window says how many, and **Choose…** lists them
+side by side: type the barcode or catalogue number on the case, spaces
+or not, to find yours. **Refresh**
 reads the disc and looks it up again, as if it had just been put in.
 Tick the tracks and **Rip**: each track's row shows how its reading
 goes, then what AccurateRip says of it; **Stop** stops, as Esc does,

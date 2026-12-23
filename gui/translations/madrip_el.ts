@@ -509,6 +509,14 @@ Settings, Output, Directory changes it</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Choose…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Every release found, with its date, country, label, catalogue number and barcode, to find yours by what is on its case</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Genre: one of MusicBrainz&apos;s, or several with &quot;; &quot; between; empty takes it out</source>
         <translation type="unfinished">Είδος: ένα από του MusicBrainz, ή περισσότερα με &quot;; &quot; ανάμεσα· κενό το αφαιρεί</translation>
     </message>
@@ -644,6 +652,36 @@ Settings, Output, Directory changes it</source>
         <translation type="unfinished">, μόνο παρόμοιος TOC</translation>
     </message>
     <message>
+        <source>One release may be this disc: choose it if it is yours.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n releases may be this disc: choose yours, or none.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n releases may be this disc: check that this one is yours.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The editions of an album often differ only in their label, catalogue number or barcode: choose the one that is yours.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Search MusicBrainz</source>
         <translation type="unfinished">Αναζήτηση στο MusicBrainz</translation>
     </message>
@@ -699,12 +737,20 @@ Settings, Output, Directory changes it</source>
         <translation type="unfinished">(δεδομένα)</translation>
     </message>
     <message>
+        <source>Gap before track 1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Hidden track (before track 1)</source>
         <translation type="unfinished">Κρυφό κομμάτι (πριν από το κομμάτι 1)</translation>
     </message>
     <message>
         <source>Double-click to change it</source>
         <translation type="unfinished">Διπλό κλικ για αλλαγή</translation>
+    </message>
+    <message>
+        <source>%1 s</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Album (every track)</source>
@@ -1232,6 +1278,73 @@ Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip
     <message>
         <source>madrip was built without playback.</source>
         <translation type="unfinished">Το madrip χτίστηκε χωρίς αναπαραγωγή.</translation>
+    </message>
+</context>
+<context>
+    <name>ReleaseDialog</name>
+    <message>
+        <source>None of them: tag with what the disc says</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Which release?</source>
+        <translation type="unfinished">Ποια κυκλοφορία;</translation>
+    </message>
+    <message>
+        <source>Barcode, catalogue number, label, country… as on the case</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Release</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation type="unfinished">Ημερομηνία</translation>
+    </message>
+    <message>
+        <source>Country</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Label</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Catalogue number</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Barcode</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Disc</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Source</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Match</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation type="unfinished">Αναζήτηση</translation>
+    </message>
+    <message>
+        <source>This disc</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>

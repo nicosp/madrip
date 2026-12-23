@@ -27,6 +27,12 @@
   stopped, Rip rips again, with the tags as they were, without reading
   the disc again; what was typed over a release is there when it is
   chosen again.
+- **Finding your edition:** the window says how many releases may be the
+  disc, and **Choose…** lists them with their dates, countries, labels,
+  catalogue numbers and barcodes, to find yours by what is on the case.
+  Bulk Rip asks with the same list.
+- **A gap before track 1** of under three seconds, which many discs have,
+  is called one in the window, and not counted as a track.
 - **The window asks before it ends a rip,** closed or by Esc, and no
   longer loses a Stop pressed right after Rip.
 - **The window says more:** what came of a rip, whole, under the track

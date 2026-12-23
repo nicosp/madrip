@@ -7,6 +7,7 @@
 
 #include "aboutdialog.h"
 #include "player.h"
+#include "releasedialog.h"
 #include "settingsdialog.h"
 #include "tagdialog.h"
 #include "theme.h"
@@ -42,7 +43,6 @@
 #include <QCheckBox>
 #include <QLabel>
 #include <QLineEdit>
-#include <QListWidget>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -81,6 +81,10 @@ enum Column { Rip,
               Length,
               Status,
               Columns };
+
+/* What is before track 1 is a gap, not a track, under three seconds: many
+ * discs have a fraction of one. */
+constexpr int ShortGap = 3 * MADRIP_SECTORS_PER_SECOND;
 
 /* A tick the user may change, when the window is not busy. */
 constexpr int TickableRole = Qt::UserRole + 1;
@@ -312,6 +316,14 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     auto *headText = new QVBoxLayout;
     auto *releaseRow = new QHBoxLayout;
     releaseRow->addWidget(release_, 1);
+    pick_ = new QToolButton;
+    pick_->setObjectName(QStringLiteral("pick"));
+    pick_->setText(tr("Choose…"));
+    pick_->setToolTip(tr("Every release found, with its date, country, label, "
+                         "catalogue number and barcode, to find yours by "
+                         "what is on its case"));
+    connect(pick_, &QToolButton::clicked, this, &MainWindow::pickRelease);
+    releaseRow->addWidget(pick_);
     search_ = new QToolButton;
     search_->setObjectName(QStringLiteral("search"));
     search_->setText(tr("Search…"));
@@ -333,6 +345,11 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     });
     releaseRow->addWidget(addToMusicBrainz_);
     headText->addLayout(releaseRow);
+    releaseNote_ = new QLabel;
+    releaseNote_->setObjectName(QStringLiteral("releaseNote"));
+    releaseNote_->setWordWrap(true);
+    releaseNote_->hide();
+    headText->addWidget(releaseNote_);
     cover_ = new QLabel;
     cover_->setObjectName(QStringLiteral("cover"));
     cover_->setFixedSize(96, 96);
@@ -392,6 +409,10 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
                               "\"; \" between; empty takes it out"));
         date_->setToolTip(tr("Date: YYYY, YYYY-MM or YYYY-MM-DD; empty takes "
                              "it out"));
+        /* A whole date, however narrow the window. */
+        date_->setMinimumWidth(date_->fontMetrics().horizontalAdvance(
+                                   QStringLiteral("0000-00-00")) +
+                               20);
     }
     /* Marked as it is typed; what is wrong, said once it is typed. */
     for (QLineEdit *e : {date_, genre_})
@@ -1179,6 +1200,7 @@ void MainWindow::setBusy(bool busy)
     drives_->setEnabled(!busy);
     release_->setEnabled(!busy && canRip_ && release_->count() > 1);
     search_->setEnabled(!busy && canRip_);
+    pick_->setEnabled(!busy && canRip_ && !disc_.releases.isEmpty());
     ripAct_->setEnabled(!busy && canRip_);
     testAct_->setEnabled(!busy && canRip_ && !bulk_);
     tagsAct_->setEnabled(!busy && canRip_);
@@ -1298,6 +1320,7 @@ void MainWindow::clearDisc()
     cover_->clear();
     cover_->hide();
     addToMusicBrainz_->hide();
+    releaseNote_->hide();
 }
 
 void MainWindow::eject()
@@ -1359,7 +1382,7 @@ void MainWindow::onDiscRead(const DiscInfo &disc)
     setBusy(false);
     int audio = 0;
     for (const TrackInfo &t : disc_.tracks)
-        audio += t.audio;
+        audio += t.audio && !t.hidden; /* what is before track 1 is no track */
     statusBar()->showMessage(
         tr("%1: %n audio tracks", nullptr, audio)
             .arg(disc_.drive.isEmpty() ? disc_.device : disc_.drive));
@@ -1382,6 +1405,42 @@ void MainWindow::fillReleases()
                                    : r.exact  ? QString()
                                               : tr(", close TOC only")));
     release_->setCurrentIndex(disc_.chosen + 1);
+    /* The whole of it, where the box is too narrow. */
+    for (int i = 0; i < release_->count(); i++)
+        release_->setItemData(i, release_->itemText(i), Qt::ToolTipRole);
+    showReleaseNote();
+}
+
+void MainWindow::showReleaseNote()
+{
+    const int count = static_cast<int>(disc_.releases.size());
+    release_->setToolTip(release_->currentIndex() > 0
+                             ? release_->currentText() + QLatin1Char('\n') +
+                                   tr("The release to tag with")
+                             : tr("The release to tag with"));
+    releaseNote_->setText(
+        count == 1 ? tr("One release may be this disc: choose it if it is "
+                        "yours.")
+        : disc_.chosen < 0
+            ? tr("%n releases may be this disc: choose yours, or none.",
+                 nullptr, count)
+            : tr("%n releases may be this disc: check that this one is yours.",
+                 nullptr, count));
+    releaseNote_->setVisible(count > 1 || (count == 1 && disc_.chosen < 0));
+}
+
+void MainWindow::pickRelease()
+{
+    ReleaseDialog dialog(disc_.releases, disc_.chosen,
+                         tr("The editions of an album often differ only in "
+                            "their label, catalogue number or barcode: "
+                            "choose the one that is yours."),
+                         tr("Choose"), tr("Cancel"), this);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    /* The disc may have been taken out while it asked. */
+    if (canRip_ && !busy_ && dialog.release() < disc_.releases.size())
+        release_->setCurrentIndex(dialog.release() + 1); /* releaseChosen() */
 }
 
 void MainWindow::askSearch()
@@ -1470,6 +1529,7 @@ void MainWindow::releaseChosen(int item)
 void MainWindow::chooseRelease(int item)
 {
     disc_.chosen = item - 1;
+    showReleaseNote();
     emit requestChoose(disc_.chosen);
     showTracks();
 }
@@ -1532,7 +1592,8 @@ void MainWindow::showTracks()
             artist = r->tracks[t.number].second;
         }
         if (t.hidden && title.isEmpty())
-            title = tr("Hidden track (before track 1)");
+            title = t.sectors < ShortGap ? tr("Gap before track 1")
+                                         : tr("Hidden track (before track 1)");
         for (auto [column, text] : {std::pair{int(Title), title},
                                     std::pair{int(Artist), artist}}) {
             auto *item = new QTableWidgetItem(text);
@@ -1546,9 +1607,12 @@ void MainWindow::showTracks()
         /* Audio: how long it plays.  Data: how much it holds, 2048 bytes
            of each sector (the rest is headers and error correction). */
         auto *length = new QTableWidgetItem(
-            t.audio ? duration(t.sectors)
-                    : locale().formattedDataSize(qint64(t.sectors) * 2048, 1,
-                                                 QLocale::DataSizeSIFormat));
+            t.hidden && t.sectors < ShortGap
+                ? tr("%1 s").arg(locale().toString(
+                      double(t.sectors) / MADRIP_SECTORS_PER_SECOND, 'f', 1))
+            : t.audio ? duration(t.sectors)
+                      : locale().formattedDataSize(qint64(t.sectors) * 2048, 1,
+                                                   QLocale::DataSizeSIFormat));
         if (!t.audio)
             length->setToolTip(tr("%n sectors of 2048 bytes", nullptr,
                                   t.sectors));
@@ -2723,34 +2787,15 @@ void MainWindow::showBulk()
 int MainWindow::askRelease()
 {
     callAttention(tr("Which release?"));
-    QDialog dialog(this);
-    dialog.setObjectName(QStringLiteral("releaseDialog"));
-    dialog.setWindowTitle(tr("Which release?"));
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *text = new QLabel(
+    ReleaseDialog dialog(
+        disc_.releases, disc_.chosen,
         disc_.chosen < 0
             ? tr("No release matches the disc ID. Which tags the disc?")
-            : tr("Several releases match the disc. Which tags it?"));
-    text->setWordWrap(true);
-    layout->addWidget(text);
-    auto *list = new QListWidget;
-    list->setObjectName(QStringLiteral("releases"));
-    for (int i = 0; i < release_->count(); i++)
-        list->addItem(release_->itemText(i));
-    list->setCurrentRow(release_->currentIndex());
-    layout->addWidget(list);
-    auto *buttons = new QDialogButtonBox;
-    buttons->addButton(tr("Rip"), QDialogButtonBox::AcceptRole);
-    buttons->addButton(tr("Skip this disc"), QDialogButtonBox::RejectRole);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    connect(list, &QListWidget::itemDoubleClicked, &dialog, &QDialog::accept);
-    layout->addWidget(buttons);
-    dialog.resize(qMax(dialog.sizeHint().width(), 520),
-                  dialog.sizeHint().height());
+            : tr("Several releases match the disc. Which tags it?"),
+        tr("Rip"), tr("Skip this disc"), this);
     if (dialog.exec() != QDialog::Accepted)
         return -1;
-    return qMax(0, list->currentRow());
+    return dialog.release() + 1;
 }
 
 void MainWindow::bulkRip()
