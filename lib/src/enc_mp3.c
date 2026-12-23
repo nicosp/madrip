@@ -255,6 +255,16 @@ static madrip_status mp3_update_tags(const void *settings, const char *path,
                                 N_("%s: cannot open"), path);
     unsigned char header[10];
     size_t old = fread(header, 1, 10, f) == 10 ? madrip_id3_size(header) : 0;
+    /* The room it says it has must be there: the new tag fills it. */
+    int64_t end = madrip_fseek64(f, 0, SEEK_END) == 0 ? madrip_ftell64(f) : -1;
+    if (end < 0 || old > (uint64_t)end) {
+        fclose(f);
+        return end < 0
+                   ? madrip_fail(err, MADRIP_ERR_READ, MADRIP_E_FILE_READ,
+                                 N_("%s: cannot read"), path)
+                   : madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_DAMAGED,
+                                 N_("%s: cut short or damaged"), path);
+    }
 
     size_t size;
     unsigned char *tag = madrip_id3_build(tags, picture, old, &size);

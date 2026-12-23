@@ -23,6 +23,13 @@ fuzz_targets = {
   'template': fuzz_lib,
   'iso': fuzz_lib,
   'config': madrip_app_dep,
+  'audio': fuzz_lib,
+  # libmadrip-app's objects, for what its API leaves out.
+  'tagfile': declare_dependency(
+    objects: libmadrip_app.extract_all_objects(recursive: true),
+    include_directories: [madrip_app_inc, include_directories('../../app/src')],
+    compile_args: app_args,
+    dependencies: madrip_dep),
 }
 if curl_dep.found()
   fuzz_targets += {'musicbrainz': fuzz_lib, 'ctdbmeta': fuzz_lib}

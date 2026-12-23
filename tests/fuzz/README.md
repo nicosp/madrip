@@ -1,7 +1,7 @@
 # Fuzzing
 
-madrip reads much it did not write: cue sheets and rip logs, disc images'
-file systems, and the answers of MusicBrainz, AccurateRip and the CTDB.
+madrip reads much it did not write: cue sheets and rip logs, audio files
+and their tags, disc images' file systems, and the answers of MusicBrainz, AccurateRip and the CTDB.
 Each parser has a fuzz target here, `fuzz_NAME.c`, for
 [libFuzzer](https://llvm.org/docs/LibFuzzer.html):
 
@@ -15,6 +15,8 @@ Each parser has a fuzz target here, `fuzz_NAME.c`, for
 | `ctdbmeta` | the CTDB's metadata answers (XML): Discogs's and freedb's releases |
 | `template` | file name templates, formatted with some tags |
 | `config` | configuration files |
+| `audio` | a rip's files: WAV, AIFF, FLAC, ALAC and WavPack, their samples, settings and tags |
+| `tagfile` | finished files given new tags: FLAC, MP4, ID3v2, Ogg, APEv2, WavPack |
 | `iso` | ISO 9660 file systems, relocated as an Enhanced CD's are |
 
 In every build, each target is also built with `driver.c` and run once

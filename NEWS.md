@@ -14,6 +14,17 @@
 - **`madrip repair` says how far apart a pressing is with the same sign as
   `madrip verify`:** it had the other one.  For programs,
   `madrip_repair_report.offset` changes sign with it.
+- **A FLAC file without an MD5,** cut short or damaged, was read as if it
+  were whole by `madrip verify` and `madrip repair`.  Its length and its
+  frames' checksums are checked too.
+- **Tags written into an MP4 file** whose audio goes on to the end of the
+  file, by its header, and which has no room for them where they were,
+  could leave it unplayable.
+- **An MP3 file whose ID3v2 tag says it is longer than the file** was
+  padded to that length, up to 256 MB, when its tags were replaced.  It is
+  refused as damaged.
+- **Fuzz targets** for the audio files madrip reads and the tags it
+  replaces, which found those three.
 
 ## 0.2.0 (2026-12-22)
 

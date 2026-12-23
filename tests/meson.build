@@ -277,7 +277,8 @@ test_internal = executable('test_internal', 'test_internal.c',
   c_args: lib_args,
   dependencies: deps,
   override_options: strict_options)
-test('internal', test_internal, workdir: meson.current_build_dir())
+test('internal', test_internal, args: files('fuzz/corpus/audio/cd.flac'),
+  workdir: meson.current_build_dir())
 
 # Repairing from the CTDB's data: its internals, against CUETools' own
 # test vectors.

@@ -58,3 +58,6 @@ po/*/*.pot
 *.mo
 *.gmo
 *.qm
+
+# The fuzz targets' seeds, audio files too.
+!tests/fuzz/corpus/**

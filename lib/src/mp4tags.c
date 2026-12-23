@@ -477,11 +477,20 @@ static madrip_status fail(madrip_error *err, madrip_status st, madrip_code code,
     return st;
 }
 
-/* The MP4 file @f's moov: read into *@moov (*@size bytes, to be freed),
- * where it is, and whether it is the file's last atom. */
+/* Where a file's atoms are, from read_moov(). */
+struct layout {
+    int64_t moov_at, moov_size;
+    bool last;       /* moov is the file's last atom */
+    int64_t end;     /* where the atoms end: the file's, or a few stray
+                      * bytes before it */
+    int64_t open_at; /* the last atom's, if it is to the file's end,
+                      * whatever that is (its size 0); or -1 */
+};
+
+/* The MP4 file @f's moov: read into *@moov (to be freed), and where
+ * it and the file's other atoms are. */
 static madrip_status read_moov(FILE *f, const char *path, unsigned char **moov,
-                               int64_t *moov_at, int64_t *moov_size, bool *last,
-                               madrip_error *err)
+                               struct layout *l, madrip_error *err)
 {
     int64_t size;
     if (madrip_fseek64(f, 0, SEEK_END) != 0 || (size = madrip_ftell64(f)) < 0)
@@ -490,7 +499,8 @@ static madrip_status read_moov(FILE *f, const char *path, unsigned char **moov,
 
     /* The top-level atoms: where moov is, and whether it is the last. */
     int64_t at = -1, n_moov = 0, pos = 0;
-    *last = false;
+    l->last = false;
+    l->open_at = -1;
     while (pos + 8 <= size) {
         unsigned char h[16];
         if (madrip_fseek64(f, pos, SEEK_SET) != 0 || fread(h, 1, 8, f) != 8)
@@ -505,6 +515,7 @@ static madrip_status read_moov(FILE *f, const char *path, unsigned char **moov,
             n = (int64_t)be64(h + 8);
         } else if (n == 0) {
             n = size - pos;
+            l->open_at = pos;
         }
         if (n < 8 || n > size - pos || (pos == 0 && memcmp(h + 4, "ftyp", 4)))
             return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_FORMAT,
@@ -518,8 +529,9 @@ static madrip_status read_moov(FILE *f, const char *path, unsigned char **moov,
             n_moov = n;
         }
         pos += n;
-        *last = at >= 0 && pos == size && at + n_moov == size;
+        l->last = at >= 0 && pos == size && at + n_moov == size;
     }
+    l->end = pos;
     if (at < 0)
         return fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_DAMAGED,
                     N_("%s: cut short or damaged"), path);
@@ -536,26 +548,24 @@ static madrip_status read_moov(FILE *f, const char *path, unsigned char **moov,
                     N_("%s: cannot read"), path);
     }
     *moov = old;
-    *moov_at = at;
-    *moov_size = n_moov;
+    l->moov_at = at;
+    l->moov_size = n_moov;
     return MADRIP_OK;
 }
 
-/* @f's moov with @meta (@meta_len bytes; NULL: none) as udta's meta,
- * written back without moving the audio. */
-/* Replace the file's tags with @meta (NULL: none).  @keep: with the
- * encoder's items of those it had (keep_encoder_items()). */
+/* Replace the file's tags with @meta (@meta_len bytes, udta's meta atom;
+ * NULL: none), the audio not moved.  @keep: with the encoder's items of
+ * those it had (keep_encoder_items()). */
 static madrip_status replace_meta(FILE *f, const char *path,
                                   const unsigned char *meta, size_t meta_len,
                                   bool keep, madrip_error *err)
 {
     unsigned char *old;
-    int64_t moov_at, moov_size;
-    bool last;
-    madrip_status st =
-        read_moov(f, path, &old, &moov_at, &moov_size, &last, err);
+    struct layout l;
+    madrip_status st = read_moov(f, path, &old, &l, err);
     if (st != MADRIP_OK)
         return st;
+    int64_t moov_at = l.moov_at, moov_size = l.moov_size;
     madrip_bytes b = {0}, merged = {0};
     bool parsed = true;
     if (keep && meta) {
@@ -581,7 +591,7 @@ static madrip_status replace_meta(FILE *f, const char *path,
 
     int64_t n = (int64_t)b.len;
     bool ok;
-    if (last) {
+    if (l.last) {
         /* Rewritten where it is, the file cut or grown to fit. */
         ok = madrip_fseek64(f, moov_at, SEEK_SET) == 0 &&
              fwrite(b.data, 1, b.len, f) == b.len &&
@@ -599,9 +609,24 @@ static madrip_status replace_meta(FILE *f, const char *path,
         free(gap.data);
     } else {
         /* At the end; where it was, a free atom of its size (its own
-         * size field, as it was, kept). */
+         * size field, as it was, kept).  An atom that went on to the
+         * file's end is given its size, or moov would be in it. */
         int64_t type_at = moov_at + 4;
-        ok = madrip_fseek64(f, 0, SEEK_END) == 0 &&
+        madrip_bytes size = {0};
+        if (l.open_at >= 0) {
+            if (l.end - l.open_at > (int64_t)UINT32_MAX) {
+                free(b.data);
+                return fail(err, MADRIP_ERR_UNSUPPORTED,
+                            MADRIP_E_FILE_TOO_LARGE,
+                            N_("%s: too large a file with these tags"), path);
+            }
+            madrip_bytes_put_be32(&size, (uint32_t)(l.end - l.open_at));
+        }
+        ok = !size.failed &&
+             (!size.len || (madrip_fseek64(f, l.open_at, SEEK_SET) == 0 &&
+                            fwrite(size.data, 1, size.len, f) == size.len));
+        free(size.data);
+        ok = ok && madrip_fseek64(f, l.end, SEEK_SET) == 0 &&
              fwrite(b.data, 1, b.len, f) == b.len &&
              madrip_fseek64(f, type_at, SEEK_SET) == 0 &&
              fwrite("free", 1, 4, f) == 4;
@@ -631,14 +656,12 @@ madrip_status madrip_mp4_copy_tags(FILE *from, const char *from_path, FILE *to,
                                    const char *to_path, madrip_error *err)
 {
     unsigned char *moov;
-    int64_t at, size;
-    bool last;
-    madrip_status st =
-        read_moov(from, from_path, &moov, &at, &size, &last, err);
+    struct layout l;
+    madrip_status st = read_moov(from, from_path, &moov, &l, err);
     if (st != MADRIP_OK)
         return st;
     size_t len = 0;
-    const unsigned char *meta = find_meta(moov, (size_t)size, &len);
+    const unsigned char *meta = find_meta(moov, (size_t)l.moov_size, &len);
     st = replace_meta(to, to_path, meta, len, false, err);
     free(moov);
     return st;
@@ -648,10 +671,9 @@ madrip_status madrip_mp4_read_moov(FILE *f, const char *path,
                                    unsigned char **moov, size_t *size,
                                    madrip_error *err)
 {
-    int64_t at, n;
-    bool last;
-    madrip_status st = read_moov(f, path, moov, &at, &n, &last, err);
+    struct layout l;
+    madrip_status st = read_moov(f, path, moov, &l, err);
     if (st == MADRIP_OK)
-        *size = (size_t)n;
+        *size = (size_t)l.moov_size;
     return st;
 }

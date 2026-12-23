@@ -667,6 +667,8 @@ struct flac_client {
     size_t buf_frames;
     bool stopped;
     madrip_error error; /* the sink's, if it stopped */
+    uint64_t got;       /* the frames decoded */
+    bool bad_frame;     /* one whose CRC is wrong: libFLAC mutes it */
 };
 
 static void flac_metadata(const FLAC__StreamDecoder *d,
@@ -691,6 +693,7 @@ flac_write(const FLAC__StreamDecoder *d, const FLAC__Frame *frame,
     size_t n = frame->header.blocksize;
     if (!c->sink)
         return FLAC__STREAM_DECODER_WRITE_STATUS_CONTINUE;
+    c->got += n;
     if (frame->header.channels != 2 || frame->header.bits_per_sample != 16)
         return FLAC__STREAM_DECODER_WRITE_STATUS_ABORT;
     if (n > c->buf_frames) {
@@ -716,8 +719,9 @@ static void flac_error(const FLAC__StreamDecoder *d,
                        FLAC__StreamDecoderErrorStatus status, void *opaque)
 {
     (void)d;
-    (void)status;
-    (void)opaque;
+    struct flac_client *c = opaque;
+    if (status == FLAC__STREAM_DECODER_ERROR_STATUS_FRAME_CRC_MISMATCH)
+        c->bad_frame = true;
 }
 
 /* Open @cf's FLAC file: its STREAMINFO read; then, with a sink, all of
@@ -763,6 +767,10 @@ static madrip_status flac_run(struct cue_file *cf, struct flac_client *c,
             err, MADRIP_ERR_PARSE, MADRIP_E_FILE_MD5,
             N_("%s: its audio is not what its MD5 says: the file is damaged"),
             cf->path);
+    /* A file may have no MD5: its length and its frames' CRCs then say. */
+    if (st == MADRIP_OK && c->sink && (c->got != cf->frames || c->bad_frame))
+        st = madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILE_DAMAGED,
+                         N_("%s: cut short or damaged"), cf->path);
     FLAC__stream_decoder_delete(d);
     return st;
 }
@@ -911,7 +919,7 @@ static madrip_status file_probe(const madrip_ctx *ctx, struct cue_file *cf,
     if (d && d->builtin == DECODER_FLAC) {
         fclose(f);
 #ifdef MADRIP_HAVE_FLAC
-        struct flac_client c = {cf, false, 0, NULL, NULL, NULL, 0, false, {0}};
+        struct flac_client c = {.cf = cf};
         if ((st = flac_run(cf, &c, err)) != MADRIP_OK)
             return st;
         if (!c.total)
@@ -1013,8 +1021,7 @@ madrip_status ripfiles_read_file(struct cue_file *cf, madrip_pcm_sink sink,
 #endif
 #ifdef MADRIP_HAVE_FLAC
     if (cf->kind == FILE_FLAC) {
-        struct flac_client c = {cf,   false, 0,     sink, opaque,
-                                NULL, 0,     false, {0}};
+        struct flac_client c = {.cf = cf, .sink = sink, .opaque = opaque};
         madrip_status st = flac_run(cf, &c, err);
         free(c.buf);
         return st;

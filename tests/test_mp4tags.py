@@ -254,6 +254,27 @@ def main():
         assert decoded(path) == pcm
         assert probe(path)['title'] == 'Short'
 
+    # Audio whose atom goes on to the file's end, whatever that is (its
+    # size 0), and stray bytes after the last atom: tags with no room
+    # where they were go after the audio, not into it.
+    start = os.path.join(work, 'start-plain.m4a')
+    with open(start, 'rb') as f:
+        data = f.read()
+    kinds = atoms(data)
+    assert kinds[-1][0] == 'mdat', kinds
+    at = kinds[-1][1]
+    for name, changed in (('open', data[:at] + bytes(4) + data[at + 4:]),
+                          ('stray', data + b'\0\0\0')):
+        path = os.path.join(work, name + '.m4a')
+        with open(path, 'wb') as f:
+            f.write(changed)
+        run_tool(path, '--cover', big_cover, *every)
+        with open(path, 'rb') as f:
+            kinds = [a[0] for a in atoms(f.read())]
+        assert kinds[-1] == 'moov' and kinds.count('moov') == 1, kinds
+        assert decoded(path) == pcm
+        assert probe(path)['title'] == 'Café'
+
     # What the encoder wrote for players kept when the tags are rewritten:
     # gapless playback's iTunSMPB, and its name unless ENCODEDBY is given.
     path = os.path.join(work, 'encoder.m4a')

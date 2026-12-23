@@ -206,11 +206,69 @@ static void test_far_sectors(void)
     free(c);
 }
 
-int main(void)
+#ifdef MADRIP_HAVE_FLAC
+static madrip_status no_sink(void *opaque, const int16_t *samples,
+                             size_t frames, madrip_error *err)
+{
+    (void)samples;
+    (void)err;
+    *(uint64_t *)opaque += frames;
+    return MADRIP_OK;
+}
+
+/* The small FLAC file at @path without its MD5, as some encoders leave
+ * it: read whole, but cut short or damaged, not. */
+static void test_flac_without_md5(const char *path)
+{
+    static char copy[] = "test-internal.flac";
+    unsigned char d[4096];
+    FILE *f = fopen(path, "rb");
+    size_t n = f ? fread(d, 1, sizeof(d), f) : 0;
+    if (f)
+        fclose(f);
+    CHECK(n > 42 && n < sizeof(d));
+    if (n <= 42 || n == sizeof(d))
+        return;
+    memset(d + 26, 0, 16);
+    for (int how = 0; how < 3; how++) {
+        if (how == 1)
+            d[25]++; /* a frame longer, by its STREAMINFO */
+        if (how == 2) {
+            d[25]--;
+            d[n - 1] ^= 1; /* the last frame's CRC */
+        }
+        f = fopen(copy, "wb");
+        CHECK(f && fwrite(d, 1, n, f) == n);
+        if (f)
+            fclose(f);
+        struct cue_file cf = {.path = copy, .type = "WAVE", .has_audio = true};
+        uint64_t frames = 0;
+        madrip_error err;
+        CHECK_OK(ripfiles_probe(NULL, &cf, &err), err);
+        madrip_status st = ripfiles_read_file(&cf, no_sink, &frames, &err);
+        if (how == 0) {
+            CHECK_OK(st, err);
+            CHECK(frames == cf.frames);
+        } else {
+            CHECK(st == MADRIP_ERR_PARSE && err.code == MADRIP_E_FILE_DAMAGED);
+        }
+    }
+    remove(copy);
+}
+#endif
+
+int main(int argc, char **argv)
 {
     test_rip_logs();
     test_far_sectors();
     test_cue_indexes();
+#ifdef MADRIP_HAVE_FLAC
+    if (argc > 1)
+        test_flac_without_md5(argv[1]);
+#else
+    (void)argc;
+    (void)argv;
+#endif
     if (failures)
         fprintf(stderr, "%d failures\n", failures);
     return failures ? 1 : 0;

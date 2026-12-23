@@ -730,6 +730,26 @@ static void test_ape(void)
     remove(FILE_NAME);
 }
 
+/* An ID3v2 tag longer, by its header, than its file: refused, and the
+ * file not padded to what it says. */
+static void test_id3_too_long(void)
+{
+    if (!app_tag_kind_available(APP_TAGS_ID3V2))
+        return;
+    buf b = {0};
+    put(&b, "ID3\x04\x00\x00\x7f\x7f\x7f\x7f", 10);
+    put(&b, "TIT2", 4);
+    write_file(FILE_NAME, &b);
+    static const char *const kv[] = {"TITLE=T"};
+    madrip_error err;
+    CHECK(tag(APP_TAGS_ID3V2, FILE_NAME, kv, 1, NULL, &err) ==
+          MADRIP_ERR_PARSE);
+    buf same = read_file(FILE_NAME);
+    CHECK(same.len == b.len && memcmp(same.data, b.data, b.len) == 0);
+    free(same.data);
+    free(b.data);
+}
+
 /* --tag KIND FILE TAGS [COVER] */
 static int tag_tool(int argc, char **argv)
 {
@@ -783,6 +803,7 @@ int main(int argc, char **argv)
     test_opus();
     test_ogg_refused();
     test_ape();
+    test_id3_too_long();
     if (failures) {
         fprintf(stderr, "%d failures\n", failures);
         return 1;
