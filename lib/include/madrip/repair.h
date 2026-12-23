@@ -130,8 +130,10 @@ typedef struct madrip_repair_report {
      * track, say), which the CTDB's fuzzy lookup finds. */
     bool other_toc;
     int npar;                  /**< its parity's syndromes a column */
-    /** Its audio against the rip's, in samples (another pressing's, or
-     * the drive read at another offset). */
+    /** Where its audio is against the rip's, in samples (another
+     * pressing's, or the drive read at another offset): the rip's sample
+     * i + @c offset is its sample i, as madrip_ctdb_result.shift has it.
+     * Until 0.3.0 it had the other sign. */
     int32_t offset;
     int64_t words_fixed; /**< 16-bit words: a sample is two */
     size_t track_count; /**< audio tracks: madrip_repair_track_at() */

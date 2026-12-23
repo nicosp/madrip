@@ -1025,7 +1025,9 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
     if ((st = walk_files(&rf, &w, err)) != MADRIP_OK)
         goto done;
 
-    /* Where each entry is against the rip: one it is already? */
+    /* Where each entry is against the rip: one it is already?  These are
+     * ctdbfix's offsets; the report's, as madrip_ctdb_result.shift, has
+     * the other sign. */
     int32_t *offsets = calloc(usable ? usable : 1, sizeof(*offsets));
     bool *found = calloc(usable ? usable : 1, sizeof(*found));
     if (!offsets || !found) {
@@ -1053,7 +1055,7 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
             r->entry_id = e->id;
             r->confidence = e->confidence;
             r->npar = (int)e->npar;
-            r->offset = offsets[i];
+            r->offset = -offsets[i];
             break;
         }
     }
@@ -1087,7 +1089,7 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
             r->entry_id = e->id;
             r->confidence = e->confidence;
             r->npar = (int)e->npar;
-            r->offset = offsets[i];
+            r->offset = -offsets[i];
             r->words_fixed = (int64_t)count;
             entry_crc = e->crc32;
             break;
@@ -1118,8 +1120,8 @@ madrip_repair_report *madrip_repair_files(madrip_ctx *ctx,
             if (frame >= d->tracks[t].from && frame < d->tracks[t].to)
                 OWN(r)->tracks[t].samples_fixed++;
     }
-    if ((st = write_rip(ctx, o, &rf, d, fixes, count, fix, r->offset, entry_crc,
-                        r, err)) != MADRIP_OK)
+    if ((st = write_rip(ctx, o, &rf, d, fixes, count, fix, -r->offset,
+                        entry_crc, r, err)) != MADRIP_OK)
         goto done;
 
 report:

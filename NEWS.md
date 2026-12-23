@@ -11,6 +11,9 @@
   configuration file, and both are on Verification in the settings.  For
   programs, `ctdb_parity_server` in `madrip_rip_options` and
   `madrip_repair_options`.
+- **`madrip repair` says how far apart a pressing is with the same sign as
+  `madrip verify`:** it had the other one.  For programs,
+  `madrip_repair_report.offset` changes sign with it.
 
 ## 0.2.0 (2026-12-22)
 

@@ -347,8 +347,15 @@ def check_repair(madrip, cue, disc, work, base, nocaa):
     out = os.path.join(work, 'repaired-shift')
     err = run('repair', bad_wav, '-o', out, '--ctdb-server',
               f'{base}/shiftrepair')
-    assert 'its audio +77 samples apart: 300 words changed' in err, err
+    assert 'its audio -77 samples apart: 300 words changed' in err, err
     assert files(out, '.wav') == files(os.path.dirname(good_wav), '.wav')
+    # The same way round as madrip verify says it.
+    checked = subprocess.run([madrip, '--no-config', 'verify', good_wav,
+                              '--ctdb-server', f'{base}/shiftrepair',
+                              '--verify', 'ctdb'],
+                             capture_output=True, text=True, encoding='utf-8')
+    assert 'at -77 samples' in checked.stdout + checked.stderr, (
+        checked.stdout, checked.stderr)
     # The fuzzy lookup's: none of the disc's own TOC, one of another
     # length (passed over though more confident), and one of other track
     # boundaries but the same audio, which repairs it.
