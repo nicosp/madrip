@@ -23,6 +23,7 @@
 #include "compat.h"
 #include "internal.h"
 #include "codecs.h"
+#include "http.h" /* starts_nocase() */
 #include "id3.h"
 #include "ripfiles.h"
 #include "alac.h"
@@ -593,7 +594,10 @@ static madrip_status cue_parse(const char *path, char *text, struct cue *c,
                 }
             }
         } else if (strcmp(word, "REM") == 0 && cue_word(&p, arg, sizeof(arg)) &&
-                   strcmp(arg, "SESSION") == 0) {
+                   strcmp(arg, "DISCNUMBER") == 0) {
+            int n = cue_word(&p, arg, sizeof(arg)) ? atoi(arg) : 0;
+            c->disc = n > 0 && n < 100 ? n : 0;
+        } else if (strcmp(word, "REM") == 0 && strcmp(arg, "SESSION") == 0) {
             /* IsoBuster's, and madrip's: the tracks after it are in that
              * session (an Enhanced CD's data track in the second), after
              * the gap if it is a later one.  REM SESSION 01 before the
@@ -1218,9 +1222,10 @@ static madrip_status find_compressed(const madrip_ctx *ctx, struct cue_file *f,
 }
 
 /* A directory's files of one extension, by name. */
+#define LISTING_MAX (4 * (MADRIP_MAX_TRACKS + 1))
 struct listing {
     const char *extension;
-    char *names[MADRIP_MAX_TRACKS + 1];
+    char *names[LISTING_MAX];
     int count;
     bool more, failed; /* than there is room for; memory ran out */
 };
@@ -1241,7 +1246,7 @@ static void list_file(void *opaque, const char *name)
     /* ".x" is hidden, and "._x" macOS's, of x. */
     if (name[0] == '.' || !dot || !same_letters(dot + 1, l->extension))
         return;
-    if (l->count == MADRIP_MAX_TRACKS + 1)
+    if (l->count == LISTING_MAX)
         l->more = true;
     else if ((l->names[l->count] = madrip_strdup(name)))
         l->count++;
@@ -1249,36 +1254,101 @@ static void list_file(void *opaque, const char *name)
         l->failed = true;
 }
 
-/* @l's file of track @number: what is the same at the start of every name
- * ("Artist - ", a disc's "1-") left out, each must begin with a number.
- * -1: none, or more than one. */
-static int numbered(const struct listing *l, int number)
+/* How much of the start of all @count @names is the same, but not into a
+ * number: "01" and "02" both begin with a 0. */
+static size_t same_start(char *const *names, int count)
 {
-    size_t same = strlen(l->names[0]);
-    for (int i = 1; i < l->count; i++) {
+    size_t same = strlen(names[0]);
+    for (int i = 1; i < count; i++) {
         size_t n = 0;
-        while (n < same && l->names[i][n] == l->names[0][n])
+        while (n < same && names[i][n] == names[0][n])
             n++;
         same = n;
     }
-    /* Not into a number: "01" and "02" both begin with a 0. */
-    while (same && isdigit((unsigned char)l->names[0][same - 1]))
+    while (same && isdigit((unsigned char)names[0][same - 1]))
         same--;
-    int found = -1;
+    return same;
+}
+
+/* The number, of three digits at most, that *p begins with, passed over;
+ * -1 if none. */
+static int leading_number(const char **p)
+{
+    int n = 0, digits = 0;
+    for (; isdigit((unsigned char)**p) && digits < 4; (*p)++, digits++)
+        n = n * 10 + (**p - '0');
+    return digits && digits < 4 ? n : -1;
+}
+
+/* @names in the order of the numbers they begin with, after what is the
+ * same in all ("Artist - ", a disc's "1-"): one after another, from any
+ * (a second disc's may go on from the first's).  False if they are not. */
+static bool order_names(char **names, int count)
+{
+    char *ordered[LISTING_MAX] = {0};
+    size_t same = same_start(names, count);
+    int first = -1;
+    for (int i = 0; i < count; i++) {
+        const char *p = names[i] + same;
+        int n = leading_number(&p);
+        if (n < 0)
+            return false;
+        if (first < 0 || n < first)
+            first = n;
+    }
+    for (int i = 0; i < count; i++) {
+        const char *p = names[i] + same;
+        int at = leading_number(&p) - first;
+        if (at >= count || ordered[at])
+            return false;
+        ordered[at] = names[i];
+    }
+    memcpy(names, ordered, (size_t)count * sizeof(*names));
+    return true;
+}
+
+/* Those of @l's of disc @disc, "1-01" or "1.01" of the first, where the
+ * files of several are together: to @names; how many. */
+static int names_of_disc(const struct listing *l, int disc, char **names)
+{
+    size_t same = l->count ? same_start(l->names, l->count) : 0;
+    int count = 0;
     for (int i = 0; i < l->count; i++) {
         const char *p = l->names[i] + same;
-        int n = 0, digits = 0;
-        for (; isdigit((unsigned char)*p) && digits < 4; p++, digits++)
-            n = n * 10 + (*p - '0');
-        if (!digits || digits == 4)
-            return -1;
-        if (n == number) {
-            if (found >= 0)
-                return -1;
-            found = i;
-        }
+        if (leading_number(&p) != disc)
+            continue;
+        const char *rest = p;
+        while (*p && strchr(" .-_", *p))
+            p++;
+        if (p > rest && isdigit((unsigned char)*p))
+            names[count++] = l->names[i];
     }
-    return found;
+    return count;
+}
+
+/* The disc a cue sheet's name says it is of, "(Disc 1)", "CD2"; or 0. */
+static int disc_in_name(const char *cue)
+{
+    const char *base = cue;
+    for (const char *p = cue; *p; p++)
+        if (*p == '/' || *p == '\\')
+            base = p + 1;
+    for (const char *p = base; *p; p++) {
+        if (p > base && isalpha((unsigned char)p[-1]))
+            continue;
+        const char *q = starts_nocase(p, "disc") || starts_nocase(p, "disk")
+                            ? p + 4
+                        : starts_nocase(p, "cd") ? p + 2
+                                                 : NULL;
+        if (!q)
+            continue;
+        while (*q == ' ' || *q == '-' || *q == '_')
+            q++;
+        int n = leading_number(&q);
+        if (n > 0 && n < 100)
+            return n;
+    }
+    return 0;
 }
 
 /* The track file @i holds the start of, if it is one alone; else 0. */
@@ -1296,8 +1366,9 @@ static int track_of(const struct cue *c, int i)
 
 /* Where files of the cue sheet @cue's are not there by any extension:
  * renamed since, or their names not in the sheet's encoding.  Those of
- * one format beside it, if they are as many as it names, are taken by
- * their track numbers, or a disc's one file as it is.  A wrong guess does
+ * one format beside it (or of the sheet's disc, if there are several's),
+ * if they are as many as it names, are taken by their track numbers, or
+ * a disc's one file as it is.  A wrong guess does
  * not pass for the rip: the databases are asked of its audio.
  * *@matched, how many. */
 static madrip_status find_renamed(const madrip_ctx *ctx, const char *cue,
@@ -1323,13 +1394,20 @@ static madrip_status find_renamed(const madrip_ctx *ctx, const char *cue,
         struct listing l = {.extension = extensions[e]};
         char *paths[MADRIP_MAX_TRACKS + 1] = {0};
         madrip_dir_each(dir, list_file, &l);
-        bool ok = !l.more && !l.failed && l.count == c->file_count;
+        char *names[LISTING_MAX];
+        int count = l.count;
+        memcpy(names, l.names, sizeof(names));
+        if (count > c->file_count) {
+            const int disc = c->disc ? c->disc : disc_in_name(cue);
+            count = disc ? names_of_disc(&l, disc, names) : 0;
+        }
+        bool ok = !l.more && !l.failed && count == c->file_count &&
+                  (count == 1 || order_names(names, count));
         for (int i = 0; ok && i < c->file_count; i++) {
             int number = track_of(c, i);
-            int at = c->file_count == 1 ? 0
-                     : number           ? numbered(&l, number)
-                                        : -1;
-            ok = at >= 0 && (paths[i] = beside(cue, l.names[at])) != NULL;
+            int at = count == 1 ? 0 : number - c->tracks[0].number;
+            ok = (count == 1 || number) && at < count &&
+                 (paths[i] = beside(cue, names[at])) != NULL;
         }
         /* Those there by their names are the same ones by number. */
         for (int i = 0; ok && i < c->file_count; i++)

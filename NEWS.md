@@ -18,7 +18,8 @@
   cue sheet that names `01.wav`, as EAC's do, is read from `01.flac` (or
   WavPack, ALAC, AIFF) where there is no `01.wav`.  Files renamed since
   are taken by their track numbers, where they are as many as the sheet
-  names, and madrip says so (`files_renamed` in the reports, for
+  names (or those of its disc, `1.01`, where several share a folder), and
+  madrip says so (`files_renamed` in the reports, for
   programs).
 - **More cue sheets are read:** in UTF-16, and with an Enhanced CD's data
   track as EAC writes it, which is left out.  A FLAC file with an ID3v2

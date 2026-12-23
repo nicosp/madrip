@@ -56,6 +56,7 @@ struct cue {
     int track_count;
     int32_t end;           /* of the timeline */
     int session;           /* the last REM SESSION's; 0: none yet */
+    int disc; /* REM DISCNUMBER's; 0: none */
 };
 
 /* A rip's log, cue sheet, files and TOC. */

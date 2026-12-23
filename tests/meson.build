@@ -246,6 +246,7 @@ test_command = executable('test_command', 'test_command.c',
   dependencies: madrip_app_dep)
 test('command', test_command, args: [command_tool.full_path()],
   depends: command_tool,
+  timeout: 120, # many programs started: near 30 s on Windows
   workdir: meson.current_build_dir())
 
 # Tags written into a finished file by its container (tagfile.c): on

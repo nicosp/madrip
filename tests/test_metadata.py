@@ -392,17 +392,41 @@ def check_repair(madrip, cue, disc, work, base, nocaa):
         return run('verify', sheet, '--verify', 'none', expect=expect)
 
     assert 'track number' not in check()
+    now = ['01.flac', '02.flac', '03.flac']
     for names in (['01 - Ένα.flac', '02 - 99 Things.flac', '03 - 1.flac'],
+                  ['9 a.flac', '10 b.flac', '11 c.flac'],  # on from disc 1
                   ['Me - 1-1 a.flac', 'Me - 1-2 b.flac', 'Me - 1-3 c.flac']):
-        for old, new in zip(sorted(glob.glob(os.path.join(flac, '*.flac'))),
-                            names):
-            os.rename(old, os.path.join(flac, new))
+        for old, new in zip(now, names):
+            os.rename(os.path.join(flac, old), os.path.join(flac, new))
+        now = names
         err = check()
         assert '3 not there by the cue sheet\'s names: taken by their ' \
                'track numbers' in err, err
     out = os.path.join(work, 'repaired-renamed')
     err = run('repair', sheet, '-o', out, *server)
     assert '300 words changed' in err and 'track numbers' in err, err
+    # Two discs' files in one directory: the sheet's, by its disc number or
+    # its name.
+    both = os.path.join(work, 'both')
+    os.makedirs(both)
+    for name, letter in zip(names, 'abc'):
+        shutil.copy(os.path.join(flac, name),
+                    os.path.join(both, f'2.0{"abc".index(letter) + 1}. {letter}.flac'))
+        with open(os.path.join(both, f'1.0{"abc".index(letter) + 1}. x.flac'),
+                  'wb') as f:
+            f.write(b'not this one')
+    for name, rem in ('Both (Disc 2).cue', b''), ('CD2.cue', b''), \
+            ('Album.cue', b'REM DISCNUMBER 2\r\n'):
+        with open(os.path.join(both, name), 'wb') as f:
+            f.write(rem + text)
+        err = run('verify', os.path.join(both, name), '--verify', 'none')
+        assert '2.03. c.flac' in err and 'track numbers' in err, err
+    for name in 'Album.cue', 'Discus 2.cue', 'Both (Disc 3).cue':
+        with open(os.path.join(both, name), 'wb') as f:
+            f.write(text)
+        err = run('verify', os.path.join(both, name), '--verify', 'none',
+                  expect=1)
+        assert '01.wav: cannot open' in err, err
     # One too many, one number twice, one without: not guessed at.
     extra = os.path.join(flac, 'Me - 1-4 d.flac')
     shutil.copy(os.path.join(flac, names[0]), extra)

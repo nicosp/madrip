@@ -472,7 +472,10 @@ taken to be the cue sheet's, which an Enhanced CD is not.
 A cue sheet often names the files as they were first written: where there
 is no `01.wav`, `01.flac` (or WavPack, ALAC or AIFF) is read. Files renamed
 since are taken by the track numbers their names begin with, if they are
-exactly as many as the sheet names, and madrip says that it did.
+exactly as many as the sheet names, and madrip says that it did. Where
+the files of several discs share a folder (`1.01`, `2-01`), they are those
+of the disc in the sheet's name ("Disc 1", "CD2") or its `REM
+DISCNUMBER`.
 Tracks de-emphasised when written are not checked: their audio is not the
 disc's. Data tracks kept are checked too: a raw one's every sector
 against its EDC, and each file (raw or ISO) against the log's CRC32; a
