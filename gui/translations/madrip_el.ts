@@ -61,6 +61,29 @@
     </message>
 </context>
 <context>
+    <name>CheckDialog</name>
+    <message>
+        <source>Stop</source>
+        <translation type="unfinished">Διακοπή</translation>
+    </message>
+    <message>
+        <source>Reading its files…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open the folder</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stopping…</source>
+        <translation type="unfinished">Διακοπή…</translation>
+    </message>
+</context>
+<context>
     <name>CommandsTab</name>
     <message>
         <source>Auto (by the extension)</source>
@@ -1578,6 +1601,13 @@ Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip
     <message>
         <source>the CTDB</source>
         <translation type="unfinished">τη CTDB</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n files are not there by the cue sheet&apos;s names: taken by their track numbers</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>Verifying %1, the TOC from its log</source>

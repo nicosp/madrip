@@ -28,7 +28,7 @@ if gui_playback
 endif
 
 moc = qt6.compile_moc(
-  headers: files('aboutdialog.h', 'commandstab.h', 'mainwindow.h',
+  headers: files('aboutdialog.h', 'checkdialog.h', 'commandstab.h', 'mainwindow.h',
                  'player.h', 'releasedialog.h', 'ripworker.h', 'tagdialog.h',
                  'settingsdialog.h'),
   sources: portal ? files('theme.cpp') : [],
@@ -104,7 +104,7 @@ if not is_disabler(lupdate)
 endif
 
 madrip_gui_core = static_library('madrip-gui-core',
-  'aboutdialog.cpp', 'icons.cpp', 'mainwindow.cpp', 'player.cpp',
+  'aboutdialog.cpp', 'checkdialog.cpp', 'icons.cpp', 'mainwindow.cpp', 'player.cpp',
   'releasedialog.cpp', 'ripworker.cpp',
   'settingsdialog.cpp', 'commandstab.cpp', 'tagdialog.cpp',
   'theme.cpp', 'translations.cpp', moc,

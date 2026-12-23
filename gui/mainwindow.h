@@ -8,6 +8,7 @@
 
 #include <QElapsedTimer>
 #include <QMainWindow>
+#include <QPointer>
 
 #include <functional>
 #include <QThread>
@@ -30,6 +31,7 @@ class QPlainTextEdit;
 class QProgressBar;
 class QTableWidget;
 
+class CheckDialog;
 class Player;
 
 class MainWindow : public QMainWindow {
@@ -294,6 +296,10 @@ class MainWindow : public QMainWindow {
     QString ripFolder_;            /* where the rip's first file went */
     QString ripCue_;               /* its cue sheet, to verify */
     QLabel *result_ = nullptr;     /* showResult()'s */
+    /* Verify's or Repair's window: the running one's, or the last. */
+    QPointer<CheckDialog> check_;
+    QString repairedInto_; /* Repair's directory; empty for Verify */
+    void openCheck(const QString &title, const QString &cue);
     QToolButton *details_ = nullptr;
     int unseen_ = 0;               /* warnings logged while it is folded */
     int driveCount_ = 0;

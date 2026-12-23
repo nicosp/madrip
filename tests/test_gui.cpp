@@ -458,9 +458,23 @@ void TestGui::verifyLinkAndDrop()
     emit result->linkActivated(QStringLiteral("verify"));
     QVERIFY(!read->isEnabled());
     QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
-    QVERIFY2(result->text().contains(QStringLiteral("3 tracks read")),
-             qPrintable(result->text()));
-    QVERIFY(!result->text().contains(QStringLiteral("Verify its files")));
+    /* In a window of its own, the main one as it was. */
+    auto verdict = [&w] {
+        auto *d = w.findChild<QDialog *>(QStringLiteral("checkDialog"));
+        auto *v =
+            d ? d->findChild<QLabel *>(QStringLiteral("verdict")) : nullptr;
+        return v ? v->text() : QString();
+    };
+    QVERIFY2(verdict().contains(QStringLiteral("3 tracks read")),
+             qPrintable(verdict()));
+    {
+        auto *d = w.findChild<QDialog *>(QStringLiteral("checkDialog"));
+        auto *lines = d->findChild<QListWidget *>(QStringLiteral("checkLines"));
+        QVERIFY(lines && lines->count() == 4); /* which, and each track */
+        d->reject(); /* done, it closes */
+        QTRY_VERIFY(!w.findChild<QDialog *>(QStringLiteral("checkDialog")));
+    }
+    QVERIFY(result->text().contains(QStringLiteral("Verify its files")));
 
     /* The rip's own sheet: which, asked. */
     const QStringList cues =
@@ -472,11 +486,10 @@ void TestGui::verifyLinkAndDrop()
         asked = true;
         d->findChild<QPushButton *>(QStringLiteral("dropVerify"))->click();
     });
-    result->clear();
     w.openDropped(QStringLiteral("gui-work/link/") + cues[0]);
     QVERIFY(asked);
     QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
-    QVERIFY(result->text().contains(QStringLiteral("3 tracks read")));
+    QVERIFY(verdict().contains(QStringLiteral("3 tracks read")));
     QCOMPARE(drives->currentData().toString(), image);
 }
 
@@ -496,9 +509,18 @@ void TestGui::details()
         QVERIFY(log && button);
         if (time == 0) {
             QVERIFY(!log->isVisible());
-            QCOMPARE(button->text(), QStringLiteral("Details"));
+            QVERIFY(button->text().startsWith(QStringLiteral("Details")));
             w.post(MADRIP_LOG_WARNING, QStringLiteral("Look out"));
-            QTRY_VERIFY(button->text().contains(QLatin1Char('1')));
+            QTRY_VERIFY(
+                log->toPlainText().contains(QStringLiteral("Look out")));
+            /* It, and any of the machine's own: a drive list that cannot
+             * be had. */
+            const int warnings =
+                int(log->toPlainText().count(QStringLiteral("Warning: ")) +
+                    log->toPlainText().count(QStringLiteral("Error: ")));
+            QVERIFY2(button->text().contains(QString::number(warnings)),
+                     qPrintable(button->text() + QLatin1Char('\n') +
+                                log->toPlainText()));
             button->click();
         }
         QVERIFY(log->isVisible());

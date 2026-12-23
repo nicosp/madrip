@@ -6,6 +6,7 @@
 #include "mainwindow.h"
 
 #include "aboutdialog.h"
+#include "checkdialog.h"
 #include "player.h"
 #include "releasedialog.h"
 #include "settingsdialog.h"
@@ -664,6 +665,12 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     connect(worker_, &RipWorker::progress, this, &MainWindow::onProgress);
     connect(worker_, &RipWorker::status, this, &MainWindow::onStatus);
     connect(worker_, &RipWorker::message, this, &MainWindow::onMessage);
+    /* Verify's and Repair's report, a line a track, in their window too. */
+    connect(worker_, &RipWorker::message, this,
+            [this](int level, const QString &text) {
+                if (work_ == Work::Files && check_)
+                    check_->addLine(text, level >= MADRIP_LOG_WARNING);
+            });
     connect(worker_, &RipWorker::trackDone, this, &MainWindow::onTrackDone);
     connect(worker_, &RipWorker::cueWritten, this,
             [this](const QString &cue) { ripCue_ = cue; });
@@ -1169,7 +1176,7 @@ void MainWindow::showTitle()
 
 void MainWindow::callAttention(const QString &how)
 {
-    if (isActiveWindow())
+    if (QApplication::activeWindow()) /* this one, or a dialog's */
         return;
     titleNote_ = how;
     showTitle();
@@ -2449,8 +2456,8 @@ void MainWindow::onProgress(int track, qint64 done, qint64 total)
 {
     /* Verify or Repair: the files read, in thousandths.  A rip's is
        onStatus()'s. */
-    if (track < 0)
-        progress_->setValue(total > 0 ? static_cast<int>(done * 1000 / total)
+    if (track < 0 && check_)
+        check_->setProgress(total > 0 ? static_cast<int>(done * 1000 / total)
                                       : 0);
 }
 
@@ -2665,7 +2672,7 @@ void MainWindow::onFailed(const QString &error, bool cancelled)
                   !singleFile(settings_.get());
     testing_ = false;
     setBusy(false);
-    if (table_->rowCount() == 0)
+    if (table_->rowCount() == 0 && was != Work::Files)
         showPlaceholder(cancelled ? tr("Insert an audio CD, or open a disc "
                                        "image.")
                                   : error);
@@ -2675,7 +2682,13 @@ void MainWindow::onFailed(const QString &error, bool cancelled)
             !s->data(Qt::UserRole).toBool())
             s->setText(cancelled ? tr("Stopped") : QString());
     }
-    if (was != Work::None) {
+    if (was == Work::Files) {
+        if (check_)
+            check_->finish(cancelled ? tr("Stopped.") : error, false);
+        if (!cancelled)
+            callAttention(tr("Failed"));
+    }
+    if (was == Work::Rip) {
         QString text = cancelled ? tr("Stopped.") : error;
         if (partly)
             text += QLatin1Char(' ') +
@@ -3076,36 +3089,43 @@ void MainWindow::askRepair()
     repairRip(cue, dir);
 }
 
-void MainWindow::verifyRip(const QString &cue)
+/* A window of its own: the disc and its tracks, which the main one goes on
+ * showing, are not what is checked. */
+void MainWindow::openCheck(const QString &title, const QString &cue)
 {
-    hideResult();
+    if (check_)
+        check_->deleteLater();
+    check_ = new CheckDialog(title, cue, this);
+    check_->setAttribute(Qt::WA_DeleteOnClose);
+    connect(check_, &CheckDialog::stopped, this, &MainWindow::stop);
     setBusy(true);
     work_ = Work::Files;
-    ripFolder_.clear();
-    ripCue_.clear();
-    progress_->setValue(0);
+    check_->open();
+}
+
+void MainWindow::verifyRip(const QString &cue)
+{
+    repairedInto_.clear();
+    openCheck(tr("Verify"), cue);
     statusBar()->showMessage(tr("Verifying %1…").arg(QFileInfo(cue).fileName()));
     emit requestVerify(cue);
 }
 
 void MainWindow::repairRip(const QString &cue, const QString &dir)
 {
-    hideResult();
-    setBusy(true);
-    work_ = Work::Files;
-    ripFolder_.clear();
-    ripCue_.clear();
-    progress_->setValue(0);
+    repairedInto_ = QDir(dir).absolutePath();
+    openCheck(tr("Repair"), cue);
     statusBar()->showMessage(tr("Repairing %1…").arg(QFileInfo(cue).fileName()));
     emit requestRepair(cue, dir);
 }
 
 void MainWindow::onChecked(const QString &summary, bool ok)
 {
-    progress_->setValue(progress_->maximum());
     setBusy(false);
     onMessage(ok ? MADRIP_LOG_INFO : MADRIP_LOG_WARNING, summary);
-    showResult(summary + QLatin1Char('.'), !ok);
+    if (check_)
+        check_->finish(summary + QLatin1Char('.'), ok,
+                       ok ? repairedInto_ : QString());
     callAttention(tr("Done"));
     statusBar()->showMessage(summary);
 }

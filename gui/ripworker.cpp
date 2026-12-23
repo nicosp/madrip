@@ -677,6 +677,13 @@ static QString methodName(madrip_verify_method m)
                                           : RipWorker::tr("the CTDB");
 }
 
+static QString renamedText(int files)
+{
+    return RipWorker::tr("%n files are not there by the cue sheet's names: "
+                         "taken by their track numbers",
+                         nullptr, files);
+}
+
 void RipWorker::verifyRip(const QString &cue)
 {
     madrip_rip_options o;
@@ -708,6 +715,8 @@ void RipWorker::verifyRip(const QString &cue)
                      : tr("Verifying %1, the TOC from its cue sheet (no log): "
                           "an audio-only disc is assumed")
                            .arg(cue));
+    if (r->files_renamed)
+        emit message(MADRIP_LOG_INFO, renamedText(r->files_renamed));
     for (size_t i = 0; i < r->count; i++) {
         const madrip_verify_track *t = madrip_verify_track_at(r, i);
         QString line = tr("Track %1: ").arg(t->number, 2, 10, QLatin1Char('0'));
@@ -795,6 +804,8 @@ void RipWorker::repairRip(const QString &cue, const QString &dir)
                     err.status == MADRIP_ERR_CANCELLED);
         return;
     }
+    if (r->files_renamed)
+        emit message(MADRIP_LOG_INFO, renamedText(r->files_renamed));
     QString entry = r->other_toc
                         ? tr("CTDB entry %1 (confidence %2, another TOC with "
                              "this audio)")
