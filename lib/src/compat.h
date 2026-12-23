@@ -13,9 +13,7 @@
 #include <stdio.h>
 #include <time.h>
 
-/* Options. */
-bool madrip_parse_bool(const char *value, bool *out);
-bool madrip_parse_int(const char *value, long min, long max, long *out);
+#include "../../common/parse.h"
 
 /* Files, with UTF-8 names on Windows too.  What fails sets errno, from
  * GetLastError() where Windows' call is not the C library's. */

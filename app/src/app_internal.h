@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * What libmadrip-app's sources share.  libmadrip keeps its own helpers
- * to itself, so the few needed here are this library's own.
+ * to itself, so the few needed here are this library's own, or inline in
+ * common/.
  */
 
 #ifndef MADRIP_APP_INTERNAL_H
@@ -19,6 +20,7 @@
 #include <windows.h>
 #endif
 
+#include "../../common/parse.h"
 #include <madrip/core.h>
 #include <madrip-app/config.h>
 #include <madrip-app/settings.h>
@@ -86,11 +88,6 @@ FILE *app_replace_begin(const char *path, char **tmp);
  * place; false, with it removed, if it could not be, or is not @good (a
  * write failed). */
 bool app_replace_end(FILE *f, bool good, const char *tmp, const char *path);
-
-/* "1", "true", "yes", "on" and their opposites, in lower case. */
-bool app_parse_bool(const char *value, bool *out);
-/* A whole number from @min to @max, and nothing after it. */
-bool app_parse_int(const char *value, long min, long max, long *out);
 
 /* The command run after a rip, for Windows' cmd (after.c), built and
  * tested everywhere.  @text, a tag's, with what cmd takes for more than

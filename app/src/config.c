@@ -526,7 +526,7 @@ static bool parse_bool(const char *value, bool *out)
         return false;
     for (size_t i = 0; i <= n; i++)
         low[i] = lower(value[i]);
-    return app_parse_bool(low, out);
+    return madrip_parse_bool(low, out);
 }
 
 bool madrip_config_get_bool(const madrip_config *c, const char *section,
@@ -545,7 +545,7 @@ bool madrip_config_get_int(const madrip_config *c, const char *section,
 {
     const char *v = madrip_config_get(c, section, key);
     long n;
-    if (!v || !value || !app_parse_int(v, LONG_MIN, LONG_MAX, &n))
+    if (!v || !value || !madrip_parse_int(v, LONG_MIN, LONG_MAX, &n))
         return false;
     *value = n;
     return true;
@@ -1228,7 +1228,7 @@ static madrip_status check_schema_value(const madrip_ctx *ctx,
     case MADRIP_CONFIG_TYPE_INT: {
         long n;
         if (one_of(value, k->values) ||
-            app_parse_int(value, k->min, k->max, &n))
+            madrip_parse_int(value, k->min, k->max, &n))
             return MADRIP_OK;
         if (k->values) {
             list_words(k->values, words, sizeof(words));

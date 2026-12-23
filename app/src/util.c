@@ -75,34 +75,6 @@ char *app_strdup(const char *s)
     return c;
 }
 
-bool app_parse_bool(const char *value, bool *out)
-{
-    static const char *const yes[] = {"1", "true", "yes", "on"};
-    static const char *const no[] = {"0", "false", "no", "off"};
-    for (size_t i = 0; i < 4; i++) {
-        if (strcmp(value, yes[i]) == 0) {
-            *out = true;
-            return true;
-        }
-        if (strcmp(value, no[i]) == 0) {
-            *out = false;
-            return true;
-        }
-    }
-    return false;
-}
-
-bool app_parse_int(const char *value, long min, long max, long *out)
-{
-    char *end;
-    errno = 0;
-    long n = strtol(value, &end, 10);
-    if (!*value || *end || errno || n < min || n > max)
-        return false;
-    *out = n;
-    return true;
-}
-
 #ifdef _WIN32
 static wchar_t *widen(const char *s)
 {

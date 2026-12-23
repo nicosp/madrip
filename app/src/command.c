@@ -28,6 +28,7 @@
 #include <string.h>
 
 #include "app_internal.h"
+#include "buffer.h"
 #include "command.h"
 #include "proc.h"
 #include "tagfile.h"
@@ -305,7 +306,7 @@ static madrip_status check_option_value(const char *cmd,
     long v;
     switch (o->kind) {
     case OPTION_INT:
-        if (app_parse_int(value, o->min, o->max, &v))
+        if (madrip_parse_int(value, o->min, o->max, &v))
             return MADRIP_OK;
         return app_fail(err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_E_OPTION_RANGE,
                         N_("%s: %s is %d to %d, not \"%s\""), cmd, o->name,
@@ -392,7 +393,7 @@ madrip_status app_command_check_value(const char *name, const char *key,
                                     app_tr(N_("an extension is up to 16 "
                                               "letters and digits")));
     if (same_ascii(key, "lossless") || same_ascii(key, "changes_input"))
-        return app_parse_bool(value, &b)
+        return madrip_parse_bool(value, &b)
                    ? MADRIP_OK
                    : bad_definition(err, name, key,
                                     app_tr(N_("it is true or false")));
@@ -432,23 +433,6 @@ madrip_status app_command_check_value(const char *name, const char *key,
     return app_fail(
         err, MADRIP_ERR_INVALID_ARGUMENT, MADRIP_APP_E_SETTING_UNKNOWN,
         N_("[%s] %s is not a setting madrip knows"), "command", key);
-}
-
-/* Append @s to @buf (*@len of *@cap bytes); false if out of memory. */
-static bool append(char **buf, size_t *len, size_t *cap, const char *s)
-{
-    size_t n = strlen(s);
-    if (*len + n + 1 > *cap) {
-        size_t c = (*cap ? *cap * 2 : 256) + n;
-        char *p = realloc(*buf, c);
-        if (!p)
-            return false;
-        *buf = p;
-        *cap = c;
-    }
-    memcpy(*buf + *len, s, n + 1);
-    *len += n;
-    return true;
 }
 
 /* --------------------------------------------------------------------- */
@@ -1309,9 +1293,9 @@ static command_def *make_def(const madrip_config *c, const char *section,
     madrip_status st = MADRIP_OK;
     const char *key, *value;
     int line = 0;
-    char *keytext = NULL;
-    size_t klen = 0, kcap = 0;
-    bool ok = append(&keytext, &klen, &kcap, d->name);
+    app_buf keytext = {0};
+    app_buf_puts(&keytext, d->name);
+    bool ok = true;
     for (size_t i = 0;
          st == MADRIP_OK &&
          madrip_config_entry_at(c, section, i, &key, &value, &line);
@@ -1319,10 +1303,8 @@ static command_def *make_def(const madrip_config *c, const char *section,
         st = app_command_check_value(d->name, key, value, err);
         if (st != MADRIP_OK)
             break;
-        ok = ok && append(&keytext, &klen, &kcap, "\n") &&
-             append(&keytext, &klen, &kcap, key) &&
-             append(&keytext, &klen, &kcap, "=") &&
-             append(&keytext, &klen, &kcap, value);
+        app_buf_printf(&keytext, "\n%s=%s", key, value);
+        ok = !keytext.failed;
         if (same_ascii(key, "encode")) {
             free(d->encode);
             d->encode = NULL; /* def_free()'s, if memory runs out */
@@ -1339,9 +1321,9 @@ static command_def *make_def(const madrip_config *c, const char *section,
             d->extension = NULL;
             ok = ok && (d->extension = app_strdup(value));
         } else if (same_ascii(key, "lossless")) {
-            app_parse_bool(value, &d->lossless);
+            madrip_parse_bool(value, &d->lossless);
         } else if (same_ascii(key, "changes_input")) {
-            app_parse_bool(value, &d->changes_input);
+            madrip_parse_bool(value, &d->changes_input);
         } else if (same_ascii(key, "input")) {
             d->raw = same_ascii(value, "raw");
         } else if (same_ascii(key, "tags")) {
@@ -1390,12 +1372,13 @@ static command_def *make_def(const madrip_config *c, const char *section,
                       d->name);
     }
     if (st != MADRIP_OK) {
-        free(keytext);
+        app_buf_free(&keytext);
         if (err && err->status != MADRIP_ERR_NO_MEMORY && line > 0)
             app_wrap(err, err, N_("%s:%d"), madrip_config_name(c), line);
         goto fail;
     }
-    d->key = keytext;
+    if (!(d->key = app_buf_take(&keytext)))
+        goto oom;
     if (!d->extension && !(d->extension = app_strdup(d->name)))
         goto oom;
     d->uses_input = mentions(d->encode, "%input%");
@@ -1416,31 +1399,18 @@ static command_def *make_def(const madrip_config *c, const char *section,
                  d->encode);
     }
     /* The options as madrip formats lists them. */
-    char *text = NULL;
-    size_t tlen = 0, tcap = 0;
-    ok = append(&text, &tlen, &tcap, "");
-    for (size_t i = 0; ok && i < d->n_options; i++) {
+    app_buf text = {0};
+    for (size_t i = 0; i < d->n_options; i++) {
         const command_option *o = &d->options[i];
-        char range[64] = "";
+        app_buf_printf(&text, "%s=%s", o->name, o->fallback);
         if (o->kind == OPTION_INT)
-            snprintf(range, sizeof(range), " (%ld to %ld)", o->min, o->max);
-        ok = append(&text, &tlen, &tcap, o->name) &&
-             append(&text, &tlen, &tcap, "=") &&
-             append(&text, &tlen, &tcap, o->fallback) &&
-             append(&text, &tlen, &tcap, range) &&
-             (o->kind != OPTION_CHOICE ||
-              (append(&text, &tlen, &tcap, " (") &&
-               append(&text, &tlen, &tcap, o->words) &&
-               append(&text, &tlen, &tcap, ")"))) &&
-             append(&text, &tlen, &tcap, ": ") &&
-             append(&text, &tlen, &tcap, o->description) &&
-             append(&text, &tlen, &tcap, "\n");
+            app_buf_printf(&text, " (%ld to %ld)", o->min, o->max);
+        else if (o->kind == OPTION_CHOICE)
+            app_buf_printf(&text, " (%s)", o->words);
+        app_buf_printf(&text, ": %s\n", o->description);
     }
-    if (!ok) {
-        free(text);
+    if (!(d->options_text = app_buf_take(&text)))
         goto oom;
-    }
-    d->options_text = text;
 
     d->info.size = sizeof(d->info);
     d->info.name = d->name;

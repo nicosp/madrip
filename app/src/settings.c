@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "app_internal.h"
+#include "buffer.h"
 #include "command.h"
 #include <madrip-app/codes.h>
 #include <madrip/core.h>
@@ -354,7 +355,7 @@ bool madrip_settings_get_bool(const madrip_settings *s, const char *section,
         return false;
     for (size_t i = 0; i <= n; i++)
         low[i] = v[i] >= 'A' && v[i] <= 'Z' ? (char)(v[i] - 'A' + 'a') : v[i];
-    return app_parse_bool(low, value);
+    return madrip_parse_bool(low, value);
 }
 
 /* The value as true or false; false where there is none. */
@@ -370,7 +371,7 @@ bool madrip_settings_get_int(const madrip_settings *s, const char *section,
 {
     const char *v = madrip_settings_get(s, section, key, NULL);
     long n;
-    if (!value || !v || !app_parse_int(v, LONG_MIN, LONG_MAX, &n))
+    if (!value || !v || !madrip_parse_int(v, LONG_MIN, LONG_MAX, &n))
         return false;
     *value = n;
     return true;
@@ -499,8 +500,8 @@ static bool own_max_read(const madrip_settings *s,
     if (!madrip_settings_drive_section(drive, section, sizeof(section)))
         return false;
     const char *v = madrip_settings_get(s, section, "max-read", NULL);
-    if (!v ||
-        !app_parse_int(v, MADRIP_MIN_READ_SECTORS, MADRIP_MAX_READ_SECTORS, &n))
+    if (!v || !madrip_parse_int(v, MADRIP_MIN_READ_SECTORS,
+                                MADRIP_MAX_READ_SECTORS, &n))
         return false;
     *sectors = (int)n;
     return true;
@@ -534,35 +535,6 @@ void madrip_settings_network_setup(const madrip_settings *settings,
         madrip_ctx_set_network_timeout(ctx, 0, NULL);
 }
 
-/* Text that grows, for section_lines(). */
-struct lines {
-    char *s;
-    size_t len, cap;
-    bool failed;
-};
-
-static void add_line(struct lines *l, const char *name, const char *key,
-                     const char *value)
-{
-    size_t need = l->len + strlen(name) + strlen(key) + strlen(value) + 4;
-    if (l->failed)
-        return;
-    if (need > l->cap) {
-        size_t cap = l->cap ? l->cap : 256;
-        while (cap < need)
-            cap *= 2;
-        char *t = realloc(l->s, cap);
-        if (!t) {
-            l->failed = true;
-            return;
-        }
-        l->s = t;
-        l->cap = cap;
-    }
-    l->len += (size_t)snprintf(l->s + l->len, l->cap - l->len, "%s.%s=%s\n",
-                               name, key, value);
-}
-
 /* A drive's offset or max-read, if a value madrip takes: what is not
  * ("auto", a word) is let be, as madrip ignores it. */
 static bool drive_value_taken(const char *key, const char *value)
@@ -570,10 +542,11 @@ static bool drive_value_taken(const char *key, const char *value)
     long n;
     if (same_word(key, "offset"))
         return !same_word(value, "auto") &&
-               app_parse_int(value, -MADRIP_MAX_OFFSET, MADRIP_MAX_OFFSET, &n);
+               madrip_parse_int(value, -MADRIP_MAX_OFFSET, MADRIP_MAX_OFFSET,
+                                &n);
     if (same_word(key, "max-read"))
-        return app_parse_int(value, MADRIP_MIN_READ_SECTORS,
-                             MADRIP_MAX_READ_SECTORS, &n);
+        return madrip_parse_int(value, MADRIP_MIN_READ_SECTORS,
+                                MADRIP_MAX_READ_SECTORS, &n);
     return false;
 }
 
@@ -584,7 +557,7 @@ static bool drive_value_taken(const char *key, const char *value)
 static char *section_lines(const madrip_settings *s, const char *prefix,
                            bool *none)
 {
-    struct lines l = {NULL, 0, 0, false};
+    app_buf l = {0};
     size_t n = strlen(prefix);
     bool drive = strcmp(prefix, "drive.") == 0;
     const madrip_config *layers[] = {s->file, s->overrides};
@@ -599,15 +572,11 @@ static char *section_lines(const madrip_settings *s, const char *prefix,
                                                       &key, &value, NULL);
                  j++)
                 if (!drive || drive_value_taken(key, value))
-                    add_line(&l, section + n, key, value);
+                    app_buf_printf(&l, "%s.%s=%s\n", section + n, key, value);
         }
     }
-    *none = !l.failed && !l.s;
-    if (l.failed) {
-        free(l.s);
-        return NULL;
-    }
-    return l.s;
+    *none = !l.failed && !l.len;
+    return *none ? NULL : app_buf_take(&l);
 }
 
 /* [drive] @key's @value, not one of @words nor a number from @min to
@@ -703,7 +672,7 @@ static madrip_status rip_options(const madrip_settings *s,
     long n;
     o->offset_auto = !v || same_word(v, "auto");
     if (!o->offset_auto) {
-        if (!app_parse_int(v, -MADRIP_MAX_OFFSET, MADRIP_MAX_OFFSET, &n))
+        if (!madrip_parse_int(v, -MADRIP_MAX_OFFSET, MADRIP_MAX_OFFSET, &n))
             return drive_value(err, "offset", v, "auto", -MADRIP_MAX_OFFSET,
                                MADRIP_MAX_OFFSET);
         o->offset = (int32_t)n;
@@ -724,7 +693,7 @@ static madrip_status rip_options(const madrip_settings *s,
     v = madrip_settings_get(s, "drive", "passes", NULL);
     o->passes = 0;
     if (v && !same_word(v, "auto")) {
-        if (!app_parse_int(v, 1, MADRIP_PASSES_MAX, &n))
+        if (!madrip_parse_int(v, 1, MADRIP_PASSES_MAX, &n))
             return drive_value(err, "passes", v, "auto", 1, MADRIP_PASSES_MAX);
         o->passes = (int)n;
     }
@@ -736,7 +705,7 @@ static madrip_status rip_options(const madrip_settings *s,
             *into[i] = -1;
         else if (same_word(v, "max"))
             *into[i] = MADRIP_SPEED_MAX;
-        else if (app_parse_int(v, 1, 99, &n))
+        else if (madrip_parse_int(v, 1, 99, &n))
             *into[i] = (int)n;
         else
             return drive_value(err, speeds[i], v, i ? "same, max" : "auto, max",
@@ -790,9 +759,9 @@ static madrip_status rip_options(const madrip_settings *s,
 
     o->cover_art = setting_bool(s, "cover", "enabled");
     v = madrip_settings_get(s, "cover", "size", NULL);
-    o->cover_size = !v || same_word(v, "original")    ? 0
-                    : app_parse_int(v, 250, 1200, &n) ? (int)n
-                                                      : 500;
+    o->cover_size = !v || same_word(v, "original")       ? 0
+                    : madrip_parse_int(v, 250, 1200, &n) ? (int)n
+                                                         : 500;
     o->cover_embed = setting_bool(s, "cover", "embed");
     o->cover_file = madrip_settings_get(s, "cover", "file", NULL);
     v = madrip_settings_get(s, "cover", "server", NULL);

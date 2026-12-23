@@ -19,6 +19,7 @@
 #include <string.h>
 
 #include "app_internal.h"
+#include "buffer.h"
 #include "tagfile.h"
 
 static int failures;
@@ -750,6 +751,36 @@ static void test_id3_too_long(void)
     free(b.data);
 }
 
+/* buffer.c, which these and the rest of the library write with. */
+static void test_buffer(void)
+{
+    app_buf b = {0};
+    char *s = app_buf_take(&b);
+    CHECK(s && !*s); /* nothing put: "" */
+    free(s);
+    /* Past its first room, by bytes and by text, at every size around. */
+    for (size_t n = 250; n < 260; n++) {
+        char want[600];
+        memset(want, 'x', n);
+        app_buf_put(&b, want, n);
+        CHECK(b.len == n && b.data[n] == 0);
+        app_buf_printf(&b, "%d %s", 42, "is");
+        app_buf_puts(&b, "");
+        app_buf_puts(&b, "!");
+        snprintf(want + n, sizeof(want) - n, "42 is!");
+        s = app_buf_take(&b);
+        CHECK(s && strcmp(s, want) == 0);
+        CHECK(!b.data && !b.len && !b.cap);
+        free(s);
+    }
+    /* More than there can be: failed from then on. */
+    app_buf_puts(&b, "a");
+    app_buf_put(&b, "a", SIZE_MAX / 2);
+    CHECK(b.failed && b.len == 1);
+    app_buf_puts(&b, "b");
+    CHECK(b.len == 1 && !app_buf_take(&b) && !b.data);
+}
+
 /* --tag KIND FILE TAGS [COVER] */
 static int tag_tool(int argc, char **argv)
 {
@@ -798,6 +829,7 @@ int main(int argc, char **argv)
 {
     if (argc > 1 && strcmp(argv[1], "--tag") == 0)
         return tag_tool(argc, argv);
+    test_buffer();
     test_kinds();
     test_vorbis();
     test_opus();

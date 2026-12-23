@@ -44,6 +44,7 @@
 #endif
 
 #include "app_internal.h"
+#include "buffer.h"
 #include "tagfile.h"
 
 /* --------------------------------------------------------------------- */
@@ -191,32 +192,6 @@ static madrip_status builtin_tags(const char *name, const char *path,
 /* --------------------------------------------------------------------- */
 /* Bytes                                                                 */
 
-typedef struct bytes {
-    unsigned char *data;
-    size_t len, cap;
-    bool failed;
-} bytes;
-
-static void put(bytes *b, const void *p, size_t n)
-{
-    if (b->failed || !n)
-        return;
-    if (b->len + n > b->cap) {
-        size_t c = b->cap ? b->cap : 4096;
-        while (c < b->len + n)
-            c *= 2;
-        unsigned char *d = realloc(b->data, c);
-        if (!d) {
-            b->failed = true;
-            return;
-        }
-        b->data = d;
-        b->cap = c;
-    }
-    memcpy(b->data + b->len, p, n);
-    b->len += n;
-}
-
 static void set_le32(unsigned char *p, uint32_t v)
 {
     for (int i = 0; i < 4; i++)
@@ -229,21 +204,22 @@ static uint32_t le32(const unsigned char *p)
            (uint32_t)p[3] << 24;
 }
 
-static void put_le32(bytes *b, uint32_t v)
+static void put_le32(app_buf *b, uint32_t v)
 {
     unsigned char q[4];
     set_le32(q, v);
-    put(b, q, 4);
+    app_buf_put(b, q, 4);
 }
 
-static void put_be32(bytes *b, uint32_t v)
+static void put_be32(app_buf *b, uint32_t v)
 {
     unsigned char q[4] = {(unsigned char)(v >> 24), (unsigned char)(v >> 16),
                           (unsigned char)(v >> 8), (unsigned char)v};
-    put(b, q, 4);
+    app_buf_put(b, q, 4);
 }
 
-static madrip_status read_whole(const char *path, bytes *out, madrip_error *err)
+static madrip_status read_whole(const char *path, app_buf *out,
+                                madrip_error *err)
 {
     FILE *f = app_fopen(path, "rb");
     if (!f)
@@ -252,7 +228,7 @@ static madrip_status read_whole(const char *path, bytes *out, madrip_error *err)
     unsigned char buf[65536];
     size_t n;
     while ((n = fread(buf, 1, sizeof(buf), f)) > 0)
-        put(out, buf, n);
+        app_buf_put(out, buf, n);
     bool bad = ferror(f) != 0;
     fclose(f);
     if (bad)
@@ -336,7 +312,7 @@ static bool page_at(const unsigned char *d, size_t n, size_t at, page *p)
 static const char base64_digits[] =
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
-static void put_base64(bytes *b, const unsigned char *p, size_t n)
+static void put_base64(app_buf *b, const unsigned char *p, size_t n)
 {
     for (size_t i = 0; i < n; i += 3) {
         uint32_t v = (uint32_t)p[i] << 16;
@@ -347,19 +323,19 @@ static void put_base64(bytes *b, const unsigned char *p, size_t n)
         char q[4] = {base64_digits[v >> 18 & 63], base64_digits[v >> 12 & 63],
                      i + 1 < n ? base64_digits[v >> 6 & 63] : '=',
                      i + 2 < n ? base64_digits[v & 63] : '='};
-        put(b, q, 4);
+        app_buf_put(b, q, 4);
     }
 }
 
 /* A comment, KEY=value, with its length before it. */
-static void put_comment(bytes *b, const char *key, const char *value,
+static void put_comment(app_buf *b, const char *key, const char *value,
                         uint32_t *count)
 {
     size_t kl = strlen(key), vl = strlen(value);
     put_le32(b, (uint32_t)(kl + 1 + vl));
-    put(b, key, kl);
-    put(b, "=", 1);
-    put(b, value, vl);
+    app_buf_put(b, key, kl);
+    app_buf_put(b, "=", 1);
+    app_buf_put(b, value, vl);
     (*count)++;
 }
 
@@ -400,7 +376,7 @@ static bool is_picture_comment(const unsigned char *c, size_t len)
  * with the framing bit.  False if @old is not one. */
 static bool comment_header(const unsigned char *old, size_t old_size,
                            size_t magic_len, bool opus, const madrip_tags *tags,
-                           const madrip_picture *picture, bytes *out)
+                           const madrip_picture *picture, app_buf *out)
 {
     if (old_size < magic_len + 8)
         return false;
@@ -408,7 +384,7 @@ static bool comment_header(const unsigned char *old, size_t old_size,
     if (vendor > old_size - magic_len - 8)
         return false;
     size_t at = magic_len + 4 + vendor;
-    put(out, old, at);
+    app_buf_put(out, old, at);
     size_t count_at = out->len;
     put_le32(out, 0);
     uint32_t count = 0;
@@ -438,25 +414,25 @@ static bool comment_header(const unsigned char *old, size_t old_size,
 
     if (picture && picture->data && picture->size) {
         const char *mime = picture->mime ? picture->mime : "image/jpeg";
-        bytes block = {0};
+        app_buf block = {0};
         put_be32(&block, 3); /* the front cover */
         put_be32(&block, (uint32_t)strlen(mime));
-        put(&block, mime, strlen(mime));
+        app_buf_put(&block, mime, strlen(mime));
         put_be32(&block, 0); /* no description */
         put_be32(&block, (uint32_t)(picture->width > 0 ? picture->width : 0));
         put_be32(&block, (uint32_t)(picture->height > 0 ? picture->height : 0));
         put_be32(&block, (uint32_t)(picture->depth > 0 ? picture->depth : 0));
         put_be32(&block, 0); /* not indexed */
         put_be32(&block, (uint32_t)picture->size);
-        put(&block, picture->data, picture->size);
-        bytes c = {0};
-        put(&c, "METADATA_BLOCK_PICTURE=", 23);
+        app_buf_put(&block, picture->data, picture->size);
+        app_buf c = {0};
+        app_buf_put(&c, "METADATA_BLOCK_PICTURE=", 23);
         if (!block.failed)
             put_base64(&c, block.data, block.len);
         out->failed |= block.failed || c.failed;
         if (!out->failed) {
             put_le32(out, (uint32_t)c.len);
-            put(out, c.data, c.len);
+            app_buf_put(out, c.data, c.len);
             count++;
         }
         free(block.data);
@@ -474,14 +450,14 @@ static bool comment_header(const unsigned char *old, size_t old_size,
             if (len > old_size - at - 4)
                 return false;
             if (is_picture_comment(old + at + 4, len)) {
-                put(out, old + at, 4 + (size_t)len);
+                app_buf_put(out, old + at, 4 + (size_t)len);
                 count++;
             }
             at += 4 + (size_t)len;
         }
     }
     if (!opus)
-        put(out, "\x01", 1); /* the framing bit */
+        app_buf_put(out, "\x01", 1); /* the framing bit */
     if (!out->failed)
         set_le32(out->data + count_at, count);
     return !out->failed;
@@ -491,7 +467,7 @@ static bool comment_header(const unsigned char *old, size_t old_size,
  * numbered from @seq; *@pages how many.  The granule is 0 where it ends,
  * as on every header page. */
 static void paginate(const unsigned char *data, size_t size, uint32_t serial,
-                     uint32_t seq, bytes *out, uint32_t *pages)
+                     uint32_t seq, app_buf *out, uint32_t *pages)
 {
     size_t segments = size / 255 + 1, done = 0;
     bool first = true;
@@ -516,8 +492,8 @@ static void paginate(const unsigned char *data, size_t size, uint32_t serial,
             body += lace;
         }
         size_t at = out->len;
-        put(out, header, 27 + here);
-        put(out, data + done, body);
+        app_buf_put(out, header, 27 + here);
+        app_buf_put(out, data + done, body);
         if (!out->failed)
             set_crc(out->data + at, 27 + here + body);
         done += body;
@@ -530,7 +506,7 @@ static void paginate(const unsigned char *data, size_t size, uint32_t serial,
 static madrip_status ogg_tags(const char *path, const madrip_tags *tags,
                               const madrip_picture *picture, madrip_error *err)
 {
-    bytes d = {0};
+    app_buf d = {0};
     madrip_status st = read_whole(path, &d, err);
     if (st != MADRIP_OK) {
         free(d.data);
@@ -556,7 +532,7 @@ static madrip_status ogg_tags(const char *path, const madrip_tags *tags,
      * Vorbis's comment and setup headers.  They end a page; the audio
      * starts on the next of the stream's. */
     size_t want = opus ? 1 : 2, got = 0;
-    bytes packets[2] = {{0}, {0}};
+    app_buf packets[2] = {{0}, {0}};
     size_t at = first.header + first.body;
     uint32_t pages_were = 0;
     bool page_ends_packet = true;
@@ -577,7 +553,7 @@ static madrip_status ogg_tags(const char *path, const madrip_tags *tags,
                 ok = false; /* audio on a header page */
                 break;
             }
-            put(&packets[got], d.data + o, lace);
+            app_buf_put(&packets[got], d.data + o, lace);
             o += lace;
             page_ends_packet = lace < 255;
             if (lace < 255)
@@ -585,7 +561,7 @@ static madrip_status ogg_tags(const char *path, const madrip_tags *tags,
         }
     }
     ok = ok && page_ends_packet && !packets[0].failed && !packets[1].failed;
-    bytes comment = {0};
+    app_buf comment = {0};
     if (ok) {
         size_t magic = opus ? 8 : 7;
         ok = packets[0].len >= magic &&
@@ -597,10 +573,10 @@ static madrip_status ogg_tags(const char *path, const madrip_tags *tags,
 
     /* The first page, the new headers on pages of their own, and every
      * page of the stream after them numbered on from those. */
-    bytes file = {0};
+    app_buf file = {0};
     uint32_t made = 0;
     if (ok) {
-        put(&file, d.data, first.header + first.body);
+        app_buf_put(&file, d.data, first.header + first.body);
         uint32_t n;
         paginate(comment.data, comment.len, serial, 1, &file, &n);
         made += n;
@@ -614,7 +590,7 @@ static madrip_status ogg_tags(const char *path, const madrip_tags *tags,
         for (; !file.failed && at < d.len && page_at(d.data, d.len, at, &p);
              at += p.header + p.body) {
             size_t q = file.len;
-            put(&file, d.data + at, p.header + p.body);
+            app_buf_put(&file, d.data + at, p.header + p.body);
             if (file.failed || p.serial != serial)
                 continue;
             unsigned char *pg = file.data + q;
@@ -692,13 +668,13 @@ static const char *ape_item(const char *key)
     return key;
 }
 
-static void put_item(bytes *b, const char *key, uint32_t flags,
+static void put_item(app_buf *b, const char *key, uint32_t flags,
                      const void *value, size_t len, uint32_t *count)
 {
     put_le32(b, (uint32_t)len);
     put_le32(b, flags);
-    put(b, key, strlen(key) + 1);
-    put(b, value, len);
+    app_buf_put(b, key, strlen(key) + 1);
+    app_buf_put(b, value, len);
     (*count)++;
 }
 
@@ -712,7 +688,7 @@ static bool seen_before(const madrip_tags *tags, size_t index, const char *key)
 }
 
 /* "Track" or "Disc": "n/total", or "n". */
-static void put_count(bytes *b, const madrip_tags *tags, const char *item,
+static void put_count(app_buf *b, const madrip_tags *tags, const char *item,
                       const char *number, const char *total, uint32_t *count)
 {
     const char *n = madrip_tags_get(tags, number);
@@ -727,14 +703,14 @@ static void put_count(bytes *b, const madrip_tags *tags, const char *item,
     put_item(b, item, 0, v, strlen(v), count);
 }
 
-static void ape_frame(bytes *b, uint32_t size, uint32_t count, bool header)
+static void ape_frame(app_buf *b, uint32_t size, uint32_t count, bool header)
 {
-    put(b, "APETAGEX", 8);
+    app_buf_put(b, "APETAGEX", 8);
     put_le32(b, 2000);
     put_le32(b, size);
     put_le32(b, count);
     put_le32(b, header ? 0xA0000000u : 0x80000000u); /* has a header */
-    put(b, "\0\0\0\0\0\0\0\0", 8);
+    app_buf_put(b, "\0\0\0\0\0\0\0\0", 8);
 }
 
 /* The APEv2 tag at the end of the @n bytes at @d, before @tail bytes (an
@@ -763,7 +739,7 @@ static bool find_ape(const unsigned char *d, size_t n, size_t tail,
 static madrip_status ape_tags(const char *path, const madrip_tags *tags,
                               const madrip_picture *picture, madrip_error *err)
 {
-    bytes d = {0};
+    app_buf d = {0};
     madrip_status st = read_whole(path, &d, err);
     if (st != MADRIP_OK) {
         free(d.data);
@@ -777,7 +753,7 @@ static madrip_status ape_tags(const char *path, const madrip_tags *tags,
     bool had =
         find_ape(d.data, d.len, tail, &start, &old, &old_len, &old_count);
 
-    bytes items = {0};
+    app_buf items = {0};
     uint32_t count = 0;
     put_count(&items, tags, "Track", "TRACKNUMBER", "TRACKTOTAL", &count);
     put_count(&items, tags, "Disc", "DISCNUMBER", "DISCTOTAL", &count);
@@ -791,14 +767,14 @@ static madrip_status ape_tags(const char *path, const madrip_tags *tags,
         if (!item)
             continue;
         /* Every value of the key, NUL-separated. */
-        bytes v = {0};
+        app_buf v = {0};
         const char *k2, *v2;
         bool any = false;
         for (size_t j = i; madrip_tags_at(tags, j, &k2, &v2); j++)
             if (strcmp(k2, key) == 0 && *v2) {
                 if (any)
-                    put(&v, "", 1);
-                put(&v, v2, strlen(v2));
+                    app_buf_put(&v, "", 1);
+                app_buf_put(&v, v2, strlen(v2));
                 any = true;
             }
         if (any && !v.failed)
@@ -809,9 +785,9 @@ static madrip_status ape_tags(const char *path, const madrip_tags *tags,
     if (picture && picture->data && picture->size) {
         bool png = picture->mime && strcmp(picture->mime, "image/png") == 0;
         const char *name = png ? "cover.png" : "cover.jpg";
-        bytes v = {0};
-        put(&v, name, strlen(name) + 1);
-        put(&v, picture->data, picture->size);
+        app_buf v = {0};
+        app_buf_put(&v, name, strlen(name) + 1);
+        app_buf_put(&v, picture->data, picture->size);
         if (!v.failed)
             put_item(&items, cover_item, 2, v.data, v.len, &count);
         items.failed |= v.failed;
@@ -827,20 +803,20 @@ static madrip_status ape_tags(const char *path, const madrip_tags *tags,
                 break;
             size_t whole = (size_t)(nul + 1 - (old + at)) + len;
             if (same_ascii((const char *)k, cover_item)) {
-                put(&items, old + at, whole);
+                app_buf_put(&items, old + at, whole);
                 count++;
             }
             at += whole;
         }
     }
 
-    bytes file = {0};
+    app_buf file = {0};
     if (!items.failed && items.len <= UINT32_MAX - 32) {
-        put(&file, d.data, start);
+        app_buf_put(&file, d.data, start);
         ape_frame(&file, (uint32_t)(items.len + 32), count, true);
-        put(&file, items.data, items.len);
+        app_buf_put(&file, items.data, items.len);
         ape_frame(&file, (uint32_t)(items.len + 32), count, false);
-        put(&file, d.data + d.len - tail, tail);
+        app_buf_put(&file, d.data + d.len - tail, tail);
     } else {
         file.failed = true;
     }
