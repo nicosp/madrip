@@ -16,6 +16,39 @@
 
 #define CAA "https://coverartarchive.org"
 
+/* A connection that fails is tried again: the archive's servers have at
+ * times each their own faults (one of several with another's certificate,
+ * refused as it should be), and the next may answer.  Not after long: no
+ * network at all, or a server that lets every request time out. */
+#define TRIES 3
+#define TRY_AGAIN_MS 500    /* between two */
+#define TRIES_MAX_MS 10000  /* none begun after this */
+
+static madrip_status get(madrip_ctx *ctx, const char *url,
+                         madrip_cancel_cb cancel, void *opaque,
+                         madrip_http_response *r, madrip_error *err)
+{
+    const int64_t start = madrip_monotonic_ms();
+    for (int left = TRIES;; left--) {
+        madrip_error e;
+        madrip_status st =
+            madrip_http_get(ctx, url, "image/*", cancel, opaque, r, &e);
+        if (st == MADRIP_OK) {
+            madrip_clear_error(err);
+            return MADRIP_OK;
+        }
+        if (st != MADRIP_ERR_NETWORK || e.code != MADRIP_E_NETWORK ||
+            left <= 1 || madrip_monotonic_ms() - start > TRIES_MAX_MS)
+            return madrip_error_forward(err, &e);
+        madrip_log(ctx, MADRIP_LOG_DEBUG, "%s: trying again", e.message);
+        for (int ms = 0; ms < TRY_AGAIN_MS; ms += 100) {
+            if (cancel && cancel(opaque))
+                return madrip_fail_cancelled(err);
+            madrip_sleep_ms(100);
+        }
+    }
+}
+
 madrip_status madrip_cover_art_fetch(madrip_ctx *ctx,
                                      const madrip_release *release, int size,
                                      const madrip_fetch_options *options,
@@ -49,8 +82,7 @@ madrip_status madrip_cover_art_fetch(madrip_ctx *ctx,
     snprintf(url, sizeof(url), "%s/release/%s/front%s",
              server && *server ? server : CAA, mbid, suffix);
     madrip_http_response r;
-    madrip_status st =
-        madrip_http_get(ctx, url, "image/*", cancel, cancel_data, &r, err);
+    madrip_status st = get(ctx, url, cancel, cancel_data, &r, err);
     if (st != MADRIP_OK)
         return st;
     if (r.status == 404) { /* none for this release */

@@ -14,6 +14,9 @@
 - **`madrip repair` says how far apart a pressing is with the same sign as
   `madrip verify`:** it had the other one.  For programs,
   `madrip_repair_report.offset` changes sign with it.
+- **A cover is asked for again,** up to three times, where the connection
+  to the Cover Art Archive fails: one of its servers at times has the
+  wrong certificate, which madrip refuses.
 - **A FLAC file without an MD5,** cut short or damaged, was read as if it
   were whole by `madrip verify` and `madrip repair`.  Its length and its
   frames' checksums are checked too.

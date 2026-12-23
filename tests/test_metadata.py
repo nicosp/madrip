@@ -798,6 +798,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if parts[:2] == ['unknown-ar', 'accuraterip']:
             return self.reply(404, 'not found', 'text/plain')
         # The Cover Art Archive: /caa has every release's, /nocaa none.
+        # A Cover Art Archive that hangs up on the first requests, two or
+        # all of them.
+        if parts[0] in ('flakycaa', 'deadcaa') and \
+                parts[1:2] == ['release']:
+            asked = sum(r[0] == url.path for r in self.requests)
+            if parts[0] == 'deadcaa' or asked <= 2:
+                self.close_connection = True
+                return None
+            return self.reply(200, COVER, 'image/png')
         if parts[:1] == ['caa'] and parts[1:2] == ['release']:
             return self.reply(200, COVER, 'image/png')
         if parts[:1] == ['nocaa']:
@@ -1483,6 +1492,24 @@ def main():
     with open(os.path.join(out2, logs[0]), encoding='utf-8') as f:
         assert 'Cover art:      none for this release' in f.read()
     assert 6 not in flac_blocks(os.path.join(out2, '01 - One.flac'))
+
+    # A connection that fails is tried again, three times in all; then the
+    # rip goes on without the cover.
+    for name, has in ('flakycaa', True), ('deadcaa', False):
+        out = os.path.join(work, name)
+        p = subprocess.run([madrip, 'rip', '-q', '-d', cue, '-o', out, '-t',
+                            '1', '-n', '%tracknumber%', *ar,
+                            '--cover-art-server', f'{base}/{name}',
+                            '-M', server_option, '-M',
+                            'musicbrainz:interval=0', '--release', '1'],
+                           capture_output=True, text=True, encoding='utf-8')
+        assert p.returncode == 0, p.stderr
+        asked = [r[0] for r in Handler.requests
+                 if r[0].startswith(f'/{name}/')]
+        # libcurl asks once more by itself on a connection it had kept.
+        assert len(asked) in ((3,) if has else (3, 4)), asked
+        assert os.path.exists(os.path.join(out, 'cover.png')) == has, p.stderr
+        assert ('going on without it' in p.stderr) == (not has), p.stderr
 
     # No cover art asked for: none fetched.
     out4 = os.path.join(work, 'nocover')
