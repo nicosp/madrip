@@ -526,8 +526,7 @@ temporary files go to `-o`'s directory and are removed; data tracks, and
 what is before track 1, are not read.
 
 In the window, Test in the menu does the same for the tracks ticked,
-each track's status saying how it read. A disc read is ripped once, a
-test included: Refresh reads it again to rip it.
+each track's status saying how it read; Rip then rips it.
 
 ## Repairing a rip
 
@@ -818,10 +817,16 @@ settings and configuration file as the command line. Where no output
 directory is set, the window asks for one (starting in the Music folder)
 the first time a rip needs it, and keeps it in the settings; the status
 bar says where rips go, a link to open it. Choose a drive, or
-open a disc image; **Read disc** reads its table of contents and looks
-it up, and the release found by disc ID is chosen (another, or none, can
-be). Tick the tracks and **Rip**: each track's row shows how its reading
-goes, then what AccurateRip says of it; **Stop** stops. Before ripping,
+open a disc image: its table of contents is read and looked up, and the
+release found by disc ID is chosen (another, or none, can be; what you
+typed over one is there again when you choose it again). **Refresh**
+reads the disc and looks it up again, as if it had just been put in.
+Tick the tracks and **Rip**: each track's row shows how its reading
+goes, then what AccurateRip says of it; **Stop** stops, as Esc does,
+which asks first, as closing the window does. What came of the rip is
+under the track list, with a link to its folder, and in the window's
+title if you are in another window. **Rip** can then rip again, with the
+tags as you left them. Before ripping,
 a track's ▶ plays it, as read from the disc, until it ends or its ■ is
 pressed; reading the disc, ripping or ejecting stops it. **Settings**
 edits the configuration file, a field for each setting and each format's

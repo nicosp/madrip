@@ -108,6 +108,8 @@ class MainWindow : public QMainWindow {
     /* Read and check the tracks ticked, writing nothing. */
     void test();
     void stop();
+    /* Esc: Stop, asked first when it would end a rip. */
+    void askStop();
     void editSettings();
     void showAbout();
     void eject();
@@ -119,6 +121,7 @@ class MainWindow : public QMainWindow {
     void onSearched(const DiscInfo &releases, int found,
                     const QString &error);
     void releaseChosen(int item);
+    void chooseRelease(int item);
 
     void onDiscRead(const DiscInfo &disc);
     void onProgress(int track, qint64 done, qint64 total);
@@ -144,6 +147,7 @@ class MainWindow : public QMainWindow {
 
   protected:
     void closeEvent(QCloseEvent *event) override;
+    void changeEvent(QEvent *event) override;
 
   private:
     /* Where the window was, and the drive: window.ini, beside the
@@ -186,6 +190,19 @@ class MainWindow : public QMainWindow {
     void showBulk();
     void ejectDevice(const QString &device);
     TagEdits edits() const;
+    /* What was typed over the release chosen, kept for when it is chosen
+     * again; and put back, by showTracks(). */
+    void keepEdits();
+    void putBack(const TagEdits &edits);
+    /* What came of a rip, Verify or Repair, under the track list until the
+     * next: @bad in red, with a link to @folder if there is one. */
+    void showResult(const QString &text, bool bad,
+                    const QString &folder = QString());
+    void hideResult();
+    /* The rip done, or an answer wanted: said to whoever is in another
+     * window, by the title (@how) and the desktop. */
+    void callAttention(const QString &how);
+    void showTitle();
     /* The settings file: where it was read from, and where the window
      * saves it (the user's, for the system's); false, said, if there is
      * none to save. */
@@ -229,7 +246,7 @@ class MainWindow : public QMainWindow {
     QPlainTextEdit *log_;
     QAction *openAct_, *readAct_, *ripAct_, *stopAct_,
         *ejectAct_, *verifyAct_, *repairAct_, *settingsAct_, *aboutAct_,
-        *quitAct_, *bulkAct_, *testAct_, *tagsAct_;
+        *quitAct_, *escAct_, *bulkAct_, *testAct_, *tagsAct_;
     QSplitter *split_ = nullptr;
     QLabel *cover_ = nullptr;      /* the release's front cover, small */
     QToolButton *search_ = nullptr;
@@ -247,6 +264,16 @@ class MainWindow : public QMainWindow {
 
     DiscInfo disc_;
     bool busy_ = false;
+    /* What makes the window busy that closing it, or Esc, would end. */
+    enum class Work { None,
+                      Rip,
+                      Files } work_ = Work::None;
+    QString titleNote_;            /* before "madrip" in the title */
+    QString ripFolder_;            /* where the rip's first file went */
+    QLabel *result_ = nullptr;     /* showResult()'s */
+    QLabel *problem_ = nullptr;    /* what is wrong with a date or genre */
+    /* What was typed over each release, by its index (-1: none). */
+    QMap<int, TagEdits> releaseEdits_;
     bool testing_ = false;         /* the rip running is a test */
     bool canRip_ = false;          /* a session is open, not yet run */
     QVector<int> ripTracks_;       /* the tracks being ripped, in order */

@@ -10,6 +10,7 @@
 #include <cstdint>
 
 #include <QDir>
+#include <QFileInfo>
 #include <madrip/core.h>
 #include <madrip/tags.h>
 #include <madrip/metadata.h>
@@ -35,6 +36,37 @@ void RipWorker::closeSession()
     covers_.clear(); /* keyed by the session's releases */
     madrip_rip_free(rip_);
     rip_ = nullptr;
+    ran_ = false;
+}
+
+/* Whether the disc in the drive is still the session's: it may have been
+ * changed since a rip, unnoticed (gui/notice-discs none, or a system
+ * that does not say).  An image does not change. */
+bool RipWorker::sameDisc(QString *why)
+{
+    const char *device = madrip_drive_device(madrip_rip_drive(rip_));
+    if (QFileInfo(QString::fromUtf8(device)).isFile())
+        return true;
+    madrip_error err;
+    madrip_toc now;
+    madrip_toc_init(&now);
+    madrip_drive *drive = madrip_drive_open(ctx_, device, &err);
+    madrip_status st =
+        drive ? madrip_read_toc(drive, &now, &err) : err.status;
+    madrip_drive_close(drive);
+    if (st != MADRIP_OK) {
+        *why = QString::fromUtf8(err.message);
+        return false;
+    }
+    const madrip_toc *was = madrip_rip_toc(rip_);
+    bool same = now.track_count == was->track_count;
+    for (int i = 0; same && i < now.track_count; i++)
+        same = now.tracks[i].number == was->tracks[i].number &&
+               now.tracks[i].start == was->tracks[i].start &&
+               now.tracks[i].length == was->tracks[i].length;
+    if (!same)
+        *why = tr("Another disc is in the drive: Refresh reads it.");
+    return same;
 }
 
 void RipWorker::fetchCover()
@@ -258,7 +290,6 @@ void RipWorker::setSettings(const SharedSettings &settings)
 void RipWorker::readDisc(const QString &device)
 {
     closeSession();
-    stop_ = false;
     madrip_error err;
     optionsSettings_ = settings_;
     madrip_status st =
@@ -345,7 +376,6 @@ void RipWorker::search(const QString &artist, const QString &title)
         emit searched(releases, -1, tr("Read the disc first."));
         return;
     }
-    stop_ = false;
     QByteArray a = artist.trimmed().toUtf8(), t = title.trimmed().toUtf8();
     size_t found = 0;
     madrip_error err;
@@ -470,22 +500,31 @@ void RipWorker::rip(const QVector<int> &tracks, const TagEdits &edits)
         emit failed(tr("Choose the tracks to rip."), false);
         return;
     }
+    if (QString why; ran_ && !sameDisc(&why)) {
+        closeSession();
+        emit sessionLost();
+        emit failed(why, false);
+        return;
+    }
     madrip_error e;
     madrip_tags *album = to_tags(edits.album);
     madrip_rip_set_album_tags(rip_, album, &e);
     madrip_tags_free(album);
+    /* None left from a rip before. */
+    const madrip_toc *toc = madrip_rip_toc(rip_);
+    madrip_rip_set_track_tags(rip_, 0, nullptr, &e);
+    for (int i = 0; i < toc->track_count; i++)
+        madrip_rip_set_track_tags(rip_, toc->tracks[i].number, nullptr, &e);
     for (auto i = edits.tracks.constBegin(); i != edits.tracks.constEnd();
          ++i) {
         madrip_tags *t = to_tags(i.value());
         madrip_rip_set_track_tags(rip_, i.key(), t, &e);
         madrip_tags_free(t);
     }
-    stop_ = false;
     madrip_error err;
     madrip_status st = madrip_rip_run(rip_, tracks.constData(),
                                       static_cast<size_t>(tracks.size()), &err);
-    /* An offset found from the disc: for the window to keep, once the
-     * session, which points into the settings, is let go. */
+    /* An offset found from the disc: for the window to keep. */
     const madrip_rip_summary *found = madrip_rip_summary_get(rip_);
     const int32_t foundOffset = found ? found->offset : 0;
     madrip_drive_info drive;
@@ -497,8 +536,8 @@ void RipWorker::rip(const QVector<int> &tracks, const TagEdits &edits)
         emit exists(QString::fromUtf8(err.message));
         return;
     }
+    ran_ = true;
     if (st != MADRIP_OK) {
-        closeSession();
         if (keep)
             emit offsetFound(drive, int(foundOffset));
         emit failed(QString::fromUtf8(err.message),
@@ -535,7 +574,8 @@ void RipWorker::rip(const QVector<int> &tracks, const TagEdits &edits)
     else if (s.checked || s.silent)
         summary += tr("; AccurateRip: %1 of %2 accurate").arg(s.accurate).arg(s.checked);
     if (s.log_path)
-        summary += tr("; log: %1").arg(QString::fromUtf8(s.log_path));
+        emit message(MADRIP_LOG_INFO,
+                     tr("Log: %1").arg(QString::fromUtf8(s.log_path)));
     bool exact = s.exact == s.tracks && !s.data_misread;
     /* [output] after: its command, for the window to run, with what the
      * rip made, while the session still knows it. */
@@ -550,14 +590,6 @@ void RipWorker::rip(const QVector<int> &tracks, const TagEdits &edits)
             madrip_app_after_environment_free(env);
         }
     }
-    /* A test leaves the session to rip, the options as they were. */
-    bool kept = false;
-    if (options_.test) {
-        options_.test = false;
-        kept = madrip_rip_set_options(rip_, &options_, nullptr) == MADRIP_OK;
-    }
-    if (!kept)
-        closeSession();
     if (keep)
         emit offsetFound(drive, int(foundOffset));
     emit ripped(summary, exact);
@@ -581,8 +613,7 @@ void RipWorker::ripTest(const QVector<int> &tracks, const TagEdits &edits)
     ripOnce(tracks, edits, &madrip_rip_options::test);
 }
 
-/* rip() with @flag of the options set: for this rip, which is the
- * session's last unless it is a test. */
+/* rip() with @flag of the options set, for this rip alone. */
 void RipWorker::ripOnce(const QVector<int> &tracks, const TagEdits &edits,
                         bool madrip_rip_options::*flag)
 {
@@ -590,14 +621,22 @@ void RipWorker::ripOnce(const QVector<int> &tracks, const TagEdits &edits,
         emit failed(tr("Read the disc first."), false);
         return;
     }
+    const bool was = options_.*flag;
     options_.*flag = true;
     madrip_error err;
     if (madrip_rip_set_options(rip_, &options_, &err) != MADRIP_OK) {
         closeSession();
+        emit sessionLost();
         emit failed(QString::fromUtf8(err.message), false);
         return;
     }
     rip(tracks, edits);
+    /* The options as they were, for the rip after. */
+    options_.*flag = was;
+    if (rip_ && madrip_rip_set_options(rip_, &options_, nullptr) != MADRIP_OK) {
+        closeSession();
+        emit sessionLost();
+    }
 }
 
 /* ------------------------------------------------------------------ */
@@ -611,8 +650,6 @@ void RipWorker::onFilesProgress(void *opaque, int64_t done, int64_t total)
 
 bool RipWorker::checkOptions(madrip_rip_options *o)
 {
-    closeSession(); /* the files, not the disc */
-    stop_ = false;
     madrip_error err;
     if (madrip_settings_rip_options(settings_.get(), o, &err) != MADRIP_OK) {
         emit failed(QString::fromUtf8(err.message), false);

@@ -53,12 +53,28 @@
 
 static QString image;
 
+/* Answer the modal dialog named @name, when it opens, with @answer. */
+static void whenAsked(const QString &name,
+                      const std::function<void(QDialog *)> &answer,
+                      int tries = 400)
+{
+    QTimer::singleShot(25, qApp, [name, answer, tries] {
+        auto *d = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        if (d && d->objectName() == name)
+            answer(d);
+        else if (tries > 0)
+            whenAsked(name, answer, tries - 1);
+    });
+}
+
 class TestGui : public QObject {
     Q_OBJECT
 
   private slots:
     void initTestCase();
     void readAndRip();
+    void keepWhatWasTyped();
+    void stopAndClose();
     void testDisc();
     void settingsKeepTheFile();
     void themes();
@@ -256,11 +272,155 @@ void TestGui::readAndRip()
     }
     QCOMPARE(QFile(QStringLiteral("gui-work/rips/02.pcm")).size(),
              qint64(1050) * 2352);
-    /* A session rips once: read again to rip again. */
-    QVERIFY(!rip->isEnabled());
+    /* What came of it, whole, under the list; and Rip can rip again, what
+     * is on the disc not read again. */
+    {
+        auto *result = w.findChild<QLabel *>(QStringLiteral("result"));
+        QVERIFY(result && result->isVisible());
+        QVERIFY2(result->text().contains(
+                     QStringLiteral("Done: 2 of 2 tracks read exactly.")),
+                 qPrintable(result->text()));
+        QVERIFY(result->text().contains(QStringLiteral("Open the folder")));
+        QVERIFY(
+            table->item(1, 6)->toolTip().startsWith(table->item(1, 6)->text()));
+    }
+    QVERIFY(rip->isEnabled());
 
     /* What it looks like, for whoever wants to see. */
     QVERIFY(w.grab().save(QStringLiteral("gui-work/window.png")));
+}
+
+/* What is typed over a release comes back with it, outlasts a rip, and
+ * goes into the next one; a tag taken back does not. */
+void TestGui::keepWhatWasTyped()
+{
+    QDir(QStringLiteral("gui-work/typed")).removeRecursively();
+    QString conf = QStringLiteral("gui-work/typed.conf");
+    writeFile(conf, "[output]\nformat = pcm\ndirectory = gui-work/typed\n"
+                    "naming = %tracknumber% %title%\noverwrite = true\n"
+                    "[metadata]\nproviders = cdtext\n"
+                    "[verify]\nmethods = none\n");
+    MainWindow w(conf);
+    w.show();
+    auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
+    auto *release = w.findChild<QComboBox *>(QStringLiteral("release"));
+    auto *table = w.findChild<QTableWidget *>(QStringLiteral("tracks"));
+    auto *read = w.findChild<QAction *>(QStringLiteral("read"));
+    auto *rip = w.findChild<QAction *>(QStringLiteral("rip"));
+    auto *album = w.findChild<QLineEdit *>(QStringLiteral("album"));
+    auto *date = w.findChild<QLineEdit *>(QStringLiteral("date"));
+    auto *problem = w.findChild<QLabel *>(QStringLiteral("problem"));
+    QVERIFY(drives && release && table && read && rip && album && date &&
+            problem);
+    drives->addItem(QStringLiteral("disc.cue"), image);
+    drives->setCurrentIndex(drives->count() - 1);
+    read->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
+    album->setText(QStringLiteral("Mine"));
+    table->item(0, 3)->setText(QStringLiteral("My One"));
+    release->setCurrentIndex(0);
+    QCOMPARE(album->text(), QString());
+    album->setText(QStringLiteral("Of none"));
+    release->setCurrentIndex(1);
+    QCOMPARE(album->text(), QStringLiteral("Mine"));
+    QCOMPARE(table->item(0, 3)->text(), QStringLiteral("My One"));
+    release->setCurrentIndex(0);
+    QCOMPARE(album->text(), QStringLiteral("Of none"));
+    release->setCurrentIndex(1);
+
+    /* A date that is none: why, once typed, and as Rip refuses it. */
+    date->setText(QStringLiteral("last year"));
+    QVERIFY(!problem->isVisible());
+    emit date->editingFinished();
+    QVERIFY(problem->isVisible());
+    QVERIFY2(problem->text().contains(QStringLiteral("last year")),
+             qPrintable(problem->text()));
+    QVERIFY(date->toolTip().contains(problem->text()));
+    date->clear();
+    QVERIFY(!problem->isVisible());
+    QVERIFY(!date->toolTip().contains(QStringLiteral("last year")));
+
+    rip->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
+    QVERIFY(QFile::exists(QStringLiteral("gui-work/typed/01 My One.pcm")));
+    QVERIFY(rip->isEnabled());
+    QCOMPARE(album->text(), QStringLiteral("Mine"));
+    table->item(0, 3)->setText(QStringLiteral("First"));
+    table->item(1, 3)->setText(QStringLiteral("My Two"));
+    rip->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
+    QVERIFY(QFile::exists(QStringLiteral("gui-work/typed/01 First.pcm")));
+    QVERIFY(QFile::exists(QStringLiteral("gui-work/typed/02 My Two.pcm")));
+}
+
+/* Closing the window, or Esc, asks before it ends a rip; stopped, the
+ * disc can be ripped again. */
+void TestGui::stopAndClose()
+{
+    QDir(QStringLiteral("gui-work/stopped")).removeRecursively();
+    QString conf = QStringLiteral("gui-work/stopped.conf");
+    writeFile(conf, "[output]\nformat = flac\ndirectory = gui-work/stopped\n"
+                    "naming = %tracknumber%\n"
+                    "[metadata]\nproviders = cdtext\n"
+                    "[verify]\nmethods = none\n");
+    MainWindow w(conf);
+    w.show();
+    auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
+    auto *read = w.findChild<QAction *>(QStringLiteral("read"));
+    auto *rip = w.findChild<QAction *>(QStringLiteral("rip"));
+    auto *escape = w.findChild<QAction *>(QStringLiteral("escape"));
+    auto *album = w.findChild<QLineEdit *>(QStringLiteral("album"));
+    auto *result = w.findChild<QLabel *>(QStringLiteral("result"));
+    QVERIFY(drives && read && rip && escape && album && result);
+    drives->addItem(QStringLiteral("disc.cue"), image);
+    drives->setCurrentIndex(drives->count() - 1);
+    read->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
+    album->setText(QStringLiteral("Mine"));
+
+    bool asked = false;
+    whenAsked(QStringLiteral("closeDialog"), [&asked](QDialog *d) {
+        asked = true;
+        d->reject(); /* keep going */
+    });
+    rip->trigger();
+    QVERIFY(!w.close());
+    QVERIFY(asked && w.isVisible());
+
+    /* The rip may be done before Esc: only if not, is it stopped. */
+    asked = false;
+    if (!read->isEnabled()) {
+        whenAsked(QStringLiteral("stopDialog"), [&asked](QDialog *d) {
+            asked = true;
+            d->findChild<QPushButton *>(QStringLiteral("stopIt"))->click();
+        });
+        escape->trigger();
+        QVERIFY(asked);
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
+    QVERIFY(rip->isEnabled() && result->isVisible());
+    QCOMPARE(album->text(), QStringLiteral("Mine"));
+
+    /* Stopped at once: said so, and Rip rips it all the same, with what
+     * was typed. */
+    QDir(QStringLiteral("gui-work/stopped")).removeRecursively();
+    rip->trigger();
+    w.findChild<QAction *>(QStringLiteral("stop"))->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
+    QVERIFY2(result->text().startsWith(QStringLiteral("Stopped.")),
+             qPrintable(result->text()));
+    QVERIFY(rip->isEnabled());
+    QCOMPARE(album->text(), QStringLiteral("Mine"));
+    QDir(QStringLiteral("gui-work/stopped")).removeRecursively();
+    rip->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
+    QVERIFY2(result->text().startsWith(QStringLiteral("Done")),
+             qPrintable(result->text()));
+
+    /* Not ripping: closed, unasked; not for the next test to come back
+     * to its disc. */
+    QVERIFY(w.close());
+    QFile::remove(QStringLiteral("gui-work/window.ini"));
 }
 
 /* Test: the tracks read and checked, nothing written; then Rip, with the
@@ -788,7 +948,6 @@ void TestGui::editMetadata()
                     "[verify]\nmethods = none\n");
     MainWindow w(conf);
     auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
-    auto *release = w.findChild<QComboBox *>(QStringLiteral("release"));
     auto *table = w.findChild<QTableWidget *>(QStringLiteral("tracks"));
     auto *album = w.findChild<QLineEdit *>(QStringLiteral("album"));
     auto *artist = w.findChild<QLineEdit *>(QStringLiteral("albumartist"));
@@ -804,12 +963,6 @@ void TestGui::editMetadata()
     QCOMPARE(album->text(), QStringLiteral("Noise Café"));
     QCOMPARE(artist->text(), QStringLiteral("The Testers"));
     QVERIFY(table->item(1, 3)->flags() & Qt::ItemIsEditable);
-
-    /* Typed over, then a release chosen again: the release's once more. */
-    album->setText(QStringLiteral("Lost"));
-    release->setCurrentIndex(0);
-    release->setCurrentIndex(1);
-    QCOMPARE(album->text(), QStringLiteral("Noise Café"));
 
     album->setText(QStringLiteral("Edited Album"));
     table->item(1, 3)->setText(QStringLiteral("Edited Two"));
@@ -1321,20 +1474,6 @@ void TestGui::language()
              QStringLiteral("Rip"));
 }
 
-/* Answer the modal dialog named @name, when it opens, with @answer. */
-static void whenAsked(const QString &name,
-                      const std::function<void(QDialog *)> &answer,
-                      int tries = 400)
-{
-    QTimer::singleShot(25, qApp, [name, answer, tries] {
-        auto *d = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-        if (d && d->objectName() == name)
-            answer(d);
-        else if (tries > 0)
-            whenAsked(name, answer, tries - 1);
-    });
-}
-
 void TestGui::bulkRip()
 {
     QString conf = QStringLiteral("gui-work/bulk.conf");
@@ -1381,7 +1520,8 @@ void TestGui::bulkRip()
     bulk->trigger();
     QVERIFY(started);
     QVERIFY(w.bulk());
-    QCOMPARE(w.windowTitle(), QStringLiteral("madrip (Bulk Rip)"));
+    QVERIFY2(w.windowTitle().endsWith(QStringLiteral("madrip (Bulk Rip)")),
+             qPrintable(w.windowTitle()));
     QTRY_VERIFY_WITH_TIMEOUT(asked, 20000);
     auto *status = w.findChild<QLabel *>(QStringLiteral("bulkStatus"));
     QVERIFY(status);
@@ -1519,7 +1659,7 @@ void TestGui::replaceFiles()
     bool asked = false;
     whenAsked(QStringLiteral("replaceDialog"), [&asked](QDialog *d) {
         asked = true;
-        static_cast<QMessageBox *>(d)->button(QMessageBox::No)->click();
+        static_cast<QMessageBox *>(d)->button(QMessageBox::Cancel)->click();
     });
     rip->trigger();
     QTRY_VERIFY_WITH_TIMEOUT(asked, 20000);
@@ -1532,7 +1672,7 @@ void TestGui::replaceFiles()
     asked = false;
     whenAsked(QStringLiteral("replaceDialog"), [&asked](QDialog *d) {
         asked = true;
-        static_cast<QMessageBox *>(d)->button(QMessageBox::Yes)->click();
+        d->findChild<QPushButton *>(QStringLiteral("overwrite"))->click();
     });
     rip->trigger();
     QTRY_VERIFY_WITH_TIMEOUT(asked, 20000);
@@ -1609,7 +1749,7 @@ void TestGui::replaceAfterBulk()
     bool asked = false;
     whenAsked(QStringLiteral("replaceDialog"), [&asked](QDialog *d) {
         asked = true;
-        static_cast<QMessageBox *>(d)->button(QMessageBox::No)->click();
+        static_cast<QMessageBox *>(d)->button(QMessageBox::Cancel)->click();
     });
     rip->trigger();
     QTRY_VERIFY_WITH_TIMEOUT(asked, 20000);
@@ -1949,7 +2089,7 @@ void TestGui::verifyAndRepair()
     QVERIFY(log->toPlainText().contains(QStringLiteral("Track 03: ")));
     QVERIFY(w.statusBar()->currentMessage().contains(
         QStringLiteral("3 tracks read")));
-    QVERIFY(!rip->isEnabled()); /* the disc's session was let go */
+    QVERIFY(rip->isEnabled()); /* the disc's session is kept */
 
     /* No CTDB to ask: an error, nothing written, the window usable. */
     w.repairRip(cue, QStringLiteral("gui-work/repaired"));

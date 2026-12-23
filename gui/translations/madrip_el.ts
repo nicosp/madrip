@@ -61,6 +61,229 @@
     </message>
 </context>
 <context>
+    <name>CommandsTab</name>
+    <message>
+        <source>Auto (by the extension)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>None: the command&apos;s own</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>FLAC</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>MP4 (iTunes): .m4a</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>ID3v2: .mp3</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Ogg: Opus or Vorbis</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>APEv2: Monkey&apos;s Audio, Musepack, TAK...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Its files keep the audio exactly</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>It changes %input%: give it a copy of its own</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The commands that read %input% share one temporary WAV file, which madrip writes once for each track. A command that changes or removes the file it reads would spoil it for the others: this gives it a file of its own.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The format&apos;s name, as -f takes it: lower-case letters, digits, &apos;-&apos; and &apos;_&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>fdkaac --silent -m %vbr% -o %output% -</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>WAV</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Raw samples: 16-bit, little-endian, stereo</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The tags madrip writes into the command&apos;s file, and the front cover. Auto goes by the extension: flac, m4a, mp3, ogg, opus, ape, wv and others; any other gets only what the command writes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Each option is a field, %name%, in the command, whose value is set on the Formats tab: its default here, and what it takes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Any text</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Number</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Choice</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>fast, medium, slow</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>From</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>to</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Type:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add option</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove option</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;The command runs for each track: no shell, its arguments parted where it has spaces. It gets the track as a WAV file on its standard input, or in the file &lt;b&gt;%input%&lt;/b&gt;; its file is what it writes to its standard output, or to &lt;b&gt;%output%&lt;/b&gt;. &lt;b&gt;%cover%&lt;/b&gt; is the front cover, &lt;b&gt;%title%&lt;/b&gt; and the other tags the track&apos;s, &lt;b&gt;%name%&lt;/b&gt; an option&apos;s value; &lt;b&gt;[...]&lt;/b&gt; is left out when a field in it is not there, &lt;b&gt;&apos;...&apos;&lt;/b&gt; keeps spaces in one argument.&lt;/p&gt;</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Name:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Description:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Command:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Extension:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Lossless:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Input:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Changes input:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tags:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Options:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Any encoder with a command line can be a format: madrip runs it for each track. A command saved here is a format at once (Output); its options are on the Formats tab when Settings opens again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1, with %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 (a number)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Command %1: %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>(no name)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>a name is up to 32 lower-case letters, digits, &apos;-&apos; and &apos;_&apos;</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>another command has this name</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 is one of madrip&apos;s own formats</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>the command to run is not given</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>a command has at most 16 options</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>an option has no name</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>the option %1 is given twice</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>the option %1 is a choice of one: give two or more</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>the option %1&apos;s default is one word</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>MainWindow</name>
     <message>
         <source>Rip</source>
@@ -366,10 +589,6 @@ Settings, Output, Directory changes it</source>
         <translation type="unfinished">Ρυθμίσεις από %1</translation>
     </message>
     <message>
-        <source>Reading again 100%</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Default drive</source>
         <translation type="unfinished">Προεπιλεγμένη μονάδα δίσκου</translation>
     </message>
@@ -464,6 +683,10 @@ Settings, Output, Directory changes it</source>
         </translation>
     </message>
     <message>
+        <source>What you typed is kept with the release before: choose it again to have it back.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Ripped with track 1: as track 0 if it is audio, the cue sheet&apos;s PREGAP if silence</source>
         <translation type="unfinished">Αντιγράφεται με το κομμάτι 1: ως κομμάτι 0 αν είναι ήχος, ως PREGAP του cue sheet αν είναι σιωπή</translation>
     </message>
@@ -527,6 +750,14 @@ Settings, Output, Directory changes it</source>
         <translation type="unfinished">Διακοπή…</translation>
     </message>
     <message>
+        <source>Stop the test?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stop the rip?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation type="unfinished">Ρυθμίσεις</translation>
     </message>
@@ -565,6 +796,38 @@ Settings, Output, Directory changes it</source>
     <message>
         <source>reading again, with paranoia</source>
         <translation type="unfinished">ξαναδιάβασμα, με paranoia</translation>
+    </message>
+    <message>
+        <source>Not verified, read again 2 times</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The rip&apos;s files are still being read.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The disc is still being tested.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The disc is still being ripped.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stop, and close the window?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stop and Close</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Keep Going</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open the folder</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>reading again</source>
@@ -689,6 +952,18 @@ Settings, Output, Directory changes it</source>
         <translation type="unfinished">Σιωπή: το PREGAP του cue sheet</translation>
     </message>
     <message>
+        <source>Done: %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Done, not exact: %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Done: %1</source>
         <translation type="unfinished">Ολοκληρώθηκε: %1</translation>
     </message>
@@ -703,6 +978,14 @@ Settings, Output, Directory changes it</source>
     <message>
         <source>Stopped.</source>
         <translation type="unfinished">Διακόπηκε.</translation>
+    </message>
+    <message>
+        <source>The tracks finished are kept: Rip again offers to go on from them.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Failed</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>%1 stopped: %2</source>
@@ -723,22 +1006,6 @@ Settings, Output, Directory changes it</source>
     <message>
         <source>Running %1</source>
         <translation type="unfinished">Εκτέλεση του %1</translation>
-    </message>
-    <message>
-        <source>The rip&apos;s files are there already: nothing was read.
-
-%1
-
-Write over them? Or, for a rip that was stopped, keep the tracks whose files AccurateRip or the CTDB vouches for, and rip the rest again?</source>
-        <translation type="unfinished">Τα αρχεία της αντιγραφής υπάρχουν ήδη: δεν διαβάστηκε τίποτα.
-
-%1
-
-Να αντικατασταθούν; Ή, για μια αντιγραφή που σταμάτησε, να κρατηθούν τα κομμάτια των οποίων τα αρχεία επιβεβαιώνει το AccurateRip ή η CTDB, και να αντιγραφούν ξανά τα υπόλοιπα;</translation>
-    </message>
-    <message>
-        <source>Keep the finished tracks</source>
-        <translation type="unfinished">Διατήρηση των ολοκληρωμένων κομματιών</translation>
     </message>
     <message>
         <source>Going on with the rip there already: the tracks the databases vouch for are kept.</source>
@@ -791,10 +1058,6 @@ Write over them? Or, for a rip that was stopped, keep the tracks whose files Acc
     <message>
         <source>Not ripped: %1.</source>
         <translation type="unfinished">Δεν αντιγράφηκε: %1.</translation>
-    </message>
-    <message>
-        <source>Not ripped: the files are there already. Settings, Output, changes their names, or writes over them.</source>
-        <translation type="unfinished">Δεν αντιγράφηκε: τα αρχεία υπάρχουν ήδη. Στις Ρυθμίσεις, Έξοδος, αλλάζουν τα ονόματά τους ή αντικαθίστανται.</translation>
     </message>
     <message>
         <source>Bulk Rip</source>
@@ -857,6 +1120,32 @@ Write over them? Or, for a rip that was stopped, keep the tracks whose files Acc
     <message>
         <source>madrip (Bulk Rip)</source>
         <translation type="unfinished">madrip (Μαζική αντιγραφή)</translation>
+    </message>
+    <message>
+        <source>This disc&apos;s files are there already.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1.
+
+Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip that was stopped: the tracks whose files AccurateRip or the CTDB vouches for stay, and the rest are ripped.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Overwrite</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Keep Finished Tracks</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Not ripped.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Not ripped: the files are there already. Settings, Naming, changes their names.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
         <source>Bulk Rip: %n ripped</source>
@@ -972,6 +1261,10 @@ Write over them? Or, for a rip that was stopped, keep the tracks whose files Acc
     <message>
         <source>Cover art: %1</source>
         <translation type="unfinished">Εξώφυλλο: %1</translation>
+    </message>
+    <message>
+        <source>Another disc is in the drive: Refresh reads it.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
         <source>Files copied out: %n</source>
@@ -1110,12 +1403,16 @@ Write over them? Or, for a rip that was stopped, keep the tracks whose files Acc
         <translation type="unfinished">Δοκιμή: %1 από %2 κομμάτια διαβάστηκαν ακριβώς· δεν γράφτηκε τίποτα</translation>
     </message>
     <message>
-        <source>; AccurateRip: %1 of %2 accurate</source>
-        <translation type="unfinished">· AccurateRip: %1 από %2 ακριβή</translation>
+        <source>; AccurateRip: %1 of %2 accurate (%3 at %4 samples)</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>; log: %1</source>
-        <translation type="unfinished">· αρχείο καταγραφής: %1</translation>
+        <source>; AccurateRip: %1 of %2 accurate (%3 at other offsets)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>; AccurateRip: %1 of %2 accurate</source>
+        <translation type="unfinished">· AccurateRip: %1 από %2 ακριβή</translation>
     </message>
     <message>
         <source>AccurateRip</source>
@@ -1196,6 +1493,10 @@ Write over them? Or, for a rip that was stopped, keep the tracks whose files Acc
     <message>
         <source>Track %1: data, </source>
         <translation type="unfinished">Κομμάτι %1: δεδομένα, </translation>
+    </message>
+    <message>
+        <source>Log: %1</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>kept as its files, which are not checked</source>
@@ -1319,6 +1620,14 @@ Write over them? Or, for a rip that was stopped, keep the tracks whose files Acc
     <message>
         <source>Default (%1)</source>
         <translation type="unfinished">Προεπιλογή (%1)</translation>
+    </message>
+    <message>
+        <source>Network</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Commands</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>This drive: %1</source>

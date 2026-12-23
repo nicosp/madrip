@@ -23,6 +23,16 @@
 - **An MP3 file whose ID3v2 tag says it is longer than the file** was
   padded to that length, up to 256 MB, when its tags were replaced.  It is
   refused as damaged.
+- **The window keeps what you typed, and the disc:** a rip done or
+  stopped, Rip rips again, with the tags as they were, without reading
+  the disc again; what was typed over a release is there when it is
+  chosen again.
+- **The window asks before it ends a rip,** closed or by Esc, and no
+  longer loses a Stop pressed right after Rip.
+- **The window says more:** what came of a rip, whole, under the track
+  list, with a link to its folder; how far it is, and that it is done, in
+  its title, for whoever is in another window; what is wrong with a date
+  or genre as it is typed; what each command in the menu does.
 - **Fuzz targets** for the audio files madrip reads and the tags it
   replaces, which found those three.
 

@@ -15,6 +15,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QRegularExpression>
 #include <QSet>
 #include <QSpinBox>
@@ -318,7 +319,17 @@ CommandsTab::CommandsTab(madrip_ctx *ctx, const madrip_config *config,
     intro->setWordWrap(true);
     auto *h = new QHBoxLayout;
     h->addLayout(left, 1);
-    h->addWidget(form_, 3);
+    /* Scrolled where the window is short: no field squashed. */
+    auto *scroll = new QScrollArea;
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setWidget(form_);
+    /* The tab's own background, not a panel's. */
+    form_->setAutoFillBackground(false);
+    scroll->viewport()->setAutoFillBackground(false);
+    options_->setMinimumHeight(options_->fontMetrics().lineSpacing() * 6);
+    h->addWidget(scroll, 3);
     auto *v = new QVBoxLayout(this);
     v->addWidget(intro);
     v->addLayout(h, 1);

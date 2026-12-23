@@ -171,6 +171,7 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
        than the tool bar (below). */
     auto *menu = new QMenu(this);
     menu->setObjectName(QStringLiteral("menu"));
+    menu->setToolTipsVisible(true); /* what Test, Verify... do */
     bulkAct_ = menu->addAction(tr("Bulk Rip…"), this, &MainWindow::askBulk);
     bulkAct_->setToolTip(tr("Rip each disc put in, one after another, and "
                             "open the tray after each"));
@@ -185,6 +186,7 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     tagsAct_->setToolTip(tr("Every tag of the album and its tracks, to read "
                             "and to change"));
     tagsAct_->setObjectName(QStringLiteral("tags"));
+    tagsAct_->setIconText(tr("Tags…")); /* on the button */
     tagsAct_->setEnabled(false);
     menu->addSeparator();
     verifyAct_ = menu->addAction(tr("Verify…"), this, &MainWindow::askVerify);
@@ -264,7 +266,6 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
                        ? QKeySequence(Qt::Key_F5)
                        : QKeySequence(QKeySequence::Refresh)},
         {ripAct_, QKeySequence(Qt::CTRL | Qt::Key_Return)},
-        {stopAct_, QKeySequence(Qt::Key_Escape)},
         {ejectAct_, QKeySequence(Qt::CTRL | Qt::Key_E)},
         {tagsAct_, QKeySequence(Qt::CTRL | Qt::Key_T)},
         {settingsAct_, QKeySequence(QKeySequence::Preferences).isEmpty()
@@ -287,6 +288,16 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
                               : tip,
                 k.key.toString(QKeySequence::NativeText)));
     }
+
+    /* Esc stops too, but asks before it ends a rip: it is easily pressed. */
+    escAct_ = new QAction(this);
+    escAct_->setObjectName(QStringLiteral("escape"));
+    escAct_->setShortcut(QKeySequence(Qt::Key_Escape));
+    connect(escAct_, &QAction::triggered, this, &MainWindow::askStop);
+    addAction(escAct_);
+    stopAct_->setToolTip(
+        QStringLiteral("%1 (%2)").arg(
+            tr("Stop"), escAct_->shortcut().toString(QKeySequence::NativeText)));
 
     /* Refresh: Ctrl+R too, as Read disc had. */
     if (readAct_->shortcut() != QKeySequence(Qt::CTRL | Qt::Key_R))
@@ -354,9 +365,13 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     auto *tagsButton = new QToolButton;
     tagsButton->setObjectName(QStringLiteral("tagsButton"));
     tagsButton->setDefaultAction(tagsAct_);
-    tagsButton->setText(tr("Tags…"));
     albumRow->addWidget(tagsButton);
     headText->addLayout(albumRow);
+    problem_ = new QLabel;
+    problem_->setObjectName(QStringLiteral("problem"));
+    problem_->setWordWrap(true);
+    problem_->hide();
+    headText->addWidget(problem_);
     auto *head = new QHBoxLayout;
     head->addWidget(cover_);
     head->addLayout(headText, 1);
@@ -378,8 +393,20 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
         date_->setToolTip(tr("Date: YYYY, YYYY-MM or YYYY-MM-DD; empty takes "
                              "it out"));
     }
-    for (QLineEdit *e : {albumArtist_, albumTitle_, date_, genre_})
-        connect(e, &QLineEdit::textChanged, this, [this] { checkAlbum(); });
+    /* Marked as it is typed; what is wrong, said once it is typed. */
+    for (QLineEdit *e : {date_, genre_})
+        e->setProperty("tip", e->toolTip());
+    for (QLineEdit *e : {albumArtist_, albumTitle_, date_, genre_}) {
+        connect(e, &QLineEdit::textChanged, this, [this] {
+            QString why = checkAlbum();
+            problem_->setText(why);
+            if (why.isEmpty())
+                problem_->hide();
+        });
+        connect(e, &QLineEdit::editingFinished, this, [this] {
+            problem_->setVisible(!problem_->text().isEmpty());
+        });
+    }
     table_->setHorizontalHeaderLabels(
         {QString(), QString(), tr("#"), tr("Title"), tr("Artist"),
          tr("Length"), tr("Status")});
@@ -422,6 +449,16 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     }
     ripInfo_->hide();
     v->addWidget(ripInfo_);
+    result_ = new QLabel;
+    result_->setObjectName(QStringLiteral("result"));
+    result_->setWordWrap(true);
+    result_->setTextFormat(Qt::RichText);
+    result_->setTextInteractionFlags(Qt::TextBrowserInteraction);
+    connect(result_, &QLabel::linkActivated, this, [](const QString &link) {
+        QDesktopServices::openUrl(QUrl(link));
+    });
+    result_->hide();
+    v->addWidget(result_);
 
     log_->setReadOnly(true);
     log_->setMaximumBlockCount(5000);
@@ -566,6 +603,10 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
                 statusBar()->showMessage(
                     tr("Settings saved: refresh to rip with them."));
             });
+    connect(worker_, &RipWorker::sessionLost, this, [this] {
+        canRip_ = false;
+        setBusy(busy_);
+    });
     connect(this, &MainWindow::requestEject, worker_, &RipWorker::eject);
     connect(worker_, &RipWorker::ejected, this, &MainWindow::onEjected);
     connect(worker_, &RipWorker::cover, this, &MainWindow::onCover);
@@ -973,7 +1014,8 @@ void MainWindow::sizeColumns()
     for (int c : {int(Rip), int(Play), int(Number), int(Length)})
         if (!table_->isColumnHidden(c))
             fixed += h->sectionSize(c);
-    int status = h->fontMetrics().horizontalAdvance(tr("Reading again 100%")) +
+    int status = h->fontMetrics().horizontalAdvance(
+                     tr("Not verified, read again 2 times")) +
                  24;
     int room = table_->viewport()->width() - fixed - status;
     for (int c : {int(Title), int(Artist)})
@@ -1016,9 +1058,81 @@ void MainWindow::saveWindowState()
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
+    if (busy_ && work_ != Work::None) {
+        QMessageBox box(QMessageBox::Question, QStringLiteral("madrip"),
+                        work_ != Work::Rip
+                            ? tr("The rip's files are still being read.")
+                        : testing_ ? tr("The disc is still being tested.")
+                                   : tr("The disc is still being ripped."),
+                        QMessageBox::NoButton, this);
+        box.setInformativeText(tr("Stop, and close the window?"));
+        box.setObjectName(QStringLiteral("closeDialog"));
+        QPushButton *close =
+            box.addButton(tr("Stop and Close"), QMessageBox::DestructiveRole);
+        close->setObjectName(QStringLiteral("close"));
+        QPushButton *stay =
+            box.addButton(tr("Keep Going"), QMessageBox::RejectRole);
+        box.setDefaultButton(stay);
+        box.setEscapeButton(stay);
+        box.exec();
+        if (box.clickedButton() != close) {
+            event->ignore();
+            return;
+        }
+    }
     player_->stopAndWait();
     saveWindowState();
     QMainWindow::closeEvent(event);
+}
+
+void MainWindow::changeEvent(QEvent *event)
+{
+    /* Seen: the title need not say it any more. */
+    if (event->type() == QEvent::ActivationChange && isActiveWindow() &&
+        !busy_ && !titleNote_.isEmpty()) {
+        titleNote_.clear();
+        showTitle();
+    }
+    QMainWindow::changeEvent(event);
+}
+
+void MainWindow::showTitle()
+{
+    QString title = bulk_ ? tr("madrip (Bulk Rip)") : QStringLiteral("madrip");
+    setWindowTitle(titleNote_.isEmpty()
+                       ? title
+                       : QStringLiteral("%1 – %2").arg(titleNote_, title));
+}
+
+void MainWindow::callAttention(const QString &how)
+{
+    if (isActiveWindow())
+        return;
+    titleNote_ = how;
+    showTitle();
+    QApplication::alert(this);
+}
+
+void MainWindow::showResult(const QString &text, bool bad,
+                            const QString &folder)
+{
+    QString shown = text.toHtmlEscaped();
+    if (!folder.isEmpty())
+        shown += QStringLiteral(" <a href=\"%1\">%2</a>")
+                     .arg(QUrl::fromLocalFile(folder).toString().toHtmlEscaped(),
+                          tr("Open the folder").toHtmlEscaped());
+    QPalette pal = palette();
+    if (bad)
+        pal.setColor(QPalette::WindowText, Qt::red);
+    result_->setPalette(pal);
+    result_->setText(shown);
+    result_->show();
+}
+
+void MainWindow::hideResult()
+{
+    result_->clear();
+    result_->hide();
 }
 
 void MainWindow::setBusy(bool busy)
@@ -1026,6 +1140,9 @@ void MainWindow::setBusy(bool busy)
     /* Whatever made it busy may read the drive, or open its tray. */
     if (busy)
         player_->stopAndWait();
+    /* Something begins, or is done: no Stop from before is meant for it. */
+    if (busy != busy_)
+        worker_->uncancel();
     busy_ = busy;
     if (!busy && drivesChanged_) {
         drivesChanged_ = false;
@@ -1041,8 +1158,12 @@ void MainWindow::setBusy(bool busy)
         });
     }
     /* A rip's details: for as long as it runs. */
-    if (!busy)
+    if (!busy) {
         ripInfo_->hide();
+        work_ = Work::None;
+        titleNote_.clear();
+        showTitle();
+    }
     /* The read's busy bar, back to a measure. */
     if (!busy && progress_->maximum() == 0) {
         progress_->setRange(0, 1000);
@@ -1165,6 +1286,8 @@ void MainWindow::clearDisc()
 {
     canRip_ = false;
     disc_ = DiscInfo();
+    releaseEdits_.clear();
+    moreEdits_ = TagEdits();
     table_->setRowCount(0);
     release_->clear();
     for (QLineEdit *e : {albumArtist_, albumTitle_, date_, genre_}) {
@@ -1215,6 +1338,7 @@ void MainWindow::onEjected()
 void MainWindow::readDisc()
 {
     clearDisc();
+    hideResult();
     setBusy(true);
     statusBar()->showMessage(tr("Reading the disc…"));
     showPlaceholder(tr("Reading the disc…"));
@@ -1296,6 +1420,16 @@ void MainWindow::onSearched(const DiscInfo &releases, int found,
                             const QString &error)
 {
     setBusy(false);
+    keepEdits();
+    /* The releases an earlier search found are gone, with what was typed
+     * over them. */
+    int looked = 0;
+    while (looked < releases.releases.size() &&
+           !releases.releases[looked].searched)
+        looked++;
+    for (int k : releaseEdits_.keys())
+        if (k >= looked)
+            releaseEdits_.remove(k);
     disc_.releases = releases.releases;
     disc_.chosen = releases.chosen;
     if (found < 0) {
@@ -1314,7 +1448,7 @@ void MainWindow::onSearched(const DiscInfo &releases, int found,
             QSignalBlocker block(release_);
             release_->setCurrentIndex(first);
         }
-        releaseChosen(first);
+        chooseRelease(first);
     } else {
         showTracks();
     }
@@ -1324,6 +1458,17 @@ void MainWindow::releaseChosen(int item)
 {
     if (!canRip_)
         return;
+    keepEdits();
+    bool kept = releaseEdits_.contains(disc_.chosen);
+    chooseRelease(item);
+    if (kept)
+        statusBar()->showMessage(
+            tr("What you typed is kept with the release before: choose it "
+               "again to have it back."));
+}
+
+void MainWindow::chooseRelease(int item)
+{
     disc_.chosen = item - 1;
     emit requestChoose(disc_.chosen);
     showTracks();
@@ -1422,9 +1567,55 @@ void MainWindow::showTracks()
             table_->removeCellWidget(row, Play);
         }
     }
+    putBack(releaseEdits_.value(disc_.chosen));
     showPlaying();
     showTickHeader();
     sizeColumns();
+}
+
+void MainWindow::keepEdits()
+{
+    TagEdits e = edits();
+    if (e.album.isEmpty() && e.tracks.isEmpty())
+        releaseEdits_.remove(disc_.chosen);
+    else
+        releaseEdits_.insert(disc_.chosen, e);
+}
+
+/* edits()'s: those with fields of their own to the fields, the rest as
+ * they were. */
+void MainWindow::putBack(const TagEdits &edits)
+{
+    moreEdits_ = edits;
+    const QPair<QLineEdit *, const char *> album[] = {
+        {albumArtist_, "ALBUMARTIST"},
+        {albumTitle_, "ALBUM"},
+        {date_, "DATE"},
+        {genre_, "GENRE"},
+    };
+    for (const auto &a : album) {
+        auto e = moreEdits_.album.find(QString::fromLatin1(a.second));
+        if (e == moreEdits_.album.end())
+            continue;
+        a.first->setText(e->join(QStringLiteral("; ")));
+        moreEdits_.album.erase(e);
+    }
+    for (int row = 0; row < disc_.tracks.size(); row++) {
+        auto track = moreEdits_.tracks.find(disc_.tracks[row].number);
+        if (track == moreEdits_.tracks.end())
+            continue;
+        for (auto [column, key] : {std::pair{int(Title), "TITLE"},
+                                   std::pair{int(Artist), "ARTIST"}}) {
+            auto e = track->find(QString::fromLatin1(key));
+            if (e == track->end())
+                continue;
+            if (QTableWidgetItem *item = table_->item(row, column))
+                item->setText(e->join(QStringLiteral("; ")));
+            track->erase(e);
+        }
+        if (track->isEmpty())
+            moreEdits_.tracks.erase(track);
+    }
 }
 
 void MainWindow::setTicks(const std::function<bool(int row)> &tick)
@@ -1542,6 +1733,9 @@ QString MainWindow::checkAlbum()
                                    : QStringLiteral("QLineEdit { border: 2px "
                                                     "solid #d32f2f; }"));
         f.first->setProperty("problem", why);
+        QString tip = f.first->property("tip").toString();
+        f.first->setToolTip(why.isEmpty() ? tip
+                                          : why + QLatin1Char('\n') + tip);
         if (first.isEmpty())
             first = why;
     }
@@ -1770,6 +1964,10 @@ bool MainWindow::startRip(bool test)
     /* Only what MusicBrainz would take. */
     QString problem = checkAlbum();
     if (!problem.isEmpty()) {
+        problem_->show();
+        for (QLineEdit *e : {date_, genre_})
+            if (e->property("problem").toString() == problem)
+                e->setFocus();
         statusBar()->showMessage(problem);
         return false;
     }
@@ -1810,10 +2008,12 @@ bool MainWindow::startRip(bool test)
         statusBar()->showMessage(tr("Tick the tracks to rip."));
         return false;
     }
-    canRip_ = false; /* until it is done */
     testing_ = test;
+    ripFolder_.clear();
+    hideResult();
     progress_->setValue(0);
     setBusy(true);
+    work_ = Work::Rip;
     ripTracks_ = tracks;
     statusTrack_ = -1;
     ripNow_->setText(test ? tr("Testing…") : tr("Ripping…"));
@@ -1837,6 +2037,30 @@ void MainWindow::stop()
 {
     worker_->cancel();
     statusBar()->showMessage(tr("Stopping…"));
+}
+
+void MainWindow::askStop()
+{
+    if (!busy_)
+        return;
+    if (work_ == Work::Rip) {
+        QMessageBox box(QMessageBox::Question, QStringLiteral("madrip"),
+                        testing_ ? tr("Stop the test?") : tr("Stop the rip?"),
+                        QMessageBox::NoButton, this);
+        box.setObjectName(QStringLiteral("stopDialog"));
+        QPushButton *stop =
+            box.addButton(tr("Stop"), QMessageBox::DestructiveRole);
+        stop->setObjectName(QStringLiteral("stopIt"));
+        QPushButton *go =
+            box.addButton(tr("Keep Going"), QMessageBox::RejectRole);
+        box.setDefaultButton(go);
+        box.setEscapeButton(go);
+        box.exec();
+        /* It may have finished while it asked. */
+        if (box.clickedButton() != stop || !busy_)
+            return;
+    }
+    stop();
 }
 
 bool MainWindow::settingsPaths(QString *read, QString *write)
@@ -2081,6 +2305,8 @@ void MainWindow::onStatus(const madrip_rip_status &st)
                              : tr(", under a minute left");
     }
     ripTime_->setText(time);
+    titleNote_ = QStringLiteral("%1%").arg(whole);
+    showTitle();
 
     /* What the track's reads met: nothing, or what, the worst in red. */
     QStringList met;
@@ -2134,7 +2360,11 @@ void MainWindow::onTrackDone(const TrackResult &track)
     QTableWidgetItem *status = table_->item(row, Status);
     status->setData(Qt::UserRole, true); /* done */
     status->setText(track.status);
-    status->setToolTip(track.paths.join(QLatin1Char('\n')));
+    /* All of it, where the column is too narrow; and its files. */
+    status->setToolTip(
+        (QStringList(track.status) + track.paths).join(QLatin1Char('\n')));
+    if (ripFolder_.isEmpty() && !testing_ && !track.paths.isEmpty())
+        ripFolder_ = QFileInfo(track.paths.first()).absolutePath();
     status->setForeground(track.good ? palette().text() : QBrush(Qt::red));
 }
 
@@ -2148,10 +2378,14 @@ void MainWindow::onRipped(const QString &summary, bool exact)
                        ? tr("In the file, as track 1's pregap")
                        : tr("Silence: the cue sheet's PREGAP"));
     progress_->setValue(progress_->maximum());
-    /* After a test the session is kept: Rip rips what was tested. */
-    canRip_ = testing_;
+    /* The session is kept: Rip rips again, or what was tested. */
     setBusy(false);
     onMessage(exact ? MADRIP_LOG_INFO : MADRIP_LOG_WARNING, summary);
+    showResult(testing_ ? summary
+               : exact  ? tr("Done: %1.").arg(summary)
+                        : tr("Done, not exact: %1.").arg(summary),
+               !exact, ripFolder_);
+    callAttention(tr("Done"));
     if (testing_) {
         testing_ = false;
         /* The settings as they are now, with an offset the test found and
@@ -2170,9 +2404,12 @@ void MainWindow::onRipped(const QString &summary, bool exact)
 
 void MainWindow::onFailed(const QString &error, bool cancelled)
 {
-    testing_ = false;
     bool read = reading_;
     reading_ = false;
+    Work was = work_;
+    bool partly = was == Work::Rip && !testing_ && !ripFolder_.isEmpty() &&
+                  !singleFile(settings_.get());
+    testing_ = false;
     setBusy(false);
     if (table_->rowCount() == 0)
         showPlaceholder(cancelled ? tr("Insert an audio CD, or open a disc "
@@ -2180,9 +2417,19 @@ void MainWindow::onFailed(const QString &error, bool cancelled)
                                   : error);
     for (int row = 0; row < table_->rowCount(); row++) {
         QTableWidgetItem *s = table_->item(row, Status);
-        if (s && (s->text() == tr("Waiting") ||
-                  s->text().startsWith(tr("Ripping"))))
+        if (was == Work::Rip && s && !s->text().isEmpty() &&
+            !s->data(Qt::UserRole).toBool())
             s->setText(cancelled ? tr("Stopped") : QString());
+    }
+    if (was != Work::None) {
+        QString text = cancelled ? tr("Stopped.") : error;
+        if (partly)
+            text += QLatin1Char(' ') +
+                    tr("The tracks finished are kept: Rip again offers to "
+                       "go on from them.");
+        showResult(text, !cancelled, ripFolder_);
+        if (!cancelled)
+            callAttention(tr("Failed"));
     }
     onMessage(cancelled ? MADRIP_LOG_INFO : MADRIP_LOG_ERROR,
               cancelled ? tr("Stopped.") : error);
@@ -2226,6 +2473,8 @@ void MainWindow::onOffsetFound(const madrip_drive_info &drive, int offset)
     }
     settings_ = shareSettings(saved);
     emit settingsChanged(settings_);
+    if (canRip_ && !testing_) /* a test does as it ends */
+        emit requestReconfigure();
     onMessage(MADRIP_LOG_INFO,
               tr("Read offset %1 saved for %2, its own setting in %3.")
                   .arg(offset > 0 ? QStringLiteral("+%1").arg(offset)
@@ -2318,19 +2567,25 @@ void MainWindow::onExists(const QString &error)
         onFailed(error, false); /* counted, and the tray opened */
         return;
     }
+    callAttention(tr("Files there already"));
     QMessageBox box(QMessageBox::Question, tr("Files there already"),
-                    tr("The rip's files are there already: nothing was "
-                       "read.\n\n%1\n\nWrite over them? Or, for a rip "
-                       "that was stopped, keep the tracks whose files "
-                       "AccurateRip or the CTDB vouches for, and rip the "
-                       "rest again?")
-                        .arg(error),
-                    QMessageBox::Yes | QMessageBox::No, this);
+                    tr("This disc's files are there already."),
+                    QMessageBox::Cancel, this);
     box.setObjectName(QStringLiteral("replaceDialog"));
+    box.setInformativeText(
+        tr("%1.\n\nOverwrite rips every track ticked again. Keep Finished "
+           "Tracks goes on with a rip that was stopped: the tracks whose "
+           "files AccurateRip or the CTDB vouches for stay, and the rest "
+           "are ripped.")
+            .arg(error));
+    QPushButton *overwrite =
+        box.addButton(tr("Overwrite"), QMessageBox::DestructiveRole);
+    overwrite->setObjectName(QStringLiteral("overwrite"));
     QPushButton *resume =
-        box.addButton(tr("Keep the finished tracks"), QMessageBox::AcceptRole);
+        box.addButton(tr("Keep Finished Tracks"), QMessageBox::AcceptRole);
     resume->setObjectName(QStringLiteral("resume"));
-    box.setDefaultButton(QMessageBox::No);
+    box.setDefaultButton(QMessageBox::Cancel);
+    box.setEscapeButton(QMessageBox::Cancel);
     box.exec();
     if (box.clickedButton() == resume) {
         onMessage(MADRIP_LOG_INFO,
@@ -2340,7 +2595,7 @@ void MainWindow::onExists(const QString &error)
         emit requestRipResuming(ripTracks_, edits());
         return;
     }
-    if (box.clickedButton() == box.button(QMessageBox::Yes)) {
+    if (box.clickedButton() == overwrite) {
         onMessage(MADRIP_LOG_INFO,
                   tr("Writing over the files there already."));
         statusBar()->showMessage(tr("Ripping…"));
@@ -2349,7 +2604,6 @@ void MainWindow::onExists(const QString &error)
     }
     /* As asked, not a failure: the session is kept, for another naming
      * in Settings, and Rip again. */
-    canRip_ = true;
     setBusy(false);
     for (int row = 0; row < table_->rowCount(); row++) {
         QTableWidgetItem *s = table_->item(row, Status);
@@ -2358,9 +2612,10 @@ void MainWindow::onExists(const QString &error)
             s->setText(QString());
     }
     onMessage(MADRIP_LOG_INFO, tr("Not ripped: %1.").arg(error));
-    statusBar()->showMessage(tr("Not ripped: the files are there already. "
-                                "Settings, Output, changes their names, "
-                                "or writes over them."));
+    statusBar()->showMessage(tr("Not ripped."));
+    showResult(tr("Not ripped: the files are there already. Settings, "
+                  "Naming, changes their names."),
+               false);
 }
 
 /* ------------------------------------------------------------------ */
@@ -2444,6 +2699,8 @@ void MainWindow::endBulk()
     if (bulkFailed_)
         done += tr(", %n not", nullptr, bulkFailed_);
     onMessage(MADRIP_LOG_INFO, done + QLatin1Char('.'));
+    if (!busy_)
+        titleNote_.clear();
     showBulk();
 }
 
@@ -2456,7 +2713,7 @@ void MainWindow::showBulk()
     }
     bulkLabel_->setVisible(bulk_);
     /* On while the window is not watched: said in its title too. */
-    setWindowTitle(bulk_ ? tr("madrip (Bulk Rip)") : QStringLiteral("madrip"));
+    showTitle();
     QString text = tr("Bulk Rip: %n ripped", nullptr, bulkDone_);
     if (bulkFailed_)
         text += tr(", %n not", nullptr, bulkFailed_);
@@ -2465,6 +2722,7 @@ void MainWindow::showBulk()
 
 int MainWindow::askRelease()
 {
+    callAttention(tr("Which release?"));
     QDialog dialog(this);
     dialog.setObjectName(QStringLiteral("releaseDialog"));
     dialog.setWindowTitle(tr("Which release?"));
@@ -2585,7 +2843,10 @@ void MainWindow::askRepair()
 
 void MainWindow::verifyRip(const QString &cue)
 {
+    hideResult();
     setBusy(true);
+    work_ = Work::Files;
+    ripFolder_.clear();
     progress_->setValue(0);
     statusBar()->showMessage(tr("Verifying %1…").arg(QFileInfo(cue).fileName()));
     emit requestVerify(cue);
@@ -2593,7 +2854,10 @@ void MainWindow::verifyRip(const QString &cue)
 
 void MainWindow::repairRip(const QString &cue, const QString &dir)
 {
+    hideResult();
     setBusy(true);
+    work_ = Work::Files;
+    ripFolder_.clear();
     progress_->setValue(0);
     statusBar()->showMessage(tr("Repairing %1…").arg(QFileInfo(cue).fileName()));
     emit requestRepair(cue, dir);
@@ -2602,10 +2866,9 @@ void MainWindow::repairRip(const QString &cue, const QString &dir)
 void MainWindow::onChecked(const QString &summary, bool ok)
 {
     progress_->setValue(progress_->maximum());
-    /* The disc's session, if there was one, was let go for the files:
-     * read the disc again to rip it. */
-    canRip_ = false;
     setBusy(false);
     onMessage(ok ? MADRIP_LOG_INFO : MADRIP_LOG_WARNING, summary);
+    showResult(summary + QLatin1Char('.'), !ok);
+    callAttention(tr("Done"));
     statusBar()->showMessage(summary);
 }

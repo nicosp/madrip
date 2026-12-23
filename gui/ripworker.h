@@ -92,7 +92,8 @@ Q_DECLARE_METATYPE(SharedSettings)
 /*
  * A rip session (madrip/rip.h) on a thread of its own: the window asks
  * through queued slots and hears through signals.  It lives in that
- * thread; only cancel() is called from the window's, and is atomic.
+ * thread; only cancel() and uncancel() are called from the window's, and are
+ * atomic.
  */
 class RipWorker : public QObject {
     Q_OBJECT
@@ -111,6 +112,12 @@ class RipWorker : public QObject {
     {
         stop_ = true;
     }
+    /* What was stopped is done with: called before asking for more, not
+     * as that begins, or a Stop between the two would be lost. */
+    void uncancel()
+    {
+        stop_ = false;
+    }
 
   public slots:
     /* The settings to read from now on: the window's, made again. */
@@ -120,8 +127,9 @@ class RipWorker : public QObject {
     void readDisc(const QString &device);
     /* The release to tag with: an index of DiscInfo::releases, or -1. */
     void choose(int index);
-    /* Rip the tracks numbered, with @edits over the release's tags, then
-     * let the session go: trackDone for each, then ripped or failed. */
+    /* Rip the tracks numbered, with @edits over the release's tags:
+     * trackDone for each, then ripped or failed.  The session stays, to
+     * rip again. */
     void rip(const QVector<int> &tracks, const TagEdits &edits);
     /* rip(), writing over the files there already, after exists. */
     void ripOverwriting(const QVector<int> &tracks, const TagEdits &edits);
@@ -169,6 +177,9 @@ class RipWorker : public QObject {
     void ripped(const QString &summary, bool exact);
     /* verifyRip's or repairRip's verdict: @ok, all is well. */
     void checked(const QString &summary, bool ok);
+    /* The session is gone, but for readDisc() and eject(), which say so
+     * themselves: nothing to rip until the disc is read again. */
+    void sessionLost();
     void failed(const QString &error, bool cancelled);
     /* rip() refused, its files there already (@error says which): the
      * session kept, for ripOverwriting(), or let go by readDisc() or
@@ -176,7 +187,7 @@ class RipWorker : public QObject {
     void exists(const QString &error);
     /* The rip found the drive's read offset from the disc (it is not in
      * AccurateRip's list): @drive's to keep, as its [drive.MODEL] offset.
-     * Before ripped or failed, the session let go. */
+     * Before ripped or failed. */
     void offsetFound(const madrip_drive_info &drive, int offset);
     /* A rip done, and [output] after set: @command to run, with
      * @environment ("NAME=VALUE", madrip_app_after_environment()'s). */
@@ -194,6 +205,7 @@ class RipWorker : public QObject {
     bool checkOptions(madrip_rip_options *o);
 
     void closeSession();
+    bool sameDisc(QString *why);
     void ripOnce(const QVector<int> &tracks, const TagEdits &edits,
                  bool madrip_rip_options::*flag);
 
@@ -205,6 +217,7 @@ class RipWorker : public QObject {
     QByteArray device_;
     QByteArray directory_; /* ripDirectory()'s, while the options use it */
     std::atomic<bool> stop_{false};
+    bool ran_ = false; /* the session ripped, or tried to */
     /* Covers fetched for this session's releases. */
     QHash<const madrip_release *, QByteArray> covers_;
     size_t lookedUp_ = 0; /* releases the lookup found; a search's after */
