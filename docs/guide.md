@@ -816,7 +816,9 @@ file's setting.
 settings and configuration file as the command line. Where no output
 directory is set, the window asks for one (starting in the Music folder)
 the first time a rip needs it, and keeps it in the settings; the status
-bar says where rips go, a link to open it. Choose a drive, or
+bar says where rips go, a link to open it. Choose a drive (the first in
+the list is the system's default, whichever that is; one chosen by its
+name stays chosen, unplugged or not), or
 open a disc image: its table of contents is read and looked up, and the
 release found by disc ID is chosen (another, or none, can be; what you
 typed over one is there again when you choose it again). Where several
@@ -827,8 +829,11 @@ reads the disc and looks it up again, as if it had just been put in.
 Tick the tracks and **Rip**: each track's row shows how its reading
 goes, then what AccurateRip says of it; **Stop** stops, as Esc does,
 which asks first, as closing the window does. What came of the rip is
-under the track list, with a link to its folder, and in the window's
-title if you are in another window. **Rip** can then rip again, with the
+under the track list, with links to open its folder and to verify its
+files, and in the window's title if you are in another window.
+**Details** shows the log, and says how many warnings are in it while it
+is folded. A disc image dropped on the window is opened; a cue sheet of
+audio files, a rip's, can be verified or opened. **Rip** can then rip again, with the
 tags as you left them. Before ripping,
 a track's ▶ plays it, as read from the disc, until it ends or its ■ is
 pressed; reading the disc, ripping or ejecting stops it. **Settings**

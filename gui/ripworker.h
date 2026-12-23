@@ -175,6 +175,9 @@ class RipWorker : public QObject {
     void message(int level, const QString &text);
     void trackDone(const TrackResult &track);
     void ripped(const QString &summary, bool exact);
+    /* Before ripped: the cue sheet of the rip, which verifyRip() can check
+     * (of a lossless format). */
+    void cueWritten(const QString &cue);
     /* verifyRip's or repairRip's verdict: @ok, all is well. */
     void checked(const QString &summary, bool ok);
     /* The session is gone, but for readDisc() and eject(), which say so

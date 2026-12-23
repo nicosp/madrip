@@ -12,6 +12,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <madrip/core.h>
+#include <madrip/encode.h>
 #include <madrip/tags.h>
 #include <madrip/metadata.h>
 #include <madrip/rip.h>
@@ -576,6 +577,18 @@ void RipWorker::rip(const QVector<int> &tracks, const TagEdits &edits)
     if (s.log_path)
         emit message(MADRIP_LOG_INFO,
                      tr("Log: %1").arg(QString::fromUtf8(s.log_path)));
+    /* The first format's, as the log is, and named as it is. */
+    if (s.log_path && s.cue_sheet && options_.formats) {
+        const QFileInfo log(QString::fromUtf8(s.log_path));
+        const QString cue = log.path() + QLatin1Char('/') +
+                            log.completeBaseName() + QStringLiteral(".cue");
+        const QByteArray first =
+            QByteArray(options_.formats).split(',').first().trimmed();
+        const madrip_encoder_info *format =
+            madrip_encoder_find(ctx_, first.constData());
+        if (format && format->lossless && QFileInfo::exists(cue))
+            emit cueWritten(cue);
+    }
     bool exact = s.exact == s.tracks && !s.data_misread;
     /* [output] after: its command, for the window to run, with what the
      * rip made, while the session still knows it. */

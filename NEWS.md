@@ -34,6 +34,16 @@
   disc, and **Choose…** lists them with their dates, countries, labels,
   catalogue numbers and barcodes, to find yours by what is on the case.
   Bulk Rip asks with the same list.
+- **The window's log is folded** behind Details, which counts the
+  warnings in it, to leave room for the tracks; a window that had it open
+  keeps it open.
+- **Verify its files,** beside what came of a rip, checks them at once.
+  A disc image dropped on the window is opened; a rip's cue sheet,
+  verified or opened.
+- **The tags dialog** has the tags by their names, the MusicBrainz IDs
+  last.
+- **The drive list says which drive is the default,** and a drive chosen
+  from it stays chosen while it is unplugged.
 - **A gap before track 1** of under three seconds, which many discs have,
   is called one in the window, and not counted as a track.
 - **The window asks before it ends a rip,** closed or by Esc, and no

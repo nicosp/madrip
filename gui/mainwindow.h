@@ -19,6 +19,8 @@
 
 class QAction;
 class QCloseEvent;
+class QDragEnterEvent;
+class QDropEvent;
 class QSplitter;
 class QToolButton;
 class QComboBox;
@@ -61,6 +63,9 @@ class MainWindow : public QMainWindow {
      * @dir (madrip repair): what the Verify and Repair actions do once
      * they have asked which. */
     void verifyRip(const QString &cue);
+    /* A file dropped on the window: a disc image, opened; a rip's cue
+     * sheet, asked whether to verify it or open it as a disc. */
+    void openDropped(const QString &path);
     void repairRip(const QString &cue, const QString &dir);
 
     /* A disc put in @device (@arrived), or taken out: read if it is the
@@ -103,6 +108,7 @@ class MainWindow : public QMainWindow {
   private slots:
     void refreshDrives();
     void openImage();
+    void openPath(const QString &path);
     void readDisc();
     void rip();
     /* Read and check the tracks ticked, writing nothing. */
@@ -147,6 +153,8 @@ class MainWindow : public QMainWindow {
 
   protected:
     void closeEvent(QCloseEvent *event) override;
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
     void changeEvent(QEvent *event) override;
 
   private:
@@ -203,6 +211,9 @@ class MainWindow : public QMainWindow {
     void showResult(const QString &text, bool bad,
                     const QString &folder = QString());
     void hideResult();
+    /* The log, shown or folded; what its button says, folded. */
+    void showDetails(bool shown);
+    void showDetailsText();
     /* The rip done, or an answer wanted: said to whoever is in another
      * window, by the title (@how) and the desktop. */
     void callAttention(const QString &how);
@@ -265,7 +276,13 @@ class MainWindow : public QMainWindow {
     QLabel *placeholder_ = nullptr; /* over the track list while empty */
     QLabel *destination_ = nullptr; /* where rips go, in the status bar */
     static bool readsByItself_;
-    QString lastDrive_;            /* from window.ini */
+    /* The drive or image the user chose, now or the last time: empty, the
+     * default drive; null, never chosen.  It stays when the drive is
+     * unplugged and the list shows another meanwhile. */
+    QString chosenDrive_;
+    bool fillingDrives_ = false; /* the list changes, not the choice */
+    void showDefaultDrive();
+    void chooseDrive(); /* the entry shown, by the user */
 
     DiscInfo disc_;
     bool busy_ = false;
@@ -275,7 +292,11 @@ class MainWindow : public QMainWindow {
                       Files } work_ = Work::None;
     QString titleNote_;            /* before "madrip" in the title */
     QString ripFolder_;            /* where the rip's first file went */
+    QString ripCue_;               /* its cue sheet, to verify */
     QLabel *result_ = nullptr;     /* showResult()'s */
+    QToolButton *details_ = nullptr;
+    int unseen_ = 0;               /* warnings logged while it is folded */
+    int driveCount_ = 0;
     QLabel *problem_ = nullptr;    /* what is wrong with a date or genre */
     /* What was typed over each release, by its index (-1: none). */
     QMap<int, TagEdits> releaseEdits_;

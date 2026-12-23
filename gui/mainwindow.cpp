@@ -23,6 +23,8 @@
 #include <QFileDialog>
 #include <QCloseEvent>
 #include <QDir>
+#include <QDropEvent>
+#include <QMimeData>
 #include <QUrl>
 #include <QDesktopServices>
 #include <QEvent>
@@ -30,6 +32,7 @@
 #include <QToolButton>
 #include <QProcess>
 #include <QPushButton>
+#include <QScopedValueRollback>
 #include <QFontDatabase>
 #include <QFormLayout>
 #include <QGridLayout>
@@ -475,11 +478,28 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     result_->setWordWrap(true);
     result_->setTextFormat(Qt::RichText);
     result_->setTextInteractionFlags(Qt::TextBrowserInteraction);
-    connect(result_, &QLabel::linkActivated, this, [](const QString &link) {
+    connect(result_, &QLabel::linkActivated, this, [this](const QString &link) {
+        if (link == QLatin1String("verify")) {
+            if (!busy_)
+                verifyRip(QString(ripCue_));
+            return;
+        }
         QDesktopServices::openUrl(QUrl(link));
     });
     result_->hide();
-    v->addWidget(result_);
+    /* The log, folded away until it is wanted. */
+    details_ = new QToolButton;
+    details_->setObjectName(QStringLiteral("details"));
+    details_->setCheckable(true);
+    details_->setAutoRaise(true);
+    details_->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    details_->setToolTip(tr("What madrip did and found, as it goes"));
+    connect(details_, &QToolButton::toggled, this, &MainWindow::showDetails);
+    auto *resultRow = new QHBoxLayout;
+    resultRow->addWidget(result_, 1);
+    resultRow->addStretch();
+    resultRow->addWidget(details_, 0, Qt::AlignTop);
+    v->addLayout(resultRow);
 
     log_->setReadOnly(true);
     log_->setMaximumBlockCount(5000);
@@ -493,7 +513,10 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
        window.ini says otherwise). */
     split_->setStretchFactor(0, 2);
     split_->setStretchFactor(1, 1);
+    split_->setCollapsible(1, false);
     setCentralWidget(split_);
+    showDetails(false);
+    setAcceptDrops(true);
 
     connect(release_, &QComboBox::currentIndexChanged, this,
             &MainWindow::releaseChosen);
@@ -642,6 +665,8 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     connect(worker_, &RipWorker::status, this, &MainWindow::onStatus);
     connect(worker_, &RipWorker::message, this, &MainWindow::onMessage);
     connect(worker_, &RipWorker::trackDone, this, &MainWindow::onTrackDone);
+    connect(worker_, &RipWorker::cueWritten, this,
+            [this](const QString &cue) { ripCue_ = cue; });
     connect(worker_, &RipWorker::ripped, this, &MainWindow::onRipped);
     connect(worker_, &RipWorker::failed, this, &MainWindow::onFailed);
     connect(this, &MainWindow::requestVerify, worker_, &RipWorker::verifyRip);
@@ -657,11 +682,14 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     refreshDrives();
     /* A disc image has no tray. */
     connect(drives_, &QComboBox::currentIndexChanged, this, [this] {
+        if (!fillingDrives_)
+            chooseDrive();
         if (!busy_)
             setBusy(false);
     });
     /* Another drive chosen: its disc read. */
     connect(drives_, &QComboBox::activated, this, [this] {
+        chooseDrive(); /* the default too, though it was shown already */
         if (readsByItself_ && !busy_)
             readDisc();
     });
@@ -669,7 +697,7 @@ MainWindow::MainWindow(const QString &configPath, bool noConfig)
     showPlaceholder(tr("Insert an audio CD, or open a disc image."));
     /* The disc in the drive, if there is a drive, read once the window
        is up. */
-    if (readsByItself_ && (drives_->count() > 1 ||
+    if (readsByItself_ && (driveCount_ > 0 ||
                            QFileInfo(drives_->currentData().toString())
                                .isFile()))
         QTimer::singleShot(0, this, [this] {
@@ -887,8 +915,10 @@ void MainWindow::driveChanged(bool added, const QString &device)
                                            .arg(device));
     /* The drive chosen is gone: the default, which is whichever is
      * left. */
-    if (!added && sameDrive(drives_->currentData().toString(), device))
-        drives_->setCurrentIndex(0);
+    if (!added && sameDrive(drives_->currentData().toString(), device)) {
+        QScopedValueRollback<bool> filling(fillingDrives_, true);
+        drives_->setCurrentIndex(0); /* for now: the choice stays */
+    }
     /* Busy, the drives are not to be asked: once it is done. */
     if (busy_) {
         drivesChanged_ = true;
@@ -1052,12 +1082,19 @@ void MainWindow::restoreWindowState()
     restoreGeometry(s.value(QStringLiteral("window/geometry")).toByteArray());
     restoreState(s.value(QStringLiteral("window/state")).toByteArray());
     split_->restoreState(s.value(QStringLiteral("window/split")).toByteArray());
+    /* A window from before the log could be folded had it open. */
+    details_->setChecked(
+        s.value(QStringLiteral("window/details"), true).toBool());
     columnsSized_ = table_->horizontalHeader()->restoreState(
         s.value(QStringLiteral("window/track-columns")).toByteArray());
     /* The state has the columns' resize modes too: an older one's would
      * not let them be resized. */
     setColumnModes();
-    lastDrive_ = s.value(QStringLiteral("disc/drive")).toString();
+    chosenDrive_ = s.value(QStringLiteral("disc/drive")).toString();
+    if (chosenDrive_.isEmpty())
+        chosenDrive_ = s.value(QStringLiteral("disc/default-drive")).toBool()
+                           ? QStringLiteral("")
+                           : QString();
 }
 
 void MainWindow::saveWindowState()
@@ -1069,11 +1106,16 @@ void MainWindow::saveWindowState()
     QSettings s(path, QSettings::IniFormat);
     s.setValue(QStringLiteral("window/geometry"), saveGeometry());
     s.setValue(QStringLiteral("window/state"), saveState());
-    s.setValue(QStringLiteral("window/split"), split_->saveState());
+    s.setValue(QStringLiteral("window/details"), details_->isChecked());
+    if (details_->isChecked()) /* else the split as it was */
+        s.setValue(QStringLiteral("window/split"), split_->saveState());
     /* Not window/columns, which had no Play column. */
     s.setValue(QStringLiteral("window/track-columns"),
                table_->horizontalHeader()->saveState());
-    s.setValue(QStringLiteral("disc/drive"), drives_->currentData());
+    s.setValue(QStringLiteral("disc/drive"), chosenDrive_);
+    /* Chosen, not only never changed. */
+    s.setValue(QStringLiteral("disc/default-drive"),
+               !chosenDrive_.isNull() && chosenDrive_.isEmpty());
     s.sync();
 }
 
@@ -1142,6 +1184,9 @@ void MainWindow::showResult(const QString &text, bool bad,
         shown += QStringLiteral(" <a href=\"%1\">%2</a>")
                      .arg(QUrl::fromLocalFile(folder).toString().toHtmlEscaped(),
                           tr("Open the folder").toHtmlEscaped());
+    if (!ripCue_.isEmpty())
+        shown += QStringLiteral(" · <a href=\"verify\">%1</a>")
+                     .arg(tr("Verify its files").toHtmlEscaped());
     QPalette pal = palette();
     if (bad)
         pal.setColor(QPalette::WindowText, Qt::red);
@@ -1154,6 +1199,91 @@ void MainWindow::hideResult()
 {
     result_->clear();
     result_->hide();
+}
+
+void MainWindow::showDetails(bool shown)
+{
+    details_->setArrowType(shown ? Qt::DownArrow : Qt::RightArrow);
+    log_->setVisible(shown);
+    if (shown) {
+        unseen_ = 0;
+        /* Never opened, it has no height of its own: a third. */
+        const int all = split_->height();
+        if (split_->sizes().value(1) == 0 && all > 0)
+            split_->setSizes({all * 2 / 3, all / 3});
+    }
+    showDetailsText();
+}
+
+void MainWindow::showDetailsText()
+{
+    details_->setText(unseen_ ? tr("Details (warnings: %1)").arg(unseen_)
+                              : tr("Details"));
+}
+
+void MainWindow::dragEnterEvent(QDragEnterEvent *event)
+{
+    const QList<QUrl> urls = event->mimeData()->urls();
+    static const QStringList images = {
+        QStringLiteral("cue"), QStringLiteral("bin"), QStringLiteral("toc"),
+        QStringLiteral("nrg")};
+    if (!busy_ && urls.size() == 1 && urls.first().isLocalFile() &&
+        images.contains(
+            QFileInfo(urls.first().toLocalFile()).suffix().toLower()))
+        event->acceptProposedAction();
+}
+
+void MainWindow::dropEvent(QDropEvent *event)
+{
+    const QList<QUrl> urls = event->mimeData()->urls();
+    if (busy_ || urls.size() != 1)
+        return;
+    event->acceptProposedAction();
+    /* Once the drop is over: it may ask, and the other program waits. */
+    const QString path = urls.first().toLocalFile();
+    QTimer::singleShot(0, this, [this, path] { openDropped(path); });
+}
+
+void MainWindow::openDropped(const QString &path)
+{
+    if (busy_)
+        return;
+    /* A cue sheet of audio files is a rip's, most likely; of a BIN, a
+     * disc image's. */
+    bool rip = false;
+    QFile f(path);
+    if (QFileInfo(path).suffix().toLower() == QLatin1String("cue") &&
+        f.open(QIODevice::ReadOnly)) {
+        const QList<QByteArray> lines = f.read(1 << 20).split('\n');
+        for (const QByteArray &line : lines) {
+            const QByteArray l = line.trimmed().toUpper();
+            rip = rip || (l.startsWith("FILE ") && !l.endsWith(" BINARY") &&
+                          !l.endsWith(" MOTOROLA"));
+        }
+    }
+    if (!rip) {
+        openPath(path);
+        return;
+    }
+    QMessageBox box(QMessageBox::Question, tr("A cue sheet"),
+                    tr("%1 is a cue sheet of audio files.")
+                        .arg(QFileInfo(path).fileName()),
+                    QMessageBox::Cancel, this);
+    box.setInformativeText(tr("Verify checks the rip it is of. Open reads it "
+                              "as a disc, to rip."));
+    box.setObjectName(QStringLiteral("dropDialog"));
+    QPushButton *verify = box.addButton(tr("Verify"), QMessageBox::AcceptRole);
+    verify->setObjectName(QStringLiteral("dropVerify"));
+    QPushButton *open = box.addButton(tr("Open"), QMessageBox::ActionRole);
+    open->setObjectName(QStringLiteral("dropOpen"));
+    box.setDefaultButton(verify);
+    box.exec();
+    if (busy_)
+        return;
+    if (box.clickedButton() == verify)
+        verifyRip(path);
+    else if (box.clickedButton() == open)
+        openPath(path);
 }
 
 void MainWindow::setBusy(bool busy)
@@ -1228,9 +1358,10 @@ void MainWindow::setBusy(bool busy)
 
 void MainWindow::refreshDrives()
 {
-    QString current = drives_->currentData().toString();
+    QScopedValueRollback<bool> filling(fillingDrives_, true);
     drives_->clear();
     drives_->addItem(tr("Default drive"), QString());
+    driveCount_ = 0;
     madrip_error err;
     if (char **devices = madrip_drive_list(ctx_, &err)) {
         /* Each drive by its model, its device in brackets:
@@ -1259,6 +1390,7 @@ void MainWindow::refreshDrives()
                 }
                 madrip_drive_close(drive);
             }
+            driveCount_++;
             drives_->addItem(label, device);
             if (section[0])
                 drives_->setItemData(drives_->count() - 1,
@@ -1271,14 +1403,23 @@ void MainWindow::refreshDrives()
     } else {
         onMessage(MADRIP_LOG_WARNING, QString::fromUtf8(err.message));
     }
-    /* The settings' drive, if they name one, is the one first chosen;
-     * else the one chosen last time, if it is still there. */
-    if (current.isEmpty() && !lastDrive_.isEmpty() &&
-        (drives_->findData(lastDrive_) >= 0 ||
-         QFileInfo(lastDrive_).isFile()))
-        current = lastDrive_;
+    showDefaultDrive();
+    /* The one chosen, if it is there; unplugged, the default until it is
+     * again.  Never chosen: the settings', if they name one. */
+    QString current = chosenDrive_;
+    if (!current.isEmpty() && drives_->findData(current) < 0) {
+        /* By another of its names: /dev/cdrom is /dev/sr0. */
+        int same = -1;
+        for (int i = 1; i < drives_->count() && same < 0; i++)
+            if (sameDrive(drives_->itemData(i).toString(), current))
+                same = i;
+        if (same >= 0)
+            current = drives_->itemData(same).toString();
+        else if (!QFileInfo::exists(current))
+            current.clear();
+    }
     const char *configured = nullptr;
-    if (current.isEmpty() &&
+    if (chosenDrive_.isNull() &&
         madrip_settings_get_path(settings_.get(), "drive", "device", &configured,
                                  &err) == MADRIP_OK &&
         configured)
@@ -1291,13 +1432,54 @@ void MainWindow::refreshDrives()
     drives_->setCurrentIndex(qMax(0, drives_->findData(current)));
 }
 
+void MainWindow::chooseDrive()
+{
+    const QString device = drives_->currentData().toString();
+    /* The default, chosen: empty, and not null. */
+    chosenDrive_ = device.isEmpty() ? QStringLiteral("") : device;
+}
+
+/* The list's first entry, the system's default drive: which that is now,
+ * if it can be told, with its settings' section and its tool tip. */
+void MainWindow::showDefaultDrive()
+{
+    if (driveCount_ == 0) {
+        drives_->setItemText(0, tr("No CD drive found"));
+        return;
+    }
+    int at = driveCount_ == 1 ? 1 : -1;
+    if (at < 0)
+        if (madrip_drive *drive = madrip_drive_open(ctx_, nullptr, nullptr)) {
+            const QString device =
+                QString::fromUtf8(madrip_drive_device(drive));
+            madrip_drive_close(drive);
+            for (int i = 1; i < drives_->count() && at < 0; i++)
+                if (sameDrive(drives_->itemData(i).toString(), device))
+                    at = i;
+        }
+    if (at < 0)
+        return;
+    QString name = drives_->itemText(at);
+    const QString device =
+        QStringLiteral(" (%1)").arg(drives_->itemData(at).toString());
+    if (name.endsWith(device))
+        name.chop(device.size());
+    drives_->setItemText(0, tr("Default (%1)").arg(name));
+    for (int role : {int(SectionRole), int(Qt::ToolTipRole)})
+        drives_->setItemData(0, drives_->itemData(at, role), role);
+}
+
 void MainWindow::openImage()
 {
     QString path = QFileDialog::getOpenFileName(
         this, tr("Open a disc image"), QString(),
         tr("Disc images (*.cue *.bin *.toc *.nrg);;All files (*)"));
-    if (path.isEmpty())
-        return;
+    if (!path.isEmpty())
+        openPath(path);
+}
+
+void MainWindow::openPath(const QString &path)
+{
     if (drives_->findData(path) < 0)
         drives_->addItem(QFileInfo(path).fileName(), path);
     drives_->setCurrentIndex(drives_->findData(path));
@@ -1361,6 +1543,7 @@ void MainWindow::onEjected()
 void MainWindow::readDisc()
 {
     clearDisc();
+    ripCue_.clear();
     hideResult();
     setBusy(true);
     statusBar()->showMessage(tr("Reading the disc…"));
@@ -2074,6 +2257,7 @@ bool MainWindow::startRip(bool test)
     }
     testing_ = test;
     ripFolder_.clear();
+    ripCue_.clear();
     hideResult();
     progress_->setValue(0);
     setBusy(true);
@@ -2414,6 +2598,10 @@ void MainWindow::onMessage(int level, const QString &text)
                          : level == MADRIP_LOG_WARNING ? "Warning: "
                                                        : "";
     log_->appendPlainText(QString::fromUtf8(prefix) + text);
+    if (level >= MADRIP_LOG_WARNING && !details_->isChecked()) {
+        unseen_++;
+        showDetailsText();
+    }
 }
 
 void MainWindow::onTrackDone(const TrackResult &track)
@@ -2450,6 +2638,8 @@ void MainWindow::onRipped(const QString &summary, bool exact)
                         : tr("Done, not exact: %1.").arg(summary),
                !exact, ripFolder_);
     callAttention(tr("Done"));
+    if (!ripFolder_.isEmpty()) /* where Verify and Repair look first */
+        lastRipDir_ = ripFolder_;
     if (testing_) {
         testing_ = false;
         /* The settings as they are now, with an offset the test found and
@@ -2892,6 +3082,7 @@ void MainWindow::verifyRip(const QString &cue)
     setBusy(true);
     work_ = Work::Files;
     ripFolder_.clear();
+    ripCue_.clear();
     progress_->setValue(0);
     statusBar()->showMessage(tr("Verifying %1…").arg(QFileInfo(cue).fileName()));
     emit requestVerify(cue);
@@ -2903,6 +3094,7 @@ void MainWindow::repairRip(const QString &cue, const QString &dir)
     setBusy(true);
     work_ = Work::Files;
     ripFolder_.clear();
+    ripCue_.clear();
     progress_->setValue(0);
     statusBar()->showMessage(tr("Repairing %1…").arg(QFileInfo(cue).fileName()));
     emit requestRepair(cue, dir);

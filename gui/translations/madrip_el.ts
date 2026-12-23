@@ -545,6 +545,10 @@ Settings, Output, Directory changes it</source>
         <translation type="unfinished">Κατάσταση</translation>
     </message>
     <message>
+        <source>What madrip did and found, as it goes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Edit Tags of Track %1…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -597,8 +601,48 @@ Settings, Output, Directory changes it</source>
         <translation type="unfinished">Ρυθμίσεις από %1</translation>
     </message>
     <message>
+        <source>Verify its files</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Details (warnings: %1)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Details</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A cue sheet</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 is a cue sheet of audio files.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Verify checks the rip it is of. Open reads it as a disc, to rip.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Verify</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Default drive</source>
         <translation type="unfinished">Προεπιλεγμένη μονάδα δίσκου</translation>
+    </message>
+    <message>
+        <source>No CD drive found</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Default (%1)</source>
+        <translation type="unfinished">Προεπιλογή (%1)</translation>
     </message>
     <message>
         <source>Open a disc image</source>
@@ -1855,6 +1899,222 @@ Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip
 </context>
 <context>
     <name>TagDialog</name>
+    <message>
+        <source>Title</source>
+        <translation type="unfinished">Τίτλος</translation>
+    </message>
+    <message>
+        <source>Artist</source>
+        <translation type="unfinished">Καλλιτέχνης</translation>
+    </message>
+    <message>
+        <source>Album</source>
+        <translation type="unfinished">Άλμπουμ</translation>
+    </message>
+    <message>
+        <source>Album artist</source>
+        <translation type="unfinished">Καλλιτέχνης άλμπουμ</translation>
+    </message>
+    <message>
+        <source>Date</source>
+        <translation type="unfinished">Ημερομηνία</translation>
+    </message>
+    <message>
+        <source>Original date</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Original year</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Genre</source>
+        <translation type="unfinished">Είδος</translation>
+    </message>
+    <message>
+        <source>Mood</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Track number</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tracks</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Disc number</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Discs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Disc title</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Composer</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Lyricist</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Songwriter</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Arranger</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Conductor</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Performer</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Producer</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Engineer</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Mixer</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remixer</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Label</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Catalogue number</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Barcode</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>ISRC</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Medium</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Release country</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Release type</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Release status</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Compilation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Grouping</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Comment</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copyright</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Script</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>BPM</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Artists, each</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Title, for sorting</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Artist, for sorting</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Album, for sorting</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Album artist, for sorting</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Composer, for sorting</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Amazon ID (ASIN)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>MusicBrainz release</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>MusicBrainz release group</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>MusicBrainz album artist</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>MusicBrainz artist</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>MusicBrainz recording</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>MusicBrainz track</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>MusicBrainz work</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>MusicBrainz disc ID</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message>
         <source>Tags</source>
         <translation type="unfinished">Ετικέτες</translation>

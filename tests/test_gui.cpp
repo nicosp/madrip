@@ -40,6 +40,7 @@
 #include <QTest>
 
 #include <functional>
+#include <memory>
 
 #include "aboutdialog.h"
 #include "icons.h"
@@ -77,6 +78,9 @@ class TestGui : public QObject {
     void readAndRip();
     void keepWhatWasTyped();
     void stopAndClose();
+    void verifyLinkAndDrop();
+    void details();
+    void driveChoice();
     void testDisc();
     void settingsKeepTheFile();
     void themes();
@@ -424,6 +428,144 @@ void TestGui::stopAndClose()
      * to its disc. */
     QVERIFY(w.close());
     QFile::remove(QStringLiteral("gui-work/window.ini"));
+}
+
+/* A rip's result offers to verify its files; its cue sheet dropped on the
+ * window is asked about, a disc image's opened. */
+void TestGui::verifyLinkAndDrop()
+{
+    QDir(QStringLiteral("gui-work/link")).removeRecursively();
+    QString conf = QStringLiteral("gui-work/link.conf");
+    writeFile(conf, "[output]\nformat = wav\ndirectory = gui-work/link\n"
+                    "naming = %tracknumber%\ndeemphasis = never\n"
+                    "[metadata]\nproviders = cdtext\n"
+                    "[verify]\nmethods = none\n");
+    MainWindow w(conf);
+    w.show();
+    auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
+    auto *read = w.findChild<QAction *>(QStringLiteral("read"));
+    auto *rip = w.findChild<QAction *>(QStringLiteral("rip"));
+    auto *result = w.findChild<QLabel *>(QStringLiteral("result"));
+    QVERIFY(drives && read && rip && result);
+    /* The image's sheet, dropped: opened and read. */
+    w.openDropped(image);
+    QCOMPARE(drives->currentData().toString(), image);
+    QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
+    rip->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
+    QVERIFY2(result->text().contains(QStringLiteral("Verify its files")),
+             qPrintable(result->text()));
+    emit result->linkActivated(QStringLiteral("verify"));
+    QVERIFY(!read->isEnabled());
+    QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
+    QVERIFY2(result->text().contains(QStringLiteral("3 tracks read")),
+             qPrintable(result->text()));
+    QVERIFY(!result->text().contains(QStringLiteral("Verify its files")));
+
+    /* The rip's own sheet: which, asked. */
+    const QStringList cues =
+        QDir(QStringLiteral("gui-work/link"))
+            .entryList({QStringLiteral("*.cue")}, QDir::Files);
+    QCOMPARE(cues.size(), 1);
+    bool asked = false;
+    whenAsked(QStringLiteral("dropDialog"), [&asked](QDialog *d) {
+        asked = true;
+        d->findChild<QPushButton *>(QStringLiteral("dropVerify"))->click();
+    });
+    result->clear();
+    w.openDropped(QStringLiteral("gui-work/link/") + cues[0]);
+    QVERIFY(asked);
+    QTRY_VERIFY_WITH_TIMEOUT(read->isEnabled(), 30000);
+    QVERIFY(result->text().contains(QStringLiteral("3 tracks read")));
+    QCOMPARE(drives->currentData().toString(), image);
+}
+
+/* The log: folded in a new window, its button counting the warnings meant
+ * for it; as it was left, the next time. */
+void TestGui::details()
+{
+    QDir(QStringLiteral("gui-work/details")).removeRecursively();
+    QDir().mkpath(QStringLiteral("gui-work/details"));
+    QString conf = QStringLiteral("gui-work/details/madrip.conf");
+    writeFile(conf, "[metadata]\nproviders = none\n");
+    for (int time = 0; time < 2; time++) {
+        MainWindow w(conf);
+        w.show();
+        auto *log = w.findChild<QPlainTextEdit *>(QStringLiteral("log"));
+        auto *button = w.findChild<QToolButton *>(QStringLiteral("details"));
+        QVERIFY(log && button);
+        if (time == 0) {
+            QVERIFY(!log->isVisible());
+            QCOMPARE(button->text(), QStringLiteral("Details"));
+            w.post(MADRIP_LOG_WARNING, QStringLiteral("Look out"));
+            QTRY_VERIFY(button->text().contains(QLatin1Char('1')));
+            button->click();
+        }
+        QVERIFY(log->isVisible());
+        QTRY_VERIFY(log->height() > 60);
+        QCOMPARE(button->text(), QStringLiteral("Details"));
+        w.close();
+    }
+}
+
+/* The drive chosen stays so while it is away, over the settings' too; the
+ * default, chosen, is not the same as never chosen.  A file stands for the
+ * drive that comes and goes, and one that is not there. */
+void TestGui::driveChoice()
+{
+    QDir(QStringLiteral("gui-work/choice")).removeRecursively();
+    QDir().mkpath(QStringLiteral("gui-work/choice"));
+    const QString conf = QStringLiteral("gui-work/choice/madrip.conf");
+    const QString drive =
+        QFileInfo(QStringLiteral("gui-work/choice/drive")).absoluteFilePath();
+    const QString other =
+        QFileInfo(QStringLiteral("gui-work/choice/other")).absoluteFilePath();
+    writeFile(other, "x");
+    writeFile(conf, "[drive]\ndevice = " + other.toUtf8() +
+                        "\n[metadata]\nproviders = none\n");
+    auto list = [](MainWindow &w) {
+        return w.findChild<QComboBox *>(QStringLiteral("drives"));
+    };
+    {
+        /* Never chosen: the settings'. */
+        MainWindow w(conf);
+        QCOMPARE(list(w)->currentData().toString(), other);
+        /* Chosen, then gone: the default for now; back, chosen again. */
+        writeFile(drive, "x");
+        list(w)->addItem(QStringLiteral("A drive"), drive);
+        list(w)->setCurrentIndex(list(w)->count() - 1);
+        QFile::remove(drive);
+        w.driveChanged(false, drive);
+        QCOMPARE(list(w)->currentIndex(), 0);
+        QVERIFY(list(w)->findData(drive) < 0);
+        writeFile(drive, "x");
+        w.driveChanged(true, drive);
+        QCOMPARE(list(w)->currentData().toString(), drive);
+        QFile::remove(drive);
+        w.driveChanged(false, drive);
+        w.close();
+    }
+    {
+        /* The next time too, away or not. */
+        MainWindow w(conf);
+        QCOMPARE(list(w)->currentIndex(), 0);
+        w.close();
+    }
+    writeFile(drive, "x");
+    {
+        MainWindow w(conf);
+        QCOMPARE(list(w)->currentData().toString(), drive);
+        /* The default, chosen: over the settings'. */
+        list(w)->setCurrentIndex(0);
+        w.driveChanged(true, QStringLiteral("/nonexistent/another"));
+        QCOMPARE(list(w)->currentIndex(), 0);
+        w.close();
+    }
+    {
+        MainWindow w(conf);
+        QCOMPARE(list(w)->currentIndex(), 0);
+        w.close();
+    }
 }
 
 /* Test: the tracks read and checked, nothing written; then Rip, with the
@@ -1099,6 +1241,26 @@ void TestGui::tagDialog()
         /* The album and the three tracks; the album's first. */
         QCOMPARE(page->count(), 4);
         QCOMPARE(page->currentIndex(), 0);
+        /* Known by their names, the keys themselves in the tool tips; one
+         * typed by its name is its key. */
+        QCOMPARE(t->item(0, 0)->text(), QStringLiteral("ALBUM"));
+        QCOMPARE(t->item(0, 0)->toolTip(), QStringLiteral("ALBUM"));
+        {
+            auto *model = t->model();
+            QStyleOptionViewItem option;
+            const QModelIndex at = model->index(0, 0);
+            std::unique_ptr<QWidget> editor(
+                t->itemDelegate()->createEditor(t, option, at));
+            auto *edit = qobject_cast<QLineEdit *>(editor.get());
+            QVERIFY(edit);
+            t->itemDelegate()->setEditorData(edit, at);
+            QCOMPARE(edit->text(), QStringLiteral("Album"));
+            edit->setText(QStringLiteral("catalogue number"));
+            t->itemDelegate()->setModelData(edit, model, at);
+            QCOMPARE(t->item(0, 0)->text(), QStringLiteral("CATALOGNUMBER"));
+            edit->setText(QStringLiteral("Album"));
+            t->itemDelegate()->setModelData(edit, model, at);
+        }
         QVERIFY2(rows(t).contains(QStringLiteral("ALBUM=Noise Café")),
                  qPrintable(rows(t).join(QLatin1Char('\n'))));
         setRow(t, QStringLiteral("LABEL"), QStringLiteral("Test Label"));

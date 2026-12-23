@@ -18,6 +18,8 @@
 #include <QTableWidget>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 #include <madrip/vocab.h>
 
 namespace {
@@ -25,57 +27,115 @@ namespace {
 enum { KeyColumn,
        ValueColumn };
 
-/* The tags people set most, as Picard names them: to complete a key. */
-const char *const commonKeys[] = {
-    "ALBUM",
-    "ALBUMARTIST",
-    "ALBUMARTISTSORT",
-    "ALBUMSORT",
-    "ARRANGER",
-    "ARTIST",
-    "ARTISTS",
-    "ARTISTSORT",
-    "ASIN",
-    "BARCODE",
-    "BPM",
-    "CATALOGNUMBER",
-    "COMMENT",
-    "COMPILATION",
-    "COMPOSER",
-    "COMPOSERSORT",
-    "CONDUCTOR",
-    "COPYRIGHT",
-    "DATE",
-    "DISCNUMBER",
-    "DISCSUBTITLE",
-    "DISCTOTAL",
-    "ENGINEER",
-    "GENRE",
-    "GROUPING",
-    "ISRC",
-    "LABEL",
-    "LANGUAGE",
-    "LYRICIST",
-    "MEDIA",
-    "MIXER",
-    "MOOD",
-    "ORIGINALDATE",
-    "ORIGINALYEAR",
-    "PERFORMER",
-    "PRODUCER",
-    "RELEASECOUNTRY",
-    "RELEASESTATUS",
-    "RELEASETYPE",
-    "REMIXER",
-    "SCRIPT",
-    "TITLE",
-    "TITLESORT",
-    "TRACKNUMBER",
-    "TRACKTOTAL",
+/* The tags people know, in the order the dialog shows them, by the names
+ * it shows; the keys, as Picard names them, are in the tool tips.  What is
+ * not here comes after, then MusicBrainz's IDs. */
+const struct {
+    const char *key, *name;
+} known[] = {
+    {"TITLE", QT_TRANSLATE_NOOP("TagDialog", "Title")},
+    {"ARTIST", QT_TRANSLATE_NOOP("TagDialog", "Artist")},
+    {"ALBUM", QT_TRANSLATE_NOOP("TagDialog", "Album")},
+    {"ALBUMARTIST", QT_TRANSLATE_NOOP("TagDialog", "Album artist")},
+    {"DATE", QT_TRANSLATE_NOOP("TagDialog", "Date")},
+    {"ORIGINALDATE", QT_TRANSLATE_NOOP("TagDialog", "Original date")},
+    {"ORIGINALYEAR", QT_TRANSLATE_NOOP("TagDialog", "Original year")},
+    {"GENRE", QT_TRANSLATE_NOOP("TagDialog", "Genre")},
+    {"MOOD", QT_TRANSLATE_NOOP("TagDialog", "Mood")},
+    {"TRACKNUMBER", QT_TRANSLATE_NOOP("TagDialog", "Track number")},
+    {"TRACKTOTAL", QT_TRANSLATE_NOOP("TagDialog", "Tracks")},
+    {"DISCNUMBER", QT_TRANSLATE_NOOP("TagDialog", "Disc number")},
+    {"DISCTOTAL", QT_TRANSLATE_NOOP("TagDialog", "Discs")},
+    {"DISCSUBTITLE", QT_TRANSLATE_NOOP("TagDialog", "Disc title")},
+    {"COMPOSER", QT_TRANSLATE_NOOP("TagDialog", "Composer")},
+    {"LYRICIST", QT_TRANSLATE_NOOP("TagDialog", "Lyricist")},
+    {"WRITER", QT_TRANSLATE_NOOP("TagDialog", "Songwriter")},
+    {"ARRANGER", QT_TRANSLATE_NOOP("TagDialog", "Arranger")},
+    {"CONDUCTOR", QT_TRANSLATE_NOOP("TagDialog", "Conductor")},
+    {"PERFORMER", QT_TRANSLATE_NOOP("TagDialog", "Performer")},
+    {"PRODUCER", QT_TRANSLATE_NOOP("TagDialog", "Producer")},
+    {"ENGINEER", QT_TRANSLATE_NOOP("TagDialog", "Engineer")},
+    {"MIXER", QT_TRANSLATE_NOOP("TagDialog", "Mixer")},
+    {"REMIXER", QT_TRANSLATE_NOOP("TagDialog", "Remixer")},
+    {"LABEL", QT_TRANSLATE_NOOP("TagDialog", "Label")},
+    {"CATALOGNUMBER", QT_TRANSLATE_NOOP("TagDialog", "Catalogue number")},
+    {"BARCODE", QT_TRANSLATE_NOOP("TagDialog", "Barcode")},
+    {"ISRC", QT_TRANSLATE_NOOP("TagDialog", "ISRC")},
+    {"MEDIA", QT_TRANSLATE_NOOP("TagDialog", "Medium")},
+    {"RELEASECOUNTRY", QT_TRANSLATE_NOOP("TagDialog", "Release country")},
+    {"RELEASETYPE", QT_TRANSLATE_NOOP("TagDialog", "Release type")},
+    {"RELEASESTATUS", QT_TRANSLATE_NOOP("TagDialog", "Release status")},
+    {"COMPILATION", QT_TRANSLATE_NOOP("TagDialog", "Compilation")},
+    {"GROUPING", QT_TRANSLATE_NOOP("TagDialog", "Grouping")},
+    {"COMMENT", QT_TRANSLATE_NOOP("TagDialog", "Comment")},
+    {"COPYRIGHT", QT_TRANSLATE_NOOP("TagDialog", "Copyright")},
+    {"LANGUAGE", QT_TRANSLATE_NOOP("TagDialog", "Language")},
+    {"SCRIPT", QT_TRANSLATE_NOOP("TagDialog", "Script")},
+    {"BPM", QT_TRANSLATE_NOOP("TagDialog", "BPM")},
+    {"ARTISTS", QT_TRANSLATE_NOOP("TagDialog", "Artists, each")},
+    {"TITLESORT", QT_TRANSLATE_NOOP("TagDialog", "Title, for sorting")},
+    {"ARTISTSORT", QT_TRANSLATE_NOOP("TagDialog", "Artist, for sorting")},
+    {"ALBUMSORT", QT_TRANSLATE_NOOP("TagDialog", "Album, for sorting")},
+    {"ALBUMARTISTSORT",
+     QT_TRANSLATE_NOOP("TagDialog", "Album artist, for sorting")},
+    {"COMPOSERSORT", QT_TRANSLATE_NOOP("TagDialog", "Composer, for sorting")},
+    {"ASIN", QT_TRANSLATE_NOOP("TagDialog", "Amazon ID (ASIN)")},
+    {"MUSICBRAINZ_ALBUMID",
+     QT_TRANSLATE_NOOP("TagDialog", "MusicBrainz release")},
+    {"MUSICBRAINZ_RELEASEGROUPID",
+     QT_TRANSLATE_NOOP("TagDialog", "MusicBrainz release group")},
+    {"MUSICBRAINZ_ALBUMARTISTID",
+     QT_TRANSLATE_NOOP("TagDialog", "MusicBrainz album artist")},
+    {"MUSICBRAINZ_ARTISTID",
+     QT_TRANSLATE_NOOP("TagDialog", "MusicBrainz artist")},
+    {"MUSICBRAINZ_TRACKID",
+     QT_TRANSLATE_NOOP("TagDialog", "MusicBrainz recording")},
+    {"MUSICBRAINZ_RELEASETRACKID",
+     QT_TRANSLATE_NOOP("TagDialog", "MusicBrainz track")},
+    {"MUSICBRAINZ_WORKID",
+     QT_TRANSLATE_NOOP("TagDialog", "MusicBrainz work")},
+    {"MUSICBRAINZ_DISCID",
+     QT_TRANSLATE_NOOP("TagDialog", "MusicBrainz disc ID")},
 };
 
-/* Keys completed from those above and the pages' own; values, for a key
- * with a vocabulary (GENRE, RELEASECOUNTRY...), from it. */
+/* The name @key is shown by: its own, if it has no other. */
+QString nameOf(const QString &key)
+{
+    const QString k = key.trimmed().toUpper();
+    for (const auto &t : known)
+        if (k == QLatin1String(t.key))
+            return TagDialog::tr(t.name);
+    return key;
+}
+
+/* The key typed as @text: a name's, or itself. */
+QString keyOf(const QString &text)
+{
+    const QString s = text.trimmed();
+    for (const auto &t : known)
+        if (s.compare(TagDialog::tr(t.name), Qt::CaseInsensitive) == 0)
+            return QString::fromLatin1(t.key);
+    return s;
+}
+
+/* Where @key comes in the list. */
+int placeOf(const QString &key)
+{
+    const QString k = key.trimmed().toUpper();
+    const int count = int(sizeof(known) / sizeof(known[0]));
+    int ids = count; /* the first of the IDs: ASIN */
+    for (int i = 0; i < count; i++) {
+        if (qstrcmp(known[i].key, "ASIN") == 0)
+            ids = i;
+        if (k == QLatin1String(known[i].key))
+            return i < ids ? i : count + 1 + i;
+    }
+    return k.startsWith(QLatin1String("MUSICBRAINZ_")) ? 3 * count : count;
+}
+
+/* Keys shown and typed by their names, completed from those above and the
+ * pages' own; values, for a key with a vocabulary (GENRE,
+ * RELEASECOUNTRY...), from it.  The table holds the keys. */
 class TagDelegate : public QStyledItemDelegate {
   public:
     TagDelegate(const QStringList &keys, QObject *parent)
@@ -111,6 +171,33 @@ class TagDelegate : public QStyledItemDelegate {
         return edit;
     }
 
+    void setEditorData(QWidget *editor, const QModelIndex &index) const override
+    {
+        QStyledItemDelegate::setEditorData(editor, index);
+        if (index.column() == KeyColumn)
+            static_cast<QLineEdit *>(editor)->setText(
+                nameOf(index.data().toString()));
+    }
+
+    void setModelData(QWidget *editor, QAbstractItemModel *model,
+                      const QModelIndex &index) const override
+    {
+        if (index.column() == KeyColumn)
+            model->setData(index,
+                           keyOf(static_cast<QLineEdit *>(editor)->text()));
+        else
+            QStyledItemDelegate::setModelData(editor, model, index);
+    }
+
+  protected:
+    void initStyleOption(QStyleOptionViewItem *option,
+                         const QModelIndex &index) const override
+    {
+        QStyledItemDelegate::initStyleOption(option, index);
+        if (index.column() == KeyColumn)
+            option->text = nameOf(index.data().toString());
+    }
+
   private:
     QStringList keys_;
 };
@@ -132,11 +219,10 @@ TagDialog::TagDialog(const QVector<Page> &pages, int current,
 
     QSet<QString> seen;
     QStringList keys;
-    for (const char *k : commonKeys)
-        if (!seen.contains(QString::fromLatin1(k))) {
-            seen.insert(QString::fromLatin1(k));
-            keys << QString::fromLatin1(k);
-        }
+    for (const auto &k : known) {
+        seen.insert(QString::fromLatin1(k.key));
+        keys << tr(k.name);
+    }
     for (const Page &p : pages_)
         for (const auto &t : p.tags)
             if (!seen.contains(t.first)) {
@@ -153,6 +239,13 @@ TagDialog::TagDialog(const QVector<Page> &pages, int current,
     table_->setColumnWidth(KeyColumn, 200);
     table_->setSelectionBehavior(QAbstractItemView::SelectRows);
     table_->setItemDelegate(new TagDelegate(keys, table_));
+    /* The key itself, for who knows it by that. */
+    connect(table_, &QTableWidget::itemChanged, this,
+            [](QTableWidgetItem *item) {
+                if (item->column() == KeyColumn &&
+                    item->toolTip() != item->text())
+                    item->setToolTip(item->text());
+            });
 
     auto *add = new QPushButton(tr("&Add"));
     add->setObjectName(QStringLiteral("tagAdd"));
@@ -240,7 +333,12 @@ void TagDialog::showPage(int page)
     keepPage();
     shown_ = page;
     table_->setRowCount(0);
-    for (const auto &t : pages_[page].tags)
+    /* The values of one key stay in their order. */
+    TagList &tags = pages_[page].tags;
+    std::stable_sort(tags.begin(), tags.end(), [](const auto &a, const auto &b) {
+        return placeOf(a.first) < placeOf(b.first);
+    });
+    for (const auto &t : tags)
         addRow(t.first, t.second);
 }
 
