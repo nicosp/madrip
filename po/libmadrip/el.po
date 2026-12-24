@@ -1,0 +1,1276 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: madrip\n"
+"Report-Msgid-Bugs-To: https://github.com/nicosp/madrip/issues\n"
+"POT-Creation-Date: 2026-12-24 14:46+0200\n"
+"PO-Revision-Date: 2026-12-24 20:40+0200\n"
+"Last-Translator: Automatically generated\n"
+"Language-Team: none\n"
+"Language: el\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: lib/src/accuraterip.c:91 lib/src/accuraterip.c:97 lib/src/ctdb.c:340
+#: lib/src/prov_ctdb.c:497 lib/src/prov_musicbrainz.c:495
+#: lib/src/prov_musicbrainz.c:686
+#, c-format
+msgid "%s: the answer is not one madrip can read"
+msgstr "%s: το madrip δεν μπορεί να διαβάσει την απάντηση"
+
+#: lib/src/accuraterip.c:164 lib/src/accuraterip.c:351 lib/src/cover.c:97
+#: lib/src/ctdb.c:420 lib/src/ctdb.c:518 lib/src/prov_ctdb.c:595
+#: lib/src/prov_musicbrainz.c:581 lib/src/prov_musicbrainz.c:677
+#: lib/src/prov_musicbrainz.c:715
+#, c-format
+msgid "%s: %s answered %ld"
+msgstr "%s: το %s απάντησε %ld"
+
+#: lib/src/cdtext.c:131 lib/src/cdtext.c:183
+#, c-format
+msgid "%s: no CD-Text"
+msgstr "%s: δεν υπάρχει CD-Text"
+
+#: lib/src/compat.c:357 lib/src/enc_flac.c:398 lib/src/enc_mp3.c:301
+#: lib/src/encode.c:267 lib/src/enc_opus.c:585 lib/src/iso.c:540
+#: lib/src/iso.c:616 lib/src/repair.c:323 lib/src/repair.c:484
+#: lib/src/repair.c:588 lib/src/report.c:369 lib/src/rip.c:1648
+#: lib/src/rip.c:2431 lib/src/rip.c:4528 lib/src/rip.c:4715
+#, c-format
+msgid "%s: cannot create"
+msgstr "%s: δεν δημιουργείται"
+
+#: lib/src/ctdb.c:459 lib/src/prov_ctdb.c:82 lib/src/prov_musicbrainz.c:56
+#, c-format
+msgid "%s: %s is an http:// or https:// URL, not \"%s\""
+msgstr "%s: το %s είναι URL http:// ή https://, όχι «%s»"
+
+#: lib/src/ctdb.c:466 lib/src/ctdb.c:487 lib/src/ctdb.c:502 lib/src/ctdb.c:521
+#: lib/src/ctdb.c:534
+#, c-format
+msgid "CTDB: entry %lu's parity cannot be used"
+msgstr ""
+"CTDB: τα δεδομένα ισοτιμίας της καταχώρισης %lu δεν μπορούν να "
+"χρησιμοποιηθούν"
+
+#: lib/src/ctdb.c:480
+#, c-format
+msgid "CTDB: entry %lu's parity is not at an https address: %s"
+msgstr ""
+"CTDB: τα δεδομένα ισοτιμίας της καταχώρισης %lu δεν είναι σε διεύθυνση "
+"https: %s"
+
+#: lib/src/data.c:248 lib/src/report.c:679
+#, c-format
+msgid "track %d holds audio, not data"
+msgstr "το κομμάτι %d περιέχει ήχο, όχι δεδομένα"
+
+#: lib/src/data.c:264
+#, c-format
+msgid "track %d has no sectors"
+msgstr "το κομμάτι %d δεν έχει τομείς"
+
+#: lib/src/data.c:283
+#, c-format
+msgid "track %d: its raw sectors cannot be read; it can be kept as an ISO"
+msgstr ""
+"κομμάτι %d: οι ακατέργαστοι τομείς του δεν διαβάζονται· μπορεί να κρατηθεί "
+"ως ISO"
+
+#: lib/src/data.c:315
+#, c-format
+msgid "track %d: sector %ld cannot be read"
+msgstr "κομμάτι %d: ο τομέας %ld δεν διαβάζεται"
+
+#: lib/src/data.c:343 lib/src/data.c:360
+#, c-format
+msgid ""
+"track %d: not all its sectors are user data (Mode 2 Form 2?); it can be kept "
+"raw"
+msgstr ""
+"κομμάτι %d: δεν είναι όλοι οι τομείς του δεδομένα χρήστη (Mode 2 Form 2;)· "
+"μπορεί να κρατηθεί ακατέργαστο"
+
+#: lib/src/discid.c:187 lib/src/pregap.c:268 lib/src/repair.c:180
+#: lib/src/rip.c:5275 lib/src/verify.c:497
+#, c-format
+msgid "no audio tracks"
+msgstr "δεν υπάρχουν κομμάτια ήχου"
+
+#: lib/src/drive.c:145
+#, c-format
+msgid "no CD drive found"
+msgstr "δεν βρέθηκε μονάδα CD"
+
+#: lib/src/drive.c:149 lib/src/drive.c:152 lib/src/enc_alac.c:372
+#: lib/src/enc_alac.c:590 lib/src/enc_alac.c:606 lib/src/enc_flac.c:328
+#: lib/src/enc_mp3.c:255 lib/src/enc_opus.c:436 lib/src/enc_opus.c:512
+#: lib/src/enc_pcm.c:433 lib/src/enc_wavpack.c:481 lib/src/enc_wavpack.c:662
+#: lib/src/iso.c:348 lib/src/read.c:457 lib/src/repair.c:318
+#: lib/src/repair.c:370 lib/src/repair.c:564 lib/src/rip.c:4365
+#: lib/src/ripfiles.c:47 lib/src/ripfiles.c:831 lib/src/ripfiles.c:952
+#: lib/src/ripfiles.c:967 lib/src/ripfiles.c:1139
+#, c-format
+msgid "%s: cannot open"
+msgstr "%s: δεν ανοίγει"
+
+#: lib/src/drive.c:249 lib/src/drive.c:281
+#, c-format
+msgid "%s is a disc image, not a drive"
+msgstr "το %s είναι είδωλο δίσκου, όχι μονάδα"
+
+#: lib/src/drive.c:262
+#, c-format
+msgid "%s: cannot eject"
+msgstr "%s: δεν γίνεται εξαγωγή"
+
+#: lib/src/drive.c:288 lib/src/drive.c:291
+#, c-format
+msgid "%s: cannot set the read speed"
+msgstr "%s: δεν ορίζεται η ταχύτητα ανάγνωσης"
+
+#: lib/src/drive.c:315
+#, c-format
+msgid ""
+"%s: %d sectors are more than the system passes the drive in one command: %ld "
+"at most"
+msgstr ""
+"%s: %d τομείς είναι περισσότεροι από όσους περνά το σύστημα στη μονάδα με "
+"μία εντολή: το πολύ %ld"
+
+#: lib/src/drive.c:409
+#, c-format
+msgid "%s did not identify itself"
+msgstr "η μονάδα %s δεν έδωσε τα στοιχεία της"
+
+#: lib/src/enc_alac.c:102 lib/src/enc_alac.c:153 lib/src/enc_alac.c:346
+#: lib/src/enc_alac.c:376 lib/src/enc_flac.c:407 lib/src/enc_flac.c:414
+#: lib/src/enc_flac.c:418 lib/src/enc_mp3.c:128 lib/src/enc_mp3.c:218
+#: lib/src/enc_mp3.c:239 lib/src/enc_mp3.c:277 lib/src/enc_mp3.c:281
+#: lib/src/enc_mp3.c:313 lib/src/encode.c:345 lib/src/encode.c:352
+#: lib/src/enc_opus.c:218 lib/src/enc_opus.c:233 lib/src/enc_opus.c:525
+#: lib/src/enc_opus.c:529 lib/src/enc_opus.c:588 lib/src/enc_opus.c:591
+#: lib/src/enc_pcm.c:287 lib/src/enc_pcm.c:353 lib/src/enc_pcm.c:379
+#: lib/src/enc_pcm.c:392 lib/src/enc_pcm.c:529 lib/src/enc_pcm.c:534
+#: lib/src/enc_wavpack.c:642 lib/src/enc_wavpack.c:645
+#: lib/src/enc_wavpack.c:698 lib/src/iso.c:466 lib/src/iso.c:477
+#: lib/src/iso.c:556 lib/src/iso.c:562 lib/src/mp4tags.c:637
+#: lib/src/repair.c:342 lib/src/repair.c:392 lib/src/repair.c:612
+#: lib/src/report.c:372 lib/src/report.c:375 lib/src/rip.c:1659
+#: lib/src/rip.c:2279 lib/src/rip.c:2956 lib/src/rip.c:3138 lib/src/rip.c:4356
+#: lib/src/rip.c:4420 lib/src/rip.c:4548 lib/src/rip.c:4552 lib/src/rip.c:4722
+#, c-format
+msgid "%s: cannot write"
+msgstr "%s: δεν γράφεται"
+
+#: lib/src/enc_alac.c:110
+#, c-format
+msgid "%s: a track too long for its file"
+msgstr "%s: το κομμάτι είναι πολύ μεγάλο για το αρχείο του"
+
+#: lib/src/enc_alac.c:128
+#, c-format
+msgid "%s files cannot be written to standard output"
+msgstr "αρχεία %s δεν μπορούν να γραφτούν στην τυπική έξοδο"
+
+#: lib/src/enc_alac.c:489 lib/src/enc_opus.c:489 lib/src/enc_pcm.c:449
+#: lib/src/enc_wavpack.c:486 lib/src/mp4tags.c:513 lib/src/mp4tags.c:522
+#: lib/src/ripfiles.c:704 lib/src/ripfiles.c:844 lib/src/ripfiles.c:893
+#, c-format
+msgid "%s: not a %s file madrip can read"
+msgstr "%s: δεν είναι αρχείο %s που μπορεί να διαβάσει το madrip"
+
+#: lib/src/enc_alac.c:529 lib/src/enc_wavpack.c:499 lib/src/ripfiles.c:987
+#: lib/src/ripfiles.c:1065
+#, c-format
+msgid ""
+"%s: not lossless audio madrip can read (a lossy file's audio is not the "
+"disc's, and cannot be verified)"
+msgstr ""
+"%s: δεν είναι ήχος χωρίς απώλειες που μπορεί να διαβάσει το madrip (ο ήχος "
+"ενός αρχείου με απώλειες δεν είναι του δίσκου, και δεν επαληθεύεται)"
+
+#: lib/src/enc_alac.c:554 lib/src/enc_wavpack.c:508 lib/src/ripfiles.c:729
+#: lib/src/ripfiles.c:856 lib/src/ripfiles.c:916
+#, c-format
+msgid "%s: not CD audio (16-bit stereo at 44100 Hz)"
+msgstr "%s: δεν είναι ήχος CD (στερεοφωνικός 16 bit στα 44100 Hz)"
+
+#: lib/src/enc_alac.c:637 lib/src/enc_flac.c:333 lib/src/enc_mp3.c:242
+#: lib/src/enc_mp3.c:264 lib/src/enc_mp3.c:306 lib/src/enc_opus.c:447
+#: lib/src/enc_pcm.c:441 lib/src/enc_pcm.c:480 lib/src/enc_pcm.c:503
+#: lib/src/enc_wavpack.c:668 lib/src/enc_wavpack.c:694 lib/src/iso.c:352
+#: lib/src/iso.c:457 lib/src/iso.c:620 lib/src/mp4tags.c:498
+#: lib/src/mp4tags.c:508 lib/src/mp4tags.c:548 lib/src/read.c:440
+#: lib/src/repair.c:338 lib/src/repair.c:459 lib/src/rip.c:2978
+#: lib/src/rip.c:3395 lib/src/rip.c:4376 lib/src/ripfiles.c:71
+#: lib/src/ripfiles.c:686 lib/src/ripfiles.c:690 lib/src/ripfiles.c:734
+#: lib/src/ripfiles.c:748 lib/src/ripfiles.c:939 lib/src/ripfiles.c:1051
+#: lib/src/ripfiles.c:1144
+#, c-format
+msgid "%s: cannot read"
+msgstr "%s: δεν διαβάζεται"
+
+#: lib/src/enc_alac.c:660 lib/src/enc_alac.c:665 lib/src/enc_alac.c:676
+#: lib/src/enc_mp3.c:266 lib/src/enc_opus.c:506 lib/src/enc_opus.c:574
+#: lib/src/enc_pcm.c:458 lib/src/enc_pcm.c:470 lib/src/enc_pcm.c:487
+#: lib/src/enc_wavpack.c:556 lib/src/enc_wavpack.c:682 lib/src/mp4tags.c:527
+#: lib/src/mp4tags.c:537 lib/src/mp4tags.c:584 lib/src/rip.c:2983
+#: lib/src/rip.c:3400 lib/src/ripfiles.c:712 lib/src/ripfiles.c:720
+#: lib/src/ripfiles.c:738 lib/src/ripfiles.c:859 lib/src/ripfiles.c:869
+#: lib/src/ripfiles.c:901 lib/src/ripfiles.c:910 lib/src/ripfiles.c:922
+#: lib/src/ripfiles.c:925 lib/src/ripfiles.c:931 lib/src/ripfiles.c:1119
+#: lib/src/ripfiles.c:1156
+#, c-format
+msgid "%s: cut short or damaged"
+msgstr "%s: κομμένο ή κατεστραμμένο"
+
+#: lib/src/enc_flac.c:44 lib/src/enc_flac.c:52 lib/src/enc_mp3.c:64
+#: lib/src/enc_mp3.c:88 lib/src/enc_opus.c:56 lib/src/enc_opus.c:64
+#: lib/src/enc_opus.c:79 lib/src/enc_wavpack.c:52 lib/src/enc_wavpack.c:60
+#: lib/src/named.c:148 lib/src/named.c:156 lib/src/prov_musicbrainz.c:73
+#, c-format
+msgid "%s: %s is %d to %d, not \"%s\""
+msgstr "%s: το %s είναι από %d έως %d, όχι «%s»"
+
+#: lib/src/enc_flac.c:60 lib/src/enc_opus.c:72 lib/src/enc_pcm.c:48
+#: lib/src/enc_wavpack.c:68 lib/src/prov_ctdb.c:101
+#: lib/src/prov_musicbrainz.c:81
+#, c-format
+msgid "%s: %s is true or false, not \"%s\""
+msgstr "%s: το %s είναι true ή false, όχι «%s»"
+
+#: lib/src/enc_flac.c:63 lib/src/enc_mp3.c:92 lib/src/encode.c:137
+#: lib/src/enc_opus.c:83 lib/src/enc_pcm.c:51 lib/src/enc_wavpack.c:71
+#: lib/src/metadata.c:114 lib/src/named.c:162 lib/src/prov_ctdb.c:104
+#: lib/src/prov_musicbrainz.c:85
+#, c-format
+msgid "%s has no option \"%s\""
+msgstr "%s: δεν υπάρχει επιλογή «%s»"
+
+#: lib/src/enc_flac.c:171
+#, c-format
+msgid "%s: the picture cannot be stored"
+msgstr "%s: η εικόνα δεν αποθηκεύεται"
+
+#: lib/src/enc_flac.c:233 lib/src/enc_flac.c:249 lib/src/enc_flac.c:262
+#: lib/src/enc_opus.c:161 lib/src/enc_wavpack.c:258
+#, c-format
+msgid "%s: cannot encode (%s)"
+msgstr "%s: δεν κωδικοποιείται (%s)"
+
+#: lib/src/enc_flac.c:421 lib/src/enc_mp3.c:316 lib/src/enc_opus.c:594
+#: lib/src/rip.c:5117 lib/src/rip.c:5141
+#, c-format
+msgid "%s: cannot replace it"
+msgstr "%s: δεν αντικαθίσταται"
+
+#: lib/src/enc_mp3.c:55 lib/src/enc_mp3.c:79
+#, c-format
+msgid "%s: %s is one of %s, not \"%s\""
+msgstr "%s: το %s είναι ένα από τα %s, όχι «%s»"
+
+#: lib/src/enc_mp3.c:163 lib/src/enc_mp3.c:188 lib/src/enc_mp3.c:204
+#: lib/src/repair.c:440 lib/src/repair.c:502 lib/src/repair.c:515
+#, c-format
+msgid "%s: cannot encode"
+msgstr "%s: δεν κωδικοποιείται"
+
+#: lib/src/encode.c:44
+#, c-format
+msgid "unknown format \"%s\""
+msgstr "άγνωστη μορφή «%s»"
+
+#: lib/src/encode.c:49 lib/src/http.c:87 lib/src/iso.c:752
+#: lib/src/metadata.c:68 lib/src/rip.c:678 lib/src/rip.c:717
+#: lib/src/ripfiles.c:1005
+#, c-format
+msgid "%s needs %s, and this madrip was built without it"
+msgstr ""
+"η μορφή %s χρειάζεται %s, και αυτό το madrip μεταγλωττίστηκε χωρίς αυτό"
+
+#: lib/src/encode.c:235 lib/src/rip.c:620
+#, c-format
+msgid "standard output takes one format"
+msgstr "η τυπική έξοδος δέχεται μία μορφή"
+
+#: lib/src/enc_pcm.c:386 lib/src/enc_wavpack.c:355
+#, c-format
+msgid ""
+"%s: the header gives the wrong length, and the output cannot be rewound to "
+"fix it"
+msgstr ""
+"%s: η κεφαλίδα δίνει λάθος μήκος, και η έξοδος δεν γυρίζει πίσω για να "
+"διορθωθεί"
+
+#: lib/src/enc_pcm.c:517 lib/src/mp4tags.c:540 lib/src/mp4tags.c:621
+#, c-format
+msgid "%s: too large a file with these tags"
+msgstr "%s: πολύ μεγάλο αρχείο με αυτές τις ετικέτες"
+
+#: lib/src/enc_wavpack.c:512 lib/src/ripfiles.c:1034
+#, c-format
+msgid "%s: a %s file that does not say how long it is"
+msgstr "%s: αρχείο %s που δεν λέει πόσο μεγάλο είναι"
+
+#: lib/src/enc_wavpack.c:562 lib/src/ripfiles.c:864
+#, c-format
+msgid "%s: its audio is not what its MD5 says: the file is damaged"
+msgstr ""
+"%s: ο ήχος του δεν είναι αυτός που λέει το MD5 του: το αρχείο είναι "
+"κατεστραμμένο"
+
+#: lib/src/http.c:54
+#, c-format
+msgid "offline: nothing is asked of the network"
+msgstr "χωρίς σύνδεση: δεν ζητείται τίποτα από το δίκτυο"
+
+#: lib/src/http.c:141 lib/src/i18n.c:261
+#, c-format
+msgid "out of memory"
+msgstr "δεν υπάρχει αρκετή μνήμη"
+
+#: lib/src/http.c:405
+#, c-format
+msgid "%s: the answer is over %u MiB"
+msgstr "%s: η απάντηση ξεπερνά τα %u MiB"
+
+#: lib/src/http.c:411
+#, c-format
+msgid "%s: no answer (%s)"
+msgstr "%s: καμία απάντηση (%s)"
+
+#: lib/src/i18n.c:253
+#, c-format
+msgid ""
+"%s(): an argument is missing, out of range, or of a size this libmadrip does "
+"not know"
+msgstr ""
+"%s(): ένα όρισμα λείπει, είναι εκτός ορίων ή έχει μέγεθος που δεν γνωρίζει "
+"αυτό το libmadrip"
+
+#: lib/src/i18n.c:267
+#, c-format
+msgid "cancelled"
+msgstr "ακυρώθηκε"
+
+#. TRANSLATORS: an error, after what it happened to: "track 3: ..."
+#: lib/src/i18n.c:308 lib/src/i18n.c:333
+#, c-format
+msgid "%s: %s"
+msgstr "%s: %s"
+
+#: lib/src/iso.c:364 lib/src/iso.c:370 lib/src/iso.c:441 lib/src/iso.c:553
+#: lib/src/iso.c:613 lib/src/iso.c:720
+#, c-format
+msgid "%s: not an ISO 9660 file system madrip can read"
+msgstr ""
+"%s: δεν είναι σύστημα αρχείων ISO 9660 που μπορεί να διαβάσει το madrip"
+
+#: lib/src/iso.c:635
+#, c-format
+msgid "more than %u files"
+msgstr "περισσότερα από %u αρχεία"
+
+#: lib/src/metadata.c:63
+#, c-format
+msgid "unknown metadata provider \"%s\""
+msgstr "άγνωστος πάροχος μεταδεδομένων «%s»"
+
+#: lib/src/metadata.c:228
+#, c-format
+msgid "a search needs an artist or a title"
+msgstr "η αναζήτηση χρειάζεται καλλιτέχνη ή τίτλο"
+
+#: lib/src/metadata.c:233 lib/src/rip.c:1065
+#, c-format
+msgid "%s cannot search; musicbrainz can"
+msgstr "ο πάροχος %s δεν κάνει αναζήτηση· κάνει ο musicbrainz"
+
+#: lib/src/named.c:76
+#, c-format
+msgid "%s: line %d, \"%.*s\", is not NAME.KEY=VALUE"
+msgstr "%s: η γραμμή %d, «%.*s», δεν είναι NAME.KEY=VALUE"
+
+#: lib/src/prov_musicbrainz.c:125
+#, c-format
+msgid "%s is busy: it is not to be asked again for %ld seconds"
+msgstr "%s: απασχολημένο: να μην ερωτηθεί ξανά για %ld δευτερόλεπτα"
+
+#: lib/src/read.c:341 lib/src/read.c:380 lib/src/read.c:495
+#, c-format
+msgid "%s: reading sectors %d to %d failed"
+msgstr "%s: η ανάγνωση των τομέων %d έως %d απέτυχε"
+
+#: lib/src/read.c:524 lib/src/rip.c:687 lib/src/rip.c:724
+#, c-format
+msgid "the read offset is -%d to %d samples, not %d"
+msgstr "η μετατόπιση ανάγνωσης είναι από -%d έως %d δείγματα, όχι %d"
+
+#: lib/src/read.c:615 lib/src/read.c:693 lib/src/toc.c:126
+#, c-format
+msgid "%s: no disc, or no table of contents"
+msgstr "%s: δεν υπάρχει δίσκος ή πίνακας περιεχομένων"
+
+#: lib/src/read.c:631 lib/src/toc.c:130 lib/src/toc.c:136 lib/src/toc.c:149
+#: lib/src/toc.c:185
+#, c-format
+msgid "%s: the table of contents cannot be used"
+msgstr "%s: ο πίνακας περιεχομένων δεν μπορεί να χρησιμοποιηθεί"
+
+#: lib/src/read.c:645 lib/src/read.c:654 lib/src/read.c:663 lib/src/read.c:669
+#, c-format
+msgid "sector %d is not audio: it is a data track's, or in the gap before one"
+msgstr ""
+"ο τομέας %d δεν είναι ήχος: ανήκει σε κομμάτι δεδομένων, ή στο κενό πριν από "
+"ένα"
+
+#: lib/src/read.c:698
+#, c-format
+msgid "sectors %d to %d are outside the disc, which ends at %d"
+msgstr "οι τομείς %d έως %d είναι έξω από τον δίσκο, που τελειώνει στον %d"
+
+#: lib/src/read.c:727 lib/src/report.c:675 lib/src/rip.c:5247
+#: lib/src/rip.c:5264
+#, c-format
+msgid "the disc has no track %d"
+msgstr "ο δίσκος δεν έχει κομμάτι %d"
+
+#: lib/src/read.c:730 lib/src/report.c:683
+#, c-format
+msgid "track %d holds data, not audio"
+msgstr "το κομμάτι %d περιέχει δεδομένα, όχι ήχο"
+
+#: lib/src/repair.c:195
+#, c-format
+msgid "track %d is not in the cue sheet: repair needs the whole disc's audio"
+msgstr ""
+"το κομμάτι %d δεν είναι στο φύλλο cue: η επισκευή χρειάζεται όλο τον ήχο του "
+"δίσκου"
+
+#: lib/src/repair.c:206
+#, c-format
+msgid "track %d is not where the disc has it"
+msgstr "το κομμάτι %d δεν είναι εκεί που το έχει ο δίσκος"
+
+#: lib/src/repair.c:211
+#, c-format
+msgid "track %d was written de-emphasised: its audio is not the disc's"
+msgstr "το κομμάτι %d γράφτηκε με αποέμφαση: ο ήχος του δεν είναι του δίσκου"
+
+#: lib/src/repair.c:225
+#, c-format
+msgid "the files end before the disc's audio does"
+msgstr "τα αρχεία τελειώνουν πριν από τον ήχο του δίσκου"
+
+#: lib/src/repair.c:658
+#, c-format
+msgid "%s: no %s encoder to write it again with"
+msgstr "%s: δεν υπάρχει κωδικοποιητής %s για να ξαναγραφτεί"
+
+#: lib/src/repair.c:787
+#, c-format
+msgid "%s: outside the cue sheet's directory, so it is not repaired"
+msgstr "%s: έξω από τον φάκελο του φύλλου cue, οπότε δεν επισκευάζεται"
+
+#: lib/src/repair.c:802 lib/src/rip.c:4948
+#, c-format
+msgid "%s is there already: it is not written over"
+msgstr "το %s υπάρχει ήδη: δεν αντικαθίσταται"
+
+#: lib/src/repair.c:883
+#, c-format
+msgid "the repaired rip, read back, is not the entry's (CRC %08lx, not %08lx)"
+msgstr ""
+"η επισκευασμένη αντιγραφή, όταν ξαναδιαβάστηκε, δεν είναι αυτή της "
+"καταχώρισης (CRC %08lx, όχι %08lx)"
+
+#: lib/src/repair.c:949
+#, c-format
+msgid "the disc's audio is too short to repair"
+msgstr "ο ήχος του δίσκου είναι πολύ μικρός για επισκευή"
+
+#: lib/src/repair.c:963 lib/src/repair.c:996
+#, c-format
+msgid "the CTDB does not know the disc"
+msgstr "η CTDB δεν γνωρίζει τον δίσκο"
+
+#: lib/src/repair.c:1053 lib/src/repair.c:1077
+#, c-format
+msgid "too much is damaged to repair it from entry %lu, or it is not its rip"
+msgstr ""
+"η ζημιά είναι πολύ μεγάλη για επισκευή από την καταχώριση %lu, ή η αντιγραφή "
+"δεν είναι δική της"
+
+#: lib/src/repair.c:1088
+#, c-format
+msgid "the CTDB has no parity data for this rip's entries"
+msgstr ""
+"η CTDB δεν έχει δεδομένα ισοτιμίας για τις καταχωρίσεις αυτής της αντιγραφής"
+
+#: lib/src/replaygain.c:83 lib/src/replaygain.c:132 lib/src/replaygain.c:166
+#: lib/src/rip.c:1044 lib/src/rip.c:1105 lib/src/rip.c:5233
+#, c-format
+msgid "%s(): %s() first"
+msgstr "%s(): πρώτα %s()"
+
+#: lib/src/report.c:398 lib/src/report.c:668
+#, c-format
+msgid "track 0, but no audio before the first track's INDEX 01"
+msgstr ""
+"κομμάτι 0, αλλά δεν υπάρχει ήχος πριν από το INDEX 01 του πρώτου κομματιού"
+
+#: lib/src/report.c:413 lib/src/report.c:742
+#, c-format
+msgid "a cue sheet needs the file of every audio track: track %d's is missing"
+msgstr ""
+"ένα φύλλο cue χρειάζεται το αρχείο κάθε κομματιού ήχου: λείπει του κομματιού "
+"%d"
+
+#: lib/src/rip.c:300 lib/src/rip.c:2489 lib/src/rip.c:2938 lib/src/rip.c:3368
+#: lib/src/rip.c:3403 lib/src/rip.c:3419
+#, c-format
+msgid "track %d"
+msgstr "κομμάτι %d"
+
+#: lib/src/rip.c:369
+#, c-format
+msgid "\"%.*s\" is not a way to verify: accuraterip or ctdb"
+msgstr "το «%.*s» δεν είναι τρόπος επαλήθευσης: accuraterip ή ctdb"
+
+#: lib/src/rip.c:377 lib/src/rip.c:594
+#, c-format
+msgid "%s is listed twice"
+msgstr "το %s υπάρχει δύο φορές στη λίστα"
+
+#: lib/src/rip.c:509
+#, c-format
+msgid "passes: %d to %d reads that agree, not %d"
+msgstr "passes: %d έως %d αναγνώσεις που συμφωνούν, όχι %d"
+
+#: lib/src/rip.c:587 lib/src/rip.c:1127
+#, c-format
+msgid "\"%s\" is not a list of names"
+msgstr "το «%s» δεν είναι λίστα ονομάτων"
+
+#: lib/src/rip.c:861
+#, c-format
+msgid ""
+"%s is under way: its callbacks may cancel, free or read the session, not "
+"change it"
+msgstr ""
+"το %s εκτελείται: οι συναρτήσεις που καλεί μπορούν να ακυρώσουν, να "
+"ελευθερώσουν ή να διαβάσουν τη συνεδρία, όχι να την αλλάξουν"
+
+#: lib/src/rip.c:915
+#, c-format
+msgid "the disc is open already"
+msgstr "ο δίσκος είναι ήδη ανοιχτός"
+
+#: lib/src/rip.c:929
+#, c-format
+msgid "reading at most %d sectors at a time (this drive's own setting)"
+msgstr ""
+"ανάγνωση το πολύ %d τομέων τη φορά (δική της ρύθμιση αυτής της μονάδας)"
+
+#: lib/src/rip.c:934
+#, c-format
+msgid "this drive's own max-read: %s"
+msgstr "το max-read αυτής της μονάδας: %s"
+
+#: lib/src/rip.c:1150 lib/src/rip.c:1383 lib/src/rip.c:1406 lib/src/rip.c:1576
+#, c-format
+msgid "%s: not asked, offline"
+msgstr "%s: δεν ρωτήθηκε, χωρίς σύνδεση"
+
+#: lib/src/rip.c:1153 lib/src/rip.c:1579
+#, c-format
+msgid "%s: %s; going on without it"
+msgstr "%s: %s· συνέχεια χωρίς αυτό"
+
+#: lib/src/rip.c:1171
+#, c-format
+msgid ""
+"MusicBrainz does not know this disc's ID; it can be added to its release "
+"there: %s"
+msgstr ""
+"το MusicBrainz δεν γνωρίζει το αναγνωριστικό αυτού του δίσκου· μπορεί να "
+"προστεθεί στην κυκλοφορία του εκεί: %s"
+
+#: lib/src/rip.c:1183
+msgid ""
+"no release matches the disc ID, only close ones: none is used unless one is "
+"chosen"
+msgstr ""
+"καμία κυκλοφορία δεν ταιριάζει με το αναγνωριστικό του δίσκου, μόνο "
+"παρόμοιες: δεν χρησιμοποιείται καμία αν δεν επιλεγεί"
+
+#: lib/src/rip.c:1386 lib/src/rip.c:1409
+#, c-format
+msgid "%s; the rip cannot be checked by it"
+msgstr "%s· η αντιγραφή δεν μπορεί να ελεγχθεί έτσι"
+
+#: lib/src/rip.c:1389 lib/src/rip.c:1412
+#, c-format
+msgid "%s does not know this disc yet"
+msgstr "%s: δεν γνωρίζει ακόμα αυτόν τον δίσκο"
+
+#: lib/src/rip.c:1467
+#, c-format
+msgid "read offset %+d samples (this drive's own setting)"
+msgstr "μετατόπιση ανάγνωσης %+d δείγματα (δική της ρύθμιση αυτής της μονάδας)"
+
+#: lib/src/rip.c:1479
+msgid "read offset: AccurateRip's list of drives not asked, offline"
+msgstr ""
+"μετατόπιση ανάγνωσης: η λίστα μονάδων του AccurateRip δεν ζητήθηκε, χωρίς "
+"σύνδεση"
+
+#: lib/src/rip.c:1490
+#, c-format
+msgid "read offset %+d samples (AccurateRip's list, %u submission)"
+msgid_plural "read offset %+d samples (AccurateRip's list, %u submissions)"
+msgstr[0] ""
+"μετατόπιση ανάγνωσης %+d δείγματα (λίστα του AccurateRip, %u υποβολή)"
+msgstr[1] ""
+"μετατόπιση ανάγνωσης %+d δείγματα (λίστα του AccurateRip, %u υποβολές)"
+
+#: lib/src/rip.c:1521
+#, c-format
+msgid "read offset %+d samples (found from this disc: %d track agrees)"
+msgid_plural "read offset %+d samples (found from this disc: %d tracks agree)"
+msgstr[0] ""
+"μετατόπιση ανάγνωσης %+d δείγματα (βρέθηκε από αυτόν τον δίσκο: συμφωνεί %d "
+"κομμάτι)"
+msgstr[1] ""
+"μετατόπιση ανάγνωσης %+d δείγματα (βρέθηκε από αυτόν τον δίσκο: συμφωνούν %d "
+"κομμάτια)"
+
+#: lib/src/rip.c:1539
+#, c-format
+msgid ""
+"other pressings give other offsets too: %s; another disc tells them apart"
+msgstr ""
+"άλλες εκδόσεις δίνουν και άλλες μετατοπίσεις: %s· ένας άλλος δίσκος τις "
+"ξεχωρίζει"
+
+#: lib/src/rip.c:1547
+msgid ""
+"the drive's read offset is unknown, so the rip uses 0 and AccurateRip will "
+"not match: give it, or rip a disc AccurateRip knows to find it"
+msgstr ""
+"η μετατόπιση ανάγνωσης της μονάδας είναι άγνωστη, οπότε η αντιγραφή "
+"χρησιμοποιεί 0 και δεν θα ταιριάξει με το AccurateRip: δώστε την, ή "
+"αντιγράψτε έναν δίσκο που γνωρίζει το AccurateRip για να βρεθεί"
+
+#: lib/src/rip.c:1588
+msgid "cover art: not a JPEG or PNG image; going on without it"
+msgstr "εξώφυλλο: δεν είναι εικόνα JPEG ή PNG· συνέχεια χωρίς αυτό"
+
+#: lib/src/rip.c:1602
+#, c-format
+msgid "cover art: %dx%d %s, from the Cover Art Archive"
+msgstr "εξώφυλλο: %dx%d %s, από το Cover Art Archive"
+
+#: lib/src/rip.c:1640
+#, c-format
+msgid "%s is there already: kept"
+msgstr "το %s υπάρχει ήδη: διατηρήθηκε"
+
+#: lib/src/rip.c:2103
+#, c-format
+msgid ""
+"track %d is not verified: a database knows it, and none of its rips matches"
+msgstr ""
+"το κομμάτι %d δεν επαληθεύτηκε: μια βάση δεδομένων το γνωρίζει, και καμία "
+"αντιγραφή της δεν ταιριάζει"
+
+#: lib/src/rip.c:2109
+#, c-format
+msgid "track %d is not verified: no database knows it"
+msgstr "το κομμάτι %d δεν επαληθεύτηκε: δεν το γνωρίζει καμία βάση δεδομένων"
+
+#: lib/src/rip.c:2112
+#, c-format
+msgid "track %d is not verified: no database asked, offline"
+msgstr ""
+"το κομμάτι %d δεν επαληθεύτηκε: δεν ρωτήθηκε καμία βάση δεδομένων, χωρίς "
+"σύνδεση"
+
+#: lib/src/rip.c:2116
+#, c-format
+msgid "track %d is not verified: no database could be asked"
+msgstr ""
+"το κομμάτι %d δεν επαληθεύτηκε: δεν ήταν δυνατό να ρωτηθεί καμία βάση "
+"δεδομένων"
+
+#: lib/src/rip.c:2256
+#, c-format
+msgid "%d read left behind by a rip that was stopped removed"
+msgid_plural "%d reads left behind by a rip that was stopped removed"
+msgstr[0] "αφαιρέθηκε %d ανάγνωση που είχε αφήσει μια αντιγραφή που διακόπηκε"
+msgstr[1] ""
+"αφαιρέθηκαν %d αναγνώσεις που είχε αφήσει μια αντιγραφή που διακόπηκε"
+
+#: lib/src/rip.c:2470
+#, c-format
+msgid "%s; reading at the drive's own speed"
+msgstr "%s· ανάγνωση με την ταχύτητα της ίδιας της μονάδας"
+
+#: lib/src/rip.c:2637
+#, c-format
+msgid ""
+"track %d: kept from the rip before: its files are there, their audio as the "
+"databases' rips"
+msgstr ""
+"κομμάτι %d: διατηρήθηκε από την προηγούμενη αντιγραφή: τα αρχεία του "
+"υπάρχουν, με ήχο όπως στις αντιγραφές των βάσεων δεδομένων"
+
+#: lib/src/rip.c:2739
+#, c-format
+msgid ""
+"track %d: the drive's C2 pointers flag %d sector of its plain read: read "
+"again after the disc's first pass"
+msgid_plural ""
+"track %d: the drive's C2 pointers flag %d sectors of its plain read: read "
+"again after the disc's first pass"
+msgstr[0] ""
+"κομμάτι %d: οι δείκτες C2 της μονάδας σημειώνουν %d τομέα της απλής του "
+"ανάγνωσης: θα ξαναδιαβαστεί μετά το πρώτο πέρασμα του δίσκου"
+msgstr[1] ""
+"κομμάτι %d: οι δείκτες C2 της μονάδας σημειώνουν %d τομείς της απλής του "
+"ανάγνωσης: θα ξαναδιαβαστεί μετά το πρώτο πέρασμα του δίσκου"
+
+#: lib/src/rip.c:2746
+#, c-format
+msgid ""
+"track %d: its plain read is not as the databases' rips: read again after the "
+"disc's first pass"
+msgstr ""
+"κομμάτι %d: η απλή του ανάγνωση δεν είναι όπως στις αντιγραφές των βάσεων "
+"δεδομένων: θα ξαναδιαβαστεί μετά το πρώτο πέρασμα του δίσκου"
+
+#: lib/src/rip.c:2858
+#, c-format
+msgid "track %d: other audio, read to space its reads: %s"
+msgstr "κομμάτι %d: άλλος ήχος, που διαβάστηκε ανάμεσα στις αναγνώσεις του: %s"
+
+#: lib/src/rip.c:3097
+#, c-format
+msgid ""
+"track %d: %d sector was not read alike often enough: read once more, plainly "
+"(paranoia is off)"
+msgid_plural ""
+"track %d: %d sectors were not read alike often enough: read once more, "
+"plainly (paranoia is off)"
+msgstr[0] ""
+"κομμάτι %d: %d τομέας δεν διαβάστηκε ίδιος αρκετές φορές: διαβάζεται άλλη "
+"μία φορά, απλά (η paranoia είναι ανενεργή)"
+msgstr[1] ""
+"κομμάτι %d: %d τομείς δεν διαβάστηκαν ίδιοι αρκετές φορές: διαβάζονται άλλη "
+"μία φορά, απλά (η paranoia είναι ανενεργή)"
+
+#: lib/src/rip.c:3105
+#, c-format
+msgid "track %d: %d sector was not read alike often enough: read with paranoia"
+msgid_plural ""
+"track %d: %d sectors were not read alike often enough: read with paranoia"
+msgstr[0] ""
+"κομμάτι %d: %d τομέας δεν διαβάστηκε ίδιος αρκετές φορές: διαβάζεται με "
+"paranoia"
+msgstr[1] ""
+"κομμάτι %d: %d τομείς δεν διαβάστηκαν ίδιοι αρκετές φορές: διαβάζονται με "
+"paranoia"
+
+#: lib/src/rip.c:3163 lib/src/rip.c:3299
+#, c-format
+msgid "track %d: read the same %d times (CRC32 %08X)"
+msgstr "κομμάτι %d: διαβάστηκε ίδιο %d φορές (CRC32 %08X)"
+
+#: lib/src/rip.c:3168
+#, c-format
+msgid "track %d: its first read was %+d samples off the reads kept"
+msgstr ""
+"κομμάτι %d: η πρώτη του ανάγνωση ήταν μετατοπισμένη κατά %+d δείγματα από "
+"αυτές που κρατήθηκαν"
+
+#: lib/src/rip.c:3174
+#, c-format
+msgid ""
+"track %d: %d sector read differently: %d read again, until %d reads agreed, "
+"but for those read once more (CRC32 %08X kept)"
+msgid_plural ""
+"track %d: %d sectors read differently: %d read again, until %d reads agreed, "
+"but for those read once more (CRC32 %08X kept)"
+msgstr[0] ""
+"κομμάτι %d: %d τομέας διαβάστηκε διαφορετικά: ξαναδιαβάστηκαν %d, μέχρι να "
+"συμφωνήσουν %d αναγνώσεις, εκτός από όσους διαβάστηκαν άλλη μία φορά "
+"(κρατήθηκε το CRC32 %08X)"
+msgstr[1] ""
+"κομμάτι %d: %d τομείς διαβάστηκαν διαφορετικά: ξαναδιαβάστηκαν %d, μέχρι να "
+"συμφωνήσουν %d αναγνώσεις, εκτός από όσους διαβάστηκαν άλλη μία φορά "
+"(κρατήθηκε το CRC32 %08X)"
+
+#: lib/src/rip.c:3185
+#, c-format
+msgid ""
+"track %d: %d sector read differently: %d read again, until %d reads agreed "
+"(CRC32 %08X kept)"
+msgid_plural ""
+"track %d: %d sectors read differently: %d read again, until %d reads agreed "
+"(CRC32 %08X kept)"
+msgstr[0] ""
+"κομμάτι %d: %d τομέας διαβάστηκε διαφορετικά: ξαναδιαβάστηκαν %d, μέχρι να "
+"συμφωνήσουν %d αναγνώσεις (κρατήθηκε το CRC32 %08X)"
+msgstr[1] ""
+"κομμάτι %d: %d τομείς διαβάστηκαν διαφορετικά: ξαναδιαβάστηκαν %d, μέχρι να "
+"συμφωνήσουν %d αναγνώσεις (κρατήθηκε το CRC32 %08X)"
+
+#: lib/src/rip.c:3211
+#, c-format
+msgid ""
+"%d track no database vouched for: read again plainly, until %d of the reads "
+"agree"
+msgid_plural ""
+"%d tracks no database vouched for: read again plainly, until %d of the reads "
+"agree"
+msgstr[0] ""
+"%d κομμάτι δεν το επιβεβαίωσε καμία βάση δεδομένων: ξαναδιαβάζεται απλά, "
+"μέχρι να συμφωνήσουν %d αναγνώσεις"
+msgstr[1] ""
+"%d κομμάτια δεν τα επιβεβαίωσε καμία βάση δεδομένων: ξαναδιαβάζονται απλά, "
+"μέχρι να συμφωνήσουν %d αναγνώσεις"
+
+#: lib/src/rip.c:3219
+#, c-format
+msgid ""
+"%d track no database vouched for: read again with paranoia, until %d of the "
+"reads agree"
+msgid_plural ""
+"%d tracks no database vouched for: read again with paranoia, until %d of the "
+"reads agree"
+msgstr[0] ""
+"%d κομμάτι δεν το επιβεβαίωσε καμία βάση δεδομένων: ξαναδιαβάζεται με "
+"paranoia, μέχρι να συμφωνήσουν %d αναγνώσεις"
+msgstr[1] ""
+"%d κομμάτια δεν τα επιβεβαίωσε καμία βάση δεδομένων: ξαναδιαβάζονται με "
+"paranoia, μέχρι να συμφωνήσουν %d αναγνώσεις"
+
+#: lib/src/rip.c:3270
+#, c-format
+msgid "track %d: the drive's C2 pointers flag sectors: read with paranoia"
+msgstr ""
+"κομμάτι %d: οι δείκτες C2 της μονάδας σημειώνουν τομείς: διαβάζεται με "
+"paranoia"
+
+#: lib/src/rip.c:3275
+#, c-format
+msgid "track %d: its plain reads do not agree often enough: read with paranoia"
+msgstr ""
+"κομμάτι %d: οι απλές αναγνώσεις του δεν συμφωνούν αρκετές φορές: διαβάζεται "
+"με paranoia"
+
+#: lib/src/rip.c:3289
+#, c-format
+msgid ""
+"track %d: no %d of its %zu reads agree: the last kept, which is not exact"
+msgstr ""
+"κομμάτι %d: δεν συμφωνούν %d από τις %zu αναγνώσεις του: κρατήθηκε η "
+"τελευταία, που δεν είναι ακριβής"
+
+#: lib/src/rip.c:3294
+#, c-format
+msgid ""
+"track %d: %d of its %zu reads give CRC32 %08X, the one kept; the others "
+"differ"
+msgstr ""
+"κομμάτι %d: %d από τις %zu αναγνώσεις του δίνουν CRC32 %08X, αυτό που "
+"κρατήθηκε· οι άλλες διαφέρουν"
+
+#: lib/src/rip.c:3445
+#, c-format
+msgid ""
+"track %d: paranoia found the drive answering from its cache (%d time): some "
+"of its checks were not of the disc"
+msgid_plural ""
+"track %d: paranoia found the drive answering from its cache (%d times): some "
+"of its checks were not of the disc"
+msgstr[0] ""
+"κομμάτι %d: η paranoia βρήκε ότι η μονάδα απαντούσε από την προσωρινή της "
+"μνήμη (%d φορά): κάποιοι έλεγχοί της δεν έγιναν στον δίσκο"
+msgstr[1] ""
+"κομμάτι %d: η paranoia βρήκε ότι η μονάδα απαντούσε από την προσωρινή της "
+"μνήμη (%d φορές): κάποιοι έλεγχοί της δεν έγιναν στον δίσκο"
+
+#: lib/src/rip.c:3453
+#, c-format
+msgid ""
+"track %d: %d sector could not be read back the same and was skipped: the rip "
+"is not exact"
+msgid_plural ""
+"track %d: %d sectors could not be read back the same and were skipped: the "
+"rip is not exact"
+msgstr[0] ""
+"κομμάτι %d: %d τομέας δεν ξαναδιαβάστηκε ίδιος και παραλείφθηκε: η αντιγραφή "
+"δεν είναι ακριβής"
+msgstr[1] ""
+"κομμάτι %d: %d τομείς δεν ξαναδιαβάστηκαν ίδιοι και παραλείφθηκαν: η "
+"αντιγραφή δεν είναι ακριβής"
+
+#: lib/src/rip.c:3502
+#, c-format
+msgid ""
+"before track 1, %02d:%02d.%02d of digital silence: the cue sheet's PREGAP"
+msgstr ""
+"πριν από το κομμάτι 1, %02d:%02d.%02d ψηφιακής σιωπής: το PREGAP του φύλλου "
+"cue"
+
+#: lib/src/rip.c:3510
+#, c-format
+msgid ""
+"a hidden track before track 1: %02d:%02d.%02d of audio: ripped as track 0"
+msgstr ""
+"κρυφό κομμάτι πριν από το κομμάτι 1: %02d:%02d.%02d ήχου: αντιγράφεται ως "
+"κομμάτι 0"
+
+#: lib/src/rip.c:3618
+#, c-format
+msgid "before track 1"
+msgstr "πριν από το κομμάτι 1"
+
+#: lib/src/rip.c:4414
+#, c-format
+msgid "track %d: its files could not be copied out (%s): kept as an ISO"
+msgstr "κομμάτι %d: τα αρχεία του δεν αντιγράφηκαν (%s): κρατήθηκε ως ISO"
+
+#: lib/src/rip.c:4499
+#, c-format
+msgid ""
+"track %d has an HFS side (a Mac hybrid): kept as an ISO, which mounts as "
+"either side"
+msgstr ""
+"το κομμάτι %d έχει και πλευρά HFS (υβριδικό για Mac): κρατήθηκε ως ISO, που "
+"προσαρτάται ως οποιαδήποτε από τις δύο"
+
+#: lib/src/rip.c:4505
+#, c-format
+msgid ""
+"track %d has an HFS side (a Mac hybrid) that is not where its partition map "
+"says: it is kept raw"
+msgstr ""
+"το κομμάτι %d έχει και πλευρά HFS (υβριδικό για Mac) που δεν είναι εκεί που "
+"λέει ο χάρτης κατατμήσεων: κρατείται ακατέργαστο"
+
+#: lib/src/rip.c:4593
+#, c-format
+msgid ""
+"track %d: %d sector is not as its EDC says, read again as often as a read "
+"error is: misread, not exact"
+msgid_plural ""
+"track %d: %d sectors are not as their EDC says, read again as often as a "
+"read error is: misread, not exact"
+msgstr[0] ""
+"κομμάτι %d: %d τομέας δεν είναι όπως λέει το EDC του, αν και ξαναδιαβάστηκε "
+"όσες φορές και ένα σφάλμα ανάγνωσης: λάθος ανάγνωση, όχι ακριβής"
+msgstr[1] ""
+"κομμάτι %d: %d τομείς δεν είναι όπως λέει το EDC τους, αν και "
+"ξαναδιαβάστηκαν όσες φορές και ένα σφάλμα ανάγνωσης: λάθος ανάγνωση, όχι "
+"ακριβής"
+
+#: lib/src/rip.c:4602
+#, c-format
+msgid ""
+"track %d: its last %d sector is run-out, not user data: left out of the ISO"
+msgid_plural ""
+"track %d: its last %d sectors are run-out, not user data: left out of the ISO"
+msgstr[0] ""
+"κομμάτι %d: ο τελευταίος %d τομέας του είναι run-out, όχι δεδομένα χρήστη: "
+"έμεινε έξω από το ISO"
+msgstr[1] ""
+"κομμάτι %d: οι τελευταίοι %d τομείς του είναι run-out, όχι δεδομένα χρήστη: "
+"έμειναν έξω από το ISO"
+
+#: lib/src/rip.c:4797
+msgid "only some tracks were ripped, so there is no cue sheet"
+msgstr "αντιγράφηκαν μόνο μερικά κομμάτια, οπότε δεν υπάρχει φύλλο cue"
+
+#: lib/src/rip.c:4954
+#, c-format
+msgid ""
+"%s is there already, and %d more of the rip's files: they are not written "
+"over"
+msgid_plural ""
+"%s is there already, and %d more of the rip's files: they are not written "
+"over"
+msgstr[0] ""
+"το %s υπάρχει ήδη, και %d ακόμα αρχείο της αντιγραφής: δεν αντικαθίστανται"
+msgstr[1] ""
+"το %s υπάρχει ήδη, και %d ακόμα αρχεία της αντιγραφής: δεν αντικαθίστανται"
+
+#: lib/src/rip.c:5045
+msgid ""
+"the CTDB contradicts some tracks; the rip is not all lossless, so it is not "
+"repaired"
+msgstr ""
+"η CTDB διαφωνεί με κάποια κομμάτια· η αντιγραφή δεν είναι όλη χωρίς "
+"απώλειες, οπότε δεν επισκευάζεται"
+
+#: lib/src/rip.c:5050
+msgid "the CTDB contradicts some tracks: repairing them from its parity data"
+msgstr ""
+"η CTDB διαφωνεί με κάποια κομμάτια: επισκευή τους από τα δεδομένα ισοτιμίας "
+"της"
+
+#: lib/src/rip.c:5089
+#, c-format
+msgid "the repair failed: %s"
+msgstr "η επισκευή απέτυχε: %s"
+
+#: lib/src/rip.c:5096
+msgid "repair: not needed: an entry's rips are this rip"
+msgstr ""
+"επισκευή: δεν χρειάζεται: οι αντιγραφές μιας καταχώρισης είναι ίδιες με αυτή"
+
+#: lib/src/rip.c:5103
+#, c-format
+msgid "no repair: %s"
+msgstr "χωρίς επισκευή: %s"
+
+#: lib/src/rip.c:5189
+#, c-format
+msgid "the repaired rip"
+msgstr "η επισκευασμένη αντιγραφή"
+
+#: lib/src/rip.c:5210
+#, c-format
+msgid ""
+"track %d: %<PRId64> samples repaired from the CTDB's parity data: verified"
+msgstr ""
+"κομμάτι %d: επισκευάστηκαν %<PRId64> δείγματα από τα δεδομένα ισοτιμίας της "
+"CTDB: επαληθεύτηκε"
+
+#: lib/src/rip.c:5216
+#, c-format
+msgid ""
+"track %d: %<PRId64> samples repaired from the CTDB's parity data, but it is "
+"still not verified"
+msgstr ""
+"κομμάτι %d: επισκευάστηκαν %<PRId64> δείγματα από τα δεδομένα ισοτιμίας της "
+"CTDB, αλλά ακόμα δεν επαληθεύεται"
+
+#: lib/src/rip.c:5259
+#, c-format
+msgid "track %d is a data track, which data_tracks raw or iso keeps"
+msgstr ""
+"το κομμάτι %d είναι κομμάτι δεδομένων, που το κρατά το data_tracks raw ή iso"
+
+#: lib/src/rip.c:5269
+#, c-format
+msgid "one file holds the whole disc: track %d cannot be left out"
+msgstr ""
+"ένα αρχείο περιέχει όλο τον δίσκο: το κομμάτι %d δεν μπορεί να μείνει έξω"
+
+#: lib/src/rip.c:5280
+#, c-format
+msgid "standard output takes one %s track, or several of pcm"
+msgstr "η τυπική έξοδος δέχεται ένα κομμάτι %s, ή πολλά σε pcm"
+
+#: lib/src/rip.c:5325
+#, c-format
+msgid "%s; the cue sheet will lack the pregaps"
+msgstr "%s· το φύλλο cue δεν θα έχει τα pregap"
+
+#: lib/src/rip.c:5345
+msgid ""
+"standard output cannot be tagged afterwards: the ReplayGain is only shown"
+msgstr ""
+"η τυπική έξοδος δεν μπορεί να πάρει ετικέτες εκ των υστέρων: το ReplayGain "
+"μόνο εμφανίζεται"
+
+#: lib/src/rip.c:5373
+#, c-format
+msgid "track %d, data, is not read in a test"
+msgstr "το κομμάτι %d, δεδομένα, δεν διαβάζεται σε μια δοκιμή"
+
+#: lib/src/rip.c:5378
+#, c-format
+msgid "track %d, data, is not kept: the audio goes to standard output"
+msgstr ""
+"το κομμάτι %d, δεδομένα, δεν κρατιέται: ο ήχος πηγαίνει στην τυπική έξοδο"
+
+#: lib/src/ripfiles.c:341
+#, c-format
+msgid "not one of madrip's logs"
+msgstr "δεν είναι αρχείο καταγραφής του madrip"
+
+#: lib/src/ripfiles.c:490 lib/src/ripfiles.c:507 lib/src/ripfiles.c:514
+#: lib/src/ripfiles.c:527 lib/src/ripfiles.c:564 lib/src/ripfiles.c:569
+#: lib/src/ripfiles.c:577 lib/src/ripfiles.c:610 lib/src/ripfiles.c:649
+#, c-format
+msgid "%s, line %d: not a cue sheet's line madrip can read"
+msgstr ""
+"%s, γραμμή %d: δεν είναι γραμμή φύλλου cue που μπορεί να διαβάσει το madrip"
+
+#: lib/src/ripfiles.c:494 lib/src/ripfiles.c:595 lib/src/ripfiles.c:619
+#: lib/src/ripfiles.c:657 lib/src/ripfiles.c:661 lib/src/ripfiles.c:1328
+#: lib/src/ripfiles.c:1692 lib/src/ripfiles.c:1700
+#, c-format
+msgid "%s: not a cue sheet madrip can read"
+msgstr "%s: δεν είναι φύλλο cue που μπορεί να διαβάσει το madrip"
+
+#: lib/src/ripfiles.c:543 lib/src/ripfiles.c:590
+#, c-format
+msgid "%s, line %d: madrip does not read this"
+msgstr "%s, γραμμή %d: το madrip δεν το διαβάζει αυτό"
+
+#: lib/src/ripfiles.c:962
+#, c-format
+msgid "%s: audio and data of 2048-byte sectors in one file"
+msgstr "%s: ήχος και δεδομένα με τομείς των 2048 byte στο ίδιο αρχείο"
+
+#: lib/src/ripfiles.c:1323 lib/src/verify.c:457
+#, c-format
+msgid "the files end before track %d does"
+msgstr "τα αρχεία τελειώνουν πριν από το κομμάτι %d"
+
+#: lib/src/ripfiles.c:1723 lib/src/ripfiles.c:1733
+#, c-format
+msgid "the cue sheet and the log do not agree on track %d"
+msgstr "το φύλλο cue και το αρχείο καταγραφής δεν συμφωνούν για το κομμάτι %d"
+
+#: lib/src/status.c:211
+#, c-format
+msgid "the audio's receiver failed: %s"
+msgstr "ο παραλήπτης του ήχου απέτυχε: %s"
+
+#: lib/src/tags.c:96
+#, c-format
+msgid "\"%s\" is not a tag's name: printable ASCII, without '='"
+msgstr ""
+"το «%s» δεν είναι όνομα ετικέτας: εκτυπώσιμοι χαρακτήρες ASCII, χωρίς «=»"
+
+#. TRANSLATORS: where in a template an error is: "template, at
+#. * character 12: ( without its )".
+#: lib/src/template.c:93
+#, c-format
+msgid "template, at character %lu"
+msgstr "πρότυπο, στον χαρακτήρα %lu"
+
+#: lib/src/template.c:150 lib/src/template.c:189 lib/src/template.c:342
+#: lib/src/template.c:358 lib/src/template.c:361 lib/src/template.c:372
+#, c-format
+msgid "%s without its %s"
+msgstr "%s χωρίς το αντίστοιχο %s"
+
+#: lib/src/template.c:195
+#, c-format
+msgid "%%%%: a field without its name"
+msgstr "%%%%: πεδίο χωρίς το όνομά του"
+
+#: lib/src/template.c:274
+#, c-format
+msgid "no function is called $%s"
+msgstr "καμία συνάρτηση δεν λέγεται $%s"
+
+#: lib/src/template.c:282
+#, c-format
+msgid "$%s takes an odd number of arguments, %u to %u, not %lu"
+msgstr "η $%s δέχεται μονό αριθμό ορισμάτων, από %u έως %u, όχι %lu"
+
+#: lib/src/template.c:288
+#, c-format
+msgid "$%s takes %u argument, not %lu"
+msgid_plural "$%s takes %u arguments, not %lu"
+msgstr[0] "η $%s δέχεται %u όρισμα, όχι %lu"
+msgstr[1] "η $%s δέχεται %u ορίσματα, όχι %lu"
+
+#: lib/src/template.c:294
+#, c-format
+msgid "$%s takes %u to %u arguments, not %lu"
+msgstr "η $%s δέχεται από %u έως %u ορίσματα, όχι %lu"
+
+#: lib/src/template.c:311
+msgid "$ must start a function, as $name(...); '$' is a dollar sign"
+msgstr ""
+"το $ πρέπει να αρχίζει μια συνάρτηση, όπως $name(...)· το '$' είναι το "
+"σύμβολο του δολαρίου"
+
+#: lib/src/vocab.c:44
+#, c-format
+msgid "%s: \"%s\" is not one of MusicBrainz's genres"
+msgstr "%s: το «%s» δεν είναι ένα από τα είδη του MusicBrainz"
+
+#: lib/src/vocab.c:47
+#, c-format
+msgid "%s: \"%s\" is not one of MusicBrainz's countries (ISO 3166-1, XW, XE)"
+msgstr ""
+"%s: το «%s» δεν είναι μία από τις χώρες του MusicBrainz (ISO 3166-1, XW, XE)"
+
+#: lib/src/vocab.c:50
+#, c-format
+msgid "%s: \"%s\" is not one of MusicBrainz's release statuses"
+msgstr ""
+"%s: το «%s» δεν είναι μία από τις καταστάσεις κυκλοφορίας του MusicBrainz"
+
+#: lib/src/vocab.c:52
+#, c-format
+msgid "%s: \"%s\" is not one of MusicBrainz's release types"
+msgstr "%s: το «%s» δεν είναι ένας από τους τύπους κυκλοφορίας του MusicBrainz"
+
+#: lib/src/vocab.c:54
+#, c-format
+msgid "%s: \"%s\" is not an ISO 639-3 language"
+msgstr "%s: το «%s» δεν είναι γλώσσα του ISO 639-3"
+
+#: lib/src/vocab.c:56
+#, c-format
+msgid "%s: \"%s\" is not an ISO 15924 script"
+msgstr "%s: το «%s» δεν είναι γραφή του ISO 15924"
+
+#: lib/src/vocab.c:245
+#, c-format
+msgid "%s: \"%s\" is not a date: YYYY, YYYY-MM or YYYY-MM-DD"
+msgstr "%s: το «%s» δεν είναι ημερομηνία: ΕΕΕΕ, ΕΕΕΕ-ΜΜ ή ΕΕΕΕ-ΜΜ-ΗΗ"
+
+#: lib/src/vocab.c:250
+#, c-format
+msgid "%s: \"%s\" is not a year: YYYY"
+msgstr "%s: το «%s» δεν είναι έτος: ΕΕΕΕ"
+
+#: lib/src/vocab.c:255
+#, c-format
+msgid "%s: \"%s\" is not an ISRC: CC-XXX-YY-NNNNN"
+msgstr "%s: το «%s» δεν είναι ISRC: CC-XXX-YY-NNNNN"
+
+#: lib/src/vocab.c:261
+#, c-format
+msgid "%s: \"%s\" is not a MusicBrainz ID (a UUID)"
+msgstr "%s: το «%s» δεν είναι αναγνωριστικό του MusicBrainz (UUID)"
+
+#: lib/src/watch.c:146 lib/src/watch_linux.c:366 lib/src/watch_none.c:19
+#, c-format
+msgid "not on this system, or in this build"
+msgstr "δεν υπάρχει σε αυτό το σύστημα, ή σε αυτή τη μεταγλώττιση"
+
+#: lib/src/watch.c:164
+#, c-format
+msgid "discs put in cannot be noticed (%s)"
+msgstr "οι δίσκοι που μπαίνουν δεν μπορούν να εντοπιστούν (%s)"
+
+#: lib/src/watch_darwin.c:99 lib/src/watch_linux.c:321
+#: lib/src/watch_linux.c:328 lib/src/watch_linux.c:344
+#: lib/src/watch_win32.c:154
+#, c-format
+msgid "cannot listen to %s"
+msgstr "δεν είναι δυνατή η παρακολούθηση του %s"
+
+#: lib/src/watch_linux.c:379
+#, c-format
+msgid "the kernel does not poll %s (its events_poll_msecs is 0)"
+msgstr "ο πυρήνας δεν ελέγχει το %s (το events_poll_msecs του είναι 0)"
+
+#: lib/src/watch_linux.c:390 lib/src/watch_linux.c:401
+#, c-format
+msgid "cannot start watching the drives"
+msgstr "δεν είναι δυνατή η έναρξη παρακολούθησης των μονάδων δίσκου"

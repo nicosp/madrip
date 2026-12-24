@@ -2017,8 +2017,11 @@ void TestGui::language()
                 if (!area->isVisible())
                     continue;
                 int needs = area->widget()->minimumSizeHint().width();
-                QVERIFY2(area->viewport()->width() >= needs,
-                         qPrintable(list->item(i)->text()));
+                QTRY_VERIFY2(area->viewport()->width() >= needs,
+                             qPrintable(QStringLiteral("%1: %2 of %3 pixels")
+                                            .arg(list->item(i)->text())
+                                            .arg(area->viewport()->width())
+                                            .arg(needs)));
                 checked += needs > 200;
             }
         }

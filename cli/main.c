@@ -806,7 +806,7 @@ static int cmd_lookup(struct options *o)
         const madrip_release *r = madrip_rip_release_at(rip, i);
         printf("\n%lu. [%s, %s] %s\n", (unsigned long)i + 1,
                madrip_release_provider(r),
-               i >= looked_up            ? "search"
+               i >= looked_up            ? _("search")
                : madrip_release_exact(r) ? _("disc ID")
                                          : _("close TOC"),
                madrip_release_description(r));
@@ -1920,7 +1920,7 @@ static int rip_disc(struct options *o, const char *device)
             fprintf(stderr, _(": %d at this offset, %d at "), sum->accurate,
                     shifted);
         else if (shifted)
-            fprintf(stderr, ", at ");
+            fprintf(stderr, _(", at "));
         if (shifted && sum->accurate_shift)
             fprintf(stderr, _("%+d samples"), sum->accurate_shift);
         else if (shifted)
@@ -2547,11 +2547,11 @@ static int cmd_config(struct options *o, int argc, char **argv)
     }
     const char *read_path = found ? found : default_path;
     const char *path = default_path ? default_path : found;
-    const char *where = given    ? "given"
+    const char *where = given    ? _("given")
                         : !found ? _("not there yet")
                         : place == MADRIP_CONFIG_PLACE_PROGRAM
                             ? _("next to madrip")
-                        : place == MADRIP_CONFIG_PLACE_USER ? "yours"
+                        : place == MADRIP_CONFIG_PLACE_USER ? _("yours")
                                                             : _("the system's");
 
     const char *verb = argc ? argv[0] : "list";

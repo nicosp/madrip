@@ -1,0 +1,214 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: madrip\n"
+"Report-Msgid-Bugs-To: https://github.com/nicosp/madrip/issues\n"
+"POT-Creation-Date: 2026-12-24 14:46+0200\n"
+"PO-Revision-Date: 2026-12-24 20:40+0200\n"
+"Last-Translator: Automatically generated\n"
+"Language-Team: none\n"
+"Language: el\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: app/src/after.c:431 app/src/after.c:492
+#, c-format
+msgid "cannot run \"%s\" (%s)"
+msgstr "δεν είναι δυνατή η εκτέλεση του «%s» (%s)"
+
+#: app/src/after.c:499 app/src/after.c:504
+#, c-format
+msgid "\"%s\" did not end"
+msgstr "το «%s» δεν τερμάτισε"
+
+#: app/src/config.c:277
+msgid "a section's name ends in ]"
+msgstr "το όνομα μιας ενότητας τελειώνει σε ]"
+
+#: app/src/config.c:290
+msgid "a section's name is letters, digits, '.', '-' and '_'"
+msgstr "το όνομα μιας ενότητας έχει γράμματα, ψηφία, «.», «-» και «_»"
+
+#: app/src/config.c:301
+msgid "expected [section] or key = value"
+msgstr "αναμενόταν [ενότητα] ή κλειδί = τιμή"
+
+#: app/src/config.c:309
+msgid "a key is letters, digits, '.', '-' and '_'"
+msgstr "ένα κλειδί έχει γράμματα, ψηφία, «.», «-» και «_»"
+
+#: app/src/config.c:314
+msgid "a key before any [section]"
+msgstr "κλειδί πριν από κάθε [ενότητα]"
+
+#: app/src/config.c:335
+msgid "in quotes, a backslash comes before \" or \\ only"
+msgstr "μέσα σε εισαγωγικά, μια ανάποδη κάθετος μπαίνει μόνο πριν από \" ή \\"
+
+#: app/src/config.c:347
+msgid "a quote that is not closed"
+msgstr "εισαγωγικά που δεν κλείνουν"
+
+#: app/src/config.c:350
+msgid "text after the closing quote"
+msgstr "κείμενο μετά τα εισαγωγικά που κλείνουν"
+
+#: app/src/config.c:400
+#, c-format
+msgid "a NUL byte"
+msgstr "ένα byte NUL"
+
+#. TRANSLATORS: a configuration file and a line of it.
+#: app/src/config.c:402 app/src/config.c:418 app/src/config.c:1375
+#: app/src/config.c:1445 app/src/settings.c:420
+#, c-format
+msgid "%s:%d"
+msgstr "%s:%d"
+
+#: app/src/config.c:452
+#, c-format
+msgid "%s: cannot open"
+msgstr "%s: δεν ανοίγει"
+
+#: app/src/config.c:480
+#, c-format
+msgid "%s: cannot read"
+msgstr "%s: δεν διαβάζεται"
+
+#: app/src/config.c:483
+#, c-format
+msgid "%s: too large"
+msgstr "%s: πολύ μεγάλο"
+
+#: app/src/config.c:626 app/src/config.c:743
+#, c-format
+msgid "\"%s\" is not a section's name"
+msgstr "το «%s» δεν είναι όνομα ενότητας"
+
+#: app/src/config.c:629
+#, c-format
+msgid "\"%s\" is not a key's name"
+msgstr "το «%s» δεν είναι όνομα κλειδιού"
+
+#: app/src/config.c:633
+#, c-format
+msgid "a value is one line"
+msgstr "μια τιμή είναι μία γραμμή"
+
+#: app/src/config.c:634 app/src/config.c:1444 app/src/settings.c:152
+#: app/src/settings.c:419 app/src/settings.c:592 app/src/settings.c:752
+#, c-format
+msgid "[%s] %s"
+msgstr "[%s] %s"
+
+#: app/src/config.c:795 app/src/config.c:820
+#, c-format
+msgid "%s: cannot write"
+msgstr "%s: δεν γράφεται"
+
+#: app/src/config.c:805
+#, c-format
+msgid "%s: cannot create"
+msgstr "%s: δεν δημιουργείται"
+
+#: app/src/config.c:1151 app/src/config.c:1192
+#, c-format
+msgid "\"%s\" is not a list of names"
+msgstr "το «%s» δεν είναι λίστα ονομάτων"
+
+#: app/src/config.c:1157 app/src/config.c:1252
+#, c-format
+msgid "\"%s\" is not one of %s"
+msgstr "το «%s» δεν είναι ένα από τα %s"
+
+#: app/src/config.c:1160 app/src/config.c:1200
+#, c-format
+msgid "%s is listed twice"
+msgstr "το %s υπάρχει δύο φορές στη λίστα"
+
+#: app/src/config.c:1173
+#, c-format
+msgid "unknown format \"%s\""
+msgstr "άγνωστη μορφή «%s»"
+
+#: app/src/config.c:1176
+#, c-format
+msgid "unknown metadata provider \"%s\""
+msgstr "άγνωστος πάροχος μεταδεδομένων «%s»"
+
+#: app/src/config.c:1226
+#, c-format
+msgid "\"%s\" is not true or false"
+msgstr "το «%s» δεν είναι true ή false"
+
+#: app/src/config.c:1238 app/src/settings.c:590
+#, c-format
+msgid "\"%s\" is not one of %s, nor a number from %ld to %ld"
+msgstr "το «%s» δεν είναι ένα από τα %s, ούτε αριθμός από %ld έως %ld"
+
+#: app/src/config.c:1243
+#, c-format
+msgid "\"%s\" is not a number from %ld to %ld"
+msgstr "το «%s» δεν είναι αριθμός από %ld έως %ld"
+
+#: app/src/config.c:1277
+#, c-format
+msgid "[%s] %s is not a setting madrip knows"
+msgstr "[%s] %s: το madrip δεν γνωρίζει αυτή τη ρύθμιση"
+
+#: app/src/config.c:1285
+#, c-format
+msgid ""
+"[%s] %s is not a setting a drive has its own of (offset and max-read are)"
+msgstr ""
+"[%s] %s: μια μονάδα δίσκου δεν έχει δική της τέτοια ρύθμιση (έχει offset και "
+"max-read)"
+
+#: app/src/config.c:1408
+#, c-format
+msgid "[%s] is not a section madrip knows"
+msgstr "[%s]: το madrip δεν γνωρίζει αυτή την ενότητα"
+
+#: app/src/config.c:1511 app/src/config.c:1522
+#, c-format
+msgid "%s is not set"
+msgstr "το %s δεν έχει οριστεί"
+
+#: app/src/config.c:1688
+#, c-format
+msgid "%s: there is no home directory"
+msgstr "%s: δεν υπάρχει προσωπικός φάκελος"
+
+#: app/src/i18n.c:139
+#, c-format
+msgid "out of memory"
+msgstr "δεν υπάρχει αρκετή μνήμη"
+
+#: app/src/i18n.c:145
+#, c-format
+msgid ""
+"%s(): an argument is missing, out of range, or of a size this libmadrip-app "
+"does not know"
+msgstr ""
+"%s(): ένα όρισμα λείπει, είναι εκτός ορίων ή έχει μέγεθος που δεν γνωρίζει "
+"αυτό το libmadrip-app"
+
+#. TRANSLATORS: an error, then the system's reason, as strerror()
+#. * gives it.
+#. TRANSLATORS: an error, after what it happened to: "[rip] passes:
+#. * ...", or a file and line, "madrip.conf:12: ...".
+#: app/src/i18n.c:164 app/src/i18n.c:187
+#, c-format
+msgid "%s: %s"
+msgstr "%s: %s"
+
+#: app/src/progdir.c:121 app/src/progdir.c:131
+#, c-format
+msgid "cannot tell which directory the program is in"
+msgstr "δεν είναι γνωστό σε ποιον φάκελο βρίσκεται το πρόγραμμα"
+
+#: app/src/settings.c:255
+#, c-format
+msgid "no configuration file is in use"
+msgstr "δεν χρησιμοποιείται αρχείο ρυθμίσεων"

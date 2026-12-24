@@ -1,0 +1,1655 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: madrip\n"
+"Report-Msgid-Bugs-To: https://github.com/nicosp/madrip/issues\n"
+"POT-Creation-Date: 2026-12-24 20:29+0200\n"
+"PO-Revision-Date: 2026-12-24 20:40+0200\n"
+"Last-Translator: Automatically generated\n"
+"Language-Team: none\n"
+"Language: el\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: cli/main.c:224
+msgid "Try 'madrip --help' for more information.\n"
+msgstr "Δοκιμάστε «madrip --help» για περισσότερες πληροφορίες.\n"
+
+#: cli/main.c:232
+msgid ""
+"Usage: madrip [OPTIONS] COMMAND\n"
+"\n"
+msgstr ""
+"Χρήση: madrip [OPTIONS] COMMAND\n"
+"\n"
+
+#: cli/main.c:235
+msgid "Commands:\n"
+msgstr "Εντολές:\n"
+
+#: cli/main.c:236
+msgid "  drives          list the CD drives\n"
+msgstr "  drives          λίστα των μονάδων CD\n"
+
+#: cli/main.c:237
+msgid "  toc             print the disc's table of contents\n"
+msgstr "  toc             εμφάνιση του πίνακα περιεχομένων του δίσκου\n"
+
+#: cli/main.c:238
+msgid "  eject           open the drive's tray\n"
+msgstr "  eject           άνοιγμα της θήκης της μονάδας\n"
+
+#: cli/main.c:239
+msgid "  rip             read audio tracks to files\n"
+msgstr "  rip             ανάγνωση κομματιών ήχου σε αρχεία\n"
+
+#: cli/main.c:240
+msgid "  lookup          look the disc up and show what is found\n"
+msgstr "  lookup          αναζήτηση του δίσκου και εμφάνιση όσων βρεθούν\n"
+
+#: cli/main.c:242
+msgid "  offset          find the drive's read offset\n"
+msgstr "  offset          εύρεση της μετατόπισης ανάγνωσης της μονάδας\n"
+
+#: cli/main.c:243
+msgid ""
+"  verify CUE      verify a rip from its files, as its cue sheet\n"
+"                  has them, against AccurateRip and the CTDB\n"
+"                  (the disc's TOC from the rip log beside it,\n"
+"                  or --log's)\n"
+msgstr ""
+"  verify CUE      επαλήθευση μιας αντιγραφής από τα αρχεία της, όπως τα έχει "
+"το\n"
+"                  φύλλο cue της, με το AccurateRip και τη CTDB (ο πίνακας\n"
+"                  περιεχομένων του δίσκου από το αρχείο καταγραφής δίπλα "
+"του, ή\n"
+"                  από αυτό του --log)\n"
+
+#: cli/main.c:248
+msgid ""
+"  repair CUE -o DIR\n"
+"                  repair a rip from the CTDB's parity data into\n"
+"                  DIR, leaving the rip as it is\n"
+msgstr ""
+"  repair CUE -o DIR  επισκευή μιας αντιγραφής από τα δεδομένα ισοτιμίας της\n"
+"                  CTDB στον φάκελο DIR· η ίδια η αντιγραφή μένει ως έχει\n"
+
+#: cli/main.c:252
+msgid ""
+"  watch           print discs put in and taken out, and drives\n"
+"                  plugged in and unplugged, as they are, till\n"
+"                  Ctrl-C; with --rip, rip each disc put in (one\n"
+"                  already in first) as rip does\n"
+msgstr ""
+"  watch           εμφάνιση των δίσκων που μπαίνουν και βγαίνουν, και των\n"
+"                  μονάδων που συνδέονται και αποσυνδέονται, την ώρα που\n"
+"                  γίνεται, μέχρι το Ctrl-C· με --rip, αντιγραφή κάθε δίσκου "
+"που\n"
+"                  μπαίνει (πρώτα ενός που είναι ήδη μέσα) όπως η rip\n"
+
+#: cli/main.c:257
+msgid "  check-log LOG.. check the checksum that ends madrip's logs\n"
+msgstr ""
+"  check-log LOG.. έλεγχος του αθροίσματος ελέγχου στο τέλος των αρχείων\n"
+"                  καταγραφής του madrip\n"
+
+#: cli/main.c:259
+msgid ""
+"  config [ACTION] show or change the configuration file: list\n"
+"                  (the default), path, get KEY, set KEY VALUE,\n"
+"                  add KEY VALUE (another tag), unset KEY; a KEY\n"
+"                  is SECTION.NAME, such as output.format\n"
+msgstr ""
+"  config [ACTION] εμφάνιση ή αλλαγή του αρχείου ρυθμίσεων: list (η "
+"προεπιλογή),\n"
+"                  path, get KEY, set KEY VALUE, add KEY VALUE (μία ετικέτα\n"
+"                  ακόμα), unset KEY· ένα KEY είναι SECTION.NAME, όπως\n"
+"                  output.format\n"
+
+#: cli/main.c:265
+msgid ""
+"  formats         list the output formats and metadata providers,\n"
+"                  with their options\n"
+"\n"
+msgstr ""
+"  formats         λίστα των μορφών εξόδου και των παρόχων μεταδεδομένων, με "
+"τις\n"
+"                  επιλογές τους\n"
+"\n"
+
+#: cli/main.c:269
+msgid "Options:\n"
+msgstr "Επιλογές:\n"
+
+#: cli/main.c:270
+msgid ""
+"  -d, --device DEV      drive or disc image (.cue, .bin, .toc, .nrg);\n"
+"                        the default drive if not given\n"
+msgstr ""
+"  -d, --device DEV      μονάδα ή είδωλο δίσκου (.cue, .bin, .toc, .nrg)· η\n"
+"                        προεπιλεγμένη μονάδα αν δεν δοθεί\n"
+
+#: cli/main.c:275
+msgid ""
+"  -t, --tracks LIST     tracks to rip, such as 1,3-5 (default: all\n"
+"                        audio tracks)\n"
+msgstr ""
+"  -t, --tracks LIST     κομμάτια για αντιγραφή, όπως 1,3-5 (προεπιλογή: όλα "
+"τα\n"
+"                        κομμάτια ήχου)\n"
+
+#: cli/main.c:279
+msgid ""
+"  -f, --format LIST     formats to write, all at once, such as\n"
+"                        flac,wav (default: flac); pcm is the audio\n"
+"                        exactly as read\n"
+msgstr ""
+"  -f, --format LIST     μορφές που θα γραφτούν, όλες μαζί, όπως flac,wav\n"
+"                        (προεπιλογή: flac)· pcm είναι ο ήχος ακριβώς όπως\n"
+"                        διαβάστηκε\n"
+
+#: cli/main.c:283
+msgid ""
+"  -O, --option F:N=V    set format F's option N to V, such as\n"
+"                        flac:compression-level=5\n"
+msgstr ""
+"  -O, --option F:N=V    ορίζει την επιλογή N της μορφής F σε V, όπως\n"
+"                        flac:compression-level=5\n"
+
+#: cli/main.c:287
+msgid ""
+"  -o, --output DIR      directory for the files (output.directory,\n"
+"                        which has no default), with a subdirectory\n"
+"                        per format when there are several; - writes\n"
+"                        one format to standard output\n"
+msgstr ""
+"  -o, --output DIR      φάκελος για τα αρχεία (output.directory, που δεν "
+"έχει\n"
+"                        προεπιλογή), με υποφάκελο για κάθε μορφή όταν είναι\n"
+"                        πολλές· το - γράφει μία μορφή στην τυπική έξοδο\n"
+
+#: cli/main.c:294
+msgid ""
+"  -n, --naming TEMPLATE the files' names, in foobar2000's title\n"
+"                        formatting, '/' between directories\n"
+"                        (default: Artist - Album (1998) [CD FLAC]\n"
+"                        {Label CAT 1}/07 - Title, what is not\n"
+"                        known left out; see madrip(1))\n"
+msgstr ""
+"  -n, --naming TEMPLATE τα ονόματα των αρχείων, στη μορφοποίηση τίτλων του\n"
+"                        foobar2000, με '/' ανάμεσα στους φακέλους "
+"(προεπιλογή:\n"
+"                        Artist - Album (1998) [CD FLAC] {Label CAT 1}/07 -\n"
+"                        Title, χωρίς ό,τι δεν είναι γνωστό· δείτε "
+"madrip(1))\n"
+
+#: cli/main.c:301
+#, no-c-format
+msgid ""
+"      --album-naming T  the cue sheet's and log's names, next to\n"
+"                        the first track (default: %album artist%\n"
+"                        - %album%, or Unknown Album [disc ID])\n"
+msgstr ""
+"      --album-naming T  τα ονόματα του φύλλου cue και του αρχείου "
+"καταγραφής,\n"
+"                        δίπλα στο πρώτο κομμάτι (προεπιλογή: %album artist% "
+"-\n"
+"                        %album%, ή Unknown Album [disc ID])\n"
+
+#: cli/main.c:306
+msgid ""
+"      --after COMMAND   run COMMAND through the shell after each\n"
+"                        rip, MADRIP_DIR, MADRIP_LOG, MADRIP_FILES\n"
+"                        and more in its environment\n"
+msgstr ""
+"      --after COMMAND   εκτελεί την COMMAND μέσω του κελύφους μετά από κάθε\n"
+"                        αντιγραφή, με τις MADRIP_DIR, MADRIP_LOG, "
+"MADRIP_FILES\n"
+"                        και άλλες στο περιβάλλον της\n"
+
+#: cli/main.c:311
+msgid ""
+"      --deemphasis MODE  pre-emphasised audio: auto (the default)\n"
+"                        de-emphasises flagged tracks, never keeps\n"
+"                        them as read, force does every track\n"
+msgstr ""
+"      --deemphasis MODE ήχος με προέμφαση: το auto (η προεπιλογή) εφαρμόζει\n"
+"                        αποέμφαση στα κομμάτια με τη σήμανση, το never τα "
+"κρατά\n"
+"                        όπως διαβάστηκαν, το force την εφαρμόζει σε κάθε\n"
+"                        κομμάτι\n"
+
+#: cli/main.c:316
+msgid ""
+"      --data-tracks MODE  data tracks: none (the default), raw\n"
+"                        (every 2352-byte sector, a .bin), iso (the\n"
+"                        file system, an .iso that mounts) or\n"
+"                        directory (its files, copied out)\n"
+msgstr ""
+"      --data-tracks MODE  κομμάτια δεδομένων: none (η προεπιλογή), raw "
+"(κάθε\n"
+"                        τομέας των 2352 byte, ένα .bin), iso (το σύστημα\n"
+"                        αρχείων, ένα .iso που προσαρτάται) ή directory (τα\n"
+"                        αρχεία του, αντιγραμμένα)\n"
+
+#: cli/main.c:322
+msgid ""
+"      --[no-]single-file  one file per format for the whole disc,\n"
+"                        named as the cue sheet, or one per track\n"
+"                        (the default)\n"
+msgstr ""
+"      --[no-]single-file  ένα αρχείο ανά μορφή για όλο τον δίσκο, με το "
+"όνομα\n"
+"                        του φύλλου cue, ή ένα ανά κομμάτι (η προεπιλογή)\n"
+
+#: cli/main.c:326
+msgid ""
+"      --test            read and check the disc as a rip would,\n"
+"                        secure reads included, writing nothing\n"
+"                        (the reads' temporary files go to -o's\n"
+"                        directory, and are removed)\n"
+msgstr ""
+"      --test            διαβάζει και ελέγχει τον δίσκο όπως μια αντιγραφή, "
+"μαζί\n"
+"                        με τις ασφαλείς αναγνώσεις, χωρίς να γράφει τίποτα "
+"(τα\n"
+"                        προσωρινά αρχεία των αναγνώσεων πάνε στον φάκελο "
+"του\n"
+"                        -o, και σβήνονται)\n"
+
+#: cli/main.c:331
+msgid ""
+"      --[no-]overwrite  write over a rip's files already there,\n"
+"                        or leave them, the disc not ripped (the\n"
+"                        default)\n"
+msgstr ""
+"      --[no-]overwrite  αντικαθιστά τα αρχεία μιας αντιγραφής που υπάρχουν "
+"ήδη,\n"
+"                        ή τα αφήνει, χωρίς να αντιγραφεί ο δίσκος (η\n"
+"                        προεπιλογή)\n"
+
+#: cli/main.c:336
+msgid ""
+"      --[no-]resume     go on with a rip that was stopped: keep\n"
+"                        the tracks whose lossless files the\n"
+"                        databases vouch for, rip the rest again\n"
+msgstr ""
+"      --[no-]resume     συνεχίζει μια αντιγραφή που διακόπηκε: κρατά τα\n"
+"                        κομμάτια που τα αρχεία τους χωρίς απώλειες τα\n"
+"                        επιβεβαιώνουν οι βάσεις δεδομένων, και αντιγράφει "
+"ξανά\n"
+"                        τα υπόλοιπα\n"
+
+#: cli/main.c:340
+msgid ""
+"  -T, --tag KEY=VALUE   tag every track, such as ARTIST=Someone; it\n"
+"                        overrides what the metadata says\n"
+msgstr ""
+"  -T, --tag KEY=VALUE   ετικέτα σε κάθε κομμάτι, όπως ARTIST=Someone·\n"
+"                        υπερισχύει αυτού που λένε τα μεταδεδομένα\n"
+
+#: cli/main.c:344
+msgid ""
+"      --track-tag N:KEY=VALUE  tag track N so, over everything;\n"
+"                        an empty VALUE takes the tag out\n"
+msgstr ""
+"      --track-tag N:KEY=VALUE  αυτή η ετικέτα στο κομμάτι N, πάνω από όλες· "
+"ένα\n"
+"                        κενό VALUE αφαιρεί την ετικέτα\n"
+
+#: cli/main.c:347
+msgid ""
+"  -m, --metadata LIST   where to look the disc up, in order (default:\n"
+"                        musicbrainz,cdtext,ctdb), or none\n"
+msgstr ""
+"  -m, --metadata LIST   πού να αναζητηθεί ο δίσκος, με τη σειρά "
+"(προεπιλογή:\n"
+"                        musicbrainz,cdtext,ctdb), ή none\n"
+
+#: cli/main.c:351
+msgid ""
+"  -M, --metadata-option P:N=V  set provider P's option N to V, such\n"
+"                        as musicbrainz:server=https://...\n"
+msgstr ""
+"  -M, --metadata-option P:N=V  ορίζει την επιλογή N του παρόχου P σε V, "
+"όπως\n"
+"                        musicbrainz:server=https://...\n"
+
+#: cli/main.c:356
+msgid ""
+"      --release N       use the Nth release lookup shows (default:\n"
+"                        asked at a terminal if several are found,\n"
+"                        else the first that matches the disc ID)\n"
+msgstr ""
+"      --release N       χρήση της N-οστής κυκλοφορίας που δείχνει η lookup\n"
+"                        (προεπιλογή: σε τερματικό ερωτάστε αν βρεθούν "
+"πολλές,\n"
+"                        αλλιώς η πρώτη που ταιριάζει με το αναγνωριστικό "
+"του\n"
+"                        δίσκου)\n"
+
+#: cli/main.c:361
+msgid ""
+"      --search-artist NAME, --search-title TITLE  also search\n"
+"                        MusicBrainz by them (lookup lists what is\n"
+"                        found after the rest; --release picks)\n"
+msgstr ""
+"      --search-artist NAME, --search-title TITLE\n"
+"                        αναζήτηση και με αυτά στο MusicBrainz (η lookup\n"
+"                        εμφανίζει όσα βρεθούν μετά τα άλλα· η --release\n"
+"                        επιλέγει)\n"
+
+#: cli/main.c:366
+msgid ""
+"      --offset N|auto   the drive's read offset in samples (default:\n"
+"                        auto, from AccurateRip's list of drives or\n"
+"                        found from the disc; 0 for images)\n"
+msgstr ""
+"      --offset N|auto   η μετατόπιση ανάγνωσης της μονάδας σε δείγματα\n"
+"                        (προεπιλογή: auto, από τη λίστα μονάδων του "
+"AccurateRip\n"
+"                        ή από τον δίσκο· 0 για είδωλα)\n"
+
+#: cli/main.c:372
+#, c-format
+msgid ""
+"      --verify LIST     how to verify each track, in order, until\n"
+"                        one vouches for it: accuraterip, ctdb, or\n"
+"                        none (default: %s)\n"
+msgstr ""
+"      --verify LIST     πώς επαληθεύεται κάθε κομμάτι, με τη σειρά, μέχρι\n"
+"                        κάποιο να το επιβεβαιώσει: accuraterip, ctdb, ή "
+"none\n"
+"                        (προεπιλογή: %s)\n"
+
+#: cli/main.c:376
+msgid ""
+"      --[no-]repair     repair tracks the CTDB contradicts from its\n"
+"                        parity data as the rip ends (default),\n"
+"                        for lossless rips\n"
+msgstr ""
+"      --[no-]repair     επισκευή των κομματιών με τα οποία διαφωνεί η CTDB, "
+"από\n"
+"                        τα δεδομένα ισοτιμίας της, στο τέλος της αντιγραφής\n"
+"                        (προεπιλογή), για αντιγραφές χωρίς απώλειες\n"
+
+#: cli/main.c:382
+msgid ""
+"      --ctdb-server URL  another CTDB server than\n"
+"                        https://db.cue.tools\n"
+"      --ctdb-parity-server URL  where its parity data is, if not at\n"
+"                        https://s3.amazonaws.com/p.cuetools.net\n"
+msgstr ""
+"      --ctdb-server URL  άλλος διακομιστής CTDB από τον\n"
+"                        https://db.cue.tools\n"
+"      --ctdb-parity-server URL  πού είναι τα δεδομένα ισοτιμίας της, αν όχι\n"
+"                        στο https://s3.amazonaws.com/p.cuetools.net\n"
+
+#: cli/main.c:388
+msgid ""
+"  -p, --paranoia LEVEL  off, overlap or full (default: full for\n"
+"                        drives, off for images)\n"
+msgstr ""
+"  -p, --paranoia LEVEL  off, overlap ή full (προεπιλογή: full για μονάδες, "
+"off\n"
+"                        για είδωλα)\n"
+
+#: cli/main.c:391
+msgid "  -r, --retries N       retries of a bad sector (default: 20)\n"
+msgstr ""
+"  -r, --retries N       προσπάθειες σε έναν κακό τομέα (προεπιλογή: 20)\n"
+
+#: cli/main.c:393
+msgid ""
+"      --speed N|max|auto  how fast the drive reads, in times a CD's\n"
+"                        speed (default: auto, as the drive is)\n"
+msgstr ""
+"      --speed N|max|auto  πόσο γρήγορα διαβάζει η μονάδα, σε πολλαπλάσια "
+"της\n"
+"                        ταχύτητας ενός CD (προεπιλογή: auto, όπως είναι η\n"
+"                        μονάδα)\n"
+
+#: cli/main.c:397
+msgid ""
+"      --paranoia-speed N|max|same  how fast paranoia reads (default:\n"
+"                        same)\n"
+msgstr ""
+"      --paranoia-speed N|max|same  πόσο γρήγορα διαβάζει η paranoia\n"
+"                        (προεπιλογή: same)\n"
+
+#: cli/main.c:402
+msgid ""
+"      --[no-]plain-first  read a track the databases know without\n"
+"                        paranoia first, which is fast, and again\n"
+"                        only if they do not vouch for it (default;\n"
+"                        re-read reads every track plainly first)\n"
+msgstr ""
+"      --[no-]plain-first  διαβάζει πρώτα χωρίς paranoia, που είναι γρήγορο, "
+"ένα\n"
+"                        κομμάτι που γνωρίζουν οι βάσεις δεδομένων, και ξανά\n"
+"                        μόνο αν δεν το επιβεβαιώσουν (προεπιλογή· με re-"
+"read\n"
+"                        κάθε κομμάτι διαβάζεται πρώτα απλά)\n"
+
+#: cli/main.c:408
+msgid ""
+"      --secure-read paranoia|re-read  how a track no database\n"
+"                        vouches for is read again, after the\n"
+"                        disc's first pass: with paranoia, or\n"
+"                        plainly and compared, as EAC's Test &\n"
+"                        Copy, then only the sectors that differ\n"
+"                        read again (paranoia if they never agree;\n"
+"                        the default)\n"
+msgstr ""
+"      --secure-read paranoia|re-read\n"
+"                        πώς ξαναδιαβάζεται ένα κομμάτι που δεν το "
+"επιβεβαιώνει\n"
+"                        καμία βάση δεδομένων, μετά το πρώτο πέρασμα του "
+"δίσκου:\n"
+"                        με paranoia, ή απλά και με σύγκριση, όπως το Test &\n"
+"                        Copy του EAC, και μετά μόνο οι τομείς που διαφέρουν "
+"(με\n"
+"                        paranoia αν δεν συμφωνήσουν ποτέ· η προεπιλογή)\n"
+
+#: cli/main.c:417
+#, c-format
+msgid ""
+"      --passes N|auto   reads that must agree, the first pass's\n"
+"                        counted (1 to %d; auto: 1 for paranoia, 2\n"
+"                        for re-read)\n"
+msgstr ""
+"      --passes N|auto   αναγνώσεις που πρέπει να συμφωνούν, μαζί με του "
+"πρώτου\n"
+"                        περάσματος (1 έως %d· auto: 1 για paranoia, 2 για\n"
+"                        re-read)\n"
+
+#: cli/main.c:421
+msgid ""
+"      --[no-]cover-art  fetch the front cover from the Cover Art\n"
+"                        Archive (the default) or not\n"
+msgstr ""
+"      --[no-]cover-art  λήψη του εξωφύλλου από το Cover Art Archive (η\n"
+"                        προεπιλογή) ή όχι\n"
+
+#: cli/main.c:425
+msgid "      --cover-size N    250, 500 (the default), 1200 or original\n"
+msgstr "      --cover-size N    250, 500 (η προεπιλογή), 1200 ή original\n"
+
+#: cli/main.c:427
+msgid ""
+"      --[no-]cover-embed  embed it in FLAC, Opus and MP3 (the\n"
+"                        default) or not\n"
+msgstr ""
+"      --[no-]cover-embed  ενσωμάτωσή του σε FLAC, Opus και MP3 (η "
+"προεπιλογή) ή\n"
+"                        όχι\n"
+
+#: cli/main.c:431
+msgid ""
+"      --cover-file NAME save it beside the log as NAME.jpg or .png\n"
+"                        (default: cover; empty: not saved)\n"
+msgstr ""
+"      --cover-file NAME αποθήκευσή του δίπλα στο αρχείο καταγραφής ως "
+"NAME.jpg\n"
+"                        ή .png (προεπιλογή: cover· κενό: δεν αποθηκεύεται)\n"
+
+#: cli/main.c:435
+msgid ""
+"      --[no-]replaygain  measure and tag ReplayGain (the default)\n"
+"                        or not\n"
+msgstr ""
+"      --[no-]replaygain μέτρηση και ετικέτες ReplayGain (η προεπιλογή) ή "
+"όχι\n"
+
+#: cli/main.c:438
+msgid ""
+"      --peak KIND       true (default) or sample: the ReplayGain\n"
+"                        peak to tag\n"
+msgstr ""
+"      --peak KIND       true (η προεπιλογή) ή sample: η κορυφή του "
+"ReplayGain\n"
+"                        για τις ετικέτες\n"
+
+#: cli/main.c:442
+msgid ""
+"      --[no-]offline    ask nothing of the network: CD-Text and\n"
+"                        the drive's own offset only (--no-offline:\n"
+"                        online, the default)\n"
+msgstr ""
+"      --[no-]offline    δεν ζητά τίποτα από το δίκτυο: μόνο CD-Text και η\n"
+"                        μετατόπιση της ίδιας της μονάδας (--no-offline: με\n"
+"                        σύνδεση, η προεπιλογή)\n"
+
+#: cli/main.c:447
+msgid ""
+"      --timeout SECONDS  how long to wait for a server, to connect\n"
+"                        and while nothing comes (default: 30)\n"
+msgstr ""
+"      --timeout SECONDS πόση ώρα περιμένει έναν διακομιστή, για να συνδεθεί "
+"και\n"
+"                        όσο δεν έρχεται τίποτα (προεπιλογή: 30)\n"
+
+#: cli/main.c:450
+msgid ""
+"      --log FILE        verify: the rip's log, if not the one\n"
+"                        beside the cue sheet\n"
+msgstr ""
+"      --log FILE        verify: το αρχείο καταγραφής της αντιγραφής, αν δεν\n"
+"                        είναι αυτό δίπλα στο φύλλο cue\n"
+
+#: cli/main.c:453
+msgid ""
+"      --save            offset: save the offset found as the\n"
+"                        drive's own, [drive.MODEL] offset\n"
+msgstr ""
+"      --save            offset: αποθηκεύει τη μετατόπιση που βρέθηκε ως "
+"δική\n"
+"                        της ρύθμιση της μονάδας, [drive.MODEL] offset\n"
+
+#: cli/main.c:456
+msgid "      --rip             watch: rip each disc put in\n"
+msgstr "      --rip             watch: αντιγραφή κάθε δίσκου που μπαίνει\n"
+
+#: cli/main.c:458
+msgid ""
+"      --eject           watch --rip: eject each disc once ripped,\n"
+"                        for the next\n"
+msgstr ""
+"      --eject           watch --rip: εξαγωγή κάθε δίσκου μόλις αντιγραφεί, "
+"για\n"
+"                        τον επόμενο\n"
+
+#: cli/main.c:461
+msgid "  -q, --quiet           no progress (--no-quiet: progress)\n"
+msgstr "  -q, --quiet           χωρίς πρόοδο (--no-quiet: με πρόοδο)\n"
+
+#: cli/main.c:463
+msgid "  -v, --verbose         more messages; twice for debugging\n"
+msgstr ""
+"  -v, --verbose         περισσότερα μηνύματα· δύο φορές για αποσφαλμάτωση\n"
+
+#: cli/main.c:465
+msgid "  -h, --help            this help\n"
+msgstr "  -h, --help            αυτή η βοήθεια\n"
+
+#: cli/main.c:466
+msgid "  -V, --version         the version, and the libraries'\n"
+msgstr "  -V, --version         η έκδοση, και αυτές των βιβλιοθηκών\n"
+
+#: cli/main.c:469
+msgid ""
+"      --config FILE     the configuration file to read, in place\n"
+"                        of the first there of madrip.conf next to\n"
+"                        madrip, yours and the system's (madrip\n"
+"                        config path shows which)\n"
+msgstr ""
+"      --config FILE     το αρχείο ρυθμίσεων προς ανάγνωση, στη θέση του "
+"πρώτου\n"
+"                        madrip.conf που υπάρχει: δίπλα στο madrip, το δικό "
+"σας\n"
+"                        και του συστήματος (το madrip config path δείχνει "
+"ποιο)\n"
+
+#: cli/main.c:474
+msgid "      --no-config       read no configuration file\n"
+msgstr "      --no-config       χωρίς ανάγνωση αρχείου ρυθμίσεων\n"
+
+#: cli/main.c:476
+msgid ""
+"\n"
+"Each option but -t, --release, -T, --rip and --eject has a setting\n"
+"in the configuration file, which the options given override; and\n"
+"its [tags] tag every rip, under -T.  madrip config lists them.\n"
+msgstr ""
+"\n"
+"Κάθε επιλογή εκτός από τις -t, --release, -T, --rip και --eject έχει "
+"ρύθμιση\n"
+"στο αρχείο ρυθμίσεων, και οι επιλογές που δίνονται υπερισχύουν· και οι "
+"[tags]\n"
+"του μπαίνουν σε κάθε αντιγραφή, κάτω από το -T.  Το madrip config τις "
+"δείχνει.\n"
+
+#: cli/main.c:497 cli/main.c:507 cli/main.c:551 cli/main.c:629 cli/main.c:638
+#: cli/main.c:763 cli/main.c:781 cli/main.c:798 cli/main.c:913 cli/main.c:928
+#: cli/main.c:941 cli/main.c:1139 cli/main.c:1307 cli/main.c:1576
+#: cli/main.c:1678 cli/main.c:1790 cli/main.c:1815 cli/main.c:1896
+#: cli/main.c:2033 cli/main.c:2049 cli/main.c:2208 cli/main.c:2223
+#: cli/main.c:2244 cli/main.c:2263 cli/main.c:2277 cli/main.c:2297
+#: cli/main.c:2543 cli/main.c:2584 cli/main.c:2619 cli/main.c:2873
+#: cli/main.c:2946 cli/main.c:2950
+#, c-format
+msgid "madrip: %s\n"
+msgstr "madrip: %s\n"
+
+#: cli/main.c:530
+#, c-format
+msgid "madrip: the read offset was not saved: %s\n"
+msgstr "madrip: η μετατόπιση ανάγνωσης δεν αποθηκεύτηκε: %s\n"
+
+#: cli/main.c:539
+#, c-format
+msgid "madrip: read offset %+d saved for %s %s: %s.offset in %s\n"
+msgstr ""
+"madrip: η μετατόπιση ανάγνωσης %+d αποθηκεύτηκε για τη μονάδα %s %s: "
+"%s.offset στο %s\n"
+
+#: cli/main.c:555
+#, c-format
+msgid "madrip: no CD drives found\n"
+msgstr "madrip: δεν βρέθηκαν μονάδες CD\n"
+
+#: cli/main.c:591
+msgid " (no tags)"
+msgstr " (χωρίς ετικέτες)"
+
+#: cli/main.c:592 cli/main.c:606
+msgid " (not built)"
+msgstr " (δεν μεταγλωττίστηκε)"
+
+#: cli/main.c:601
+#, c-format
+msgid ""
+"\n"
+"Metadata providers:\n"
+msgstr ""
+"\n"
+"Πάροχοι μεταδεδομένων:\n"
+
+#: cli/main.c:605
+msgid " (network)"
+msgstr " (δίκτυο)"
+
+#: cli/main.c:641
+msgid "Image"
+msgstr "Είδωλο"
+
+#: cli/main.c:641
+msgid "Drive"
+msgstr "Μονάδα"
+
+#: cli/main.c:648
+#, c-format
+msgid "MCN: %s\n"
+msgstr "MCN: %s\n"
+
+#: cli/main.c:651
+#, c-format
+msgid "Sessions: %d, the last from track %d\n"
+msgstr "Συνεδρίες: %d, η τελευταία από το κομμάτι %d\n"
+
+#: cli/main.c:657
+#, c-format
+msgid "Q sub-channel: %s\n"
+msgstr "Υποκανάλι Q: %s\n"
+
+#: cli/main.c:658
+msgid "raw P-W"
+msgstr "ακατέργαστο P-W"
+
+#: cli/main.c:659
+msgid "formatted Q"
+msgstr "μορφοποιημένο Q"
+
+#: cli/main.c:660
+msgid "not given, so no pregaps"
+msgstr "δεν δίνεται, οπότε χωρίς pregap"
+
+#: cli/main.c:662
+#, c-format
+msgid ""
+"\n"
+"Track  Start   Length  Duration  Pregap    Type   Flags     ISRC\n"
+msgstr ""
+"\n"
+"Track  Start   Length  Duration  Pregap    Type   Flags     ISRC\n"
+
+#: cli/main.c:680
+#, c-format
+msgid "Lead-out %6d          "
+msgstr "Lead-out %6d          "
+
+#: cli/main.c:751
+#, c-format
+msgid "madrip: the search found %lu release\n"
+msgid_plural "madrip: the search found %lu releases\n"
+msgstr[0] "madrip: η αναζήτηση βρήκε %lu κυκλοφορία\n"
+msgstr[1] "madrip: η αναζήτηση βρήκε %lu κυκλοφορίες\n"
+
+#: cli/main.c:785
+#, c-format
+msgid "MusicBrainz disc ID: %s\n"
+msgstr "Αναγνωριστικό MusicBrainz: %s\n"
+
+#: cli/main.c:786
+#, c-format
+msgid "freedb disc ID:      %s\n"
+msgstr "Αναγνωριστικό freedb:      %s\n"
+
+#: cli/main.c:787
+#, c-format
+msgid "AccurateRip IDs:     %03d-%08x-%08x-%08x\n"
+msgstr "Αναγνωριστικά AccurateRip: %03d-%08x-%08x-%08x\n"
+
+#: cli/main.c:803
+#, c-format
+msgid ""
+"\n"
+"%lu release found\n"
+msgid_plural ""
+"\n"
+"%lu releases found\n"
+msgstr[0] ""
+"\n"
+"Βρέθηκε %lu κυκλοφορία\n"
+msgstr[1] ""
+"\n"
+"Βρέθηκαν %lu κυκλοφορίες\n"
+
+#: cli/main.c:809
+msgid "search"
+msgstr "αναζήτηση"
+
+#: cli/main.c:810 cli/main.c:1727
+msgid "disc ID"
+msgstr "αναγνωριστικό δίσκου"
+
+#: cli/main.c:811 cli/main.c:1727
+msgid "close TOC"
+msgstr "παρόμοιος TOC"
+
+#: cli/main.c:819
+#, c-format
+msgid "    track %d:\n"
+msgstr "    κομμάτι %d:\n"
+
+#: cli/main.c:834
+#, c-format
+msgid ""
+"\n"
+"MusicBrainz does not know this disc's ID. To add it to its release there:\n"
+"  %s\n"
+msgstr ""
+"\n"
+"Το MusicBrainz δεν γνωρίζει το αναγνωριστικό αυτού του δίσκου. Για να το\n"
+"προσθέσετε στην κυκλοφορία του εκεί:\n"
+"  %s\n"
+
+#: cli/main.c:876
+#, c-format
+msgid "  %+5d samples: %d track, confidence %d\n"
+msgid_plural "  %+5d samples: %d tracks, confidence %d\n"
+msgstr[0] "  %+5d δείγματα: %d κομμάτι, εμπιστοσύνη %d\n"
+msgstr[1] "  %+5d δείγματα: %d κομμάτια, εμπιστοσύνη %d\n"
+
+#: cli/main.c:902
+#, c-format
+msgid "Drive: %s %s %s\n"
+msgstr "Μονάδα: %s %s %s\n"
+
+#: cli/main.c:908
+#, c-format
+msgid "Its own setting: %s.offset = %s\n"
+msgstr "Δική της ρύθμιση: %s.offset = %s\n"
+
+#: cli/main.c:915
+#, c-format
+msgid "AccurateRip's list: %+d samples (%u submission)\n"
+msgid_plural "AccurateRip's list: %+d samples (%u submissions)\n"
+msgstr[0] "Λίστα του AccurateRip: %+d δείγματα (%u υποβολή)\n"
+msgstr[1] "Λίστα του AccurateRip: %+d δείγματα (%u υποβολές)\n"
+
+#: cli/main.c:920
+#, c-format
+msgid "AccurateRip's list: not listed\n"
+msgstr "Λίστα του AccurateRip: δεν υπάρχει εκεί\n"
+
+#: cli/main.c:926
+#, c-format
+msgid "No disc to find the offset from: %s\n"
+msgstr "Δεν υπάρχει δίσκος για να βρεθεί η μετατόπιση: %s\n"
+
+#: cli/main.c:931
+#, c-format
+msgid "AccurateRip does not know this disc: try another\n"
+msgstr "Το AccurateRip δεν γνωρίζει αυτόν τον δίσκο: δοκιμάστε άλλον\n"
+
+#: cli/main.c:944
+#, c-format
+msgid "From this disc: no offset within %d samples matches\n"
+msgstr "Από αυτόν τον δίσκο: καμία μετατόπιση έως %d δείγματα δεν ταιριάζει\n"
+
+#: cli/main.c:947
+#, c-format
+msgid "From this disc (%lu pressing in AccurateRip):\n"
+msgid_plural "From this disc (%lu pressings in AccurateRip):\n"
+msgstr[0] "Από αυτόν τον δίσκο (%lu έκδοση στο AccurateRip):\n"
+msgstr[1] "Από αυτόν τον δίσκο (%lu εκδόσεις στο AccurateRip):\n"
+
+#: cli/main.c:955
+#, c-format
+msgid ""
+"Other pressings put the audio elsewhere on their discs, so one disc\n"
+"cannot tell them from the drive's offset: the likeliest comes first, and\n"
+"another disc confirms it.\n"
+msgstr ""
+"Άλλες εκδόσεις έχουν τον ήχο αλλού στους δίσκους τους, οπότε ένας δίσκος "
+"δεν\n"
+"μπορεί να τις ξεχωρίσει από τη μετατόπιση της μονάδας: η πιο πιθανή είναι "
+"πρώτη,\n"
+"και ένας άλλος δίσκος την επιβεβαιώνει.\n"
+
+#: cli/main.c:965
+#, c-format
+msgid "madrip: the drive does not say what it is: nothing to save it under\n"
+msgstr ""
+"madrip: η μονάδα δεν λέει ποια είναι: δεν υπάρχει όνομα για να αποθηκευτεί\n"
+
+#: cli/main.c:969
+#, c-format
+msgid "madrip: --save: --no-config leaves no configuration file to save to\n"
+msgstr ""
+"madrip: --save: με --no-config δεν υπάρχει αρχείο ρυθμίσεων για αποθήκευση\n"
+
+#: cli/main.c:977
+#, c-format
+msgid ""
+"madrip: no offset found for sure: nothing saved (another disc AccurateRip "
+"knows may tell)\n"
+msgstr ""
+"madrip: δεν βρέθηκε μετατόπιση με βεβαιότητα: δεν αποθηκεύτηκε τίποτα (ίσως "
+"τη δείξει άλλος δίσκος που γνωρίζει το AccurateRip)\n"
+
+#: cli/main.c:992
+#, c-format
+msgid "          CTDB: accurate, confidence %d of %d (%d at this offset"
+msgstr ""
+"          CTDB: ακριβές, εμπιστοσύνη %d από %d (%d σε αυτή τη μετατόπιση"
+
+#: cli/main.c:999
+#, c-format
+msgid ", %d at %+d samples"
+msgstr ", %d στα %+d δείγματα"
+
+#: cli/main.c:1002
+#, c-format
+msgid ", %d at others"
+msgstr ", %d σε άλλες"
+
+#: cli/main.c:1006
+#, c-format
+msgid "          CTDB: accurate, confidence %d of %d\n"
+msgstr "          CTDB: ακριβές, εμπιστοσύνη %d από %d\n"
+
+#: cli/main.c:1009
+#, c-format
+msgid "          CTDB: no match among %d rips\n"
+msgstr "          CTDB: δεν ταιριάζει καμία από %d αντιγραφές\n"
+
+#: cli/main.c:1012
+#, c-format
+msgid "          CTDB: not in the database\n"
+msgstr "          CTDB: δεν υπάρχει στη βάση\n"
+
+#: cli/main.c:1019
+msgid "the CTDB"
+msgstr "τη CTDB"
+
+#: cli/main.c:1036
+#, c-format
+msgid "Reading the files: %3d%%"
+msgstr "Ανάγνωση των αρχείων: %3d%%"
+
+#: cli/main.c:1052
+#, c-format
+msgid "%-13snot asked: offline\n"
+msgstr "%-13sδεν ρωτήθηκε: χωρίς σύνδεση\n"
+
+#: cli/main.c:1056
+msgid "not asked"
+msgstr "δεν ρωτήθηκε"
+
+#: cli/main.c:1057
+msgid "could not be asked: "
+msgstr "δεν ήταν δυνατό να ρωτηθεί: "
+
+#: cli/main.c:1058
+msgid "does not know the disc"
+msgstr "δεν γνωρίζει τον δίσκο"
+
+#: cli/main.c:1059
+msgid "knows the disc"
+msgstr "γνωρίζει τον δίσκο"
+
+#: cli/main.c:1072
+#, c-format
+msgid ""
+"Files:       %d not there by the cue sheet's name: taken by its track "
+"number\n"
+msgid_plural ""
+"Files:       %d not there by the cue sheet's names: taken by their track "
+"numbers\n"
+msgstr[0] ""
+"Αρχεία:      %d δεν υπάρχει με το όνομα του φύλλου cue: βρέθηκε από τον "
+"αριθμό κομματιού του\n"
+msgstr[1] ""
+"Αρχεία:      %d δεν υπάρχουν με τα ονόματα του φύλλου cue: βρέθηκαν από τους "
+"αριθμούς κομματιών τους\n"
+
+#: cli/main.c:1084
+#, c-format
+msgid "TOC:         from the log, %s\n"
+msgstr "TOC:         από το αρχείο καταγραφής, %s\n"
+
+#: cli/main.c:1090
+#, c-format
+msgid "TOC:         from the cue sheet%s%s\n"
+msgstr "TOC:         από το φύλλο cue%s%s\n"
+
+#: cli/main.c:1091
+msgid " (the log has none)"
+msgstr " (το αρχείο καταγραφής δεν έχει)"
+
+#: cli/main.c:1092
+msgid " (the log beside it is another ripper's, left out)"
+msgstr ""
+" (το αρχείο καταγραφής δίπλα του είναι άλλου προγράμματος, και δεν "
+"χρησιμοποιείται)"
+
+#: cli/main.c:1093
+msgid ", without a log"
+msgstr ", χωρίς αρχείο καταγραφής"
+
+#: cli/main.c:1094
+msgid ": an audio-only disc is assumed"
+msgstr ": θεωρείται δίσκος μόνο ήχου"
+
+#: cli/main.c:1100
+#, c-format
+msgid "madrip: verify takes the rip's cue sheet\n"
+msgstr "madrip: η verify παίρνει το φύλλο cue της αντιγραφής\n"
+
+#: cli/main.c:1125
+#, c-format
+msgid "madrip: --verify: %s\n"
+msgstr "madrip: --verify: %s\n"
+
+#: cli/main.c:1147
+#, c-format
+msgid ""
+"Log:         changed since the rip: its checksum is not the rest's, so what "
+"it says may not be the rip's\n"
+msgstr ""
+"Καταγραφή:   άλλαξε μετά την αντιγραφή: το άθροισμα ελέγχου του δεν είναι "
+"του υπόλοιπου, οπότε όσα λέει ίσως δεν είναι της αντιγραφής\n"
+
+#: cli/main.c:1157
+#, c-format
+msgid ""
+"Track %02d: %s\n"
+"          CRC32 %08X"
+msgstr ""
+"Κομμάτι %02d: %s\n"
+"          CRC32 %08X"
+
+#: cli/main.c:1161 cli/main.c:1241
+#, c-format
+msgid ", as the log's\n"
+msgstr ", όπως στο αρχείο καταγραφής\n"
+
+#: cli/main.c:1162 cli/main.c:1242
+#, c-format
+msgid ", NOT the log's %08X: the file has changed\n"
+msgstr ", ΟΧΙ το %08X του αρχείου καταγραφής: το αρχείο έχει αλλάξει\n"
+
+#: cli/main.c:1168
+#, c-format
+msgid ""
+"          De-emphasised when written: not the disc's audio, so not checked\n"
+msgstr ""
+"          Γράφτηκε με αποέμφαση: δεν είναι ο ήχος του δίσκου, οπότε δεν "
+"ελέγχεται\n"
+
+#: cli/main.c:1175
+#, c-format
+msgid "          AccurateRip: accurate, confidence %d (v2) + %d (v1) of %d\n"
+msgstr "          AccurateRip: ακριβές, εμπιστοσύνη %d (v2) + %d (v1) από %d\n"
+
+#: cli/main.c:1180
+#, c-format
+msgid "          AccurateRip: digital silence, which it does not check\n"
+msgstr "          AccurateRip: ψηφιακή σιωπή, που δεν την ελέγχει\n"
+
+#: cli/main.c:1184
+#, c-format
+msgid "          AccurateRip: no match among %d rips\n"
+msgstr "          AccurateRip: δεν ταιριάζει καμία από %d αντιγραφές\n"
+
+#: cli/main.c:1188
+#, c-format
+msgid "          AccurateRip: not in the database\n"
+msgstr "          AccurateRip: δεν υπάρχει στη βάση\n"
+
+#: cli/main.c:1194
+#, c-format
+msgid ""
+"          Verified by %s, by another pressing's rips (%d of %d), %+d samples "
+"apart\n"
+msgstr ""
+"          Επαληθεύτηκε από %s, με αντιγραφές άλλης έκδοσης (%d από %d), "
+"απόσταση %+d δείγματα\n"
+
+#: cli/main.c:1200
+#, c-format
+msgid "          Verified by %s\n"
+msgstr "          Επαληθεύτηκε από %s\n"
+
+#: cli/main.c:1203
+#, c-format
+msgid "          Not verified\n"
+msgstr "          Δεν επαληθεύτηκε\n"
+
+#: cli/main.c:1207
+#, c-format
+msgid "Track %02d: data%s, %s: %s\n"
+msgstr "Κομμάτι %02d: δεδομένα%s, %s: %s\n"
+
+#: cli/main.c:1208
+msgid ", Mode 1"
+msgstr ", Mode 1"
+
+#: cli/main.c:1209
+msgid ", Mode 2"
+msgstr ", Mode 2"
+
+#: cli/main.c:1211
+msgid "kept as its files"
+msgstr "κρατήθηκε ως αρχεία του"
+
+#: cli/main.c:1213
+msgid "its user data (an ISO)"
+msgstr "τα δεδομένα χρήστη του (ένα ISO)"
+
+#: cli/main.c:1216
+#, c-format
+msgid "          Its files are not checked\n"
+msgstr "          Τα αρχεία του δεν ελέγχονται\n"
+
+#: cli/main.c:1220
+#, c-format
+msgid "          NOT there\n"
+msgstr "          ΔΕΝ υπάρχει\n"
+
+#: cli/main.c:1224
+#, c-format
+msgid "          NOT whole sectors: cut short\n"
+msgstr "          ΟΧΙ ακέραιοι τομείς: κομμένο\n"
+
+#: cli/main.c:1227
+#, c-format
+msgid "          EDC: %d of %d sector NOT as its EDC says\n"
+msgid_plural "          EDC: %d of %d sectors NOT as their EDC says\n"
+msgstr[0] "          EDC: %d από %d τομέα ΟΧΙ όπως λέει το EDC του\n"
+msgstr[1] "          EDC: %d από %d τομείς ΟΧΙ όπως λέει το EDC τους\n"
+
+#: cli/main.c:1234
+#, c-format
+msgid "          EDC: %d sector, as its EDC says\n"
+msgid_plural "          EDC: %d sectors, each as its EDC says\n"
+msgstr[0] "          EDC: %d τομέας, όπως λέει το EDC του\n"
+msgstr[1] "          EDC: %d τομείς, ο καθένας όπως λέει το EDC του\n"
+
+#: cli/main.c:1238
+#, c-format
+msgid "          CRC32 %08X"
+msgstr "          CRC32 %08X"
+
+#: cli/main.c:1251
+#, c-format
+msgid "Verified: %d of %d track"
+msgid_plural "Verified: %d of %d tracks"
+msgstr[0] "Επαληθεύτηκαν: %d από %d κομμάτι"
+msgstr[1] "Επαληθεύτηκαν: %d από %d κομμάτια"
+
+#: cli/main.c:1255
+#, c-format
+msgid " (%d de-emphasised, not checked)"
+msgstr " (%d με αποέμφαση, δεν ελέγχθηκαν)"
+
+#: cli/main.c:1261
+#, c-format
+msgid "%d track's CRC32 is not the log's\n"
+msgid_plural "%d tracks' CRC32s are not the log's\n"
+msgstr[0] "%d κομμάτι με CRC32 διαφορετικό από του αρχείου καταγραφής\n"
+msgstr[1] "%d κομμάτια με CRC32 διαφορετικά από του αρχείου καταγραφής\n"
+
+#: cli/main.c:1266
+#, c-format
+msgid "%d data track not as it was ripped\n"
+msgid_plural "%d data tracks not as they were ripped\n"
+msgstr[0] "%d κομμάτι δεδομένων όχι όπως αντιγράφηκε\n"
+msgstr[1] "%d κομμάτια δεδομένων όχι όπως αντιγράφηκαν\n"
+
+#: cli/main.c:1283
+#, c-format
+msgid "madrip: repair takes the rip's cue sheet\n"
+msgstr "madrip: η repair παίρνει το φύλλο cue της αντιγραφής\n"
+
+#: cli/main.c:1287
+#, c-format
+msgid ""
+"madrip: repair writes the repaired rip into a directory of its own: give it "
+"with -o DIR\n"
+msgstr ""
+"madrip: η repair γράφει την επισκευασμένη αντιγραφή σε δικό της φάκελο: "
+"δώστε τον με -o DIR\n"
+
+#: cli/main.c:1314
+#, c-format
+msgid ", its audio %+d samples apart"
+msgstr ", με τον ήχο της σε απόσταση %+d δείγματα"
+
+#: cli/main.c:1318
+#, c-format
+msgid "confidence %d, an entry of another TOC with this audio"
+msgstr "εμπιστοσύνη %d, καταχώριση άλλου TOC με αυτόν τον ήχο"
+
+#: cli/main.c:1321
+#, c-format
+msgid "confidence %d of %d"
+msgstr "εμπιστοσύνη %d από %d"
+
+#: cli/main.c:1327
+#, c-format
+msgid "Nothing to repair: the rip is CTDB entry %<PRIu32>'s (%s)%s\n"
+msgstr ""
+"Τίποτα για επισκευή: η αντιγραφή είναι αυτή της καταχώρισης %<PRIu32> της "
+"CTDB (%s)%s\n"
+
+#: cli/main.c:1333
+#, c-format
+msgid ""
+"Repaired from CTDB entry %<PRIu32> (%s, %d syndromes a column)%s: %<PRId64> "
+"words changed\n"
+msgstr ""
+"Επισκευάστηκε από την καταχώριση %<PRIu32> της CTDB (%s, %d σύνδρομα ανά "
+"στήλη)%s: άλλαξαν %<PRId64> λέξεις\n"
+
+#: cli/main.c:1339
+#, c-format
+msgid "Track %02d: %<PRId64> samples repaired\n"
+msgstr "Κομμάτι %02d: επισκευάστηκαν %<PRId64> δείγματα\n"
+
+#: cli/main.c:1342
+#, c-format
+msgid "Written:\n"
+msgstr "Γράφτηκαν:\n"
+
+#: cli/main.c:1349 cli/main.c:1353
+#, c-format
+msgid "Cannot repair: %s\n"
+msgstr "Δεν είναι δυνατή η επισκευή: %s\n"
+
+#: cli/main.c:1424
+#, c-format
+msgid "madrip: check-log takes the logs to check\n"
+msgstr "madrip: η check-log παίρνει τα αρχεία καταγραφής προς έλεγχο\n"
+
+#: cli/main.c:1445 cli/main.c:1453
+#, c-format
+msgid "madrip: %s: %s\n"
+msgstr "madrip: %s: %s\n"
+
+#: cli/main.c:1456
+#, c-format
+msgid "%s: checksum matches\n"
+msgstr "%s: το άθροισμα ελέγχου ταιριάζει\n"
+
+#: cli/main.c:1460
+msgid "CHANGED: the checksum does not match"
+msgstr "ΑΛΛΑΞΕ: το άθροισμα ελέγχου δεν ταιριάζει"
+
+#: cli/main.c:1461
+msgid "no madrip checksum"
+msgstr "χωρίς άθροισμα ελέγχου του madrip"
+
+#: cli/main.c:1510
+msgid "re-read"
+msgstr "ξανά"
+
+#: cli/main.c:1513
+#, c-format
+msgid "writing"
+msgstr "εγγραφή"
+
+#: cli/main.c:1516
+#, c-format
+msgid "repairing"
+msgstr "επισκευή"
+
+#: cli/main.c:1520
+msgid "reading"
+msgstr "ανάγνωση"
+
+#: cli/main.c:1526
+#, c-format
+msgid "Repairing"
+msgstr "Επισκευή"
+
+#: cli/main.c:1529
+#, c-format
+msgid "Track %02d %-10s %3d%%"
+msgstr "Κομμάτι %02d %-10s %3d%%"
+
+#: cli/main.c:1536
+#, c-format
+msgid " | rip %3d%% %s"
+msgstr " | αντιγραφή %3d%% %s"
+
+#: cli/main.c:1546
+#, c-format
+msgid ", %s left"
+msgstr ", απομένουν %s"
+
+#: cli/main.c:1597
+#, c-format
+msgid "; %d of digital silence, which AccurateRip does not check"
+msgstr "· %d με ψηφιακή σιωπή, που δεν την ελέγχει το AccurateRip"
+
+#: cli/main.c:1631
+#, c-format
+msgid "madrip: -O %s: %.*s is not among the formats written\n"
+msgstr "madrip: -O %s: η μορφή %.*s δεν είναι σε αυτές που γράφονται\n"
+
+#: cli/main.c:1656
+#, c-format
+msgid "madrip: --track-tag takes N:KEY=VALUE, not \"%s\"\n"
+msgstr "madrip: το --track-tag παίρνει N:KEY=VALUE, όχι «%s»\n"
+
+#: cli/main.c:1670
+#, c-format
+msgid "madrip: --track-tag %s: %s\n"
+msgstr "madrip: --track-tag %s: %s\n"
+
+#: cli/main.c:1732
+#, c-format
+msgid "Which release tags it (1-%lu, 0 for none; Enter: %lu)? "
+msgstr "Ποια κυκλοφορία δίνει τις ετικέτες (1-%lu, 0 για καμία· Enter: %lu); "
+
+#: cli/main.c:1741
+#, c-format
+msgid "no release chosen"
+msgstr "δεν επιλέχθηκε κυκλοφορία"
+
+#: cli/main.c:1768 cli/main.c:1779
+#, c-format
+msgid "madrip: --after: %s\n"
+msgstr "madrip: --after: %s\n"
+
+#: cli/main.c:1772
+#, c-format
+msgid "madrip: running %s\n"
+msgstr "madrip: εκτέλεση του %s\n"
+
+#: cli/main.c:1781
+#, c-format
+msgid "madrip: %s exited with %d\n"
+msgstr "madrip: το %s τερμάτισε με %d\n"
+
+#: cli/main.c:1827
+#, c-format
+msgid "madrip: bad track list \"%s\"\n"
+msgstr "madrip: λάθος λίστα κομματιών «%s»\n"
+
+#: cli/main.c:1835
+#, c-format
+msgid "madrip: track %d is %s\n"
+msgstr "madrip: το κομμάτι %d %s\n"
+
+#: cli/main.c:1836
+msgid "a data track: --data-tracks raw, iso or directory keeps it"
+msgstr ""
+"είναι κομμάτι δεδομένων: το κρατά το --data-tracks raw, iso ή directory"
+
+#: cli/main.c:1838
+msgid "not on the disc"
+msgstr "δεν είναι στον δίσκο"
+
+#: cli/main.c:1864
+#, c-format
+msgid "madrip: madrip lookup lists them, --release N picks one\n"
+msgstr "madrip: το madrip lookup τις εμφανίζει, το --release N επιλέγει μία\n"
+
+#: cli/main.c:1868
+#, c-format
+msgid "Release: %s [%s]\n"
+msgstr "Κυκλοφορία: %s [%s]\n"
+
+#: cli/main.c:1891
+#, c-format
+msgid ""
+"madrip: %s; --resume keeps the tracks the databases vouch for and rips the "
+"rest, --overwrite writes over them\n"
+msgstr ""
+"madrip: %s· το --resume κρατά τα κομμάτια που επιβεβαιώνουν οι βάσεις "
+"δεδομένων και αντιγράφει τα υπόλοιπα, το --overwrite τα αντικαθιστά\n"
+
+#: cli/main.c:1908
+#, c-format
+msgid "Album: ReplayGain %+.2f dB, peak %.6f (true peak %.6f), %.2f LUFS\n"
+msgstr ""
+"Άλμπουμ: ReplayGain %+.2f dB, κορυφή %.6f (πραγματική κορυφή %.6f), %.2f "
+"LUFS\n"
+
+#: cli/main.c:1915
+#, c-format
+msgid "AccurateRip: %d of %d track accurate"
+msgid_plural "AccurateRip: %d of %d tracks accurate"
+msgstr[0] "AccurateRip: %d από %d κομμάτι ακριβές"
+msgstr[1] "AccurateRip: %d από %d κομμάτια ακριβή"
+
+#: cli/main.c:1920
+#, c-format
+msgid ": %d at this offset, %d at "
+msgstr ": %d σε αυτή τη μετατόπιση, %d σε "
+
+#: cli/main.c:1923
+#, c-format
+msgid ", at "
+msgstr ", σε "
+
+#: cli/main.c:1925
+#, c-format
+msgid "%+d samples"
+msgstr "%+d δείγματα"
+
+#: cli/main.c:1927
+#, c-format
+msgid "other offsets"
+msgstr "άλλες μετατοπίσεις"
+
+#: cli/main.c:1932
+#, c-format
+msgid "CTDB: %d of %d track accurate\n"
+msgid_plural "CTDB: %d of %d tracks accurate\n"
+msgstr[0] "CTDB: %d από %d κομμάτι ακριβές\n"
+msgstr[1] "CTDB: %d από %d κομμάτια ακριβή\n"
+
+#: cli/main.c:1937
+#, c-format
+msgid "Verified: %d of %d track%s\n"
+msgid_plural "Verified: %d of %d tracks%s\n"
+msgstr[0] "Επαληθεύτηκαν: %d από %d κομμάτι%s\n"
+msgstr[1] "Επαληθεύτηκαν: %d από %d κομμάτια%s\n"
+
+#: cli/main.c:1941
+msgid "; a database contradicts some"
+msgstr "· μια βάση δεδομένων διαφωνεί με κάποια"
+
+#: cli/main.c:1944
+#, c-format
+msgid "Repaired: %d track from the CTDB's parity data\n"
+msgid_plural "Repaired: %d tracks from the CTDB's parity data\n"
+msgstr[0] "Επισκευάστηκε: %d κομμάτι από τα δεδομένα ισοτιμίας της CTDB\n"
+msgstr[1] "Επισκευάστηκαν: %d κομμάτια από τα δεδομένα ισοτιμίας της CTDB\n"
+
+#: cli/main.c:1950
+#, c-format
+msgid "Test: %d of %d track read exactly; nothing was written\n"
+msgid_plural "Test: %d of %d tracks read exactly; nothing was written\n"
+msgstr[0] "Δοκιμή: %d από %d κομμάτι διαβάστηκε ακριβώς· δεν γράφτηκε τίποτα\n"
+msgstr[1] ""
+"Δοκιμή: %d από %d κομμάτια διαβάστηκαν ακριβώς· δεν γράφτηκε τίποτα\n"
+
+#: cli/main.c:1970
+#, c-format
+msgid ""
+"madrip: no output directory: give one with -o DIR, or set it once with\n"
+"  madrip config set output.directory DIR\n"
+msgstr ""
+"madrip: δεν υπάρχει φάκελος εξόδου: δώστε έναν με -o DIR, ή ορίστε τον μία "
+"φορά με\n"
+"  madrip config set output.directory DIR\n"
+
+#: cli/main.c:2019
+#, c-format
+msgid "Ripping the disc in %s\n"
+msgstr "Αντιγραφή του δίσκου στη μονάδα %s\n"
+
+#: cli/main.c:2026
+msgid "Ripped, exactly:"
+msgstr "Αντιγράφηκε, ακριβώς:"
+
+#: cli/main.c:2027
+msgid "Ripped, not exactly:"
+msgstr "Αντιγράφηκε, όχι ακριβώς:"
+
+#: cli/main.c:2028
+msgid "Not ripped:"
+msgstr "Δεν αντιγράφηκε:"
+
+#: cli/main.c:2056
+#, c-format
+msgid "Watching the drives (%s)%s; Ctrl-C stops.\n"
+msgstr "Παρακολούθηση των μονάδων (%s)%s· το Ctrl-C σταματά.\n"
+
+#: cli/main.c:2058
+msgid ", ripping each disc put in"
+msgstr ", με αντιγραφή κάθε δίσκου που μπαίνει"
+
+#: cli/main.c:2106
+#, c-format
+msgid "Ripped already, not taken out since: %s\n"
+msgstr "Έχει ήδη αντιγραφεί, δεν έχει βγει από τότε: %s\n"
+
+#: cli/main.c:2116
+#, c-format
+msgid "madrip: %zu events came too fast to keep\n"
+msgstr "madrip: %zu συμβάντα ήρθαν πολύ γρήγορα για να κρατηθούν\n"
+
+#: cli/main.c:2149
+#, c-format
+msgid "madrip: %s needs a value\n"
+msgstr "madrip: το %s χρειάζεται τιμή\n"
+
+#: cli/main.c:2174
+#, c-format
+msgid "madrip: warning: %s\n"
+msgstr "madrip: προειδοποίηση: %s\n"
+
+#: cli/main.c:2241
+#, c-format
+msgid "madrip: %.*s: %s\n"
+msgstr "madrip: %.*s: %s\n"
+
+#: cli/main.c:2378
+#, c-format
+msgid "madrip: %s takes %s:NAME=VALUE, not \"%s\"\n"
+msgstr "madrip: το %s παίρνει %s:NAME=VALUE, όχι «%s»\n"
+
+#: cli/main.c:2389
+#, c-format
+msgid "madrip: %s %s: %s\n"
+msgstr "madrip: %s %s: %s\n"
+
+#: cli/main.c:2446
+#, c-format
+msgid "madrip: \"%s\" is not SECTION.KEY, such as output.format\n"
+msgstr "madrip: το «%s» δεν είναι SECTION.KEY, όπως output.format\n"
+
+#: cli/main.c:2495
+#, c-format
+msgid " = %s  (the default)\n"
+msgstr " = %s  (η προεπιλογή)\n"
+
+#: cli/main.c:2497
+#, c-format
+msgid "  (not set)\n"
+msgstr "  (δεν έχει οριστεί)\n"
+
+#: cli/main.c:2501
+msgid "the window's"
+msgstr "του παραθύρου"
+
+#: cli/main.c:2515
+#, c-format
+msgid ""
+"\n"
+"# Options of formats and metadata providers (madrip formats lists them), and "
+"tags\n"
+msgstr ""
+"\n"
+"# Επιλογές μορφών και παρόχων μεταδεδομένων (το madrip formats τις "
+"εμφανίζει), και ετικέτες\n"
+
+#: cli/main.c:2530
+#, c-format
+msgid "madrip: config: --no-config leaves no configuration file to work on\n"
+msgstr ""
+"madrip: config: με --no-config δεν υπάρχει αρχείο ρυθμίσεων για αλλαγή\n"
+
+#: cli/main.c:2550
+msgid "given"
+msgstr "αυτό που δόθηκε"
+
+#: cli/main.c:2551
+msgid "not there yet"
+msgstr "δεν υπάρχει ακόμα"
+
+#: cli/main.c:2553
+msgid "next to madrip"
+msgstr "δίπλα στο madrip"
+
+#: cli/main.c:2554
+msgid "yours"
+msgstr "δικό σας"
+
+#: cli/main.c:2555
+msgid "the system's"
+msgstr "του συστήματος"
+
+#: cli/main.c:2565
+#, c-format
+msgid "madrip: config %s takes %d argument\n"
+msgid_plural "madrip: config %s takes %d arguments\n"
+msgstr[0] "madrip: η config %s παίρνει %d όρισμα\n"
+msgstr[1] "madrip: η config %s παίρνει %d ορίσματα\n"
+
+#: cli/main.c:2569
+#, c-format
+msgid "madrip: config: unknown action \"%s\"\n"
+msgstr "madrip: config: άγνωστη ενέργεια «%s»\n"
+
+#: cli/main.c:2615
+#, c-format
+msgid ""
+"madrip: config: wrote %s, from the system's %s, which it now stands for\n"
+msgstr ""
+"madrip: config: γράφτηκε το %s, από το %s του συστήματος, το οποίο "
+"αντικαθιστά από εδώ και πέρα\n"
+
+#: cli/main.c:2648
+#, c-format
+msgid ""
+"\n"
+"Copyright (C) %s %s\n"
+"License GPLv3+: GNU GPL version 3 or later <%s>.\n"
+"This is free software: you are free to change and redistribute it.\n"
+"There is NO WARRANTY, to the extent permitted by law.\n"
+msgstr ""
+"\n"
+"Copyright (C) %s %s\n"
+"Άδεια GPLv3+: GNU GPL έκδοση 3 ή νεότερη <%s>.\n"
+"Αυτό είναι ελεύθερο λογισμικό: μπορείτε να το αλλάξετε και να το "
+"αναδιανείμετε.\n"
+"ΔΕΝ ΥΠΑΡΧΕΙ ΚΑΜΙΑ ΕΓΓΥΗΣΗ, στον βαθμό που το επιτρέπει ο νόμος.\n"
+
+#: cli/main.c:2750
+#, c-format
+msgid "madrip: --peak is true or sample\n"
+msgstr "madrip: το --peak είναι true ή sample\n"
+
+#: cli/main.c:2764
+#, c-format
+msgid "madrip: too many -O\n"
+msgstr "madrip: πάρα πολλά -O\n"
+
+#: cli/main.c:2778
+#, c-format
+msgid "madrip: too many -M\n"
+msgstr "madrip: πάρα πολλά -M\n"
+
+#: cli/main.c:2790
+#, c-format
+msgid "madrip: bad release number \"%s\"\n"
+msgstr "madrip: λάθος αριθμός κυκλοφορίας «%s»\n"
+
+#: cli/main.c:2796
+#, c-format
+msgid "madrip: too many --track-tag\n"
+msgstr "madrip: πάρα πολλά --track-tag\n"
+
+#: cli/main.c:2805
+#, c-format
+msgid "madrip: -T takes KEY=VALUE, not \"%s\"\n"
+msgstr "madrip: το -T παίρνει KEY=VALUE, όχι «%s»\n"
+
+#: cli/main.c:2813
+#, c-format
+msgid "madrip: -T %s: %s\n"
+msgstr "madrip: -T %s: %s\n"
+
+#: cli/main.c:2819
+#, c-format
+msgid "madrip: unknown paranoia level \"%s\"\n"
+msgstr "madrip: άγνωστο επίπεδο paranoia «%s»\n"
+
+#: cli/main.c:2827
+#, c-format
+msgid "madrip: bad retry count \"%s\"\n"
+msgstr "madrip: λάθος αριθμός προσπαθειών «%s»\n"
+
+#: cli/main.c:2832
+#, c-format
+msgid "madrip: unknown option \"%s\"\n"
+msgstr "madrip: άγνωστη επιλογή «%s»\n"
+
+#: cli/main.c:2853
+#, c-format
+msgid "madrip: unexpected \"%s\"\n"
+msgstr "madrip: δεν αναμενόταν «%s»\n"
+
+#: cli/main.c:2859
+msgid "madrip: no command given\n"
+msgstr "madrip: δεν δόθηκε εντολή\n"
+
+#: cli/main.c:2869
+#, c-format
+msgid "madrip: --save is for madrip offset\n"
+msgstr "madrip: το --save είναι για το madrip offset\n"
+
+#: cli/main.c:2874
+msgid "--rip is for madrip watch"
+msgstr "το --rip είναι για το madrip watch"
+
+#: cli/main.c:2875
+msgid "--eject is for madrip watch --rip"
+msgstr "το --eject είναι για το madrip watch --rip"
+
+#: cli/main.c:2881
+#, c-format
+msgid ""
+"madrip: --release, --search-artist, --search-title and --track-tag are one "
+"disc's, not for madrip watch --rip\n"
+msgstr ""
+"madrip: τα --release, --search-artist, --search-title και --track-tag είναι "
+"για έναν δίσκο, όχι για το madrip watch --rip\n"
+
+#: cli/main.c:2920
+#, c-format
+msgid "madrip: unknown command \"%s\"\n"
+msgstr "madrip: άγνωστη εντολή «%s»\n"
+
+#: cli/main.c:2950
+msgid "out of memory"
+msgstr "δεν υπάρχει αρκετή μνήμη"

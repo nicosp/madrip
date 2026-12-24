@@ -323,6 +323,12 @@ config_env = environment({'XDG_CONFIG_HOME': config_home,
                           'PROGRAMDATA': config_home,
                           'PULSE_SERVER': 'unix:' + config_home / 'pulse',
                           'PIPEWIRE_REMOTE': config_home / 'pipewire',
+                          # The messages the tests read are in English,
+                          # whatever language the system is in.
+                          'LANGUAGE': 'en',
+                          # QtTest's results on Windows, which go to a
+                          # debugger alone where no console is seen.
+                          'QT_FORCE_STDERR_LOGGING': '1',
                           # Whether MADRIP_TEST_FLAKY is heeded.
                           'MADRIP_TEST_HOOKS':
                             get_option('test-hooks') ? '1' : ''})
@@ -389,7 +395,7 @@ if get_option('cli').allowed()
   metaflac_prog = find_program('metaflac', required: false)
   test('man', python,
     args: [files('test_man.py'), madrip_exe, files('../cli/madrip.1')],
-    depends: madrip_exe)
+    depends: madrip_exe, env: config_env)
   test('cli', python,
     args: [files('test_cli.py'), madrip_exe, image[0], image[1],
            meson.current_build_dir() / 'cli-work',

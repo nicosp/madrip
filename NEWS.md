@@ -12,6 +12,12 @@
   were left out without a word, and the rest checked as if they were the
   disc.  So is a second `PREGAP` in a track.
 
+### The command line
+
+- **madrip speaks Greek:** its help, its messages and the library's, where
+  the system does, or with `LANGUAGE=el`.  A rip's log stays in English,
+  which programs read.
+
 ### The window
 
 - **Settings has a list of pages** in place of twelve tabs, four of them
@@ -24,9 +30,8 @@
 - **Boxes to tick are seen in the dark theme,** ticked or not.
 - **The servers madrip uses** are shown in their fields, which said "not
   set".
-- **All the window's own texts are in Greek,** where over half were still
-  English, its Save and Cancel among them.  The library's messages in it
-  are English yet.
+- **All of the window is in Greek,** where over half its texts were still
+  English: its Save and Cancel, and what the library says in it, too.
 
 ## 0.3.0 (2026-12-23)
 
