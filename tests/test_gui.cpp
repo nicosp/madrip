@@ -1138,15 +1138,15 @@ void TestGui::darkBoxes()
         option.rect = QRect(0, 0, 13, 13);
         for (auto element : {QStyle::PE_IndicatorCheckBox,
                              QStyle::PE_IndicatorItemViewItemCheck}) {
-            QImage image(13, 13, QImage::Format_RGB32);
+            QImage drawn(13, 13, QImage::Format_RGB32);
             const QColor around = option.palette.color(QPalette::Base);
-            image.fill(around);
-            QPainter painter(&image);
+            drawn.fill(around);
+            QPainter painter(&drawn);
             option.state = QStyle::State_Enabled | QStyle::State_Off;
             QApplication::style()->drawPrimitive(element, &option, &painter,
                                                  &box);
             painter.end();
-            QVERIFY(image.pixelColor(0, 6).lightness() >
+            QVERIFY(drawn.pixelColor(0, 6).lightness() >
                     around.lightness() + 60);
         }
     }
