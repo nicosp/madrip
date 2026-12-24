@@ -33,7 +33,7 @@ Otherwise, the issue form asks for what helps. Please include:
 | `tests/` | The tests, and the disc image and fake servers they use. |
 | `subprojects/` | Meson wraps for the libraries madrip uses. |
 | `flatpak/` | The Flatpak manifest. |
-| `docs/` | The user guide, building, and the library's design. |
+| `docs/` | The user guide, building, and the library's design; the standards and formats madrip follows, in `docs/standards/`. |
 
 [docs/library.md](docs/library.md) explains how the library is put
 together: contexts, rip sessions, sinks, encoders and providers.

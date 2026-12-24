@@ -251,8 +251,12 @@ subdir('data')
 install_data('AUTHORS', 'COPYING', 'README.md', 'NEWS.md', 'CONTRIBUTING.md',
              'SECURITY.md',
              install_dir: get_option('datadir') / 'doc' / 'madrip')
-install_data('docs/guide.md', 'docs/building.md', 'docs/library.md',
+install_data('docs/accuracy.md', 'docs/guide.md', 'docs/building.md',
+             'docs/library.md',
              install_dir: get_option('datadir') / 'doc' / 'madrip' / 'docs')
+install_data('docs/standards/README.md', 'docs/standards/cue-sheets.md',
+             'docs/standards/databases.md', 'docs/standards/tags.md',
+             install_dir: get_option('datadir') / 'doc' / 'madrip' / 'docs' / 'standards')
 
 if get_option('cli').allowed()
   subdir('cli')

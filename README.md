@@ -76,6 +76,9 @@ madrip-gui                       # the window
   the Flatpak.
 - [docs/library.md](docs/library.md): libmadrip and libmadrip-app, for
   programs of your own.
+- [docs/standards/](docs/standards/README.md): the standards madrip
+  follows, and what it does where there is none: cue sheets, AccurateRip,
+  the CTDB, disc IDs, tags.
 - `man madrip`: every command and option.
 
 ## Contributing
