@@ -580,10 +580,11 @@ static madrip_status cue_parse(const char *path, char *text, struct cue *c,
             struct cue_file *f = &c->files[file];
             if (!index) {
                 /* Silence no file holds: a PREGAP's before the track's
-                 * first INDEX, a POSTGAP's after its last. */
+                 * first INDEX, a POSTGAP's after its last, one each. */
                 bool post = word[1] == 'O';
                 if (post ? t->file1 < 0 || t->ended
-                         : t->ended || t->file0 == file || t->file1 == file)
+                         : t->pregap_line || t->ended || t->file0 == file ||
+                               t->file1 == file)
                     return madrip_fail(
                         err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_CUE_UNSUPPORTED,
                         N_("%s, line %d: madrip does not read this"), path,
@@ -596,14 +597,14 @@ static madrip_status cue_parse(const char *path, char *text, struct cue *c,
                 all_silence += at;
                 if (post)
                     t->ended = true;
-                else if (t->file0 < 0 && t->file1 < 0)
-                    t->silence += at;
+                else
+                    t->pregap_line = true;
+                if (!post && t->file0 < 0 && t->file1 < 0)
+                    t->silence = at;
             } else if (which == 0 || which == 1) {
-                const struct cue_gap *last =
-                    c->gap_count ? &c->gaps[c->gap_count - 1] : NULL;
-                /* The files' samples are in the disc's order around the
-                 * silence, and a track ended has no more. */
-                if (t->ended || (last && last->file == file && at < last->at))
+                /* The files' samples are in the disc's order, and a track
+                 * ended has no more. */
+                if (t->ended || at < f->last_index)
                     return madrip_fail(
                         err, MADRIP_ERR_PARSE, MADRIP_E_CUE_LINE,
                         N_("%s, line %d: not a cue sheet's line madrip can "
@@ -622,6 +623,7 @@ static madrip_status cue_parse(const char *path, char *text, struct cue *c,
                 }
                 silence = 0;
                 f->has_index = true;
+                f->last_index = at;
                 if (which == 0) {
                     t->file0 = file;
                     t->index0 = at + f->inner;
@@ -1292,9 +1294,10 @@ const madrip_track *ripfiles_audio_track(const madrip_toc *toc, int n, int *nth)
     return NULL;
 }
 
-/* The disc's TOC from the cue sheet alone: its tracks where it has them,
- * the lead-out at its end. */
-static void toc_from_cue(const struct cue *c, madrip_toc *toc)
+/* The disc's TOC from the cue sheet @path alone: its tracks where it has
+ * them, the lead-out at its end. */
+static madrip_status toc_from_cue(const char *path, const struct cue *c,
+                                  madrip_toc *toc, madrip_error *err)
 {
     memset(toc, 0, sizeof(*toc));
     /* A later session (REM SESSION) begins on the disc after the gap
@@ -1313,13 +1316,22 @@ static void toc_from_cue(const struct cue *c, madrip_toc *toc)
         int32_t pregap =
             (t->file0 >= 0 ? c->files[t->file0].base + t->index0 : start) -
             t->silence;
-        if (toc_add(toc, t->number, start + gap, next - start, t->audio,
-                    pregap + gap))
-            toc->tracks[toc->track_count - 1].session = t->session;
+        /* A file's indexes go forward: a track past the next one's start,
+         * or the end, is past its file's end. */
+        if (next < start)
+            return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_FILES_SHORT,
+                               N_("the files end before track %d does"),
+                               t->number);
+        if (!toc_add(toc, t->number, start + gap, next - start, t->audio,
+                     pregap + gap))
+            return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_CUE_BAD,
+                               N_("%s: not a cue sheet madrip can read"), path);
+        toc->tracks[toc->track_count - 1].session = t->session;
         if (t->session > toc->session_count)
             toc->session_count = t->session;
     }
     toc->leadout = c->end + gap;
+    return MADRIP_OK;
 }
 
 /* The lossless formats' (the last is some systems' FLAC's). */
@@ -1723,8 +1735,8 @@ madrip_status ripfiles_load(const madrip_ctx *ctx, const char *cue,
                 goto fail;
             }
         }
-    } else {
-        toc_from_cue(c, &rf->toc);
+    } else if ((st = toc_from_cue(cue, c, &rf->toc, err)) != MADRIP_OK) {
+        goto fail;
     }
     rf->toc.size = sizeof(rf->toc);
     /* The cue sheet's sessions, if it says; else as the tracks are. */

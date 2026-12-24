@@ -36,6 +36,7 @@ struct cue_file {
     int32_t lead; /* PREGAPs' and POSTGAPs' silence before it, */
     int32_t inner; /* and within it (cue's gaps), in sectors */
     int32_t base;          /* where it begins on the timeline */
+    int32_t last_index; /* the last INDEX 00 or 01 in it, in sectors */
     bool has_index, has_audio, has_data;
     int data_sector_bytes; /* its data tracks' */
 };
@@ -49,6 +50,7 @@ struct cue_track {
     /* Sectors into them, the silence within them before it counted. */
     int32_t index0, index1;
     int32_t silence; /* its PREGAP's, before its first INDEX */
+    bool pregap_line; /* it has its PREGAP */
     bool ended; /* by a POSTGAP */
     int session;            /* REM SESSION's; 1 without one */
 };

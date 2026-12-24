@@ -698,6 +698,26 @@ def check_gaps(madrip, disc, work, base):
     err = run('verify', cue, '--verify', 'ctdb', *server)
     assert err.count('Verified by the CTDB') == 3, err
 
+    # Tracks that go back, or begin past their file's end: refused, not
+    # some of them checked and the rest left out.
+    def order(*starts):
+        path = os.path.join(work, 'good', 'order.cue')
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write('FILE "disc.bin" BINARY\n')
+            for i, start in enumerate(starts, 1):
+                f.write(f'  TRACK {i:02} AUDIO\n    INDEX 01 {msf(start)}\n')
+        return path
+
+    out = os.path.join(work, 'repaired-order')
+    for starts, message in ((0, 900, 450, 1500), 'line 7: not a cue sheet'), \
+            ((0, 450, 90000), 'the files end before track 3 does'):
+        cue = order(*starts)
+        err = run('verify', cue, '--verify', 'none', expect=1)
+        assert message in err, err
+        err = run('repair', cue, '-o', out, *server, expect=1)
+        assert message in err, err
+        assert not os.path.exists(out), err
+
     # Damaged in each track, on both sides of the silence.
     hurt = [440 * 588 - 1, 450 * 588, 450 * 588 + 1, 300000, 1490 * 588 - 1,
             1500 * 588, 1000000, 2192 * 588 - 6000]

@@ -191,16 +191,17 @@ static void test_far_sectors(void)
     madrip_free(ids);
 
     /* PREGAPs that add up past any disc. */
-    n = (size_t)snprintf(text, sizeof(text),
-                         "FILE \"a.wav\" WAVE\n  TRACK 01 AUDIO\n");
+    n = (size_t)snprintf(text, sizeof(text), "FILE \"a.wav\" WAVE\n");
     for (int i = 0; i < 60; i++)
         n += (size_t)snprintf(text + n, sizeof(text) - n,
-                              "    PREGAP 900:59:74\n");
-    snprintf(text + n, sizeof(text) - n, "    INDEX 01 00:00:00\n");
+                              "  TRACK %02d AUDIO\n    PREGAP 900:59:74\n"
+                              "    INDEX 01 00:00:00\n",
+                              i + 1);
     struct cue *c = calloc(1, sizeof(*c));
     CHECK(c != NULL);
     if (c) {
-        CHECK(ripfiles_parse_cue("a.cue", text, c, &err) == MADRIP_ERR_PARSE);
+        CHECK(ripfiles_parse_cue("a.cue", text, c, &err) == MADRIP_ERR_PARSE &&
+              err.code == MADRIP_E_CUE_BAD);
         ripfiles_cue_free(c);
     }
     free(c);
@@ -269,18 +270,23 @@ static void test_cue_gaps(void)
     CHECK(!ripfiles_frame_in(c, 0, 335 * S, &at));
     ripfiles_cue_free(c);
 
-    /* Where they cannot be: a PREGAP after its track's INDEX, a POSTGAP
-     * before it or twice, an INDEX after a POSTGAP, or before silence that
-     * comes before it. */
+    /* Where they cannot be: a PREGAP after its track's INDEX or twice, a
+     * POSTGAP before it or twice, an INDEX after a POSTGAP; and an INDEX
+     * before the last, with silence between them or not. */
     static const char *const bad[] = {
         "    INDEX 01 00:00:00\n    PREGAP 00:02:00\n",
         "    INDEX 00 00:00:00\n    PREGAP 00:02:00\n    INDEX 01 00:01:00\n",
+        "    PREGAP 00:02:00\n    PREGAP 00:02:00\n    INDEX 01 00:00:00\n",
+        "    PREGAP 00:00:00\n    PREGAP 00:02:00\n    INDEX 01 00:00:00\n",
         "    POSTGAP 00:02:00\n    INDEX 01 00:00:00\n",
         "    INDEX 01 00:00:00\n    POSTGAP 00:02:00\n    POSTGAP 00:02:00\n",
         "    INDEX 01 00:00:00\n    POSTGAP 00:02:00\n    INDEX 01 00:01:00\n",
         "    INDEX 01 00:00:00\n    POSTGAP\n",
         "    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    PREGAP 00:02:00\n"
-        "    INDEX 01 00:05:00\n  TRACK 03 AUDIO\n    INDEX 01 00:04:00\n"};
+        "    INDEX 01 00:05:00\n  TRACK 03 AUDIO\n    INDEX 01 00:04:00\n",
+        "    INDEX 01 00:05:00\n  TRACK 02 AUDIO\n    INDEX 01 00:04:00\n",
+        "    INDEX 01 00:05:00\n  TRACK 02 AUDIO\n    INDEX 00 00:04:00\n"
+        "    INDEX 01 00:06:00\n"};
     for (size_t i = 0; i < sizeof(bad) / sizeof(*bad); i++) {
         char text[512];
         snprintf(text, sizeof(text),

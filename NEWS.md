@@ -8,6 +8,9 @@
   through a file was refused, and a `POSTGAP` passed over, which put the
   tracks after it in the wrong place.  Both are the disc's silence, which
   no file holds.
+- **Cue sheets with tracks out of order are refused:** some of their tracks
+  were left out without a word, and the rest checked as if they were the
+  disc.  So is a second `PREGAP` in a track.
 
 ## 0.3.0 (2026-12-23)
 
