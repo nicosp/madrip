@@ -36,6 +36,8 @@
 #include <QTimer>
 #include <QApplication>
 #include <QStandardPaths>
+#include <QPainter>
+#include <QStyleOption>
 #include <QTest>
 
 #include <functional>
@@ -97,6 +99,8 @@ class TestGui : public QObject {
     void testDisc();
     void settingsKeepTheFile();
     void settingsInWords();
+    void namesShown();
+    void darkBoxes();
     void themes();
     void readmeScreenshot();
     void icons();
@@ -1011,6 +1015,142 @@ void TestGui::settingsInWords()
         QVERIFY(tags->isVisible());
     }
     madrip_ctx_free(ctx);
+}
+
+/* Settings, Naming: what the templates make of the disc in the window is
+ * what a rip then writes, one file or several; of an album made up
+ * without a disc; and a template that is not one says why. */
+void TestGui::namesShown()
+{
+    QString conf = QStringLiteral("gui-work/names.conf");
+    for (bool single : {false, true}) {
+        const QString out = single ? QStringLiteral("gui-work/names-one")
+                                   : QStringLiteral("gui-work/names");
+        QDir(out).removeRecursively();
+        writeFile(conf, QStringLiteral("[output]\n"
+                                       "format = wav\n"
+                                       "directory = %1\n"
+                                       "single-file = %2\n"
+                                       "naming = %album artist%/%album%"
+                                       "[ %mood%][ %codec%]/%tracknumber% of "
+                                       "%totaltracks% - %title%\n"
+                                       "album-naming = $upper(%album%) "
+                                       "%musicbrainz_discid%\n"
+                                       "[metadata]\n"
+                                       "providers = cdtext\n"
+                                       "[tags]\n"
+                                       "MOOD = calm\n"
+                                       "[verify]\n"
+                                       "methods = none\n")
+                            .arg(out, single ? QStringLiteral("true")
+                                             : QStringLiteral("false"))
+                            .toUtf8());
+        MainWindow w(conf);
+        w.show();
+        auto *drives = w.findChild<QComboBox *>(QStringLiteral("drives"));
+        auto *rip = w.findChild<QAction *>(QStringLiteral("rip"));
+        auto *table = w.findChild<QTableWidget *>(QStringLiteral("tracks"));
+        QVERIFY(drives && rip && table);
+        drives->addItem(QStringLiteral("disc.cue"), image);
+        drives->setCurrentIndex(drives->count() - 1);
+        w.findChild<QAction *>(QStringLiteral("read"))->trigger();
+        QTRY_VERIFY_WITH_TIMEOUT(rip->isEnabled(), 20000);
+        /* Typed over the release's: a / in a title is a character. */
+        table->item(0, 3)->setText(QStringLiteral("One/Two?"));
+        auto *typed = w.findChild<QLineEdit *>(QStringLiteral("album"));
+        QVERIFY(typed);
+        typed->setText(QStringLiteral("Typed"));
+
+        QString track, album;
+        QTimer look;
+        look.setInterval(50);
+        connect(&look, &QTimer::timeout, &w, [&track, &album] {
+            auto *d = qobject_cast<SettingsDialog *>(
+                QApplication::activeModalWidget());
+            if (!d)
+                return;
+            track = d->findChild<QLabel *>(QStringLiteral("example/naming"))
+                        ->text();
+            album =
+                d->findChild<QLabel *>(QStringLiteral("example/album-naming"))
+                    ->text();
+            d->reject();
+        });
+        look.start();
+        w.findChild<QAction *>(QStringLiteral("settings"))->trigger();
+        look.stop();
+        QVERIFY2(track.contains(QStringLiteral("Typed calm WAV")),
+                 qPrintable(track));
+
+        rip->trigger();
+        QTRY_VERIFY_WITH_TIMEOUT(
+            w.statusBar()->currentMessage().startsWith(QStringLiteral("Done")),
+            60000);
+        QVERIFY2(QFile::exists(out + QLatin1Char('/') + track),
+                 qPrintable(track));
+        QVERIFY(album.endsWith(QStringLiteral(".cue and .log")));
+        album.chop(int(strlen(" and .log")));
+        QVERIFY2(QFile::exists(out + QLatin1Char('/') + album),
+                 qPrintable(album));
+    }
+
+    madrip_error err;
+    madrip_ctx *ctx = madrip_ctx_new(&err);
+    QVERIFY2(ctx, err.message);
+    writeFile(conf, "[output]\nformat = wav\n");
+    {
+        SettingsDialog d(ctx, conf, conf);
+        auto *naming =
+            d.findChild<QPlainTextEdit *>(QStringLiteral("output/naming"));
+        auto *shown = d.findChild<QLabel *>(QStringLiteral("example/naming"));
+        auto *restore =
+            d.findChild<QPushButton *>(QStringLiteral("default/naming"));
+        QVERIFY(naming && shown && restore);
+        auto text = [shown] {
+            return QDir::fromNativeSeparators(shown->text());
+        };
+        const QString first = text();
+        QCOMPARE(first, QStringLiteral("The Examples - First Album (1996) "
+                                       "[CD WAV] {Example Records EX 001}/"
+                                       "01 - Opening Song.wav"));
+        QVERIFY(!restore->isEnabled());
+        naming->setPlainText(QStringLiteral("%artist%/\n%title%"));
+        QCOMPARE(text(), QStringLiteral("The Examples/Opening Song.wav"));
+        naming->setPlainText(QStringLiteral("$nope(%title%)"));
+        QVERIFY2(text().contains(QStringLiteral("$nope")), qPrintable(text()));
+        QVERIFY(restore->isEnabled());
+        restore->click();
+        QCOMPARE(text(), first);
+        QVERIFY(!restore->isEnabled());
+    }
+    madrip_ctx_free(ctx);
+}
+
+/* A box not ticked is seen in the dark: its outline stands out from what
+ * is around it, in a list too. */
+void TestGui::darkBoxes()
+{
+    applyTheme(Theme::Dark);
+    {
+        QCheckBox box;
+        QStyleOptionButton option;
+        option.initFrom(&box);
+        option.rect = QRect(0, 0, 13, 13);
+        for (auto element : {QStyle::PE_IndicatorCheckBox,
+                             QStyle::PE_IndicatorItemViewItemCheck}) {
+            QImage image(13, 13, QImage::Format_RGB32);
+            const QColor around = option.palette.color(QPalette::Base);
+            image.fill(around);
+            QPainter painter(&image);
+            option.state = QStyle::State_Enabled | QStyle::State_Off;
+            QApplication::style()->drawPrimitive(element, &option, &painter,
+                                                 &box);
+            painter.end();
+            QVERIFY(image.pixelColor(0, 6).lightness() >
+                    around.lightness() + 60);
+        }
+    }
+    applyTheme(Theme::Auto);
 }
 
 void TestGui::themes()

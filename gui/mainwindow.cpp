@@ -747,7 +747,7 @@ void MainWindow::showDestination()
         destination_->setText(
             tr("Rips go nowhere yet: <a href=\"choose\">choose where</a>"));
         destination_->setToolTip(tr("Asked the first time you rip; "
-                                    "Settings, Output, Directory sets it"));
+                                    "Settings, Files, sets it"));
         return;
     }
     QString shown = QDir::toNativeSeparators(dir);
@@ -767,7 +767,7 @@ void MainWindow::showDestination()
             .arg(QUrl::fromLocalFile(dir).toString().toHtmlEscaped(),
                  shown.toHtmlEscaped()));
     destination_->setToolTip(
-        tr("%1\nSettings, Output, Directory changes it").arg(QDir::toNativeSeparators(dir)));
+        tr("%1\nSettings, Files, changes it").arg(QDir::toNativeSeparators(dir)));
 }
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
@@ -2386,12 +2386,46 @@ bool MainWindow::askRipDirectory()
     if (canRip_)
         emit requestReconfigure(); /* before the rip, in the worker's queue */
     onMessage(MADRIP_LOG_INFO,
-              saved ? tr("Rips go to %1 (Settings, Output, Directory "
-                         "changes it).")
+              saved ? tr("Rips go to %1 (Settings, Files, changes it).")
                           .arg(QDir::toNativeSeparators(dir))
                     : tr("Rips go to %1 while the window is open.")
                           .arg(QDir::toNativeSeparators(dir)));
     return true;
+}
+
+/* The first audio track of the disc read, tagged as a rip would tag it:
+ * what the Naming page shows its templates with.  None with no disc. */
+NamingExample MainWindow::namingExample() const
+{
+    NamingExample e;
+    int first = -1, audio = 0;
+    for (const TrackInfo &t : disc_.tracks)
+        if (t.audio && !t.hidden) {
+            first = first < 0 ? t.number : first;
+            audio++;
+        }
+    if (!canRip_ || first < 0)
+        return e;
+    e.tags = disc_.tags;
+    e.tags.append({QStringLiteral("TRACKNUMBER"), QString::number(first)});
+    e.tags.append({QStringLiteral("TRACKTOTAL"), QString::number(audio)});
+    auto over = [&e](const TagList &tags) {
+        for (const auto &t : tags)
+            e.tags.removeIf(
+                [&t](const auto &had) { return had.first == t.first; });
+        e.tags += tags;
+    };
+    if (disc_.chosen >= 0) {
+        const ReleaseInfo &r = disc_.releases[disc_.chosen];
+        over(r.albumTags);
+        over(r.trackTags.value(first));
+    }
+    TagEdits typed = edits();
+    e.edits = typed.album;
+    const auto own = typed.tracks.value(first);
+    for (auto i = own.constBegin(); i != own.constEnd(); ++i)
+        e.edits.insert(i.key(), i.value());
+    return e;
 }
 
 void MainWindow::editSettings()
@@ -2427,6 +2461,7 @@ void MainWindow::editSettings()
     }
     SettingsDialog dialog(ctx_, readPath, writePath, this,
                           hasDrive ? &info : nullptr, device);
+    dialog.setExample(namingExample());
     if (dialog.exec() != QDialog::Accepted)
         return;
     /* The disc read stays: the session takes the new settings (the
@@ -2910,7 +2945,7 @@ void MainWindow::askBulk()
     layout->addWidget(about);
     if (!watch_) {
         auto *unseen = new QLabel(
-            tr("Discs put in are not noticed here (Settings, Window): "
+            tr("Discs put in are not noticed here (Settings, Advanced): "
                "Refresh reads each one."));
         unseen->setWordWrap(true);
         layout->addWidget(unseen);

@@ -15,6 +15,8 @@
 #include <QString>
 #include <QVector>
 
+#include "ripworker.h"
+
 #include <madrip/core.h>
 #include <madrip-app/config.h>
 
@@ -63,6 +65,10 @@ class SettingsDialog : public QDialog {
     };
     ~SettingsDialog() override;
 
+    /* The track the Naming page's templates are shown with; without one,
+     * or with one that has no tags, an album made up. */
+    void setExample(const NamingExample &example);
+
   protected:
     /* An empty field, focused, gets its default to edit; left unchanged,
      * it is empty again. */
@@ -108,6 +114,14 @@ class SettingsDialog : public QDialog {
     void formatsPage();
     /* Where in formatPages_ @item's options are. */
     int formatPage(const QListWidgetItem *item) const;
+    /* The templates, what each makes of the example under it. */
+    void namingPage();
+    void updateExamples();
+    /* The name @f's template gives the example, with no extension; empty,
+     * with why in @problem, if it is not one. */
+    QString exampleName(const Field &f, const QString &format,
+                        QString *problem) const;
+    Field *field(const char *section, const char *key);
     /* The chosen drive's own settings, on the Drive page. */
     QWidget *driveRow();
     QString value(const Field &f) const;
@@ -124,6 +138,10 @@ class SettingsDialog : public QDialog {
     QStackedWidget *pages_;
     QStackedWidget *formatPages_ = nullptr; /* each format's options */
     QHash<QString, int> formatPageOf_;      /* by its name */
+    NamingExample example_;
+    QLabel *exampleOf_ = nullptr;   /* what the names are shown for */
+    QHash<QString, QLabel *> examples_; /* by the template's key */
+    QHash<QString, QPushButton *> defaults_;
     QSet<QString> placed_;          /* the settings that have a row */
     QVector<Field> fields_;
     QPlainTextEdit *tags_;

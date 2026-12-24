@@ -351,6 +351,14 @@ void RipWorker::readDisc(const QString &device)
     describeReleases(disc);
     if (const char *url = madrip_rip_musicbrainz_url(rip_))
         disc.musicbrainzUrl = QString::fromUtf8(url);
+    if (madrip_disc_ids *ids = madrip_disc_ids_compute(toc, nullptr)) {
+        disc.tags.append({QStringLiteral("MUSICBRAINZ_DISCID"),
+                          QString::fromUtf8(ids->musicbrainz)});
+        madrip_free(ids);
+    }
+    if (toc->mcn[0])
+        disc.tags.append(
+            {QStringLiteral("BARCODE"), QString::fromUtf8(toc->mcn)});
     emit discRead(disc);
     fetchCover();
 }

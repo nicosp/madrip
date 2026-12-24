@@ -56,6 +56,9 @@ struct DiscInfo {
     int chosen = -1;
     /* MusicBrainz's page adding the disc, if it does not know its ID. */
     QString musicbrainzUrl;
+    /* What the disc itself says that names may use: its MusicBrainz disc
+     * ID, and its barcode if it has one. */
+    QList<QPair<QString, QString>> tags;
 };
 
 struct TrackResult {
@@ -72,6 +75,13 @@ struct TrackResult {
 struct TagEdits {
     QMap<QString, QStringList> album;
     QMap<int, QMap<QString, QStringList>> tracks;
+};
+
+/* A track for the settings to name, as an example: its tags, and what was
+ * typed over them. */
+struct NamingExample {
+    QList<QPair<QString, QString>> tags;
+    QMap<QString, QStringList> edits;
 };
 
 Q_DECLARE_METATYPE(DiscInfo)

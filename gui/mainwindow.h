@@ -203,6 +203,7 @@ class MainWindow : public QMainWindow {
     void showReleaseNote();
     void showBulk();
     void ejectDevice(const QString &device);
+    NamingExample namingExample() const;
     TagEdits edits() const;
     /* What was typed over the release chosen, kept for when it is chosen
      * again; and put back, by showTracks(). */

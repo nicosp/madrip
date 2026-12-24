@@ -18,6 +18,10 @@
   out of sight. Each setting has a plain name, with a line under it that
   says what it does, and its choices are in words. A format's settings are
   beside it, where it is ticked.
+- **Naming shows the names as you type,** with the disc in the window, or
+  what is wrong with a template and where; a button brings the default
+  back.
+- **Boxes to tick are seen in the dark theme,** ticked or not.
 - **The servers madrip uses** are shown in their fields, which said "not
   set".
 

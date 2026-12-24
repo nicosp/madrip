@@ -851,7 +851,9 @@ each format's and provider's options, keeping the rest of the file as it
 was. What each does is said under it, in the window's words; its tool tip
 has the longer description and the command line's option for it. **Formats**
 has the formats to write, and beside them the settings of the one chosen;
-**Advanced** has the servers, the network and how discs are noticed. Like
+**Naming** shows, as a template is typed, the name it gives the first
+track of the disc in the window (or of an album made up), or what is wrong
+with it; **Advanced** has the servers, the network and how discs are noticed. Like
 the command line, the window takes `--config FILE` and `--no-config`.
 
 **Verify…** checks a finished rip from its cue sheet's files, as `madrip

@@ -6,10 +6,15 @@
 #include "settingsdialog.h"
 #include "commandstab.h"
 #include "settingstext.h"
+#include "theme.h"
 #include "translations.h"
 
 #include <madrip/encode.h>
 #include <madrip/metadata.h>
+#include <madrip/tags.h>
+#include <madrip/template.h>
+
+#include <memory>
 
 #include <QCheckBox>
 #include <QCoreApplication>
@@ -292,40 +297,7 @@ SettingsDialog::SettingsDialog(madrip_ctx *ctx, const QString &readPath,
     connect(commands_, &CommandsTab::namesChanged, this,
             &SettingsDialog::syncCommands);
 
-    /* Naming */
-    {
-        QVBoxLayout *v = addPage(tr("Naming"));
-        auto *help = new QLabel(
-            tr("<p>Files are named by a template, in foobar2000's "
-               "title formatting; <b>/</b> between directories. "
-               "Line breaks are only for reading: they are left "
-               "out.</p>"
-               "<p><b>%field%</b>: a tag's value, such as "
-               "%title%, %artist%, %album%, %album artist% (the "
-               "album's artist, else the track's), %tracknumber% "
-               "(two digits), %totaltracks%, %discnumber%, "
-               "%totaldiscs%, %date%, %originaldate%, %genre%, "
-               "%label%, %catalognumber%, %barcode%, %isrc%, "
-               "%releasecountry%, %media%, or any other, by name, "
-               "as %musicbrainz_albumid%. A tag that is not there "
-               "gives ?.<br>"
-               "<b>[...]</b>: kept only if a field in it is there: "
-               "[%discnumber%-]%tracknumber% gives 1-07, or 07.<br>"
-               "<b>$function(...)</b>: $if(c,then,else), "
-               "$if2(a,else), $greater(n,m), $num(n,digits), "
-               "$left(s,n), $replace(s,a,b), $lower(s), $upper(s), "
-               "$caps(s) and more, as foobar2000 has them.<br>"
-               "<b>'text'</b>: as it is, for % $ [ ] ( ) , '.</p>"
-               "<p>What a file system refuses becomes _. The cue sheet and the log are beside the first track.</p>"));
-        help->setWordWrap(true);
-        help->setTextFormat(Qt::RichText);
-        help->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        v->addWidget(help);
-        auto *form = new QFormLayout;
-        v->addLayout(form);
-        addSetting(form, QStringLiteral("output/naming"));
-        addSetting(form, QStringLiteral("output/album-naming"));
-    }
+    namingPage();
 
     /* Tags and cover */
     {
@@ -436,6 +408,8 @@ SettingsDialog::SettingsDialog(madrip_ctx *ctx, const QString &readPath,
                 addSetting(form, id);
         }
     }
+
+    updateExamples();
 
     nav_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     for (int i = 0; i < nav_->count(); i++)
@@ -1248,6 +1222,223 @@ void SettingsDialog::formatsPage()
     h->addWidget(formatPages_, 3);
     v->addLayout(h, 1);
     addPage(tr("Formats"), whole);
+}
+
+/* The templates, each with what it names under it, as it is typed. */
+void SettingsDialog::namingPage()
+{
+    QVBoxLayout *v = addPage(tr("Naming"));
+    v->addWidget(helpLabel(
+        tr("Names are templates, in foobar2000's title formatting: "
+           "%title% is the title, and / begins a folder. Line breaks are "
+           "only for reading.")));
+    auto *form = new QFormLayout;
+    v->addLayout(form);
+    for (const char *key : {"naming", "album-naming"}) {
+        const QString k = QLatin1String(key);
+        addSetting(form, QStringLiteral("output/") + k);
+        const Field &f = fields_.last();
+        f.text->setFixedHeight(linesHigh(f.text, k == QLatin1String("naming")
+                                                     ? 7
+                                                     : 3));
+        auto *example = new QLabel;
+        example->setObjectName(QStringLiteral("example/") + k);
+        example->setTextFormat(Qt::PlainText); /* titles are text */
+        example->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        example->setWordWrap(true);
+        example->setContentsMargins(0, 4, 0, 0); /* level with the button */
+        auto *restore = new QPushButton(tr("Use the default"));
+        restore->setObjectName(QStringLiteral("default/") + k);
+        restore->setAutoDefault(false);
+        QPlainTextEdit *text = f.text;
+        connect(restore, &QPushButton::clicked, text, &QPlainTextEdit::clear);
+        connect(text, &QPlainTextEdit::textChanged, this,
+                &SettingsDialog::updateExamples);
+        auto *row = new QWidget;
+        auto *h = new QHBoxLayout(row);
+        h->setContentsMargins(0, 0, 0, 8);
+        h->addWidget(example, 1, Qt::AlignTop);
+        h->addWidget(restore, 0, Qt::AlignTop);
+        form->addRow(tr("Example:"), row);
+        examples_[k] = example;
+        defaults_[k] = restore;
+    }
+    exampleOf_ = helpLabel(QString());
+    v->addWidget(exampleOf_);
+
+    auto *more = new QToolButton;
+    more->setObjectName(QStringLiteral("namingHelp"));
+    more->setText(tr("What a template can have"));
+    more->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    more->setArrowType(Qt::RightArrow);
+    more->setAutoRaise(true);
+    more->setCheckable(true);
+    v->addWidget(more);
+    auto *help = new QLabel(
+        tr("<p><b>%field%</b>: a tag's value, such as "
+           "%title%, %artist%, %album%, %album artist% (the "
+           "album's artist, else the track's), %tracknumber% "
+           "(two digits), %totaltracks%, %discnumber%, "
+           "%totaldiscs%, %date%, %originaldate%, %genre%, "
+           "%label%, %catalognumber%, %barcode%, %isrc%, "
+           "%releasecountry%, %media%, or any other, by name, "
+           "as %musicbrainz_albumid%. A tag that is not there "
+           "gives ?.<br>"
+           "<b>[...]</b>: kept only if a field in it is there: "
+           "[%discnumber%-]%tracknumber% gives 1-07, or 07.<br>"
+           "<b>$function(...)</b>: $if(c,then,else), "
+           "$if2(a,else), $greater(n,m), $num(n,digits), "
+           "$left(s,n), $replace(s,a,b), $lower(s), $upper(s), "
+           "$caps(s) and more, as foobar2000 has them.<br>"
+           "<b>'text'</b>: as it is, for % $ [ ] ( ) , '.</p>"
+           "<p>What a file system refuses becomes _.</p>"));
+    help->setWordWrap(true);
+    help->setTextFormat(Qt::RichText);
+    help->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    help->hide();
+    v->addWidget(help);
+    connect(more, &QToolButton::toggled, help, [more, help](bool on) {
+        more->setArrowType(on ? Qt::DownArrow : Qt::RightArrow);
+        help->setVisible(on);
+    });
+    /* What other pages say of the names: the formats, one file for the
+     * disc, tags of one's own. */
+    connect(nav_, &QListWidget::currentRowChanged, this,
+            &SettingsDialog::updateExamples);
+}
+
+void SettingsDialog::setExample(const NamingExample &example)
+{
+    example_ = example;
+    updateExamples();
+}
+
+SettingsDialog::Field *SettingsDialog::field(const char *section,
+                                             const char *key)
+{
+    for (Field &f : fields_)
+        if (f.section == QLatin1String(section) && f.key == QLatin1String(key))
+            return &f;
+    return nullptr;
+}
+
+QString SettingsDialog::exampleName(const Field &f, const QString &format,
+                                    QString *problem) const
+{
+    /* As a rip has them: the release's tags, the settings' own over them,
+     * and what was typed over all. */
+    std::unique_ptr<madrip_tags, decltype(&madrip_tags_free)> tags(
+        madrip_tags_new(nullptr), madrip_tags_free);
+    if (!tags)
+        return QString();
+    auto put = [&tags](const QString &key, const QString &value, bool first) {
+        QByteArray k = key.toUtf8(), v = value.toUtf8();
+        if (first)
+            madrip_tags_set(tags.get(), k.constData(),
+                            v.isEmpty() ? nullptr : v.constData(), nullptr);
+        else if (!v.isEmpty())
+            madrip_tags_add(tags.get(), k.constData(), v.constData(), nullptr);
+    };
+    static const QList<QPair<QString, QString>> madeUp = {
+        {QStringLiteral("ALBUMARTIST"), QStringLiteral("The Examples")},
+        {QStringLiteral("ARTIST"), QStringLiteral("The Examples")},
+        {QStringLiteral("ALBUM"), QStringLiteral("First Album")},
+        {QStringLiteral("TITLE"), QStringLiteral("Opening Song")},
+        {QStringLiteral("DATE"), QStringLiteral("2004-05-17")},
+        {QStringLiteral("ORIGINALDATE"), QStringLiteral("1996-05-20")},
+        {QStringLiteral("GENRE"), QStringLiteral("Rock")},
+        {QStringLiteral("LABEL"), QStringLiteral("Example Records")},
+        {QStringLiteral("CATALOGNUMBER"), QStringLiteral("EX 001")},
+        {QStringLiteral("MEDIA"), QStringLiteral("CD")},
+        {QStringLiteral("RELEASECOUNTRY"), QStringLiteral("GB")},
+        {QStringLiteral("TRACKNUMBER"), QStringLiteral("1")},
+        {QStringLiteral("TRACKTOTAL"), QStringLiteral("12")},
+        {QStringLiteral("DISCNUMBER"), QStringLiteral("1")},
+        {QStringLiteral("DISCTOTAL"), QStringLiteral("1")},
+    };
+    QSet<QString> seen;
+    for (const auto &t : example_.tags.isEmpty() ? madeUp : example_.tags) {
+        put(t.first, t.second, !seen.contains(t.first));
+        seen.insert(t.first);
+    }
+    seen.clear();
+    for (const QString &line :
+         tags_->toPlainText().split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+        int eq = line.indexOf(QLatin1Char('='));
+        QString key = line.left(eq).trimmed().toUpper();
+        if (eq <= 0)
+            continue;
+        put(key, line.mid(eq + 1).trimmed(), !seen.contains(key));
+        seen.insert(key);
+    }
+    for (auto i = example_.edits.constBegin(); i != example_.edits.constEnd();
+         ++i)
+        for (qsizetype n = 0; n < i.value().size(); n++)
+            put(i.key(), i.value()[n], n == 0);
+    put(QStringLiteral("CODEC"), format.toUpper(), true);
+    put(QStringLiteral("FORMAT"), format.toUpper(), true);
+
+    QString text = value(f);
+    QByteArray naming = (text.isEmpty() ? f.fallback : text).toUtf8();
+    madrip_error err;
+    char *path = nullptr;
+    madrip_template *t = madrip_template_parse(naming.constData(), &err);
+    if (!t || madrip_template_path(t, tags.get(), &path, &err) != MADRIP_OK)
+        *problem = QString::fromUtf8(err.message);
+    QString name = str(path);
+    madrip_free(path);
+    madrip_template_free(t);
+    return name;
+}
+
+void SettingsDialog::updateExamples()
+{
+    const Field *track = field("output", "naming"),
+                *album = field("output", "album-naming"),
+                *single = field("output", "single-file");
+    if (!exampleOf_ || !track || !album)
+        return;
+    /* The first format ticked: its name and extension. */
+    QString format = QStringLiteral("flac"), extension = format;
+    if (const Field *f = formatsField())
+        for (int i = 0; i < f->list->count(); i++)
+            if (f->list->item(i)->checkState() == Qt::Checked) {
+                format = f->list->item(i)->data(Qt::UserRole).toString();
+                const madrip_encoder_info *e = madrip_encoder_find(
+                    ctx_, format.toUtf8().constData());
+                extension = e ? str(e->extension) : format;
+                break;
+            }
+    QString trackProblem, albumProblem;
+    QString name = exampleName(*track, format, &trackProblem);
+    QString beside = exampleName(*album, format, &albumProblem);
+    /* The album's files go where the track's does; so does the one file
+     * of a whole disc, called as they are. */
+    QString folder = name.left(name.lastIndexOf(QLatin1Char('/')) + 1);
+    if (single && single->check->isChecked())
+        name = folder + beside;
+    auto show = [this](const QString &key, const QString &shown,
+                       const QString &problem, const Field &f) {
+        QLabel *l = examples_[key];
+        l->setStyleSheet(problem.isEmpty()
+                             ? QString()
+                         : themeIsDark() ? QStringLiteral("color: #ff7b72;")
+                                         : QStringLiteral("color: #d32f2f;"));
+        l->setText(problem.isEmpty() ? QDir::toNativeSeparators(shown)
+                                     : problem);
+        QString now = value(f);
+        defaults_[key]->setEnabled(!now.isEmpty() && now != f.fallback);
+    };
+    show(QStringLiteral("naming"), name + QLatin1Char('.') + extension,
+         trackProblem, *track);
+    show(QStringLiteral("album-naming"), folder + beside + tr(".cue and .log"),
+         albumProblem, *album);
+    exampleOf_->setText(
+        example_.tags.isEmpty()
+            ? tr("The example is an album made up: with a disc in the "
+                 "window, it is that disc's first track.")
+            : tr("The example is the first track of the disc in the "
+                 "window."));
 }
 
 int SettingsDialog::formatPage(const QListWidgetItem *item) const

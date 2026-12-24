@@ -6,10 +6,13 @@
 #include "theme.h"
 
 #include <QApplication>
+#include <QPainter>
 #include <QPalette>
+#include <QProxyStyle>
 #include <QStyle>
 #include <QStyleFactory>
 #include <QStyleHints>
+#include <QStyleOption>
 
 #ifdef MADRIP_GUI_PORTAL
 #include <QDBusConnection>
@@ -128,8 +131,39 @@ enum class Look { Unset,
 Look applied = Look::Unset;
 bool nativeDarkFails = false; /* the platform's look stayed light */
 
+/* Fusion, its boxes to tick outlined in the dark: it draws the outline
+ * darker than the window, which a dark one all but hides. */
+class FusionStyle : public QProxyStyle {
+  public:
+    FusionStyle() : QProxyStyle(QStringLiteral("Fusion"))
+    {
+    }
+
+    void drawPrimitive(PrimitiveElement element, const QStyleOption *option,
+                       QPainter *painter,
+                       const QWidget *widget) const override
+    {
+        QProxyStyle::drawPrimitive(element, option, painter, widget);
+        if ((element != PE_IndicatorCheckBox &&
+             element != PE_IndicatorItemViewItemCheck) ||
+            option->palette.color(QPalette::Window).lightness() >= 128)
+            return;
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing, false);
+        painter->setBrush(Qt::NoBrush);
+        painter->setPen(option->palette.color(QPalette::PlaceholderText));
+        painter->drawRect(option->rect.adjusted(0, 0, -1, -1));
+        painter->restore();
+    }
+};
+
 void setStyleNamed(const QString &name)
 {
+    if (name.compare(QLatin1String("fusion"), Qt::CaseInsensitive) == 0) {
+        if (!dynamic_cast<FusionStyle *>(QApplication::style()))
+            QApplication::setStyle(new FusionStyle);
+        return;
+    }
     /* Setting a style re-polishes every widget, even the same style. */
     if (QApplication::style()->name().compare(name, Qt::CaseInsensitive) != 0)
         QApplication::setStyle(name);
