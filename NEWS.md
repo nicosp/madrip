@@ -12,6 +12,15 @@
   were left out without a word, and the rest checked as if they were the
   disc.  So is a second `PREGAP` in a track.
 
+### The window
+
+- **Settings has a list of pages** in place of twelve tabs, four of them
+  out of sight. Each setting has a plain name, with a line under it that
+  says what it does, and its choices are in words. A format's settings are
+  beside it, where it is ticked.
+- **The servers madrip uses** are shown in their fields, which said "not
+  set".
+
 ## 0.3.0 (2026-12-23)
 
 Verifying the rips you have, however their files have been renamed or

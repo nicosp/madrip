@@ -9,7 +9,9 @@
 #include <atomic>
 
 #include <QDialog>
+#include <QHash>
 #include <QPointer>
+#include <QSet>
 #include <QString>
 #include <QVector>
 
@@ -27,7 +29,9 @@ class QPlainTextEdit;
 class QPushButton;
 class QSpinBox;
 class QThread;
-class QTabWidget;
+class QListWidgetItem;
+class QStackedWidget;
+class QVBoxLayout;
 class QWidget;
 
 /*
@@ -45,7 +49,7 @@ class SettingsDialog : public QDialog {
   public:
     /* Read @readPath (empty or missing: nothing yet) and save to
      * @writePath.  @drive, if given, is the drive chosen (@device): its
-     * own settings, [drive.MODEL], are on the Drive tab too. */
+     * own settings, [drive.MODEL], are on the Drive page too. */
     SettingsDialog(madrip_ctx *ctx, const QString &readPath,
                    const QString &writePath, QWidget *parent = nullptr,
                    const madrip_drive_info *drive = nullptr,
@@ -74,6 +78,7 @@ class SettingsDialog : public QDialog {
   private:
     struct Field {
         QString section, key;
+        QString label;              /* what the window calls it */
         QComboBox *combo = nullptr; /* CHOICE: item data is the value */
         /* INT: its range, its least value less one "Default"; with words
          * (auto, max), beside a combo of them and "A number" ("#"). */
@@ -87,19 +92,26 @@ class SettingsDialog : public QDialog {
         QString none;               /* LIST: the value with none checked */
     };
 
-    /* The settings of @sections (but those in @skip; only those in @only,
-     * if given, as "section/key"), above them @intro if given. */
-    QWidget *schemaTab(const QStringList &sections,
-                       const QStringList &only = {},
-                       const QStringList &skip = {},
-                       const QString &intro = {});
-    QWidget *optionsTab(bool formats);
-    /* The chosen drive's own settings, under the Drive tab's. */
+    /* A page, after the others, called @title in the list of them; and
+     * one that scrolls: its layout, to fill from the top. */
+    void addPage(const QString &title, QWidget *page);
+    QVBoxLayout *addPage(const QString &title);
+    /* The page @w is on, shown, and @w to type in. */
+    void showPageOf(QWidget *w);
+    /* A row on @form for the setting @id, "section/key" as the file has
+     * it: the schema's, or a format's or provider's option. */
+    void addSetting(QFormLayout *form, const QString &id);
+    /* Its field, @f filled in, and what madrip says of it in @said. */
+    QWidget *schemaField(const madrip_config_key *k, Field &f, QString *said);
+    QWidget *optionField(const QString &id, Field &f, QString *said);
+    static QWidget *editorOf(const Field &f);
+    void formatsPage();
+    /* Where in formatPages_ @item's options are. */
+    int formatPage(const QListWidgetItem *item) const;
+    /* The chosen drive's own settings, on the Drive page. */
     QWidget *driveRow();
-    void addOptionRows(QFormLayout *form, const QString &section,
-                       const char *options);
     QString value(const Field &f) const;
-    /* The Output tab's formats as the Commands tab has them: added,
+    /* The Formats page's formats as the Commands page has them: added,
      * renamed and removed ones, their ticks kept. */
     void syncCommands();
     /* The field of [output] format, or null. */
@@ -108,7 +120,11 @@ class SettingsDialog : public QDialog {
     madrip_ctx *ctx_;
     madrip_config *config_ = nullptr;
     QString writePath_;
-    QTabWidget *tabs_;
+    QListWidget *nav_;              /* the pages, by name */
+    QStackedWidget *pages_;
+    QStackedWidget *formatPages_ = nullptr; /* each format's options */
+    QHash<QString, int> formatPageOf_;      /* by its name */
+    QSet<QString> placed_;          /* the settings that have a row */
     QVector<Field> fields_;
     QPlainTextEdit *tags_;
     CommandsTab *commands_ = nullptr;

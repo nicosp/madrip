@@ -5,6 +5,7 @@
 
 #include "settingsdialog.h"
 #include "commandstab.h"
+#include "settingstext.h"
 #include "translations.h"
 
 #include <madrip/encode.h>
@@ -14,6 +15,7 @@
 #include <QCoreApplication>
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QDir>
 #include <QEvent>
 #include <QRegularExpression>
 #include <QFileDialog>
@@ -33,11 +35,13 @@
 #include <QThread>
 #include <QSpinBox>
 #include <QSet>
-#include <QTabWidget>
+#include <QStackedWidget>
+#include <QStyle>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <madrip/core.h>
 #include <madrip/accuraterip.h>
+#include <madrip/ctdb.h>
 #include <madrip/watch.h>
 #include <madrip-app/config.h>
 #include <madrip-app/settings.h>
@@ -54,23 +58,20 @@ QString word(const QString &w)
     return acronyms.contains(w.toLower()) ? w.toUpper() : w;
 }
 
-/* "album-naming" as "Album naming", "vbr-quality" as "VBR quality"; after
- * @prefix ("AccurateRip server") if given. */
-QString labelOf(const char *key, const QString &prefix = QString())
+/* "vbr-quality" as "VBR quality": a setting with no words of its own. */
+QString nameOf(const QString &key)
 {
-    QStringList words = QString::fromUtf8(key).split(QLatin1Char('-'));
+    QStringList words = key.split(QLatin1Char('-'));
     for (QString &w : words)
         w = word(w);
     QString s = words.join(QLatin1Char(' '));
-    if (!prefix.isEmpty())
-        s = prefix + QLatin1Char(' ') + s;
-    else if (!s.isEmpty())
+    if (!s.isEmpty())
         s[0] = s[0].toUpper();
-    return s + QLatin1Char(':');
+    return s;
 }
 
-/* A section's settings shown on another's tab: under its name. */
-QString sectionName(const QString &section)
+/* A database's name, as it writes it. */
+QString databaseName(const QString &section)
 {
     if (section == QLatin1String("accuraterip"))
         return QStringLiteral("AccurateRip");
@@ -111,6 +112,138 @@ QString str(const char *s)
     return s ? QString::fromUtf8(s) : QString();
 }
 
+/* A line of help, in the quieter colour of a field's placeholder. */
+QLabel *helpLabel(const QString &text)
+{
+    auto *l = new QLabel(text);
+    l->setWordWrap(true);
+    l->setForegroundRole(QPalette::PlaceholderText);
+    return l;
+}
+
+/* A column that scrolls, on the background it is on; its layout, filled
+ * from the top. */
+QScrollArea *scrollingColumn(QVBoxLayout **column)
+{
+    auto *inner = new QWidget;
+    auto *outer = new QVBoxLayout(inner);
+    outer->setContentsMargins(12, 0, 12, 0);
+    *column = new QVBoxLayout;
+    (*column)->setSpacing(12);
+    outer->addLayout(*column);
+    outer->addStretch(1);
+    auto *scroll = new QScrollArea;
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setWidgetResizable(true);
+    scroll->setWidget(inner);
+    inner->setAutoFillBackground(false);
+    scroll->viewport()->setAutoFillBackground(false);
+    return scroll;
+}
+
+/* A box of @title on a page's @layout: the form in it. */
+QFormLayout *group(QVBoxLayout *layout, const QString &title)
+{
+    auto *box = new QGroupBox(title);
+    layout->addWidget(box);
+    return new QFormLayout(box);
+}
+
+/* Where a setting with no default in the schema goes without one: shown in
+ * its field, and there to edit. */
+QString defaultAddress(const QString &id)
+{
+    if (id == QLatin1String("accuraterip/server"))
+        return QStringLiteral(MADRIP_ACCURATERIP_SERVER);
+    if (id == QLatin1String("ctdb/server"))
+        return QStringLiteral(MADRIP_CTDB_SERVER);
+    if (id == QLatin1String("ctdb/parity-server"))
+        return QStringLiteral(MADRIP_CTDB_PARITY_SERVER);
+    if (id == QLatin1String("cover/server"))
+        return QStringLiteral("https://coverartarchive.org");
+    return QString();
+}
+
+/* @values to choose from, in words, the file's @current chosen.  The
+ * default says it is; choosing it leaves the setting unset, unless the
+ * file has it by name. */
+QComboBox *choiceBox(const QString &id, const QStringList &values,
+                     const QString &fallback, const QString &current)
+{
+    auto *combo = new QComboBox;
+    const QString now = current.toLower();
+    if (!values.contains(fallback))
+        combo->addItem(
+            id == QLatin1String("drive/paranoia")
+                ? QCoreApplication::translate(
+                      "SettingsDialog",
+                      "Full for discs, off for disc images (default)")
+                : QCoreApplication::translate("SettingsDialog", "Default"),
+            QString());
+    for (const QString &w : values) {
+        QString text = settingChoice(id, w);
+        if (text.isEmpty())
+            text = word(w);
+        bool isDefault = w == fallback;
+        combo->addItem(isDefault ? QCoreApplication::translate(
+                                       "SettingsDialog", "%1 (default)")
+                                       .arg(text)
+                                 : text,
+                       isDefault && now != w ? QString() : w);
+    }
+    int at = combo->findData(now);
+    combo->setCurrentIndex(at < 0 ? 0 : at);
+    /* The wheel scrolls the page, unless the box was clicked into. */
+    combo->setFocusPolicy(Qt::StrongFocus);
+    return combo;
+}
+
+/* One of a format's or provider's options, from its "name=default:
+ * description" line. */
+struct Option {
+    QString name, fallback, description;
+    QStringList choices;    /* "vbr (vbr|cbr)": the default, the choices */
+    long min = 0, max = -1; /* "8 (0 to 8)": the default, the range */
+};
+
+QVector<Option> parseOptions(const char *options)
+{
+    QVector<Option> all;
+    for (const QString &line :
+         str(options).split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+        int eq = line.indexOf(QLatin1Char('='));
+        int colon = line.indexOf(QStringLiteral(": "), eq < 0 ? 0 : eq);
+        if (eq <= 0)
+            continue;
+        Option o;
+        o.name = line.left(eq);
+        o.fallback = colon < 0 ? line.mid(eq + 1)
+                               : line.mid(eq + 1, colon - eq - 1);
+        if (colon >= 0)
+            o.description = line.mid(colon + 2);
+        static const QRegularExpression range(
+            QStringLiteral("^(\\S+) \\((-?\\d+) to (-?\\d+)\\)$"));
+        if (auto m = range.match(o.fallback); m.hasMatch()) {
+            o.fallback = m.captured(1);
+            o.min = m.captured(2).toLong();
+            o.max = m.captured(3).toLong();
+        }
+        static const QRegularExpression choice(
+            QStringLiteral("^(\\S+) \\(([^)]*\\|[^)]*)\\)$"));
+        if (auto m = choice.match(o.fallback); m.hasMatch()) {
+            o.fallback = m.captured(1);
+            o.choices = m.captured(2).split(QLatin1Char('|'));
+        }
+        all.push_back(o);
+    }
+    return all;
+}
+
+/* A format's item: the file's name for a command (its value is
+ * Qt::UserRole). */
+const int formatKeyRole = Qt::UserRole + 1;
+
 } // namespace
 
 SettingsDialog::SettingsDialog(madrip_ctx *ctx, const QString &readPath,
@@ -118,7 +251,7 @@ SettingsDialog::SettingsDialog(madrip_ctx *ctx, const QString &readPath,
                                const madrip_drive_info *drive,
                                const QString &device)
     : QDialog(parent), ctx_(ctx), writePath_(writePath),
-      tabs_(new QTabWidget(this)), tags_(new QPlainTextEdit(this)),
+      nav_(new QListWidget(this)), pages_(new QStackedWidget(this)), tags_(new QPlainTextEdit(this)),
       device_(device)
 {
     char section[160];
@@ -138,94 +271,187 @@ SettingsDialog::SettingsDialog(madrip_ctx *ctx, const QString &readPath,
         config_ = madrip_config_new(&err);
     }
 
-    /* The schema's sections, by tab; [cli] is the command line's alone. */
-    const QString naming = QStringLiteral("output/naming"),
-                  albumNaming = QStringLiteral("output/album-naming");
-    tabs_->addTab(schemaTab({QStringLiteral("output")}, {},
-                            {naming, albumNaming}),
-                  tr("Output"));
-    tabs_->addTab(
-        schemaTab({QStringLiteral("output")}, {naming, albumNaming}, {},
-                  tr("<p>Files are named by a template, in foobar2000's "
-                     "title formatting; <b>/</b> between directories. "
-                     "Line breaks are only for reading: they are left "
-                     "out.</p>"
-                     "<p><b>%field%</b>: a tag's value, such as "
-                     "%title%, %artist%, %album%, %album artist% (the "
-                     "album's artist, else the track's), %tracknumber% "
-                     "(two digits), %totaltracks%, %discnumber%, "
-                     "%totaldiscs%, %date%, %originaldate%, %genre%, "
-                     "%label%, %catalognumber%, %barcode%, %isrc%, "
-                     "%releasecountry%, %media%, or any other, by name, "
-                     "as %musicbrainz_albumid%. A tag that is not there "
-                     "gives ?.<br>"
-                     "<b>[...]</b>: kept only if a field in it is there: "
-                     "[%discnumber%-]%tracknumber% gives 1-07, or 07.<br>"
-                     "<b>$function(...)</b>: $if(c,then,else), "
-                     "$if2(a,else), $greater(n,m), $num(n,digits), "
-                     "$left(s,n), $replace(s,a,b), $lower(s), $upper(s), "
-                     "$caps(s) and more, as foobar2000 has them.<br>"
-                     "<b>'text'</b>: as it is, for % $ [ ] ( ) , '.</p>"
-                     "<p>What a file system refuses becomes _. Album "
-                     "naming names the cue sheet and the log, beside the "
-                     "first track.</p>")),
-        tr("Naming"));
-    /* The drive: every drive's settings, then the chosen one's own. */
+    nav_->setObjectName(QStringLiteral("pageList"));
+    nav_->setAccessibleName(tr("Pages"));
+    connect(nav_, &QListWidget::currentRowChanged, pages_,
+            &QStackedWidget::setCurrentIndex);
+
+    /* Files */
     {
-        auto *page = new QWidget;
-        auto *v = new QVBoxLayout(page);
-        v->setContentsMargins(0, 0, 0, 0);
-        QWidget *all = schemaTab({QStringLiteral("drive")});
-        all->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
-        v->addWidget(all);
-        if (hasDrive_)
-            v->addWidget(driveRow());
-        v->addStretch();
-        tabs_->addTab(page, tr("Drive"));
+        QVBoxLayout *v = addPage(tr("Files"));
+        auto *form = new QFormLayout;
+        v->addLayout(form);
+        for (const char *key : {"directory", "overwrite", "resume",
+                                "single-file", "data-tracks", "deemphasis",
+                                "after"})
+            addSetting(form, QStringLiteral("output/") + QLatin1String(key));
     }
-    /* Metadata: which providers, in what order; then each one's options. */
-    {
-        auto *metadata = new QWidget;
-        auto *v = new QVBoxLayout(metadata);
-        v->setContentsMargins(0, 0, 0, 0);
-        QWidget *which = schemaTab({QStringLiteral("metadata")});
-        which->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
-        v->addWidget(which);
-        v->addWidget(optionsTab(false), 1);
-        tabs_->addTab(metadata, tr("Metadata"));
-    }
-    tabs_->addTab(schemaTab({QStringLiteral("verify"),
-                             QStringLiteral("accuraterip"),
-                             QStringLiteral("ctdb")}),
-                  tr("Verification"));
-    tabs_->addTab(schemaTab({QStringLiteral("cover")}), tr("Cover art"));
-    tabs_->addTab(schemaTab({QStringLiteral("network")}), tr("Network"));
-    tabs_->addTab(schemaTab({QStringLiteral("replaygain")}), tr("ReplayGain"));
-    tabs_->addTab(schemaTab({QStringLiteral("gui")}), tr("Window"));
-    tabs_->addTab(optionsTab(true), tr("Formats"));
+    formatsPage();
     commands_ = new CommandsTab(ctx_, config_);
-    tabs_->addTab(commands_, tr("Commands"));
+    addPage(tr("Commands"), commands_);
     connect(commands_, &CommandsTab::namesChanged, this,
             &SettingsDialog::syncCommands);
 
-    /* Tags: KEY=VALUE, one a line. */
-    QWidget *tagsTab = new QWidget;
-    auto *tagsLayout = new QVBoxLayout(tagsTab);
-    auto *hint = new QLabel(tr("Tags every track gets, over what the "
-                               "metadata says: KEY=VALUE, one a line, such "
-                               "as COMMENT=Ripped with madrip."));
-    hint->setWordWrap(true);
-    tagsLayout->addWidget(hint);
-    tagsLayout->addWidget(tags_);
-    QStringList lines;
-    const char *key, *value;
-    for (size_t i = 0;
-         madrip_config_entry_at(config_, "tags", i, &key, &value, nullptr); i++)
-        lines << QStringLiteral("%1=%2").arg(str(key), str(value));
-    tags_->setPlainText(lines.join(QLatin1Char('\n')));
-    tabs_->addTab(tagsTab, tr("Tags"));
+    /* Naming */
+    {
+        QVBoxLayout *v = addPage(tr("Naming"));
+        auto *help = new QLabel(
+            tr("<p>Files are named by a template, in foobar2000's "
+               "title formatting; <b>/</b> between directories. "
+               "Line breaks are only for reading: they are left "
+               "out.</p>"
+               "<p><b>%field%</b>: a tag's value, such as "
+               "%title%, %artist%, %album%, %album artist% (the "
+               "album's artist, else the track's), %tracknumber% "
+               "(two digits), %totaltracks%, %discnumber%, "
+               "%totaldiscs%, %date%, %originaldate%, %genre%, "
+               "%label%, %catalognumber%, %barcode%, %isrc%, "
+               "%releasecountry%, %media%, or any other, by name, "
+               "as %musicbrainz_albumid%. A tag that is not there "
+               "gives ?.<br>"
+               "<b>[...]</b>: kept only if a field in it is there: "
+               "[%discnumber%-]%tracknumber% gives 1-07, or 07.<br>"
+               "<b>$function(...)</b>: $if(c,then,else), "
+               "$if2(a,else), $greater(n,m), $num(n,digits), "
+               "$left(s,n), $replace(s,a,b), $lower(s), $upper(s), "
+               "$caps(s) and more, as foobar2000 has them.<br>"
+               "<b>'text'</b>: as it is, for % $ [ ] ( ) , '.</p>"
+               "<p>What a file system refuses becomes _. The cue sheet and the log are beside the first track.</p>"));
+        help->setWordWrap(true);
+        help->setTextFormat(Qt::RichText);
+        help->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        v->addWidget(help);
+        auto *form = new QFormLayout;
+        v->addLayout(form);
+        addSetting(form, QStringLiteral("output/naming"));
+        addSetting(form, QStringLiteral("output/album-naming"));
+    }
 
-    auto *where = new QLabel(tr("Saved to %1").arg(writePath));
+    /* Tags and cover */
+    {
+        QVBoxLayout *v = addPage(tr("Tags and cover"));
+        QFormLayout *cover = group(v, tr("Cover art"));
+        for (const char *key : {"enabled", "size", "embed", "file"})
+            addSetting(cover, QStringLiteral("cover/") + QLatin1String(key));
+        QFormLayout *gain = group(v, tr("Loudness"));
+        addSetting(gain, QStringLiteral("replaygain/enabled"));
+        addSetting(gain, QStringLiteral("replaygain/peak"));
+        /* Tags: KEY=VALUE, one a line. */
+        QFormLayout *own = group(v, tr("Tags of your own"));
+        tags_->setObjectName(QStringLiteral("tags"));
+        tags_->setAccessibleName(tr("Tags of your own"));
+        tags_->setTabChangesFocus(true);
+        tags_->setFixedHeight(linesHigh(tags_, 4));
+        tags_->setPlaceholderText(
+            QStringLiteral("COMMENT=Ripped with madrip"));
+        own->addRow(tags_);
+        own->addRow(helpLabel(tr("Every track gets them, whatever the "
+                                 "disc's own tags say: KEY=VALUE, one a "
+                                 "line.")));
+        QStringList lines;
+        const char *key, *value;
+        for (size_t i = 0;
+             madrip_config_entry_at(config_, "tags", i, &key, &value, nullptr);
+             i++)
+            lines << QStringLiteral("%1=%2").arg(str(key), str(value));
+        tags_->setPlainText(lines.join(QLatin1Char('\n')));
+    }
+
+    /* The drive: every drive's settings, then the chosen one's own. */
+    {
+        QVBoxLayout *v = addPage(tr("Drive"));
+        if (hasDrive_)
+            v->addWidget(driveRow());
+        QFormLayout *every = group(v, tr("Every drive"));
+        for (const char *key : {"device", "offset", "speed"})
+            addSetting(every, QStringLiteral("drive/") + QLatin1String(key));
+        QFormLayout *careful = group(v, tr("Careful reading"));
+        for (const char *key : {"plain-first", "secure-read", "passes",
+                                "paranoia", "paranoia-speed", "retries"})
+            addSetting(careful, QStringLiteral("drive/") + QLatin1String(key));
+    }
+
+    /* Metadata: which providers, in what order; then each one's options,
+     * but for its server. */
+    {
+        QVBoxLayout *v = addPage(tr("Metadata"));
+        auto *form = new QFormLayout;
+        v->addLayout(form);
+        addSetting(form, QStringLiteral("metadata/providers"));
+        for (size_t i = 0; madrip_provider_get(i); i++) {
+            const madrip_provider_info *p = madrip_provider_get(i);
+            QStringList ids;
+            for (const Option &o : parseOptions(p->options))
+                if (o.name != QLatin1String("server") &&
+                    o.name != QLatin1String("interval"))
+                    ids << QStringLiteral("metadata.%1/%2")
+                               .arg(str(p->name), o.name);
+            if (!p->available || ids.isEmpty())
+                continue;
+            QFormLayout *own = group(
+                v, str(p->description).section(QLatin1Char(':'), 0, 0));
+            for (const QString &id : ids)
+                addSetting(own, id);
+        }
+    }
+
+    /* Verification */
+    {
+        QVBoxLayout *v = addPage(tr("Verification"));
+        auto *form = new QFormLayout;
+        v->addLayout(form);
+        addSetting(form, QStringLiteral("verify/methods"));
+        addSetting(form, QStringLiteral("verify/repair"));
+    }
+
+    /* Window */
+    {
+        QVBoxLayout *v = addPage(tr("Window"));
+        auto *form = new QFormLayout;
+        v->addLayout(form);
+        addSetting(form, QStringLiteral("gui/theme"));
+        addSetting(form, QStringLiteral("gui/language"));
+    }
+
+    /* Advanced: what few need, and any setting no page has ([cli] is the
+     * command line's alone). */
+    {
+        QVBoxLayout *v = addPage(tr("Advanced"));
+        auto *form = new QFormLayout;
+        v->addLayout(form);
+        for (const char *id :
+             {"network/offline", "network/timeout", "gui/notice-discs"})
+            addSetting(form, QLatin1String(id));
+        QFormLayout *servers = group(v, tr("Servers"));
+        for (const char *id :
+             {"metadata.musicbrainz/server", "metadata.musicbrainz/interval",
+              "cover/server", "accuraterip/server", "ctdb/server",
+              "ctdb/parity-server", "metadata.ctdb/server"})
+            addSetting(servers, QLatin1String(id));
+        for (size_t i = 0; madrip_config_schema_get(i); i++) {
+            const madrip_config_key *k = madrip_config_schema_get(i);
+            QString id = str(k->section) + QLatin1Char('/') + str(k->key);
+            if (str(k->section) != QLatin1String("cli") &&
+                !placed_.contains(id))
+                addSetting(form, id);
+        }
+    }
+
+    nav_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    for (int i = 0; i < nav_->count(); i++)
+        nav_->item(i)->setSizeHint(
+            QSize(0, nav_->fontMetrics().lineSpacing() * 8 / 5));
+    int widest = 0;
+    for (int i = 0; i < nav_->count(); i++)
+        widest = qMax(widest, nav_->fontMetrics().horizontalAdvance(
+                                  nav_->item(i)->text()));
+    nav_->setFixedWidth(widest + 2 * nav_->frameWidth() +
+                        32);
+    nav_->setCurrentRow(0);
+
+    auto *where = new QLabel(
+        tr("Settings file: %1").arg(QDir::toNativeSeparators(writePath)));
+    where->setForegroundRole(QPalette::PlaceholderText);
     where->setTextInteractionFlags(Qt::TextSelectableByMouse);
     where->setWordWrap(true);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save |
@@ -233,11 +459,43 @@ SettingsDialog::SettingsDialog(madrip_ctx *ctx, const QString &readPath,
     connect(buttons, &QDialogButtonBox::accepted, this, &SettingsDialog::save);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
+    auto *middle = new QHBoxLayout;
+    middle->addWidget(nav_);
+    middle->addWidget(pages_, 1);
     auto *layout = new QVBoxLayout(this);
-    layout->addWidget(tabs_);
+    layout->addLayout(middle, 1);
     layout->addWidget(where);
     layout->addWidget(buttons);
-    resize(640, 520);
+    resize(780, 580);
+}
+
+void SettingsDialog::addPage(const QString &title, QWidget *page)
+{
+    nav_->addItem(title);
+    pages_->addWidget(page);
+}
+
+QVBoxLayout *SettingsDialog::addPage(const QString &title)
+{
+    QVBoxLayout *v;
+    addPage(title, scrollingColumn(&v));
+    return v;
+}
+
+void SettingsDialog::showPageOf(QWidget *w)
+{
+    for (QWidget *p = w; p; p = p->parentWidget()) {
+        /* A format's option: that format chosen. */
+        if (int at = formatPages_->indexOf(p); at >= 0) {
+            Field *f = formatsField();
+            for (int i = 0; f && i < f->list->count(); i++)
+                if (formatPage(f->list->item(i)) == at)
+                    f->list->setCurrentRow(i);
+        }
+        if (int at = pages_->indexOf(p); at >= 0)
+            nav_->setCurrentRow(at);
+    }
+    w->setFocus();
 }
 
 SettingsDialog::~SettingsDialog()
@@ -267,6 +525,7 @@ QWidget *SettingsDialog::driveRow()
     Field f;
     f.section = driveSection_;
     f.key = QStringLiteral("offset");
+    f.label = tr("Read offset");
     f.combo = new QComboBox;
     f.combo->setObjectName(driveSection_ + QStringLiteral("/offset"));
     f.combo->addItem(tr("Not set: as for every drive"), QString());
@@ -300,12 +559,13 @@ QWidget *SettingsDialog::driveRow()
     h->addWidget(find_);
     auto *label = new QLabel(tr("Read offset:"));
     label->setToolTip(tr("This drive's read offset in samples, over the one "
-                         "above for every drive and AccurateRip's list. A "
+                         "below for every drive and AccurateRip's list. A "
                          "rip that finds it from the disc saves it here."));
     form->addRow(label, row);
     found_ = new QLabel;
     found_->setObjectName(QStringLiteral("foundOffset"));
     found_->setWordWrap(true);
+    found_->hide(); /* until Find says something */
     form->addRow(QString(), found_);
     driveField_ = int(fields_.size());
     fields_.push_back(f);
@@ -316,6 +576,7 @@ QWidget *SettingsDialog::driveRow()
     Field m;
     m.section = driveSection_;
     m.key = QStringLiteral("max-read");
+    m.label = tr("Read size");
     m.combo = new QComboBox;
     m.combo->setObjectName(driveSection_ + QStringLiteral("/max-read"));
     m.combo->addItem(tr("madrip's own: %n sectors", nullptr,
@@ -453,6 +714,7 @@ void SettingsDialog::findOffset()
         return;
     find_->setEnabled(false);
     found_->setText(tr("Reading the disc…"));
+    found_->show();
     QByteArray device = device_.toUtf8();
     QByteArray server = str(madrip_config_get(config_, "accuraterip", "server"))
                             .toUtf8();
@@ -481,6 +743,7 @@ void SettingsDialog::showFound(const SettingsDialog::FoundOffset &r)
 {
     find_->setEnabled(true);
     found_->setText(r.how);
+    found_->setVisible(!r.how.isEmpty());
     if (!r.found || driveField_ < 0)
         return;
     Field &f = fields_[driveField_];
@@ -488,317 +751,346 @@ void SettingsDialog::showFound(const SettingsDialog::FoundOffset &r)
     f.spin->setValue(r.offset);
 }
 
-QWidget *SettingsDialog::schemaTab(const QStringList &sections,
-                                   const QStringList &only,
-                                   const QStringList &skip,
-                                   const QString &intro)
+void SettingsDialog::addSetting(QFormLayout *form, const QString &id)
 {
-    QWidget *page = new QWidget;
-    auto *outer = new QVBoxLayout(page);
-    if (!intro.isEmpty()) {
-        auto *help = new QLabel(intro);
-        help->setWordWrap(true);
-        help->setTextFormat(Qt::RichText);
-        help->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        outer->addWidget(help);
+    placed_.insert(id);
+    Field f;
+    f.section = id.section(QLatin1Char('/'), 0, 0);
+    f.key = id.section(QLatin1Char('/'), 1);
+    QString tip;
+    const madrip_config_key *k = madrip_config_schema_find(
+        f.section.toUtf8().constData(), f.key.toUtf8().constData());
+    QWidget *field =
+        k ? schemaField(k, f, &tip) : optionField(id, f, &tip);
+    if (!field)
+        return; /* a provider this build has not */
+    QString label = settingLabel(id), help = settingHelp(id);
+    if (label.isEmpty()) { /* a command's option: in its own words */
+        label = nameOf(f.key);
+        help = tip;
+        tip.clear();
     }
-    auto *form = new QFormLayout;
-    outer->addLayout(form);
-    outer->addStretch();
-    for (size_t i = 0; madrip_config_schema_get(i); i++) {
-        const madrip_config_key *k = madrip_config_schema_get(i);
-        QString id = str(k->section) + QLatin1Char('/') + str(k->key);
-        if (!sections.contains(str(k->section)) || skip.contains(id) ||
-            (!only.isEmpty() && !only.contains(id)))
-            continue;
-        /* Another section's, on this tab: under its name. */
-        QString prefix = str(k->section) == sections.first()
-                             ? QString()
-                             : sectionName(str(k->section));
-        Field f;
-        f.section = str(k->section);
-        f.key = str(k->key);
-        QString current = str(madrip_config_get(config_, k->section, k->key));
-        QString tip = str(k->description);
-        if (k->option) /* the command line's, where it has one */
-            tip += QStringLiteral("\n(") + str(k->option) + QLatin1Char(')');
-        QString fallback = k->fallback ? str(k->fallback) : tr("not set");
-        QWidget *field;
+    f.label = label;
+    field->setToolTip(tip);
+    if (field->objectName().isEmpty())
+        field->setObjectName(id);
+    QWidget *editor = editorOf(f);
+    if (editor != field)
+        field->setFocusProxy(editor);
+    /* The line of help close under its field: one row. */
+    QWidget *row = field;
+    if (!help.isEmpty()) {
+        row = new QWidget;
+        auto *v = new QVBoxLayout(row);
+        v->setContentsMargins(0, 0, 0, 4);
+        v->setSpacing(2);
+        /* A box narrower than the row stays so. */
+        v->addWidget(field, 0,
+                     field->sizePolicy().horizontalPolicy() ==
+                             QSizePolicy::Fixed
+                         ? Qt::AlignLeft
+                         : Qt::Alignment());
+        QLabel *line = helpLabel(help);
+        if (f.check) /* under the box's words, not the box */
+            line->setIndent(
+                f.check->style()->pixelMetric(QStyle::PM_IndicatorWidth) +
+                f.check->style()->pixelMetric(
+                    QStyle::PM_CheckBoxLabelSpacing));
+        v->addWidget(line);
+        editor->setAccessibleDescription(help);
+    }
+    if (f.check) { /* its words are the box's own */
+        f.check->setText(label);
+        form->addRow(row);
+    } else {
+        auto *name = new QLabel(tr("%1:").arg(label));
+        name->setBuddy(editor);
+        name->setToolTip(tip);
+        editor->setAccessibleName(label);
+        form->addRow(name, row);
+    }
+    fields_.push_back(f);
+}
 
-        if (k->type == MADRIP_CONFIG_TYPE_LIST ||
-            k->type == MADRIP_CONFIG_TYPE_PROVIDERS ||
-            k->type == MADRIP_CONFIG_TYPE_FORMATS) {
-            /* A box to tick for each word: the words listed, checked, in
-             * their order; the others after, not.  Where the order counts
-             * (not the formats, all written at once), dragged, or moved
-             * with the buttons.  The providers and formats are this
-             * build's, by name, their descriptions in their tool tips. */
-            f.fallback = fallback;
-            f.list = new QListWidget;
-            f.list->setObjectName(f.section + QLatin1Char('/') + f.key);
-            QStringList words;
-            QMap<QString, QPair<QString, QString>> shown; /* label, tip */
-            bool ordered = k->type != MADRIP_CONFIG_TYPE_FORMATS;
-            f.none = k->type == MADRIP_CONFIG_TYPE_FORMATS ? QString()
-                                                           : QStringLiteral("none");
-            if (k->type == MADRIP_CONFIG_TYPE_PROVIDERS) {
-                for (size_t p = 0; madrip_provider_get(p); p++) {
-                    const madrip_provider_info *info = madrip_provider_get(p);
-                    if (!info->available)
-                        continue;
-                    QString d = str(info->description);
-                    words << str(info->name);
-                    shown[str(info->name)] = {d.section(QLatin1Char(':'), 0, 0),
-                                              d};
-                }
-            } else if (k->type == MADRIP_CONFIG_TYPE_FORMATS) {
-                for (size_t e = 0; madrip_encoder_get(ctx_, e); e++) {
-                    const madrip_encoder_info *info = madrip_encoder_get(ctx_, e);
-                    if (!info->available)
-                        continue;
-                    words << str(info->name);
-                    shown[str(info->name)] = {
-                        QStringLiteral("%1 (.%2)").arg(str(info->name).toUpper(), str(info->extension)),
-                        str(info->description)};
-                }
-            } else if (f.section == QLatin1String("gui") &&
-                       f.key == QLatin1String("notice-discs")) {
-                /* This system's ways of noticing discs, as this build
-                 * has them. */
-                for (size_t m = 0; madrip_watch_method_get(m); m++) {
-                    const madrip_watch_method_info *info =
-                        madrip_watch_method_get(m);
-                    if (!info->available)
-                        continue;
-                    QString name = str(info->name), label = name;
-                    if (name == QLatin1String("kernel"))
-                        label = tr("Kernel events");
-                    else if (name == QLatin1String("diskarbitration"))
-                        label = QStringLiteral("DiskArbitration");
-                    else if (name == QLatin1String("windows"))
-                        label = QStringLiteral("Windows");
-                    words << name;
-                    shown[name] = {label, str(info->description)};
-                }
-            } else {
-                words = str(k->values).split(QLatin1Char('|'));
-                for (const QString &w : words) /* "ctdb" as "CTDB" */
-                    shown[w] = {sectionName(w), QString()};
+QWidget *SettingsDialog::editorOf(const Field &f)
+{
+    return f.combo   ? static_cast<QWidget *>(f.combo)
+           : f.spin  ? static_cast<QWidget *>(f.spin)
+           : f.list  ? static_cast<QWidget *>(f.list)
+           : f.check ? static_cast<QWidget *>(f.check)
+           : f.text  ? static_cast<QWidget *>(f.text)
+                     : static_cast<QWidget *>(f.line);
+}
+
+/* A setting of the schema's: its field, by its type. */
+QWidget *SettingsDialog::schemaField(const madrip_config_key *k, Field &f,
+                                     QString *said)
+{
+    const QString id = f.section + QLatin1Char('/') + f.key;
+    QString current = str(madrip_config_get(config_, k->section, k->key));
+    QString tip = str(k->description);
+    if (k->option) /* the command line's, where it has one */
+        tip += QStringLiteral("\n(") + str(k->option) + QLatin1Char(')');
+    QString fallback = k->fallback ? str(k->fallback) : defaultAddress(id);
+    QWidget *field;
+
+    if (k->type == MADRIP_CONFIG_TYPE_LIST ||
+        k->type == MADRIP_CONFIG_TYPE_PROVIDERS ||
+        k->type == MADRIP_CONFIG_TYPE_FORMATS) {
+        /* A box to tick for each word: the words listed, checked, in
+         * their order; the others after, not.  Where the order counts
+         * (not the formats, all written at once), dragged, or moved
+         * with the buttons.  The providers and formats are this
+         * build's, by name, their descriptions in their tool tips. */
+        f.fallback = fallback;
+        f.list = new QListWidget;
+        f.list->setObjectName(f.section + QLatin1Char('/') + f.key);
+        QStringList words;
+        QMap<QString, QPair<QString, QString>> shown; /* label, tip */
+        bool ordered = k->type != MADRIP_CONFIG_TYPE_FORMATS;
+        f.none = k->type == MADRIP_CONFIG_TYPE_FORMATS ? QString()
+                                                       : QStringLiteral("none");
+        if (k->type == MADRIP_CONFIG_TYPE_PROVIDERS) {
+            for (size_t p = 0; madrip_provider_get(p); p++) {
+                const madrip_provider_info *info = madrip_provider_get(p);
+                if (!info->available)
+                    continue;
+                QString d = str(info->description);
+                words << str(info->name);
+                shown[str(info->name)] = {d.section(QLatin1Char(':'), 0, 0),
+                                          d};
             }
-            if (ordered)
-                f.list->setDragDropMode(QAbstractItemView::InternalMove);
-            /* The default as this build can show it (MusicBrainz is not
-             * in one without libcurl): what the list gives unchanged. */
-            QStringList shownDefault;
-            for (const QString &w : fallback.split(QLatin1Char(',')))
+        } else if (k->type == MADRIP_CONFIG_TYPE_FORMATS) {
+            for (size_t e = 0; madrip_encoder_get(ctx_, e); e++) {
+                const madrip_encoder_info *info = madrip_encoder_get(ctx_, e);
+                if (!info->available)
+                    continue;
+                words << str(info->name);
+                shown[str(info->name)] = {
+                    QStringLiteral("%1 (.%2)").arg(str(info->name).toUpper(), str(info->extension)),
+                    str(info->description)};
+            }
+        } else if (f.section == QLatin1String("gui") &&
+                   f.key == QLatin1String("notice-discs")) {
+            /* This system's ways of noticing discs, as this build
+             * has them. */
+            for (size_t m = 0; madrip_watch_method_get(m); m++) {
+                const madrip_watch_method_info *info =
+                    madrip_watch_method_get(m);
+                if (!info->available)
+                    continue;
+                QString name = str(info->name), label = name;
+                if (name == QLatin1String("kernel"))
+                    label = tr("Kernel events");
+                else if (name == QLatin1String("diskarbitration"))
+                    label = QStringLiteral("DiskArbitration");
+                else if (name == QLatin1String("windows"))
+                    label = QStringLiteral("Windows");
+                words << name;
+                shown[name] = {label, str(info->description)};
+            }
+        } else {
+            words = str(k->values).split(QLatin1Char('|'));
+            for (const QString &w : words) /* "ctdb" as "CTDB" */
+                shown[w] = {databaseName(w), QString()};
+        }
+        if (ordered)
+            f.list->setDragDropMode(QAbstractItemView::InternalMove);
+        /* The default as this build can show it (MusicBrainz is not
+         * in one without libcurl): what the list gives unchanged. */
+        QStringList shownDefault;
+        for (const QString &w : fallback.split(QLatin1Char(',')))
+            if (words.contains(w.trimmed().toLower()))
+                shownDefault << w.trimmed().toLower();
+        f.fallback = shownDefault.isEmpty()
+                         ? f.none
+                         : shownDefault.join(QLatin1Char(','));
+        QString listed = current.isEmpty() ? fallback : current;
+        QStringList on;
+        if (listed.compare(QLatin1String("none"), Qt::CaseInsensitive))
+            for (const QString &w : listed.split(QLatin1Char(',')))
                 if (words.contains(w.trimmed().toLower()))
-                    shownDefault << w.trimmed().toLower();
-            f.fallback = shownDefault.isEmpty()
-                             ? f.none
-                             : shownDefault.join(QLatin1Char(','));
-            QString listed = current.isEmpty() ? fallback : current;
-            QStringList on;
-            if (listed.compare(QLatin1String("none"), Qt::CaseInsensitive))
-                for (const QString &w : listed.split(QLatin1Char(',')))
-                    if (words.contains(w.trimmed().toLower()))
-                        on << w.trimmed().toLower();
-            int listedCount = int(on.size());
-            QSet<QString> ticked(on.begin(), on.end());
-            for (const QString &w : words)
-                if (!on.contains(w))
-                    on << w;
-            /* No order to keep: the library's, ticked where listed. */
+                    on << w.trimmed().toLower();
+        int listedCount = int(on.size());
+        QSet<QString> ticked(on.begin(), on.end());
+        for (const QString &w : words)
+            if (!on.contains(w))
+                on << w;
+        /* No order to keep: the library's, ticked where listed. */
+        if (!ordered)
+            on = words;
+        for (int w = 0; w < on.size(); w++) {
+            auto *item = new QListWidgetItem(
+                shown.value(on[w], {on[w], QString()}).first, f.list);
+            item->setData(Qt::UserRole, on[w]);
+            item->setToolTip(shown.value(on[w]).second);
+            item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+            item->setCheckState((ordered ? w < listedCount
+                                         : ticked.contains(on[w]))
+                                    ? Qt::Checked
+                                    : Qt::Unchecked);
+        }
+        /* As tall as its rows, no more. */
+        f.list->setFixedHeight(f.list->sizeHintForRow(0) * int(on.size()) +
+                               2 * f.list->frameWidth() + 2);
+        f.list->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        auto *row = new QWidget;
+        row->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+        auto *rowLayout = new QVBoxLayout(row);
+        rowLayout->setContentsMargins(0, 0, 0, 0);
+        auto *h = new QHBoxLayout;
+        rowLayout->addLayout(h);
+        if (ordered) {
+            auto *hint = helpLabel(tr("Tried in this order: drag them, or "
+                                      "use the arrows."));
+            rowLayout->addWidget(hint);
+        }
+        h->addWidget(f.list, 1, ordered ? Qt::AlignTop : Qt::Alignment());
+        auto *buttons = new QVBoxLayout;
+        QListWidget *list = f.list;
+        for (int step : {-1, 1}) {
             if (!ordered)
-                on = words;
-            for (int w = 0; w < on.size(); w++) {
-                auto *item = new QListWidgetItem(
-                    shown.value(on[w], {on[w], QString()}).first, f.list);
-                item->setData(Qt::UserRole, on[w]);
-                item->setToolTip(shown.value(on[w]).second);
-                item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
-                item->setCheckState((ordered ? w < listedCount
-                                             : ticked.contains(on[w]))
-                                        ? Qt::Checked
-                                        : Qt::Unchecked);
-            }
-            /* As tall as its rows, no more: at the top of the tab. */
-            f.list->setFixedHeight(f.list->sizeHintForRow(0) *
-                                       int(on.size()) +
-                                   2 * f.list->frameWidth() + 2);
-            f.list->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-            auto *row = new QWidget;
-            row->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-            auto *rowLayout = new QVBoxLayout(row);
-            rowLayout->setContentsMargins(0, 0, 0, 0);
-            auto *h = new QHBoxLayout;
-            rowLayout->addLayout(h);
-            if (ordered) {
-                auto *hint = new QLabel(tr("Tried in this order: drag them, "
-                                           "or use the arrows."));
-                hint->setEnabled(false); /* the muted colour */
-                hint->setWordWrap(true);
-                rowLayout->addWidget(hint);
-            }
-            h->addWidget(f.list, 1, Qt::AlignTop);
-            auto *buttons = new QVBoxLayout;
-            QListWidget *list = f.list;
-            for (int step : {-1, 1}) {
-                if (!ordered)
-                    break;
-                auto *move = new QToolButton;
-                move->setArrowType(step < 0 ? Qt::UpArrow : Qt::DownArrow);
-                move->setToolTip(step < 0 ? tr("Earlier") : tr("Later"));
-                connect(move, &QToolButton::clicked, this, [list, step] {
-                    int at = list->currentRow();
-                    int to = at + step;
-                    if (at < 0 || to < 0 || to >= list->count())
-                        return;
-                    list->insertItem(to, list->takeItem(at));
-                    list->setCurrentRow(to);
-                });
-                buttons->addWidget(move);
-            }
-            buttons->addStretch();
-            h->addLayout(buttons);
-            field = row;
-        } else if (k->type == MADRIP_CONFIG_TYPE_BOOL) {
-            /* Ticked as it is now: the file's, else the default. */
-            f.fallback = k->fallback ? str(k->fallback) : QStringLiteral("false");
-            f.check = new QCheckBox;
-            bool b;
-            f.check->setChecked(
-                madrip_config_get_bool(config_, k->section, k->key, &b)
-                    ? b
-                    : f.fallback == QLatin1String("true"));
-            field = f.check;
-        } else if (id == QLatin1String("gui/language")) {
-            /* The languages the window speaks, each by its own name; one
-             * the file names that it does not, still there to keep. */
-            f.combo = new QComboBox;
-            f.combo->addItem(tr("Default (the system's)"), QString());
-            QStringList codes = availableLanguages();
-            QString set = current.trimmed();
-            if (!set.isEmpty() && set != QLatin1String("auto") &&
-                !codes.contains(set, Qt::CaseInsensitive))
-                codes << set;
-            for (const QString &code : codes) {
-                QString name = QLocale(code).nativeLanguageName();
-                if (!name.isEmpty())
-                    name[0] = name[0].toUpper();
-                f.combo->addItem(name.isEmpty() || QLocale(code).language() ==
-                                                       QLocale::C
-                                     ? code
-                                     : QStringLiteral("%1 (%2)").arg(name, code),
-                                 code);
-            }
-            int at = set.isEmpty() || set == QLatin1String("auto")
-                         ? 0
-                         : f.combo->findData(set, Qt::UserRole,
-                                             Qt::MatchFixedString);
-            f.combo->setCurrentIndex(at < 0 ? 0 : at);
-            field = f.combo;
-        } else if (k->type == MADRIP_CONFIG_TYPE_INT && !k->values) {
-            f.fallback = k->fallback ? str(k->fallback) : QString();
-            f.spin = numberBox(k->min, k->max, fallback, current);
-            field = f.spin;
-        } else if (k->type == MADRIP_CONFIG_TYPE_INT) {
-            /* Its words (auto, max), or a number in its range. */
-            f.fallback = k->fallback ? str(k->fallback) : QString();
-            f.combo = new QComboBox;
-            f.combo->addItem(tr("Default (%1)").arg(word(fallback)), QString());
-            for (const QString &w : str(k->values).split(QLatin1Char('|')))
-                f.combo->addItem(word(w), w);
-            f.combo->addItem(tr("A number:"), QStringLiteral("#"));
-            f.spin = new QSpinBox;
-            f.spin->setRange(int(k->min), int(k->max));
-            f.spin->setFocusPolicy(Qt::StrongFocus);
-            f.spin->setAlignment(Qt::AlignRight);
-            bool ok;
-            int n = current.toInt(&ok);
-            int at = current.isEmpty() ? 0 : f.combo->findData(current.toLower());
-            if (ok) {
-                at = f.combo->count() - 1;
-                f.spin->setValue(n);
-            } else {
-                f.spin->setValue(qBound(int(k->min), 0, int(k->max)));
-            }
-            f.combo->setCurrentIndex(at < 0 ? 0 : at);
-            QSpinBox *spin = f.spin;
-            QComboBox *combo = f.combo;
-            auto follow = [spin, combo] {
-                spin->setEnabled(combo->currentData() == QLatin1String("#"));
-            };
-            connect(f.combo, &QComboBox::currentIndexChanged, this, follow);
-            follow();
+                break;
+            auto *move = new QToolButton;
+            move->setArrowType(step < 0 ? Qt::UpArrow : Qt::DownArrow);
+            move->setToolTip(step < 0 ? tr("Earlier") : tr("Later"));
+            connect(move, &QToolButton::clicked, this, [list, step] {
+                int at = list->currentRow();
+                int to = at + step;
+                if (at < 0 || to < 0 || to >= list->count())
+                    return;
+                list->insertItem(to, list->takeItem(at));
+                list->setCurrentRow(to);
+            });
+            buttons->addWidget(move);
+        }
+        buttons->addStretch();
+        h->addLayout(buttons);
+        field = row;
+    } else if (k->type == MADRIP_CONFIG_TYPE_BOOL) {
+        /* Ticked as it is now: the file's, else the default. */
+        f.fallback = k->fallback ? str(k->fallback) : QStringLiteral("false");
+        f.check = new QCheckBox;
+        bool b;
+        f.check->setChecked(
+            madrip_config_get_bool(config_, k->section, k->key, &b)
+                ? b
+                : f.fallback == QLatin1String("true"));
+        field = f.check;
+    } else if (id == QLatin1String("gui/language")) {
+        /* The languages the window speaks, each by its own name; one
+         * the file names that it does not, still there to keep. */
+        f.combo = new QComboBox;
+        f.combo->addItem(tr("The system's (default)"), QString());
+        QStringList codes = availableLanguages();
+        QString set = current.trimmed();
+        if (!set.isEmpty() && set != QLatin1String("auto") &&
+            !codes.contains(set, Qt::CaseInsensitive))
+            codes << set;
+        for (const QString &code : codes) {
+            QString name = QLocale(code).nativeLanguageName();
+            if (!name.isEmpty())
+                name[0] = name[0].toUpper();
+            f.combo->addItem(name.isEmpty() || QLocale(code).language() ==
+                                                   QLocale::C
+                                 ? code
+                                 : QStringLiteral("%1 (%2)").arg(name, code),
+                             code);
+        }
+        int at = set.isEmpty() || set == QLatin1String("auto")
+                     ? 0
+                     : f.combo->findData(set, Qt::UserRole,
+                                         Qt::MatchFixedString);
+        f.combo->setCurrentIndex(at < 0 ? 0 : at);
+        field = f.combo;
+    } else if (k->type == MADRIP_CONFIG_TYPE_INT && !k->values) {
+        f.fallback = k->fallback ? str(k->fallback) : QString();
+        f.spin = numberBox(k->min, k->max, fallback, current);
+        field = f.spin;
+    } else if (k->type == MADRIP_CONFIG_TYPE_INT) {
+        /* Its words (auto, max), or a number in its range. */
+        f.fallback = k->fallback ? str(k->fallback) : QString();
+        f.combo = choiceBox(id, str(k->values).split(QLatin1Char('|')),
+                            f.fallback, current);
+        f.combo->addItem(tr("A number:"), QStringLiteral("#"));
+        f.spin = new QSpinBox;
+        f.spin->setRange(int(k->min), int(k->max));
+        f.spin->setFocusPolicy(Qt::StrongFocus);
+        f.spin->setAlignment(Qt::AlignRight);
+        bool ok;
+        int n = current.toInt(&ok);
+        if (ok) {
+            f.combo->setCurrentIndex(f.combo->count() - 1);
+            f.spin->setValue(n);
+        } else {
+            f.spin->setValue(qBound(int(k->min), 0, int(k->max)));
+        }
+        QSpinBox *spin = f.spin;
+        QComboBox *combo = f.combo;
+        auto follow = [spin, combo] {
+            spin->setEnabled(combo->currentData() == QLatin1String("#"));
+        };
+        connect(f.combo, &QComboBox::currentIndexChanged, this, follow);
+        follow();
+        auto *row = new QWidget;
+        auto *h = new QHBoxLayout(row);
+        h->setContentsMargins(0, 0, 0, 0);
+        h->addWidget(f.combo, 1);
+        h->addWidget(f.spin);
+        field = row;
+    } else if (k->type == MADRIP_CONFIG_TYPE_CHOICE) {
+        f.combo = choiceBox(id, str(k->values).split(QLatin1Char('|')),
+                            fallback, current);
+        field = f.combo;
+    } else if (k->type == MADRIP_CONFIG_TYPE_TEMPLATE) {
+        /* Templates run long: a few lines, wrapped; the line breaks
+         * typed are left out. */
+        f.fallback = k->fallback ? str(k->fallback) : QString();
+        f.text = new QPlainTextEdit(current);
+        f.text->setPlaceholderText(fallback);
+        f.text->setProperty("fallback", f.fallback);
+        f.text->setTabChangesFocus(true);
+        f.text->setFixedHeight(linesHigh(f.text, 4));
+        f.text->installEventFilter(this);
+        field = f.text;
+    } else {
+        f.fallback = fallback;
+        f.line = new QLineEdit(current);
+        f.line->setPlaceholderText(
+            id == QLatin1String("output/directory")
+                ? tr("Asked for at the first rip")
+            : id == QLatin1String("drive/device")
+                ? tr("The system's default drive")
+                : fallback);
+        f.line->setProperty("fallback", f.fallback);
+        f.line->installEventFilter(this);
+        field = f.line;
+        if (k->type == MADRIP_CONFIG_TYPE_PATH) {
             auto *row = new QWidget;
             auto *h = new QHBoxLayout(row);
             h->setContentsMargins(0, 0, 0, 0);
-            h->addWidget(f.combo, 1);
-            h->addWidget(f.spin);
+            h->addWidget(f.line);
+            auto *browse = new QToolButton;
+            browse->setText(tr("…"));
+            QLineEdit *line = f.line;
+            bool directory = f.key == QLatin1String("directory");
+            connect(browse, &QToolButton::clicked, this, [this, line, directory] {
+                QString p = directory
+                                ? QFileDialog::getExistingDirectory(
+                                      this, tr("Directory"), line->text())
+                                : QFileDialog::getOpenFileName(
+                                      this, tr("Disc image"), line->text(),
+                                      tr("Disc images (*.cue *.bin *.toc "
+                                         "*.nrg)"));
+                if (!p.isEmpty())
+                    line->setText(p);
+            });
+            h->addWidget(browse);
             field = row;
-        } else if (k->type == MADRIP_CONFIG_TYPE_CHOICE) {
-            f.combo = new QComboBox;
-            f.combo->addItem(tr("Default (%1)").arg(word(fallback)), QString());
-            for (const QString &w : str(k->values).split(QLatin1Char('|')))
-                f.combo->addItem(word(w), w);
-            int at = current.isEmpty()
-                         ? 0
-                         : f.combo->findData(current.toLower());
-            f.combo->setCurrentIndex(at < 0 ? 0 : at);
-            field = f.combo;
-        } else if (k->type == MADRIP_CONFIG_TYPE_TEMPLATE) {
-            /* Templates run long: a few lines, wrapped; the line breaks
-             * typed are left out. */
-            f.fallback = k->fallback ? str(k->fallback) : QString();
-            f.text = new QPlainTextEdit(current);
-            f.text->setPlaceholderText(fallback);
-            f.text->setProperty("fallback", f.fallback);
-            f.text->setTabChangesFocus(true);
-            f.text->setFixedHeight(linesHigh(f.text, 4));
-            f.text->installEventFilter(this);
-            field = f.text;
-        } else {
-            f.fallback = k->fallback ? str(k->fallback) : QString();
-            f.line = new QLineEdit(current);
-            f.line->setPlaceholderText(
-                f.section == QLatin1String("output") &&
-                        f.key == QLatin1String("directory") && !k->fallback
-                    ? tr("Not set: asked when you rip")
-                    : fallback);
-            f.line->setProperty("fallback", f.fallback);
-            f.line->installEventFilter(this);
-            field = f.line;
-            if (k->type == MADRIP_CONFIG_TYPE_PATH) {
-                auto *row = new QWidget;
-                auto *h = new QHBoxLayout(row);
-                h->setContentsMargins(0, 0, 0, 0);
-                h->addWidget(f.line);
-                auto *browse = new QToolButton;
-                browse->setText(tr("…"));
-                QLineEdit *line = f.line;
-                bool directory = f.key == QLatin1String("directory");
-                connect(browse, &QToolButton::clicked, this, [this, line, directory] {
-                    QString p = directory
-                                    ? QFileDialog::getExistingDirectory(
-                                          this, tr("Directory"), line->text())
-                                    : QFileDialog::getOpenFileName(
-                                          this, tr("Disc image"), line->text(),
-                                          tr("Disc images (*.cue *.bin *.toc "
-                                             "*.nrg)"));
-                    if (!p.isEmpty())
-                        line->setText(p);
-                });
-                h->addWidget(browse);
-                field = row;
-            }
         }
-        field->setToolTip(tip);
-        if (field->objectName().isEmpty())
-            field->setObjectName(id);
-        form->addRow(labelOf(k->key, prefix), field);
-        fields_.push_back(f);
     }
-    return page;
+    *said = tip;
+    return field;
 }
 
 bool SettingsDialog::eventFilter(QObject *watched, QEvent *event)
@@ -830,124 +1122,140 @@ bool SettingsDialog::eventFilter(QObject *watched, QEvent *event)
     return QDialog::eventFilter(watched, event);
 }
 
-/* "name=default: description" lines, as encoders and providers give. */
-void SettingsDialog::addOptionRows(QFormLayout *form, const QString &section,
-                                   const char *options)
+/* A format's or provider's option: its field, by its default and what may
+ * follow it; null where this build has no such format or provider. */
+QWidget *SettingsDialog::optionField(const QString &id, Field &f,
+                                     QString *said)
 {
-    QByteArray sec = section.toUtf8();
-    for (const QString &line :
-         str(options).split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
-        int eq = line.indexOf(QLatin1Char('='));
-        int colon = line.indexOf(QStringLiteral(": "), eq < 0 ? 0 : eq);
-        if (eq <= 0)
+    const QByteArray name = f.section.section(QLatin1Char('.'), 1).toUtf8();
+    const char *options = nullptr;
+    if (f.section.startsWith(QLatin1String("format."))) {
+        const madrip_encoder_info *e =
+            madrip_encoder_find(ctx_, name.constData());
+        if (e && e->available)
+            options = e->options;
+    } else {
+        for (size_t i = 0; madrip_provider_get(i); i++) {
+            const madrip_provider_info *p = madrip_provider_get(i);
+            if (p->available && name == p->name)
+                options = p->options;
+        }
+    }
+    for (const Option &o : parseOptions(options)) {
+        if (o.name != f.key)
             continue;
-        QString name = line.left(eq);
-        QString fallback = colon < 0 ? line.mid(eq + 1)
-                                     : line.mid(eq + 1, colon - eq - 1);
-        /* "vbr (vbr|cbr)": the default, then the choices. */
-        QStringList choices;
-        /* "8 (0 to 8)": the default, then the range. */
-        long min = 0, max = -1;
-        static const QRegularExpression range(
-            QStringLiteral("^(\\S+) \\((-?\\d+) to (-?\\d+)\\)$"));
-        if (auto m = range.match(fallback); m.hasMatch()) {
-            fallback = m.captured(1);
-            min = m.captured(2).toLong();
-            max = m.captured(3).toLong();
-        }
-        static const QRegularExpression choice(
-            QStringLiteral("^(\\S+) \\(([^)]*\\|[^)]*)\\)$"));
-        if (auto m = choice.match(fallback); m.hasMatch()) {
-            fallback = m.captured(1);
-            choices = m.captured(2).split(QLatin1Char('|'));
-        }
-        Field f;
-        f.section = section;
-        f.key = name;
-        f.fallback = fallback;
-        QByteArray key = name.toUtf8();
+        f.fallback = o.fallback;
+        *said = o.description;
+        QByteArray sec = f.section.toUtf8(), key = o.name.toUtf8();
         QString current =
             str(madrip_config_get(config_, sec.constData(), key.constData()));
-        QWidget *field;
-        if (fallback == QLatin1String("true") ||
-            fallback == QLatin1String("false")) {
+        if (o.fallback == QLatin1String("true") ||
+            o.fallback == QLatin1String("false")) {
             f.check = new QCheckBox;
             bool b;
             f.check->setChecked(madrip_config_get_bool(config_, sec.constData(),
                                                        key.constData(), &b)
                                     ? b
-                                    : fallback == QLatin1String("true"));
-            field = f.check;
-        } else if (max >= min) {
-            f.spin = numberBox(min, max, fallback, current);
-            field = f.spin;
-        } else if (!choices.isEmpty()) {
-            f.combo = new QComboBox;
-            f.combo->addItem(tr("Default (%1)").arg(word(fallback)), QString());
-            for (const QString &w : choices)
-                f.combo->addItem(word(w), w);
-            int at = current.isEmpty() ? 0
-                                       : f.combo->findData(current.toLower());
-            f.combo->setCurrentIndex(at < 0 ? 0 : at);
-            field = f.combo;
-        } else {
-            f.line = new QLineEdit(current);
-            f.line->setPlaceholderText(fallback);
-            f.line->setProperty("fallback", fallback);
-            f.line->installEventFilter(this);
-            field = f.line;
+                                    : o.fallback == QLatin1String("true"));
+            return f.check;
         }
-        if (colon >= 0)
-            field->setToolTip(line.mid(colon + 2));
-        field->setObjectName(section + QLatin1Char('/') + name);
-        form->addRow(labelOf(key.constData()), field);
-        fields_.push_back(f);
+        if (o.max >= o.min)
+            return f.spin = numberBox(o.min, o.max, o.fallback, current);
+        if (!o.choices.isEmpty())
+            return f.combo = choiceBox(id, o.choices, o.fallback, current);
+        f.line = new QLineEdit(current);
+        f.line->setPlaceholderText(o.fallback);
+        f.line->setProperty("fallback", o.fallback);
+        f.line->installEventFilter(this);
+        return f.line;
     }
+    return nullptr;
 }
 
-QWidget *SettingsDialog::optionsTab(bool formats)
+/* The formats, ticked to be written; beside them the one chosen's
+ * options. */
+void SettingsDialog::formatsPage()
 {
-    QWidget *inner = new QWidget;
-    auto *v = new QVBoxLayout(inner);
-    for (size_t i = 0;; i++) {
-        const char *name, *description, *options;
-        bool available;
-        if (formats) {
-            const madrip_encoder_info *e = madrip_encoder_get(ctx_, i);
-            if (!e)
-                break;
-            name = e->name;
-            description = e->description;
-            options = e->options;
-            available = e->available;
-        } else {
-            const madrip_provider_info *p = madrip_provider_get(i);
-            if (!p)
-                break;
-            name = p->name;
-            description = p->description;
-            options = p->options;
-            available = p->available;
-        }
-        if (!options || !*options)
+    formatPages_ = new QStackedWidget;
+    auto page = [this](const QString &title) {
+        QVBoxLayout *v;
+        formatPages_->addWidget(scrollingColumn(&v));
+        auto *head = new QLabel(title);
+        head->setWordWrap(true);
+        QFont bold = head->font();
+        bold.setBold(true);
+        head->setFont(bold);
+        v->addWidget(head);
+        return v;
+    };
+    /* The first: a command added or renamed since the dialog opened. */
+    page(tr("A command of yours"))
+        ->addWidget(helpLabel(tr("Its options are here when Settings opens "
+                                 "again.")));
+    for (size_t i = 0; madrip_encoder_get(ctx_, i); i++) {
+        const madrip_encoder_info *e = madrip_encoder_get(ctx_, i);
+        if (!e->available)
             continue;
-        auto *box = new QGroupBox(
-            available ? str(description)
-                      : tr("%1 (not in this build)").arg(str(description)));
-        box->setEnabled(available);
-        auto *form = new QFormLayout(box);
-        addOptionRows(form,
-                      QStringLiteral("%1.%2").arg(formats ? "format" : "metadata",
-                                                  str(name)),
-                      options);
-        v->addWidget(box);
+        formatPageOf_[str(e->name)] = formatPages_->count();
+        QVBoxLayout *v = page(str(e->description));
+        QVector<Option> options = parseOptions(e->options);
+        if (options.isEmpty()) {
+            v->addWidget(helpLabel(tr("It has no settings.")));
+            continue;
+        }
+        auto *form = new QFormLayout;
+        v->addLayout(form);
+        for (const Option &o : options)
+            addSetting(form, QStringLiteral("format.%1/%2")
+                                 .arg(str(e->name), o.name));
     }
-    v->addStretch();
-    auto *scroll = new QScrollArea;
-    scroll->setFrameShape(QFrame::NoFrame); /* the tab's own is enough */
-    scroll->setWidget(inner);
-    scroll->setWidgetResizable(true);
-    return scroll;
+
+    Field f;
+    f.section = QStringLiteral("output");
+    f.key = QStringLiteral("format");
+    f.label = settingLabel(QStringLiteral("output/format"));
+    placed_.insert(QStringLiteral("output/format"));
+    QString tip;
+    QWidget *row =
+        schemaField(madrip_config_schema_find("output", "format"), f, &tip);
+    /* As tall as the page: scrolled when it is not enough. */
+    row->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+    f.list->setMinimumHeight(0);
+    f.list->setMaximumHeight(QWIDGETSIZE_MAX);
+    f.list->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    f.list->setAccessibleName(f.label);
+    connect(f.list, &QListWidget::currentItemChanged, this,
+            [this](QListWidgetItem *item) {
+                if (item)
+                    formatPages_->setCurrentIndex(formatPage(item));
+            });
+    fields_.push_back(f);
+    /* The first ticked, to begin with. */
+    int at = 0;
+    while (at < f.list->count() - 1 &&
+           f.list->item(at)->checkState() != Qt::Checked)
+        at++;
+    f.list->setCurrentRow(
+        f.list->item(at)->checkState() == Qt::Checked ? at : 0);
+
+    auto *whole = new QWidget;
+    auto *v = new QVBoxLayout(whole);
+    v->setContentsMargins(12, 0, 0, 0);
+    v->addWidget(helpLabel(tr("Tick every format to write; choose one to see "
+                              "its settings.")));
+    auto *h = new QHBoxLayout;
+    h->addWidget(row, 2);
+    h->addWidget(formatPages_, 3);
+    v->addLayout(h, 1);
+    addPage(tr("Formats"), whole);
+}
+
+int SettingsDialog::formatPage(const QListWidgetItem *item) const
+{
+    /* A command by the file's name for it, though renamed since. */
+    QString key = item->data(formatKeyRole).toString();
+    return formatPageOf_.value(
+        key.isEmpty() ? item->data(Qt::UserRole).toString() : key, 0);
 }
 
 QString SettingsDialog::value(const Field &f) const
@@ -996,16 +1304,16 @@ void SettingsDialog::syncCommands()
         return;
     /* Each command's item keyed by the file's name for it (a role of its
      * own), or its name: its tick kept through a rename. */
-    const int keyRole = Qt::UserRole + 1;
     QSet<QString> commandNames;
     for (const auto &n : commands_->names())
         commandNames << n.name << n.original;
     for (const QString &n : commands_->removed())
         commandNames << n;
     QHash<QString, Qt::CheckState> ticks;
+    int row = f->list->currentRow();
     for (int i = f->list->count(); i-- > 0;) {
         QListWidgetItem *it = f->list->item(i);
-        QString key = it->data(keyRole).toString();
+        QString key = it->data(formatKeyRole).toString();
         QString name = it->data(Qt::UserRole).toString();
         if (key.isEmpty() && !commandNames.contains(name))
             continue; /* one of madrip's own */
@@ -1020,10 +1328,11 @@ void SettingsDialog::syncCommands()
             QStringLiteral("%1 (.%2)").arg(n.name.toUpper(), n.extension),
             f->list);
         it->setData(Qt::UserRole, n.name);
-        it->setData(keyRole, key);
+        it->setData(formatKeyRole, key);
         it->setFlags(it->flags() | Qt::ItemIsUserCheckable);
         it->setCheckState(ticks.value(key, ticks.value(n.name, Qt::Unchecked)));
     }
+    f->list->setCurrentRow(qBound(0, row, f->list->count() - 1));
 }
 
 void SettingsDialog::save()
@@ -1032,11 +1341,11 @@ void SettingsDialog::save()
     QString why;
     if (commands_ && !commands_->check(&why)) {
         QMessageBox::warning(this, tr("Settings"), why);
-        tabs_->setCurrentWidget(commands_);
+        showPageOf(commands_);
         return;
     }
-    /* What a command changed, renamed or removed had on the Formats tab:
-     * the Commands tab's to write. */
+    /* What a command changed, renamed or removed had on the Formats page:
+     * the Commands page's to write. */
     auto owned = [this](const Field &f) {
         return commands_ &&
                f.section.startsWith(QLatin1String("format.")) &&
@@ -1064,18 +1373,9 @@ void SettingsDialog::save()
         if (madrip_config_check_value(ctx_, s.constData(), k.constData(),
                                       val.constData(), &err) != MADRIP_OK) {
             QMessageBox::warning(this, tr("Settings"),
-                                 tr("%1: %2").arg(f.key,
+                                 tr("%1: %2").arg(f.label,
                                                   QString::fromUtf8(err.message)));
-            QWidget *w = f.spin    ? static_cast<QWidget *>(f.spin)
-                         : f.combo ? static_cast<QWidget *>(f.combo)
-                         : f.list  ? static_cast<QWidget *>(f.list)
-                         : f.check ? static_cast<QWidget *>(f.check)
-                         : f.text  ? static_cast<QWidget *>(f.text)
-                                   : f.line;
-            for (QWidget *p = w; p; p = p->parentWidget())
-                if (tabs_->indexOf(p) >= 0)
-                    tabs_->setCurrentWidget(p);
-            w->setFocus();
+            showPageOf(editorOf(f));
             return;
         }
     }
@@ -1092,7 +1392,7 @@ void SettingsDialog::save()
                                  tr("Tags: \"%1\" is not KEY=VALUE with a "
                                     "tag's name")
                                      .arg(line));
-            tabs_->setCurrentIndex(tabs_->count() - 1);
+            showPageOf(tags_);
             return;
         }
         tags.push_back({key, val});

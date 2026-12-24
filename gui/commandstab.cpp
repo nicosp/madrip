@@ -226,7 +226,7 @@ CommandsTab::CommandsTab(madrip_ctx *ctx, const madrip_config *config,
     options_->verticalHeader()->hide();
     options_->setToolTip(tr("Each option is a field, %name%, in the "
                             "command, whose value is set on the Formats "
-                            "tab: its default here, and what it takes."));
+                            "page: its default here, and what it takes."));
     options_->setSelectionBehavior(QAbstractItemView::SelectRows);
     options_->setSelectionMode(QAbstractItemView::SingleSelection);
 
@@ -314,8 +314,8 @@ CommandsTab::CommandsTab(madrip_ctx *ctx, const madrip_config *config,
 
     auto *intro = new QLabel(tr(
         "Any encoder with a command line can be a format: madrip runs it "
-        "for each track. A command saved here is a format at once (Output); "
-        "its options are on the Formats tab when Settings opens again."));
+        "for each track. A command saved here is a format at once (Formats); "
+        "its options are beside it there when Settings opens again."));
     intro->setWordWrap(true);
     auto *h = new QHBoxLayout;
     h->addLayout(left, 1);

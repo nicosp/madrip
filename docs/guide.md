@@ -409,7 +409,7 @@ data track's, or the log, a rip of some tracks' named for them), it is
 refused before the disc is read, and the files are left as they were.
 A cover image already there is
 kept, and the rip goes on. `--overwrite` (or `overwrite = true` under
-`[output]`, or **Settings**, Output) writes over them, to rip a disc
+`[output]`, or **Settings**, Files) writes over them, to rip a disc
 again; the window asks whether to, and keeps the tags typed over.
 
 `--resume` goes on with a rip that was stopped, by Ctrl-C, a crash or a
@@ -487,7 +487,7 @@ makes the exit status 3, as an audio track does.
 ## After each rip
 
 `--after COMMAND` (or `after = COMMAND` under `[output]`, or **Settings**,
-Output) runs a command after each rip that finishes, through the shell
+Files) runs a command after each rip that finishes, through the shell
 (`sh -c`, or `cmd /c` on Windows), `madrip watch --rip`'s too: to import
 the rip into a music library, copy it to a server, or send a
 notification. What the rip made is in the command's environment, never
@@ -846,9 +846,13 @@ audio files, a rip's, can be verified or opened. **Rip** can then rip again, wit
 tags as you left them. Before ripping,
 a track's ▶ plays it, as read from the disc, until it ends or its ■ is
 pressed; reading the disc, ripping or ejecting stops it. **Settings**
-edits the configuration file, a field for each setting and each format's
-and provider's options, keeping the rest of the file as it was. Like the
-command line, it takes `--config FILE` and `--no-config`.
+edits the configuration file, page by page, a field for each setting and
+each format's and provider's options, keeping the rest of the file as it
+was. What each does is said under it, in the window's words; its tool tip
+has the longer description and the command line's option for it. **Formats**
+has the formats to write, and beside them the settings of the one chosen;
+**Advanced** has the servers, the network and how discs are noticed. Like
+the command line, the window takes `--config FILE` and `--no-config`.
 
 **Verify…** checks a finished rip from its cue sheet's files, as `madrip
 verify` does, and **Repair…** repairs one from the CTDB's parity data
@@ -862,8 +866,8 @@ files.
 The window notices discs as `madrip watch` does: a disc put in the drive
 chosen (any, with the default drive) is read, if the window is not busy,
 or once it is done; one taken out clears the list; drives plugged in and
-unplugged come and go from the list. **Settings**, Window, **Notice
-discs** lists this system's ways in the order tried (on Linux udev, then
+unplugged come and go from the list. **Settings**, Advanced, **Notice
+discs with** lists this system's ways in the order tried (on Linux udev, then
 the kernel's events); none ticked, it does not, and **Refresh** reads a
 disc put in.
 
@@ -893,7 +897,7 @@ Qt's own dialogs with it; `[gui] language = en` keeps it English, or names
 another (`el`). Greek is the first, a draft still to be checked. The
 messages from the library under it, a rip's and its errors, follow the
 window's language, not the system's, where madrip has them translated;
-the settings' descriptions are English. Adding a language is in
+the settings' longer descriptions, in their tool tips, are English. Adding a language is in
 [Building madrip](building.md#translations).
 
 **About** shows madrip's version and the libraries it uses, each with the

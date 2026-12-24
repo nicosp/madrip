@@ -9,7 +9,6 @@
 
 #include <QAction>
 #include <QCheckBox>
-#include <QScrollArea>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDir>
@@ -51,6 +50,7 @@
 #include "translations.h"
 #include "commandstab.h"
 #include "settingsdialog.h"
+#include "settingstext.h"
 #include "tagdialog.h"
 #include "theme.h"
 
@@ -70,6 +70,19 @@ static void whenAsked(const QString &name,
     });
 }
 
+/* The settings' page @title shown: the list of pages, or null. */
+static QListWidget *showSettingsPage(const SettingsDialog &d, const char *title)
+{
+    auto *pages = d.findChild<QListWidget *>(QStringLiteral("pageList"));
+    auto found =
+        pages ? pages->findItems(QString::fromLatin1(title), Qt::MatchExactly)
+              : QList<QListWidgetItem *>();
+    if (found.isEmpty())
+        return nullptr;
+    pages->setCurrentItem(found.first());
+    return pages;
+}
+
 class TestGui : public QObject {
     Q_OBJECT
 
@@ -83,6 +96,7 @@ class TestGui : public QObject {
     void driveChoice();
     void testDisc();
     void settingsKeepTheFile();
+    void settingsInWords();
     void themes();
     void readmeScreenshot();
     void icons();
@@ -679,18 +693,16 @@ void TestGui::settingsKeepTheFile()
         QVERIFY(QTest::qWaitForWindowExposed(&d));
         auto *file = d.findChild<QLineEdit *>(QStringLiteral("cover/file"));
         QVERIFY(file && file->text().isEmpty());
-        auto *tabs = d.findChild<QTabWidget *>();
-        for (int i = 0; i < tabs->count(); i++)
-            if (tabs->tabText(i) == QLatin1String("Cover art"))
-                tabs->setCurrentIndex(i);
+        QListWidget *pages = showSettingsPage(d, "Tags and cover");
+        QVERIFY(pages);
         file->setFocus();
         QTRY_COMPARE(file->text(), QStringLiteral("cover"));
-        tabs->setFocus();
+        pages->setFocus();
         QTRY_VERIFY(file->text().isEmpty());
         file->setFocus();
         QTRY_COMPARE(file->text(), QStringLiteral("cover"));
         file->setText(QStringLiteral("folder"));
-        tabs->setFocus();
+        pages->setFocus();
         QTRY_VERIFY(!file->hasFocus());
         QCOMPARE(file->text(), QStringLiteral("folder"));
     }
@@ -765,29 +777,20 @@ void TestGui::settingsKeepTheFile()
         QVERIFY(saved.contains("[format.wav]\ntags = true\n"));
     }
 
-    /* The Output and Metadata tabs, as they look. */
+    /* Each page, as it looks. */
     {
         SettingsDialog d(ctx, conf, conf);
-        auto *tabs = d.findChild<QTabWidget *>();
-        QVERIFY(tabs);
+        auto *pages = d.findChild<QListWidget *>(QStringLiteral("pageList"));
+        QVERIFY(pages);
         d.show();
         QVERIFY(QTest::qWaitForWindowExposed(&d));
-        for (const char *tab : {"Output", "Naming", "Drive", "Metadata",
-                                "Verification", "Formats"})
-            for (int i = 0; i < tabs->count(); i++)
-                if (tabs->tabText(i) == QLatin1String(tab)) {
-                    tabs->setCurrentIndex(i);
-                    /* Formats: scrolled to its last, WAV. */
-                    if (auto *wav = d.findChild<QCheckBox *>(
-                            QStringLiteral("format.wav/tags"));
-                        wav && tabs->tabText(i) == QLatin1String("Formats"))
-                        if (auto *scroll = qobject_cast<QScrollArea *>(
-                                tabs->currentWidget()))
-                            scroll->ensureWidgetVisible(wav);
-                    QVERIFY(d.grab().save(
-                        QStringLiteral("gui-work/settings-%1.png")
-                            .arg(QString::fromLatin1(tab).toLower())));
-                }
+        for (int i = 0; i < pages->count(); i++) {
+            pages->setCurrentRow(i);
+            QVERIFY(
+                d.grab().save(QStringLiteral("gui-work/settings-%1.png")
+                                  .arg(pages->item(i)->text().toLower().replace(
+                                      QLatin1Char(' '), QLatin1Char('-')))));
+        }
     }
 
     /* The verification methods: the file's, checked, in its order;
@@ -888,6 +891,128 @@ void TestGui::settingsKeepTheFile()
     madrip_ctx_free(ctx);
 }
 
+/* Every setting has a place in the window, its own words and, for a
+ * choice, each word's; saved untouched, a file with nothing in it gets
+ * nothing, and a default the file names stays. */
+void TestGui::settingsInWords()
+{
+    madrip_error err;
+    madrip_ctx *ctx = madrip_ctx_new(&err);
+    QVERIFY2(ctx, err.message);
+    QString conf = QStringLiteral("gui-work/words.conf");
+    writeFile(conf, "");
+    {
+        SettingsDialog d(ctx, conf, conf);
+        for (size_t i = 0; madrip_config_schema_get(i); i++) {
+            const madrip_config_key *k = madrip_config_schema_get(i);
+            if (!strcmp(k->section, "cli"))
+                continue;
+            QString id = QStringLiteral("%1/%2").arg(
+                QString::fromUtf8(k->section), QString::fromUtf8(k->key));
+            QVERIFY2(!settingLabel(id).isEmpty(), qPrintable(id));
+            QVERIFY2(d.findChild<QWidget *>(id), qPrintable(id));
+            if (k->type == MADRIP_CONFIG_TYPE_CHOICE)
+                for (const QString &w :
+                     QString::fromUtf8(k->values).split(QLatin1Char('|')))
+                    QVERIFY2(!settingChoice(id, w).isEmpty(),
+                             qPrintable(id + QLatin1Char('=') + w));
+        }
+        /* The formats' and providers' options too. */
+        auto check = [&d](const char *kind, const char *name,
+                          const char *options) {
+            for (const QString &line : QString::fromUtf8(options).split(
+                     QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+                QString id =
+                    QStringLiteral("%1.%2/%3")
+                        .arg(QLatin1String(kind), QString::fromUtf8(name),
+                             line.section(QLatin1Char('='), 0, 0));
+                QVERIFY2(!settingLabel(id).isEmpty(), qPrintable(id));
+                QVERIFY2(d.findChild<QWidget *>(id), qPrintable(id));
+            }
+        };
+        for (size_t i = 0; madrip_encoder_get(ctx, i); i++)
+            if (madrip_encoder_get(ctx, i)->available)
+                check("format", madrip_encoder_get(ctx, i)->name,
+                      madrip_encoder_get(ctx, i)->options);
+        for (size_t i = 0; madrip_provider_get(i); i++)
+            if (madrip_provider_get(i)->available)
+                check("metadata", madrip_provider_get(i)->name,
+                      madrip_provider_get(i)->options);
+        /* The servers used without one set, not "not set". */
+        QCOMPARE(d.findChild<QLineEdit *>(QStringLiteral("ctdb/server"))
+                     ->placeholderText(),
+                 QStringLiteral(MADRIP_CTDB_SERVER));
+        /* The format chosen shows its options. */
+        auto *formats =
+            d.findChild<QListWidget *>(QStringLiteral("output/format"));
+        QVERIFY(formats && showSettingsPage(d, "Formats"));
+        d.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&d));
+        for (const char *name : {"flac", "wav"}) {
+            for (int i = 0; i < formats->count(); i++)
+                if (formats->item(i)->data(Qt::UserRole) == QLatin1String(name))
+                    formats->setCurrentRow(i);
+            QCOMPARE(d.findChild<QWidget *>(QStringLiteral("format.wav/tags"))
+                         ->isVisible(),
+                     !strcmp(name, "wav"));
+            QCOMPARE(
+                d.findChild<QWidget *>(QStringLiteral("format.flac/verify"))
+                    ->isVisible(),
+                !strcmp(name, "flac"));
+        }
+        d.findChild<QDialogButtonBox *>()
+            ->button(QDialogButtonBox::Save)
+            ->click();
+        QCOMPARE(d.result(), int(QDialog::Accepted));
+    }
+    QCOMPARE(readFile(conf), QByteArray());
+
+    QByteArray text = "[drive]\nsecure-read = re-read\nspeed = auto\n"
+                      "[replaygain]\npeak = sample\n";
+    writeFile(conf, text);
+    {
+        SettingsDialog d(ctx, conf, conf);
+        d.findChild<QDialogButtonBox *>()
+            ->button(QDialogButtonBox::Save)
+            ->click();
+    }
+    QCOMPARE(readFile(conf), text);
+    /* The default chosen again: the setting out of the file. */
+    {
+        SettingsDialog d(ctx, conf, conf);
+        auto *peak =
+            d.findChild<QComboBox *>(QStringLiteral("replaygain/peak"));
+        QVERIFY(peak);
+        QCOMPARE(peak->currentText(), QStringLiteral("Sample peak"));
+        peak->setCurrentText(QStringLiteral("True peak (default)"));
+        d.findChild<QDialogButtonBox *>()
+            ->button(QDialogButtonBox::Save)
+            ->click();
+    }
+    QVERIFY(!readFile(conf).contains("peak"));
+
+    /* What cannot be saved is shown, on its page. */
+    {
+        SettingsDialog d(ctx, conf, conf);
+        d.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&d));
+        auto *tags = d.findChild<QPlainTextEdit *>(QStringLiteral("tags"));
+        QVERIFY(tags && !tags->isVisible());
+        tags->setPlainText(QStringLiteral("no value"));
+        QTimer::singleShot(25, qApp, [] {
+            if (auto *box = qobject_cast<QMessageBox *>(
+                    QApplication::activeModalWidget()))
+                box->accept();
+        });
+        d.findChild<QDialogButtonBox *>()
+            ->button(QDialogButtonBox::Save)
+            ->click();
+        QCOMPARE(d.result(), int(QDialog::Rejected));
+        QVERIFY(tags->isVisible());
+    }
+    madrip_ctx_free(ctx);
+}
+
 void TestGui::themes()
 {
     /* The icon, in every size, from the program's resources. */
@@ -925,12 +1050,11 @@ void TestGui::themes()
     QVERIFY2(ctx, err.message);
     {
         SettingsDialog d(ctx, conf, conf);
-        auto *tabs = d.findChild<QTabWidget *>();
-        QVERIFY(tabs);
-        bool found = false;
-        for (int i = 0; i < tabs->count(); i++)
-            found = found || tabs->tabText(i) == QStringLiteral("Window");
-        QVERIFY(found);
+        QVERIFY(showSettingsPage(d, "Window"));
+        d.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&d));
+        QVERIFY(
+            d.findChild<QComboBox *>(QStringLiteral("gui/theme"))->isVisible());
     }
     madrip_ctx_free(ctx);
 }
@@ -2096,7 +2220,7 @@ void TestGui::driveOffsetSetting()
     madrip_ctx_free(ctx);
 }
 
-/* The Commands tab: the file's [command.NAME] shown, edited, renamed,
+/* The Commands page: the file's [command.NAME] shown, edited, renamed,
  * added and removed; saved so that madrip reads the file. */
 void TestGui::commandsTab()
 {
@@ -2131,10 +2255,8 @@ void TestGui::commandsTab()
 
     {
         SettingsDialog d(ctx, conf, conf);
-        auto *tabs = d.findChild<QTabWidget *>();
         auto *tab = d.findChild<CommandsTab *>();
-        QVERIFY(tabs && tab);
-        tabs->setCurrentWidget(tab);
+        QVERIFY(tab && showSettingsPage(d, "Commands"));
         d.resize(900, 640);
         d.show();
         QVERIFY(QTest::qWaitForWindowExposed(&d));
