@@ -179,16 +179,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Qt Multimedia, for playing tracks, and Qt's Linguist tools, for
-          # the window's translations: MSYS2 has them for ucrt64 only, so
-          # mingw64 builds the window without them (gettext's it finds).
+          # MSYS2 has Qt for ucrt64 only: the window, with Qt Multimedia for
+          # playing tracks and Qt's Linguist tools for its translations.
+          # mingw64 has none, so the build, finding no Qt, leaves the
+          # window out (gettext's translations it finds).
           - sys: ucrt64
-            qt: qt6-multimedia:p qt6-tools:p
+            qt: qt6-base:p qt6-multimedia:p qt6-tools:p
+            gui: enabled
             playback: enabled
             translations: enabled
           - sys: mingw64
             qt: ''
-            playback: disabled
+            gui: auto
+            playback: auto
             translations: auto
     defaults:
       run:
@@ -200,13 +203,13 @@ jobs:
           msystem: ${{ matrix.sys }}
           update: true
           pacboy: >-
-            cc:p meson:p ninja:p pkgconf:p python:p qt6-base:p gettext-runtime:p ${{ matrix.qt }}
+            cc:p meson:p ninja:p pkgconf:p python:p gettext-runtime:p ${{ matrix.qt }}
           install: git
       - name: Build and test
         run: |
           # Qt from MSYS2: --wrap-mode=forcefallback is for madrip's own
           # libraries, which have wraps; Qt has none.
-          meson setup build -Dtest-hooks=true --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=enabled -Dplayback=${{ matrix.playback }} -Dtranslations=${{ matrix.translations }}
+          meson setup build -Dtest-hooks=true --wrap-mode=forcefallback -Ddefault_library=static -Dstrict=true -Dgui=${{ matrix.gui }} -Dplayback=${{ matrix.playback }} -Dtranslations=${{ matrix.translations }}
           meson compile -C build
           meson test -C build --print-errorlogs
       # What the tests said, kept when one fails.
