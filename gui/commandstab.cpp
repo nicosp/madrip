@@ -4,6 +4,7 @@
  */
 
 #include "commandstab.h"
+#include "pagescroll.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -15,7 +16,6 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
-#include <QScrollArea>
 #include <QRegularExpression>
 #include <QSet>
 #include <QSpinBox>
@@ -320,10 +320,7 @@ CommandsTab::CommandsTab(madrip_ctx *ctx, const madrip_config *config,
     auto *h = new QHBoxLayout;
     h->addLayout(left, 1);
     /* Scrolled where the window is short: no field squashed. */
-    auto *scroll = new QScrollArea;
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    auto *scroll = new PageScroll;
     scroll->setWidget(form_);
     /* The tab's own background, not a panel's. */
     form_->setAutoFillBackground(false);

@@ -9,7 +9,7 @@
     </message>
     <message>
         <source>&lt;h2&gt;madrip %1&lt;/h2&gt;&lt;p&gt;Reads audio CDs exactly: every track checked against AccurateRip, tagged from MusicBrainz, written to FLAC, MP3, WAV or raw PCM with a cue sheet and a checksummed log.&lt;/p&gt;&lt;p&gt;%2&lt;/p&gt;&lt;p&gt;Free software, under the &lt;a href=&quot;https://www.gnu.org/licenses/gpl-3.0.html&quot;&gt;GNU General Public License&lt;/a&gt;, version 3 or later.&lt;/p&gt;&lt;p&gt;madrip would not have been possible without the work of the people behind the libraries it is built on: %3. Thank you. The Libraries tab has their copyright notices and licenses.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://github.com/nicosp/madrip&quot;&gt;github.com/nicosp/madrip&lt;/a&gt;&lt;/p&gt;</source>
-        <translation type="unfinished">&lt;h2&gt;madrip %1&lt;/h2&gt;&lt;p&gt;Διαβάζει CD ήχου με ακρίβεια: κάθε κομμάτι ελέγχεται με το AccurateRip, παίρνει ετικέτες από το MusicBrainz και γράφεται σε FLAC, MP3, WAV ή ακατέργαστο PCM, με cue sheet και αρχείο καταγραφής με άθροισμα ελέγχου.&lt;/p&gt;&lt;p&gt;%2&lt;/p&gt;&lt;p&gt;Ελεύθερο λογισμικό, υπό την &lt;a href=&quot;https://www.gnu.org/licenses/gpl-3.0.html&quot;&gt;Άδεια Δημόσιας Χρήσης GNU&lt;/a&gt;, έκδοση 3 ή νεότερη.&lt;/p&gt;&lt;p&gt;Το madrip δεν θα ήταν δυνατό χωρίς τη δουλειά των ανθρώπων πίσω από τις βιβλιοθήκες πάνω στις οποίες είναι χτισμένο: %3. Σας ευχαριστούμε. Η καρτέλα Βιβλιοθήκες έχει τις σημειώσεις πνευματικών δικαιωμάτων και τις άδειές τους.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://github.com/nicosp/madrip&quot;&gt;github.com/nicosp/madrip&lt;/a&gt;&lt;/p&gt;</translation>
+        <translation type="unfinished">&lt;h2&gt;madrip %1&lt;/h2&gt;&lt;p&gt;Διαβάζει CD ήχου με ακρίβεια: κάθε κομμάτι ελέγχεται με το AccurateRip, παίρνει ετικέτες από το MusicBrainz και γράφεται σε FLAC, MP3, WAV ή ακατέργαστο PCM, με φύλλο cue και αρχείο καταγραφής με άθροισμα ελέγχου.&lt;/p&gt;&lt;p&gt;%2&lt;/p&gt;&lt;p&gt;Ελεύθερο λογισμικό, υπό την &lt;a href=&quot;https://www.gnu.org/licenses/gpl-3.0.html&quot;&gt;Άδεια Δημόσιας Χρήσης GNU&lt;/a&gt;, έκδοση 3 ή νεότερη.&lt;/p&gt;&lt;p&gt;Το madrip δεν θα ήταν δυνατό χωρίς τη δουλειά των ανθρώπων πίσω από τις βιβλιοθήκες πάνω στις οποίες είναι χτισμένο: %3. Σας ευχαριστούμε. Η καρτέλα Βιβλιοθήκες έχει τις σημειώσεις πνευματικών δικαιωμάτων και τις άδειές τους.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://github.com/nicosp/madrip&quot;&gt;github.com/nicosp/madrip&lt;/a&gt;&lt;/p&gt;</translation>
     </message>
     <message>
         <source>About</source>
@@ -68,15 +68,15 @@
     </message>
     <message>
         <source>Reading its files…</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Ανάγνωση των αρχείων της…</translation>
     </message>
     <message>
         <source>Open the folder</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Άνοιγμα του φακέλου</translation>
     </message>
     <message>
         <source>Close</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Κλείσιμο</translation>
     </message>
     <message>
         <source>Stopping…</source>
@@ -87,223 +87,223 @@
     <name>CommandsTab</name>
     <message>
         <source>Auto (by the extension)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Αυτόματα (από την επέκταση)</translation>
     </message>
     <message>
         <source>None: the command&apos;s own</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Καμία: μόνο της ίδιας της εντολής</translation>
     </message>
     <message>
         <source>FLAC</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">FLAC</translation>
     </message>
     <message>
         <source>MP4 (iTunes): .m4a</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">MP4 (iTunes): .m4a</translation>
     </message>
     <message>
         <source>ID3v2: .mp3</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">ID3v2: .mp3</translation>
     </message>
     <message>
         <source>Ogg: Opus or Vorbis</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Ogg: Opus ή Vorbis</translation>
     </message>
     <message>
         <source>APEv2: Monkey&apos;s Audio, Musepack, TAK...</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">APEv2: Monkey&apos;s Audio, Musepack, TAK...</translation>
     </message>
     <message>
         <source>Remove</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Αφαίρεση</translation>
     </message>
     <message>
         <source>Its files keep the audio exactly</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Τα αρχεία της κρατούν τον ήχο ακριβώς</translation>
     </message>
     <message>
         <source>It changes %input%: give it a copy of its own</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Αλλάζει το %input%: να έχει δικό της αντίγραφο</translation>
     </message>
     <message>
         <source>Add</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Προσθήκη</translation>
     </message>
     <message>
         <source>The commands that read %input% share one temporary WAV file, which madrip writes once for each track. A command that changes or removes the file it reads would spoil it for the others: this gives it a file of its own.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Οι εντολές που διαβάζουν το %input% μοιράζονται ένα προσωρινό αρχείο WAV, που το madrip γράφει μία φορά για κάθε κομμάτι. Μια εντολή που αλλάζει ή σβήνει το αρχείο που διαβάζει θα το χαλούσε για τις άλλες: έτσι παίρνει δικό της αρχείο.</translation>
     </message>
     <message>
         <source>The format&apos;s name, as -f takes it: lower-case letters, digits, &apos;-&apos; and &apos;_&apos;.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Το όνομα της μορφής, όπως το δέχεται το -f: πεζά λατινικά γράμματα, ψηφία, «-» και «_».</translation>
     </message>
     <message>
         <source>fdkaac --silent -m %vbr% -o %output% -</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">fdkaac --silent -m %vbr% -o %output% -</translation>
     </message>
     <message>
         <source>WAV</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">WAV</translation>
     </message>
     <message>
         <source>Raw samples: 16-bit, little-endian, stereo</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Ακατέργαστα δείγματα: 16 bit, little-endian, στερεοφωνικά</translation>
     </message>
     <message>
         <source>The tags madrip writes into the command&apos;s file, and the front cover. Auto goes by the extension: flac, m4a, mp3, ogg, opus, ape, wv and others; any other gets only what the command writes.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Οι ετικέτες που γράφει το madrip στο αρχείο της εντολής, και το εξώφυλλο. Το «Αυτόματα» κρίνει από την επέκταση: flac, m4a, mp3, ogg, opus, ape, wv και άλλες· με οποιαδήποτε άλλη, το αρχείο έχει μόνο ό,τι γράφει η εντολή.</translation>
     </message>
     <message>
         <source>Name</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Όνομα</translation>
     </message>
     <message>
         <source>Default</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Προεπιλογή</translation>
     </message>
     <message>
         <source>Type</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Τύπος</translation>
     </message>
     <message>
         <source>Description</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Περιγραφή</translation>
     </message>
     <message>
-        <source>Each option is a field, %name%, in the command, whose value is set on the Formats tab: its default here, and what it takes.</source>
-        <translation type="unfinished"></translation>
+        <source>Each option is a field, %name%, in the command, whose value is set on the Formats page: its default here, and what it takes.</source>
+        <translation type="unfinished">Κάθε επιλογή είναι ένα πεδίο, %name%, μέσα στην εντολή, και η τιμή του ορίζεται στη σελίδα Μορφές: εδώ είναι η προεπιλογή του και τι δέχεται.</translation>
+    </message>
+    <message>
+        <source>Any encoder with a command line can be a format: madrip runs it for each track. A command saved here is a format at once (Formats); its options are beside it there when Settings opens again.</source>
+        <translation type="unfinished">Κάθε κωδικοποιητής γραμμής εντολών μπορεί να γίνει μορφή: το madrip τον εκτελεί για κάθε κομμάτι. Μια εντολή που αποθηκεύεται εδώ γίνεται αμέσως μορφή (Μορφές)· οι επιλογές της εμφανίζονται εκεί δίπλα της όταν ξανανοίξουν οι Ρυθμίσεις.</translation>
     </message>
     <message>
         <source>Any text</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Οποιοδήποτε κείμενο</translation>
     </message>
     <message>
         <source>Number</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Αριθμός</translation>
     </message>
     <message>
         <source>Choice</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Επιλογή από λίστα</translation>
     </message>
     <message>
         <source>fast, medium, slow</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">fast, medium, slow</translation>
     </message>
     <message>
         <source>From</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Από</translation>
     </message>
     <message>
         <source>to</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">έως</translation>
     </message>
     <message>
         <source>Type:</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Τύπος:</translation>
     </message>
     <message>
         <source>Add option</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Προσθήκη επιλογής</translation>
     </message>
     <message>
         <source>Remove option</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Αφαίρεση επιλογής</translation>
     </message>
     <message>
         <source>&lt;p&gt;The command runs for each track: no shell, its arguments parted where it has spaces. It gets the track as a WAV file on its standard input, or in the file &lt;b&gt;%input%&lt;/b&gt;; its file is what it writes to its standard output, or to &lt;b&gt;%output%&lt;/b&gt;. &lt;b&gt;%cover%&lt;/b&gt; is the front cover, &lt;b&gt;%title%&lt;/b&gt; and the other tags the track&apos;s, &lt;b&gt;%name%&lt;/b&gt; an option&apos;s value; &lt;b&gt;[...]&lt;/b&gt; is left out when a field in it is not there, &lt;b&gt;&apos;...&apos;&lt;/b&gt; keeps spaces in one argument.&lt;/p&gt;</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">&lt;p&gt;Η εντολή εκτελείται για κάθε κομμάτι: χωρίς κέλυφος, με τα ορίσματά της να χωρίζονται στα κενά. Παίρνει το κομμάτι ως αρχείο WAV στην τυπική είσοδο, ή στο αρχείο &lt;b&gt;%input%&lt;/b&gt;· το αρχείο της είναι ό,τι γράφει στην τυπική έξοδο, ή στο &lt;b&gt;%output%&lt;/b&gt;. Το &lt;b&gt;%cover%&lt;/b&gt; είναι το εξώφυλλο, το &lt;b&gt;%title%&lt;/b&gt; και οι άλλες ετικέτες αυτές του κομματιού, το &lt;b&gt;%name%&lt;/b&gt; η τιμή μιας επιλογής· το &lt;b&gt;[...]&lt;/b&gt; παραλείπεται όταν λείπει ένα πεδίο του, το &lt;b&gt;&apos;...&apos;&lt;/b&gt; κρατά τα κενά μέσα σε ένα όρισμα.&lt;/p&gt;</translation>
     </message>
     <message>
         <source>Name:</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Όνομα:</translation>
     </message>
     <message>
         <source>Description:</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Περιγραφή:</translation>
     </message>
     <message>
         <source>Command:</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Εντολή:</translation>
     </message>
     <message>
         <source>Extension:</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Επέκταση:</translation>
     </message>
     <message>
         <source>Lossless:</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Χωρίς απώλειες:</translation>
     </message>
     <message>
         <source>Input:</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Είσοδος:</translation>
     </message>
     <message>
         <source>Changes input:</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Αλλάζει την είσοδο:</translation>
     </message>
     <message>
         <source>Tags:</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Ετικέτες:</translation>
     </message>
     <message>
         <source>Options:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Any encoder with a command line can be a format: madrip runs it for each track. A command saved here is a format at once (Output); its options are on the Formats tab when Settings opens again.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Επιλογές:</translation>
     </message>
     <message>
         <source>%1, with %2</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">%1, με %2</translation>
     </message>
     <message>
         <source>%1 (a number)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">%1 (αριθμός)</translation>
     </message>
     <message>
         <source>Command %1: %2</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Εντολή %1: %2</translation>
     </message>
     <message>
         <source>(no name)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">(χωρίς όνομα)</translation>
     </message>
     <message>
         <source>a name is up to 32 lower-case letters, digits, &apos;-&apos; and &apos;_&apos;</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">ένα όνομα έχει έως 32 πεζά λατινικά γράμματα, ψηφία, «-» και «_»</translation>
     </message>
     <message>
         <source>another command has this name</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">μια άλλη εντολή έχει αυτό το όνομα</translation>
     </message>
     <message>
         <source>%1 is one of madrip&apos;s own formats</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">το %1 είναι μία από τις μορφές του ίδιου του madrip</translation>
     </message>
     <message>
         <source>the command to run is not given</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">δεν έχει δοθεί η εντολή προς εκτέλεση</translation>
     </message>
     <message>
         <source>a command has at most 16 options</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">μια εντολή έχει το πολύ 16 επιλογές</translation>
     </message>
     <message>
         <source>an option has no name</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">μια επιλογή δεν έχει όνομα</translation>
     </message>
     <message>
         <source>the option %1 is given twice</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">η επιλογή %1 δίνεται δύο φορές</translation>
     </message>
     <message>
         <source>the option %1 is a choice of one: give two or more</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">η επιλογή %1 διαλέγει από λίστα: δώστε δύο τιμές ή περισσότερες</translation>
     </message>
     <message>
         <source>the option %1&apos;s default is one word</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">η προεπιλογή της επιλογής %1 είναι μία λέξη</translation>
     </message>
 </context>
 <context>
@@ -361,13 +361,7 @@
     </message>
     <message>
         <source>Rips go to &lt;a href=&quot;%1&quot;&gt;%2&lt;/a&gt;</source>
-        <translation type="unfinished">Τα rip πηγαίνουν στο &lt;a href=&quot;%1&quot;&gt;%2&lt;/a&gt;</translation>
-    </message>
-    <message>
-        <source>%1
-Settings, Output, Directory changes it</source>
-        <translation type="unfinished">%1
-Αλλάζει από Ρυθμίσεις, Έξοδος, Κατάλογος</translation>
+        <translation type="unfinished">Οι αντιγραφές πηγαίνουν στο &lt;a href=&quot;%1&quot;&gt;%2&lt;/a&gt;</translation>
     </message>
     <message>
         <source>Tick all</source>
@@ -425,7 +419,7 @@ Settings, Output, Directory changes it</source>
     </message>
     <message>
         <source>Settings saved: refresh to rip with them.</source>
-        <translation type="unfinished">Οι ρυθμίσεις αποθηκεύτηκαν: ανανεώστε για να κάνετε rip με αυτές.</translation>
+        <translation type="unfinished">Οι ρυθμίσεις αποθηκεύτηκαν: ανανεώστε για αντιγραφή με αυτές.</translation>
     </message>
     <message>
         <source>Insert an audio CD, or open a disc image.</source>
@@ -473,11 +467,11 @@ Settings, Output, Directory changes it</source>
     </message>
     <message>
         <source>Edit Tags…</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Επεξεργασία ετικετών…</translation>
     </message>
     <message>
         <source>Every tag of the album and its tracks, to read and to change</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Κάθε ετικέτα του άλμπουμ και των κομματιών του, για ανάγνωση και αλλαγή</translation>
     </message>
     <message>
         <source>File</source>
@@ -529,15 +523,15 @@ Settings, Output, Directory changes it</source>
     </message>
     <message>
         <source>Tags…</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Ετικέτες…</translation>
     </message>
     <message>
         <source>Choose…</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Επιλογή…</translation>
     </message>
     <message>
         <source>Every release found, with its date, country, label, catalogue number and barcode, to find yours by what is on its case</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Όλες οι κυκλοφορίες που βρέθηκαν, με ημερομηνία, χώρα, δισκογραφική εταιρεία, αριθμό καταλόγου και barcode, για να βρείτε τη δική σας από όσα γράφει η θήκη της</translation>
     </message>
     <message>
         <source>Genre: one of MusicBrainz&apos;s, or several with &quot;; &quot; between; empty takes it out</source>
@@ -569,11 +563,11 @@ Settings, Output, Directory changes it</source>
     </message>
     <message>
         <source>What madrip did and found, as it goes</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Τι έκανε και τι βρήκε το madrip, την ώρα που γίνεται</translation>
     </message>
     <message>
         <source>Edit Tags of Track %1…</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Επεξεργασία ετικετών κομματιού %1…</translation>
     </message>
     <message>
         <source>Put a disc in, and read it.</source>
@@ -581,11 +575,7 @@ Settings, Output, Directory changes it</source>
     </message>
     <message>
         <source>Rips go nowhere yet: &lt;a href=&quot;choose&quot;&gt;choose where&lt;/a&gt;</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Asked the first time you rip; Settings, Output, Directory sets it</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Οι αντιγραφές δεν έχουν ακόμα φάκελο: &lt;a href=&quot;choose&quot;&gt;επιλέξτε έναν&lt;/a&gt;</translation>
     </message>
     <message>
         <source>%1. Refresh reads a disc put in.</source>
@@ -625,35 +615,35 @@ Settings, Output, Directory changes it</source>
     </message>
     <message>
         <source>Verify its files</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Επαλήθευση των αρχείων της</translation>
     </message>
     <message>
         <source>Details (warnings: %1)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Λεπτομέρειες (προειδοποιήσεις: %1)</translation>
     </message>
     <message>
         <source>Details</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Λεπτομέρειες</translation>
     </message>
     <message>
         <source>A cue sheet</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Ένα φύλλο cue</translation>
     </message>
     <message>
         <source>%1 is a cue sheet of audio files.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Το %1 είναι φύλλο cue αρχείων ήχου.</translation>
     </message>
     <message>
         <source>Verify checks the rip it is of. Open reads it as a disc, to rip.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Η Επαλήθευση ελέγχει την αντιγραφή που περιγράφει. Το Άνοιγμα το διαβάζει ως δίσκο, για αντιγραφή.</translation>
     </message>
     <message>
         <source>Verify</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Επαλήθευση</translation>
     </message>
     <message>
         <source>Open</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Άνοιγμα</translation>
     </message>
     <message>
         <source>Default drive</source>
@@ -661,7 +651,7 @@ Settings, Output, Directory changes it</source>
     </message>
     <message>
         <source>No CD drive found</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Δεν βρέθηκε μονάδα CD</translation>
     </message>
     <message>
         <source>Default (%1)</source>
@@ -720,33 +710,33 @@ Settings, Output, Directory changes it</source>
     </message>
     <message>
         <source>One release may be this disc: choose it if it is yours.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Μία κυκλοφορία ίσως είναι αυτός ο δίσκος: επιλέξτε την αν είναι η δική σας.</translation>
     </message>
     <message numerus="yes">
         <source>%n releases may be this disc: choose yours, or none.</source>
         <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+            <numerusform>%n κυκλοφορία ίσως είναι αυτός ο δίσκος: επιλέξτε τη δική σας, ή καμία.</numerusform>
+            <numerusform>%n κυκλοφορίες ίσως είναι αυτός ο δίσκος: επιλέξτε τη δική σας, ή καμία.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <source>%n releases may be this disc: check that this one is yours.</source>
         <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+            <numerusform>%n κυκλοφορία ίσως είναι αυτός ο δίσκος: ελέγξτε ότι είναι η δική σας.</numerusform>
+            <numerusform>%n κυκλοφορίες ίσως είναι αυτός ο δίσκος: ελέγξτε ότι αυτή είναι η δική σας.</numerusform>
         </translation>
     </message>
     <message>
         <source>The editions of an album often differ only in their label, catalogue number or barcode: choose the one that is yours.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Οι εκδόσεις ενός άλμπουμ συχνά διαφέρουν μόνο στη δισκογραφική εταιρεία, τον αριθμό καταλόγου ή το barcode: επιλέξτε τη δική σας.</translation>
     </message>
     <message>
         <source>Choose</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Επιλογή</translation>
     </message>
     <message>
         <source>Cancel</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Άκυρο</translation>
     </message>
     <message>
         <source>Search MusicBrainz</source>
@@ -789,11 +779,11 @@ Settings, Output, Directory changes it</source>
     </message>
     <message>
         <source>What you typed is kept with the release before: choose it again to have it back.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Ό,τι πληκτρολογήσατε κρατιέται με την προηγούμενη κυκλοφορία: επιλέξτε την ξανά για να το βρείτε.</translation>
     </message>
     <message>
         <source>Ripped with track 1: as track 0 if it is audio, the cue sheet&apos;s PREGAP if silence</source>
-        <translation type="unfinished">Αντιγράφεται με το κομμάτι 1: ως κομμάτι 0 αν είναι ήχος, ως PREGAP του cue sheet αν είναι σιωπή</translation>
+        <translation type="unfinished">Αντιγράφεται με το κομμάτι 1: ως κομμάτι 0 αν είναι ήχος, ως PREGAP του φύλλου cue αν είναι σιωπή</translation>
     </message>
     <message>
         <source>Data: kept %1, beside the log</source>
@@ -805,7 +795,7 @@ Settings, Output, Directory changes it</source>
     </message>
     <message>
         <source>Gap before track 1</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Κενό πριν από το κομμάτι 1</translation>
     </message>
     <message>
         <source>Hidden track (before track 1)</source>
@@ -817,19 +807,19 @@ Settings, Output, Directory changes it</source>
     </message>
     <message>
         <source>%1 s</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">%1 δ.</translation>
     </message>
     <message>
         <source>Album (every track)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Άλμπουμ (όλα τα κομμάτια)</translation>
     </message>
     <message>
         <source>Track %1</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Κομμάτι %1</translation>
     </message>
     <message>
         <source>Track %1: %2</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Κομμάτι %1: %2</translation>
     </message>
     <message>
         <source>One file holds the whole disc: every track is ripped.</source>
@@ -864,11 +854,11 @@ Settings, Output, Directory changes it</source>
     </message>
     <message>
         <source>Stop the test?</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Διακοπή της δοκιμής;</translation>
     </message>
     <message>
         <source>Stop the rip?</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Διακοπή της αντιγραφής;</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -876,27 +866,23 @@ Settings, Output, Directory changes it</source>
     </message>
     <message>
         <source>Where should rips go?</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Πού να πηγαίνουν οι αντιγραφές;</translation>
     </message>
     <message>
         <source>Rip Here</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Αντιγραφή εδώ</translation>
     </message>
     <message>
         <source>Nothing ripped: choose where rips go first.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Δεν αντιγράφηκε τίποτα: επιλέξτε πρώτα πού πηγαίνουν οι αντιγραφές.</translation>
     </message>
     <message>
         <source>Where rips go cannot be saved in the settings: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Rips go to %1 (Settings, Output, Directory changes it).</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Ο φάκελος των αντιγραφών δεν μπορεί να αποθηκευτεί στις ρυθμίσεις: %1</translation>
     </message>
     <message>
         <source>Rips go to %1 while the window is open.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Οι αντιγραφές πηγαίνουν στο %1 όσο είναι ανοιχτό το παράθυρο.</translation>
     </message>
     <message>
         <source>madrip-gui was started with --no-config: there is no file to change.</source>
@@ -911,36 +897,50 @@ Settings, Output, Directory changes it</source>
         <translation type="unfinished">ξαναδιάβασμα, με paranoia</translation>
     </message>
     <message>
+        <source>Asked the first time you rip; Settings, Files, sets it</source>
+        <translation type="unfinished">Θα ερωτηθείτε στην πρώτη αντιγραφή· ορίζεται στο Ρυθμίσεις, Αρχεία</translation>
+    </message>
+    <message>
+        <source>%1
+Settings, Files, changes it</source>
+        <translation type="unfinished">%1
+Αλλάζει στο Ρυθμίσεις, Αρχεία</translation>
+    </message>
+    <message>
         <source>Not verified, read again 2 times</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Δεν επαληθεύτηκε, ξαναδιαβάστηκε 2 φορές</translation>
     </message>
     <message>
         <source>The rip&apos;s files are still being read.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Τα αρχεία της αντιγραφής διαβάζονται ακόμα.</translation>
     </message>
     <message>
         <source>The disc is still being tested.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Η δοκιμή του δίσκου συνεχίζεται ακόμα.</translation>
     </message>
     <message>
         <source>The disc is still being ripped.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Η αντιγραφή του δίσκου συνεχίζεται ακόμα.</translation>
     </message>
     <message>
         <source>Stop, and close the window?</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Διακοπή, και κλείσιμο του παραθύρου;</translation>
     </message>
     <message>
         <source>Stop and Close</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Διακοπή και κλείσιμο</translation>
     </message>
     <message>
         <source>Keep Going</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Συνέχεια</translation>
     </message>
     <message>
         <source>Open the folder</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Άνοιγμα του φακέλου</translation>
+    </message>
+    <message>
+        <source>Rips go to %1 (Settings, Files, changes it).</source>
+        <translation type="unfinished">Οι αντιγραφές πηγαίνουν στο %1 (αλλάζει στο Ρυθμίσεις, Αρχεία).</translation>
     </message>
     <message>
         <source>reading again</source>
@@ -960,7 +960,7 @@ Settings, Output, Directory changes it</source>
     </message>
     <message>
         <source>repairing from the CTDB</source>
-        <translation type="unfinished">επιδιόρθωση από τη CTDB</translation>
+        <translation type="unfinished">επισκευή από τη CTDB</translation>
     </message>
     <message>
         <source>reading, with paranoia</source>
@@ -980,7 +980,7 @@ Settings, Output, Directory changes it</source>
     </message>
     <message>
         <source>Repairing the rip from the CTDB&apos;s parity data</source>
-        <translation type="unfinished">Επιδιόρθωση του rip από τα δεδομένα ισοτιμίας της CTDB</translation>
+        <translation type="unfinished">Επισκευή της αντιγραφής από τα δεδομένα ισοτιμίας της CTDB</translation>
     </message>
     <message>
         <source>Track %1 (%2 of %3): %4, %5%</source>
@@ -996,7 +996,7 @@ Settings, Output, Directory changes it</source>
     </message>
     <message>
         <source>%1% of the rip, %2</source>
-        <translation type="unfinished">%1% του rip, %2</translation>
+        <translation type="unfinished">%1% της αντιγραφής, %2</translation>
     </message>
     <message>
         <source>Its reads so far: no errors</source>
@@ -1012,7 +1012,7 @@ Settings, Output, Directory changes it</source>
     </message>
     <message>
         <source>Ripping track %1 (%2 of %3)</source>
-        <translation type="unfinished">Rip κομματιού %1 (%2 από %3)</translation>
+        <translation type="unfinished">Αντιγραφή κομματιού %1 (%2 από %3)</translation>
     </message>
     <message numerus="yes">
         <source>%n sectors flagged by C2</source>
@@ -1062,19 +1062,19 @@ Settings, Output, Directory changes it</source>
     </message>
     <message>
         <source>Silence: the cue sheet&apos;s PREGAP</source>
-        <translation type="unfinished">Σιωπή: το PREGAP του cue sheet</translation>
+        <translation type="unfinished">Σιωπή: το PREGAP του φύλλου cue</translation>
     </message>
     <message>
         <source>Done: %1.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Ολοκληρώθηκε: %1.</translation>
     </message>
     <message>
         <source>Done, not exact: %1.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Ολοκληρώθηκε, όχι ακριβώς: %1.</translation>
     </message>
     <message>
         <source>Done</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Ολοκληρώθηκε</translation>
     </message>
     <message>
         <source>Done: %1</source>
@@ -1094,11 +1094,11 @@ Settings, Output, Directory changes it</source>
     </message>
     <message>
         <source>The tracks finished are kept: Rip again offers to go on from them.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Τα κομμάτια που τελείωσαν κρατιούνται: η Αντιγραφή, αν την ξαναπατήσετε, προτείνει να συνεχίσει από εκεί.</translation>
     </message>
     <message>
         <source>Failed</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Αποτυχία</translation>
     </message>
     <message>
         <source>%1 stopped: %2</source>
@@ -1130,7 +1130,7 @@ Settings, Output, Directory changes it</source>
     </message>
     <message>
         <source>Check a finished rip, from its cue sheet&apos;s files, against AccurateRip and the CTDB</source>
-        <translation type="unfinished">Έλεγχος μιας ολοκληρωμένης αντιγραφής, από τα αρχεία του cue sheet της, με το AccurateRip και τη CTDB</translation>
+        <translation type="unfinished">Έλεγχος μιας ολοκληρωμένης αντιγραφής, από τα αρχεία του φύλλου cue της, με το AccurateRip και τη CTDB</translation>
     </message>
     <message>
         <source>Repair…</source>
@@ -1138,11 +1138,11 @@ Settings, Output, Directory changes it</source>
     </message>
     <message>
         <source>Repair a damaged rip from the CTDB&apos;s parity data, into a directory of its own</source>
-        <translation type="unfinished">Επισκευή μιας κατεστραμμένης αντιγραφής από τα δεδομένα ισοτιμίας της CTDB, σε δικό της κατάλογο</translation>
+        <translation type="unfinished">Επισκευή μιας κατεστραμμένης αντιγραφής από τα δεδομένα ισοτιμίας της CTDB, σε δικό της φάκελο</translation>
     </message>
     <message>
         <source>Repairing…</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Επισκευή…</translation>
     </message>
     <message>
         <source>Ripping</source>
@@ -1179,10 +1179,6 @@ Settings, Output, Directory changes it</source>
     <message>
         <source>Each audio CD put in is read, looked up and ripped, every audio track of it, as the settings say. Where several releases match, or one not by its disc ID, you are asked which tags it. Files already there are not written over: that disc is not ripped.</source>
         <translation type="unfinished">Κάθε CD ήχου που μπαίνει διαβάζεται, αναζητείται και αντιγράφεται, με όλα τα κομμάτια ήχου του, όπως ορίζουν οι ρυθμίσεις. Όπου ταιριάζουν πολλές κυκλοφορίες, ή μία όχι με βάση το αναγνωριστικό του δίσκου, ερωτάστε ποια θα δώσει τις ετικέτες. Αρχεία που υπάρχουν ήδη δεν αντικαθίστανται: εκείνος ο δίσκος δεν αντιγράφεται.</translation>
-    </message>
-    <message>
-        <source>Discs put in are not noticed here (Settings, Window): Refresh reads each one.</source>
-        <translation type="unfinished">Οι δίσκοι που μπαίνουν δεν γίνονται αντιληπτοί εδώ (Ρυθμίσεις, Παράθυρο): η Ανανέωση διαβάζει τον καθένα.</translation>
     </message>
     <message>
         <source>Open the tray when each disc is done</source>
@@ -1236,29 +1232,35 @@ Settings, Output, Directory changes it</source>
     </message>
     <message>
         <source>This disc&apos;s files are there already.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Τα αρχεία αυτού του δίσκου υπάρχουν ήδη.</translation>
     </message>
     <message>
         <source>%1.
 
 Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip that was stopped: the tracks whose files AccurateRip or the CTDB vouches for stay, and the rest are ripped.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">%1.
+
+Η Αντικατάσταση αντιγράφει ξανά κάθε επιλεγμένο κομμάτι. Η Διατήρηση έτοιμων κομματιών συνεχίζει μια αντιγραφή που διακόπηκε: τα κομμάτια που τα αρχεία τους επιβεβαιώνει το AccurateRip ή η CTDB μένουν, και αντιγράφονται τα υπόλοιπα.</translation>
     </message>
     <message>
         <source>Overwrite</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Αντικατάσταση</translation>
     </message>
     <message>
         <source>Keep Finished Tracks</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Διατήρηση έτοιμων κομματιών</translation>
     </message>
     <message>
         <source>Not ripped.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Δεν αντιγράφηκε.</translation>
     </message>
     <message>
         <source>Not ripped: the files are there already. Settings, Naming, changes their names.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Δεν αντιγράφηκε: τα αρχεία υπάρχουν ήδη. Τα ονόματά τους αλλάζουν στο Ρυθμίσεις, Ονομασία.</translation>
+    </message>
+    <message>
+        <source>Discs put in are not noticed here (Settings, Advanced): Refresh reads each one.</source>
+        <translation type="unfinished">Οι δίσκοι που μπαίνουν δεν εντοπίζονται εδώ (Ρυθμίσεις, Για προχωρημένους): η Ανανέωση διαβάζει τον καθένα.</translation>
     </message>
     <message numerus="yes">
         <source>Bulk Rip: %n ripped</source>
@@ -1293,19 +1295,19 @@ Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip
     </message>
     <message>
         <source>Verify a rip: its cue sheet</source>
-        <translation type="unfinished">Επαλήθευση αντιγραφής: το cue sheet της</translation>
+        <translation type="unfinished">Επαλήθευση αντιγραφής: το φύλλο cue της</translation>
     </message>
     <message>
         <source>Cue sheets (*.cue)</source>
-        <translation type="unfinished">Cue sheets (*.cue)</translation>
+        <translation type="unfinished">Φύλλα cue (*.cue)</translation>
     </message>
     <message>
         <source>Repair a rip: its cue sheet</source>
-        <translation type="unfinished">Επισκευή αντιγραφής: το cue sheet της</translation>
+        <translation type="unfinished">Επισκευή αντιγραφής: το φύλλο cue της</translation>
     </message>
     <message>
         <source>Where the repaired rip goes (its own directory)</source>
-        <translation type="unfinished">Πού πηγαίνει η επισκευασμένη αντιγραφή (δικός της κατάλογος)</translation>
+        <translation type="unfinished">Πού πηγαίνει η επισκευασμένη αντιγραφή (δικός της φάκελος)</translation>
     </message>
     <message>
         <source>Repair</source>
@@ -1313,7 +1315,7 @@ Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip
     </message>
     <message>
         <source>The repaired rip needs a directory of its own: the rip itself is left as it is.</source>
-        <translation type="unfinished">Η επισκευασμένη αντιγραφή χρειάζεται δικό της κατάλογο: η ίδια η αντιγραφή μένει ως έχει.</translation>
+        <translation type="unfinished">Η επισκευασμένη αντιγραφή χρειάζεται δικό της φάκελο: η ίδια η αντιγραφή μένει ως έχει.</translation>
     </message>
     <message>
         <source>Verifying %1…</source>
@@ -1344,14 +1346,33 @@ Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip
     </message>
     <message>
         <source>madrip was built without playback.</source>
-        <translation type="unfinished">Το madrip χτίστηκε χωρίς αναπαραγωγή.</translation>
+        <translation type="unfinished">Το madrip μεταγλωττίστηκε χωρίς αναπαραγωγή.</translation>
+    </message>
+</context>
+<context>
+    <name>QPlatformTheme</name>
+    <message>
+        <source>OK</source>
+        <translation type="unfinished">Εντάξει</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation type="unfinished">Αποθήκευση</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation type="unfinished">Άκυρο</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation type="unfinished">Κλείσιμο</translation>
     </message>
 </context>
 <context>
     <name>ReleaseDialog</name>
     <message>
         <source>None of them: tag with what the disc says</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Καμία από αυτές: ετικέτες από ό,τι λέει ο δίσκος</translation>
     </message>
     <message>
         <source>Which release?</source>
@@ -1359,11 +1380,11 @@ Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip
     </message>
     <message>
         <source>Barcode, catalogue number, label, country… as on the case</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Barcode, αριθμός καταλόγου, εταιρεία, χώρα… όπως στη θήκη</translation>
     </message>
     <message>
         <source>Release</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Κυκλοφορία</translation>
     </message>
     <message>
         <source>Date</source>
@@ -1371,35 +1392,35 @@ Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip
     </message>
     <message>
         <source>Country</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Χώρα</translation>
     </message>
     <message>
         <source>Label</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Εταιρεία</translation>
     </message>
     <message>
         <source>Catalogue number</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Αριθμός καταλόγου</translation>
     </message>
     <message>
         <source>Barcode</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Barcode</translation>
     </message>
     <message>
         <source>Disc</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Δίσκος</translation>
     </message>
     <message>
         <source>Source</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Πηγή</translation>
     </message>
     <message>
         <source>Match</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Αντιστοιχία</translation>
     </message>
     <message>
         <source>%1 of %2</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">%1 από %2</translation>
     </message>
     <message>
         <source>Search</source>
@@ -1407,11 +1428,11 @@ Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip
     </message>
     <message>
         <source>This disc</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Αυτός ο δίσκος</translation>
     </message>
     <message>
         <source>Close</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Παρόμοια</translation>
     </message>
 </context>
 <context>
@@ -1444,7 +1465,7 @@ Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip
     </message>
     <message>
         <source>Another disc is in the drive: Refresh reads it.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Στη μονάδα υπάρχει άλλος δίσκος: η Ανανέωση τον διαβάζει.</translation>
     </message>
     <message numerus="yes">
         <source>Files copied out: %n</source>
@@ -1556,11 +1577,11 @@ Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip
     </message>
     <message>
         <source>, paranoia checked the drive&apos;s cache</source>
-        <translation type="unfinished">, η paranoia έλεγξε την προσωρινή μνήμη του οδηγού</translation>
+        <translation type="unfinished">, η paranoia έλεγξε την προσωρινή μνήμη της μονάδας</translation>
     </message>
     <message>
         <source>, de-emphasised</source>
-        <translation type="unfinished">, χωρίς pre-emphasis</translation>
+        <translation type="unfinished">, με αποέμφαση</translation>
     </message>
     <message>
         <source>Read the disc first.</source>
@@ -1572,7 +1593,7 @@ Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip
     </message>
     <message>
         <source>Choose the tracks to rip.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Επιλέξτε τα κομμάτια για αντιγραφή.</translation>
     </message>
     <message>
         <source>%1 of %2 tracks read exactly</source>
@@ -1584,11 +1605,11 @@ Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip
     </message>
     <message>
         <source>; AccurateRip: %1 of %2 accurate (%3 at %4 samples)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">· AccurateRip: %1 από %2 ακριβή (%3 στα %4 δείγματα)</translation>
     </message>
     <message>
         <source>; AccurateRip: %1 of %2 accurate (%3 at other offsets)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">· AccurateRip: %1 από %2 ακριβή (%3 σε άλλες μετατοπίσεις)</translation>
     </message>
     <message>
         <source>; AccurateRip: %1 of %2 accurate</source>
@@ -1605,8 +1626,8 @@ Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip
     <message numerus="yes">
         <source>%n files are not there by the cue sheet&apos;s names: taken by their track numbers</source>
         <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+            <numerusform>%n αρχείο δεν υπάρχει με το όνομα του φύλλου cue: βρέθηκε από τον αριθμό κομματιού του</numerusform>
+            <numerusform>%n αρχεία δεν υπάρχουν με τα ονόματα του φύλλου cue: βρέθηκαν από τους αριθμούς κομματιών τους</numerusform>
         </translation>
     </message>
     <message>
@@ -1615,7 +1636,7 @@ Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip
     </message>
     <message>
         <source>Verifying %1, the TOC from its cue sheet (no log): an audio-only disc is assumed</source>
-        <translation type="unfinished">Επαλήθευση του %1, με τον πίνακα περιεχομένων από το cue sheet του (χωρίς αρχείο καταγραφής): θεωρείται δίσκος μόνο ήχου</translation>
+        <translation type="unfinished">Επαλήθευση του %1, με τον πίνακα περιεχομένων από το φύλλο cue του (χωρίς αρχείο καταγραφής): θεωρείται δίσκος μόνο ήχου</translation>
     </message>
     <message>
         <source>Track %1: </source>
@@ -1683,7 +1704,7 @@ Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip
     </message>
     <message>
         <source>Log: %1</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Αρχείο καταγραφής: %1</translation>
     </message>
     <message>
         <source>kept as its files, which are not checked</source>
@@ -1717,10 +1738,6 @@ Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip
 <context>
     <name>SettingsDialog</name>
     <message>
-        <source>Default (the system&apos;s)</source>
-        <translation type="unfinished">Προεπιλογή (του συστήματος)</translation>
-    </message>
-    <message>
         <source>A number:</source>
         <translation type="unfinished">Ένας αριθμός:</translation>
     </message>
@@ -1729,16 +1746,8 @@ Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip
         <translation type="unfinished">Ονομασία</translation>
     </message>
     <message>
-        <source>&lt;p&gt;Files are named by a template, in foobar2000&apos;s title formatting; &lt;b&gt;/&lt;/b&gt; between directories. Line breaks are only for reading: they are left out.&lt;/p&gt;&lt;p&gt;&lt;b&gt;%field%&lt;/b&gt;: a tag&apos;s value, such as %title%, %artist%, %album%, %album artist% (the album&apos;s artist, else the track&apos;s), %tracknumber% (two digits), %totaltracks%, %discnumber%, %totaldiscs%, %date%, %originaldate%, %genre%, %label%, %catalognumber%, %barcode%, %isrc%, %releasecountry%, %media%, or any other, by name, as %musicbrainz_albumid%. A tag that is not there gives ?.&lt;br&gt;&lt;b&gt;[...]&lt;/b&gt;: kept only if a field in it is there: [%discnumber%-]%tracknumber% gives 1-07, or 07.&lt;br&gt;&lt;b&gt;$function(...)&lt;/b&gt;: $if(c,then,else), $if2(a,else), $greater(n,m), $num(n,digits), $left(s,n), $replace(s,a,b), $lower(s), $upper(s), $caps(s) and more, as foobar2000 has them.&lt;br&gt;&lt;b&gt;&apos;text&apos;&lt;/b&gt;: as it is, for % $ [ ] ( ) , &apos;.&lt;/p&gt;&lt;p&gt;What a file system refuses becomes _. Album naming names the cue sheet and the log, beside the first track.&lt;/p&gt;</source>
-        <translation type="unfinished">&lt;p&gt;Τα αρχεία ονομάζονται από ένα πρότυπο, με τη μορφοποίηση τίτλων του foobar2000· &lt;b&gt;/&lt;/b&gt; ανάμεσα σε φακέλους. Οι αλλαγές γραμμής είναι μόνο για την ανάγνωση: παραλείπονται.&lt;/p&gt;&lt;p&gt;&lt;b&gt;%field%&lt;/b&gt;: η τιμή μιας ετικέτας, όπως %title%, %artist%, %album%, %album artist% (ο καλλιτέχνης του άλμπουμ, αλλιώς του κομματιού), %tracknumber% (δύο ψηφία), %totaltracks%, %discnumber%, %totaldiscs%, %date%, %originaldate%, %genre%, %label%, %catalognumber%, %barcode%, %isrc%, %releasecountry%, %media%, ή οποιαδήποτε άλλη, με το όνομά της, όπως %musicbrainz_albumid%. Μια ετικέτα που λείπει δίνει ?.&lt;br&gt;&lt;b&gt;[...]&lt;/b&gt;: κρατιέται μόνο αν υπάρχει ένα πεδίο μέσα του: το [%discnumber%-]%tracknumber% δίνει 1-07 ή 07.&lt;br&gt;&lt;b&gt;$function(...)&lt;/b&gt;: $if(c,then,else), $if2(a,else), $greater(n,m), $num(n,digits), $left(s,n), $replace(s,a,b), $lower(s), $upper(s), $caps(s) και άλλες, όπως τις έχει το foobar2000.&lt;br&gt;&lt;b&gt;&apos;text&apos;&lt;/b&gt;: όπως είναι, για τα % $ [ ] ( ) , &apos;.&lt;/p&gt;&lt;p&gt;Ό,τι δεν δέχεται ένα σύστημα αρχείων γίνεται _. Η ονομασία άλμπουμ ονομάζει το cue sheet και το αρχείο καταγραφής, δίπλα στο πρώτο κομμάτι.&lt;/p&gt;</translation>
-    </message>
-    <message>
         <source>Tried in this order: drag them, or use the arrows.</source>
         <translation type="unfinished">Δοκιμάζονται με αυτή τη σειρά: σύρετέ τα ή χρησιμοποιήστε τα βέλη.</translation>
-    </message>
-    <message>
-        <source>Output</source>
-        <translation type="unfinished">Αρχεία εξόδου</translation>
     </message>
     <message>
         <source>Drive</source>
@@ -1757,10 +1766,6 @@ Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip
         <translation type="unfinished">Εξώφυλλο</translation>
     </message>
     <message>
-        <source>ReplayGain</source>
-        <translation type="unfinished">ReplayGain</translation>
-    </message>
-    <message>
         <source>Window</source>
         <translation type="unfinished">Παράθυρο</translation>
     </message>
@@ -1769,32 +1774,148 @@ Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip
         <translation type="unfinished">Ρυθμίσεις</translation>
     </message>
     <message>
+        <source>Full for discs, off for disc images (default)</source>
+        <translation type="unfinished">Πλήρης για δίσκους, ανενεργή για είδωλα δίσκων (προεπιλογή)</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation type="unfinished">Προεπιλογή</translation>
+    </message>
+    <message>
+        <source>%1 (default)</source>
+        <translation type="unfinished">%1 (προεπιλογή)</translation>
+    </message>
+    <message>
         <source>The configuration file cannot be read: %1</source>
         <translation type="unfinished">Το αρχείο ρυθμίσεων δεν διαβάζεται: %1</translation>
+    </message>
+    <message>
+        <source>Pages</source>
+        <translation type="unfinished">Σελίδες</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation type="unfinished">Αρχεία</translation>
+    </message>
+    <message>
+        <source>Tags and cover</source>
+        <translation type="unfinished">Ετικέτες και εξώφυλλο</translation>
+    </message>
+    <message>
+        <source>Loudness</source>
+        <translation type="unfinished">Ένταση ήχου</translation>
+    </message>
+    <message>
+        <source>Tags of your own</source>
+        <translation type="unfinished">Δικές σας ετικέτες</translation>
+    </message>
+    <message>
+        <source>Every track gets them, whatever the disc&apos;s own tags say: KEY=VALUE, one a line.</source>
+        <translation type="unfinished">Μπαίνουν σε κάθε κομμάτι, ό,τι κι αν λένε οι ετικέτες του δίσκου: KEY=VALUE, μία σε κάθε γραμμή.</translation>
+    </message>
+    <message>
+        <source>Every drive</source>
+        <translation type="unfinished">Κάθε μονάδα δίσκου</translation>
+    </message>
+    <message>
+        <source>Careful reading</source>
+        <translation type="unfinished">Προσεκτική ανάγνωση</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation type="unfinished">Για προχωρημένους</translation>
+    </message>
+    <message>
+        <source>Servers</source>
+        <translation type="unfinished">Διακομιστές</translation>
+    </message>
+    <message>
+        <source>Settings file: %1</source>
+        <translation type="unfinished">Αρχείο ρυθμίσεων: %1</translation>
+    </message>
+    <message>
+        <source>Read offset</source>
+        <translation type="unfinished">Μετατόπιση ανάγνωσης</translation>
+    </message>
+    <message>
+        <source>This drive&apos;s read offset in samples, over the one below for every drive and AccurateRip&apos;s list. A rip that finds it from the disc saves it here.</source>
+        <translation type="unfinished">Η μετατόπιση ανάγνωσης αυτής της μονάδας, σε δείγματα. Υπερισχύει της παρακάτω, για κάθε μονάδα, και της λίστας του AccurateRip. Μια αντιγραφή που τη βρίσκει από τον δίσκο την αποθηκεύει εδώ.</translation>
+    </message>
+    <message>
+        <source>Read size</source>
+        <translation type="unfinished">Μέγεθος ανάγνωσης</translation>
+    </message>
+    <message>
+        <source>%1:</source>
+        <translation type="unfinished">%1:</translation>
+    </message>
+    <message>
+        <source>The system&apos;s (default)</source>
+        <translation type="unfinished">Του συστήματος (προεπιλογή)</translation>
+    </message>
+    <message>
+        <source>Asked for at the first rip</source>
+        <translation type="unfinished">Θα ζητηθεί στην πρώτη αντιγραφή</translation>
+    </message>
+    <message>
+        <source>The system&apos;s default drive</source>
+        <translation type="unfinished">Η προεπιλεγμένη μονάδα του συστήματος</translation>
+    </message>
+    <message>
+        <source>A command of yours</source>
+        <translation type="unfinished">Μια δική σας εντολή</translation>
+    </message>
+    <message>
+        <source>Its options are here when Settings opens again.</source>
+        <translation type="unfinished">Οι επιλογές της θα είναι εδώ όταν ξανανοίξουν οι Ρυθμίσεις.</translation>
+    </message>
+    <message>
+        <source>It has no settings.</source>
+        <translation type="unfinished">Δεν έχει ρυθμίσεις.</translation>
+    </message>
+    <message>
+        <source>Tick every format to write; choose one to see its settings.</source>
+        <translation type="unfinished">Σημειώστε κάθε μορφή που θέλετε να γραφτεί· επιλέξτε μία για να δείτε τις ρυθμίσεις της.</translation>
     </message>
     <message>
         <source>Formats</source>
         <translation type="unfinished">Μορφές</translation>
     </message>
     <message>
-        <source>Tags every track gets, over what the metadata says: KEY=VALUE, one a line, such as COMMENT=Ripped with madrip.</source>
-        <translation type="unfinished">Ετικέτες για κάθε κομμάτι, πάνω από ό,τι λένε τα μεταδεδομένα: KEY=VALUE, μία ανά γραμμή, όπως COMMENT=Ripped with madrip.</translation>
+        <source>Names are templates, in foobar2000&apos;s title formatting: %title% is the title, and / begins a folder. Line breaks are only for reading.</source>
+        <translation type="unfinished">Τα ονόματα είναι πρότυπα, στη μορφοποίηση τίτλων του foobar2000: το %title% είναι ο τίτλος, και το / αρχίζει έναν φάκελο. Οι αλλαγές γραμμής είναι μόνο για να διαβάζονται πιο εύκολα.</translation>
     </message>
     <message>
-        <source>Tags</source>
-        <translation type="unfinished">Ετικέτες</translation>
+        <source>Use the default</source>
+        <translation type="unfinished">Χρήση προεπιλογής</translation>
     </message>
     <message>
-        <source>Saved to %1</source>
-        <translation type="unfinished">Αποθηκεύτηκε στο %1</translation>
+        <source>Example:</source>
+        <translation type="unfinished">Παράδειγμα:</translation>
+    </message>
+    <message>
+        <source>What a template can have</source>
+        <translation type="unfinished">Τι μπορεί να έχει ένα πρότυπο</translation>
+    </message>
+    <message>
+        <source>&lt;p&gt;&lt;b&gt;%field%&lt;/b&gt;: a tag&apos;s value, such as %title%, %artist%, %album%, %album artist% (the album&apos;s artist, else the track&apos;s), %tracknumber% (two digits), %totaltracks%, %discnumber%, %totaldiscs%, %date%, %originaldate%, %genre%, %label%, %catalognumber%, %barcode%, %isrc%, %releasecountry%, %media%, or any other, by name, as %musicbrainz_albumid%. A tag that is not there gives ?.&lt;br&gt;&lt;b&gt;[...]&lt;/b&gt;: kept only if a field in it is there: [%discnumber%-]%tracknumber% gives 1-07, or 07.&lt;br&gt;&lt;b&gt;$function(...)&lt;/b&gt;: $if(c,then,else), $if2(a,else), $greater(n,m), $num(n,digits), $left(s,n), $replace(s,a,b), $lower(s), $upper(s), $caps(s) and more, as foobar2000 has them.&lt;br&gt;&lt;b&gt;&apos;text&apos;&lt;/b&gt;: as it is, for % $ [ ] ( ) , &apos;.&lt;/p&gt;&lt;p&gt;What a file system refuses becomes _.&lt;/p&gt;</source>
+        <translation type="unfinished">&lt;p&gt;&lt;b&gt;%field%&lt;/b&gt;: η τιμή μιας ετικέτας, όπως %title%, %artist%, %album%, %album artist% (ο καλλιτέχνης του άλμπουμ, αλλιώς του κομματιού), %tracknumber% (δύο ψηφία), %totaltracks%, %discnumber%, %totaldiscs%, %date%, %originaldate%, %genre%, %label%, %catalognumber%, %barcode%, %isrc%, %releasecountry%, %media%, ή οποιαδήποτε άλλη, με το όνομά της, όπως %musicbrainz_albumid%. Μια ετικέτα που δεν υπάρχει δίνει ?.&lt;br&gt;&lt;b&gt;[...]&lt;/b&gt;: μένει μόνο αν υπάρχει κάποιο πεδίο του: το [%discnumber%-]%tracknumber% δίνει 1-07, ή 07.&lt;br&gt;&lt;b&gt;$function(...)&lt;/b&gt;: $if(c,then,else), $if2(a,else), $greater(n,m), $num(n,digits), $left(s,n), $replace(s,a,b), $lower(s), $upper(s), $caps(s) και άλλες, όπως τις έχει το foobar2000.&lt;br&gt;&lt;b&gt;&apos;text&apos;&lt;/b&gt;: όπως είναι, για τα % $ [ ] ( ) , &apos;.&lt;/p&gt;&lt;p&gt;Ό,τι δεν δέχεται ένα σύστημα αρχείων γίνεται _.&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>.cue and .log</source>
+        <translation type="unfinished">.cue και .log</translation>
+    </message>
+    <message>
+        <source>The example is an album made up: with a disc in the window, it is that disc&apos;s first track.</source>
+        <translation type="unfinished">Το παράδειγμα είναι ένα φανταστικό άλμπουμ: με δίσκο στο παράθυρο, είναι το πρώτο κομμάτι του.</translation>
+    </message>
+    <message>
+        <source>The example is the first track of the disc in the window.</source>
+        <translation type="unfinished">Το παράδειγμα είναι το πρώτο κομμάτι του δίσκου στο παράθυρο.</translation>
     </message>
     <message>
         <source>The sectors (2,352 bytes each) the drive is asked for in one read. Lower it for a drive that fails or hangs while reading: smaller reads are slower, but no less accurate. Over 27 is over 64 KiB, which many drives and systems refuse.</source>
         <translation type="unfinished">Οι τομείς (2.352 byte ο καθένας) που ζητούνται από τη μονάδα σε μία ανάγνωση. Μειώστε το για μια μονάδα που αποτυγχάνει ή κολλάει στην ανάγνωση: οι μικρότερες αναγνώσεις είναι πιο αργές, αλλά όχι λιγότερο ακριβείς. Πάνω από 27 είναι πάνω από 64 KiB, που πολλές μονάδες και συστήματα αρνούνται.</translation>
-    </message>
-    <message>
-        <source>not set</source>
-        <translation type="unfinished">δεν έχει οριστεί</translation>
     </message>
     <message>
         <source>Earlier</source>
@@ -1809,12 +1930,8 @@ Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip
         <translation type="unfinished">Προεπιλογή (%1)</translation>
     </message>
     <message>
-        <source>Network</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Commands</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Εντολές</translation>
     </message>
     <message>
         <source>This drive: %1</source>
@@ -1835,10 +1952,6 @@ Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip
     <message>
         <source>Read offset:</source>
         <translation type="unfinished">Μετατόπιση ανάγνωσης:</translation>
-    </message>
-    <message>
-        <source>This drive&apos;s read offset in samples, over the one above for every drive and AccurateRip&apos;s list. A rip that finds it from the disc saves it here.</source>
-        <translation type="unfinished">Η μετατόπιση ανάγνωσης αυτής της μονάδας σε δείγματα, πάνω από εκείνη για κάθε μονάδα και τη λίστα του AccurateRip. Μια αντιγραφή που τη βρίσκει από τον δίσκο την αποθηκεύει εδώ.</translation>
     </message>
     <message numerus="yes">
         <source>madrip&apos;s own: %n sectors</source>
@@ -1891,10 +2004,6 @@ Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip
         <translation type="unfinished">Συμβάντα πυρήνα</translation>
     </message>
     <message>
-        <source>Not set: asked when you rip</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>…</source>
         <translation type="unfinished">…</translation>
     </message>
@@ -1911,10 +2020,6 @@ Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip
         <translation type="unfinished">Είδωλα δίσκων (*.cue *.bin *.toc *.nrg)</translation>
     </message>
     <message>
-        <source>%1 (not in this build)</source>
-        <translation type="unfinished">%1 (δεν περιλαμβάνεται σε αυτή την έκδοση)</translation>
-    </message>
-    <message>
         <source>%1: %2</source>
         <translation type="unfinished">%1: %2</translation>
     </message>
@@ -1925,6 +2030,481 @@ Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip
     <message>
         <source>The settings cannot be saved: %1</source>
         <translation type="unfinished">Οι ρυθμίσεις δεν αποθηκεύονται: %1</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsText</name>
+    <message>
+        <source>Save rips in</source>
+        <translation type="unfinished">Αποθήκευση αντιγραφών στο</translation>
+    </message>
+    <message>
+        <source>With several formats, each gets a folder of its own in it.</source>
+        <translation type="unfinished">Με πολλές μορφές, η καθεμία έχει δικό της φάκελο μέσα του.</translation>
+    </message>
+    <message>
+        <source>Write over files that are there already</source>
+        <translation type="unfinished">Αντικατάσταση αρχείων που υπάρχουν ήδη</translation>
+    </message>
+    <message>
+        <source>Otherwise the window asks first.</source>
+        <translation type="unfinished">Αλλιώς το παράθυρο ρωτά πρώτα.</translation>
+    </message>
+    <message>
+        <source>Go on with a rip that was stopped</source>
+        <translation type="unfinished">Συνέχεια αντιγραφής που διακόπηκε</translation>
+    </message>
+    <message>
+        <source>Keeps the tracks already ripped, if a database confirms them, and rips the rest.</source>
+        <translation type="unfinished">Κρατά τα κομμάτια που έχουν ήδη αντιγραφεί, αν τα επιβεβαιώνει μια βάση δεδομένων, και αντιγράφει τα υπόλοιπα.</translation>
+    </message>
+    <message>
+        <source>One file for the whole disc</source>
+        <translation type="unfinished">Ένα αρχείο για όλο τον δίσκο</translation>
+    </message>
+    <message>
+        <source>Instead of a file for each track.</source>
+        <translation type="unfinished">Αντί για ένα αρχείο για κάθε κομμάτι.</translation>
+    </message>
+    <message>
+        <source>Data tracks</source>
+        <translation type="unfinished">Κομμάτια δεδομένων</translation>
+    </message>
+    <message>
+        <source>What to keep of a disc that has files as well as music.</source>
+        <translation type="unfinished">Τι να κρατηθεί από έναν δίσκο που έχει και αρχεία μαζί με τη μουσική.</translation>
+    </message>
+    <message>
+        <source>Pre-emphasis</source>
+        <translation type="unfinished">Προέμφαση</translation>
+    </message>
+    <message>
+        <source>Some early CDs were mastered with more treble, for the player to take out.</source>
+        <translation type="unfinished">Μερικά παλιά CD γράφτηκαν με περισσότερα πρίμα, για να τα αφαιρεί η συσκευή αναπαραγωγής.</translation>
+    </message>
+    <message>
+        <source>Run after each rip</source>
+        <translation type="unfinished">Εκτέλεση μετά από κάθε αντιγραφή</translation>
+    </message>
+    <message>
+        <source>A command for the system&apos;s shell. It finds the rip&apos;s folder in MADRIP_DIR, and more in its other variables.</source>
+        <translation type="unfinished">Μια εντολή για το κέλυφος του συστήματος. Βρίσκει τον φάκελο της αντιγραφής στο MADRIP_DIR, και άλλα στις υπόλοιπες μεταβλητές της.</translation>
+    </message>
+    <message>
+        <source>Formats</source>
+        <translation type="unfinished">Μορφές</translation>
+    </message>
+    <message>
+        <source>Tracks</source>
+        <translation type="unfinished">Κομμάτια</translation>
+    </message>
+    <message>
+        <source>Cue sheet and log</source>
+        <translation type="unfinished">Φύλλο cue και αρχείο καταγραφής</translation>
+    </message>
+    <message>
+        <source>Get the front cover</source>
+        <translation type="unfinished">Λήψη του εξωφύλλου</translation>
+    </message>
+    <message>
+        <source>From the Cover Art Archive, for the release chosen.</source>
+        <translation type="unfinished">Από το Cover Art Archive, για την επιλεγμένη κυκλοφορία.</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation type="unfinished">Μέγεθος</translation>
+    </message>
+    <message>
+        <source>Put it in each file</source>
+        <translation type="unfinished">Ενσωμάτωση σε κάθε αρχείο</translation>
+    </message>
+    <message>
+        <source>In the formats that can hold one.</source>
+        <translation type="unfinished">Στις μορφές που το υποστηρίζουν.</translation>
+    </message>
+    <message>
+        <source>Save it also as</source>
+        <translation type="unfinished">Αποθήκευση και ως</translation>
+    </message>
+    <message>
+        <source>A file&apos;s name, without .jpg or .png, beside the cue sheet and log.</source>
+        <translation type="unfinished">Όνομα αρχείου, χωρίς .jpg ή .png, δίπλα στο φύλλο cue και το αρχείο καταγραφής.</translation>
+    </message>
+    <message>
+        <source>Measure ReplayGain</source>
+        <translation type="unfinished">Μέτρηση ReplayGain</translation>
+    </message>
+    <message>
+        <source>Tags that let players play every album as loud as the others. The audio is not changed.</source>
+        <translation type="unfinished">Ετικέτες με τις οποίες κάθε άλμπουμ ακούγεται στην ίδια ένταση με τα άλλα. Ο ήχος δεν αλλάζει.</translation>
+    </message>
+    <message>
+        <source>Peak</source>
+        <translation type="unfinished">Κορυφή</translation>
+    </message>
+    <message>
+        <source>Drive or disc image</source>
+        <translation type="unfinished">Μονάδα ή είδωλο δίσκου</translation>
+    </message>
+    <message>
+        <source>Read when no drive has been chosen in the window.</source>
+        <translation type="unfinished">Διαβάζεται όταν δεν έχει επιλεγεί μονάδα στο παράθυρο.</translation>
+    </message>
+    <message>
+        <source>Read offset</source>
+        <translation type="unfinished">Μετατόπιση ανάγνωσης</translation>
+    </message>
+    <message>
+        <source>In samples. Automatic takes it from AccurateRip&apos;s list of drives, or finds it from the disc.</source>
+        <translation type="unfinished">Σε δείγματα. Το «Αυτόματα» την παίρνει από τη λίστα μονάδων του AccurateRip, ή τη βρίσκει από τον δίσκο.</translation>
+    </message>
+    <message>
+        <source>Reading speed</source>
+        <translation type="unfinished">Ταχύτητα ανάγνωσης</translation>
+    </message>
+    <message>
+        <source>In times a CD&apos;s own speed. Drives use the nearest they have.</source>
+        <translation type="unfinished">Σε πολλαπλάσια της ταχύτητας ενός CD. Οι μονάδες χρησιμοποιούν την πλησιέστερη που έχουν.</translation>
+    </message>
+    <message>
+        <source>Try a fast read first</source>
+        <translation type="unfinished">Πρώτα μια γρήγορη ανάγνωση</translation>
+    </message>
+    <message>
+        <source>Only for tracks a database knows, which shows whether the fast read was right. If not, the track is read again with care.</source>
+        <translation type="unfinished">Μόνο για κομμάτια που γνωρίζει μια βάση δεδομένων, η οποία δείχνει αν η γρήγορη ανάγνωση ήταν σωστή. Αν όχι, το κομμάτι ξαναδιαβάζεται με προσοχή.</translation>
+    </message>
+    <message>
+        <source>Tracks not confirmed</source>
+        <translation type="unfinished">Κομμάτια χωρίς επιβεβαίωση</translation>
+    </message>
+    <message>
+        <source>How to read a track again that no database confirms.</source>
+        <translation type="unfinished">Πώς ξαναδιαβάζεται ένα κομμάτι που δεν το επιβεβαιώνει καμία βάση δεδομένων.</translation>
+    </message>
+    <message>
+        <source>Reads that must agree</source>
+        <translation type="unfinished">Αναγνώσεις που πρέπει να συμφωνούν</translation>
+    </message>
+    <message>
+        <source>Automatic is two when reading again and comparing, one with paranoia.</source>
+        <translation type="unfinished">Το «Αυτόματα» είναι δύο όταν ξαναδιαβάζει και συγκρίνει, μία με paranoia.</translation>
+    </message>
+    <message>
+        <source>Paranoia</source>
+        <translation type="unfinished">Paranoia</translation>
+    </message>
+    <message>
+        <source>How closely paranoia, the careful way of reading, checks what the drive gives.</source>
+        <translation type="unfinished">Πόσο αυστηρά ελέγχει ό,τι δίνει η μονάδα η paranoia, ο προσεκτικός τρόπος ανάγνωσης.</translation>
+    </message>
+    <message>
+        <source>Paranoia&apos;s speed</source>
+        <translation type="unfinished">Ταχύτητα της paranoia</translation>
+    </message>
+    <message>
+        <source>A slower one can read damaged spots better.</source>
+        <translation type="unfinished">Μια πιο αργή διαβάζει καλύτερα τα κατεστραμμένα σημεία.</translation>
+    </message>
+    <message>
+        <source>Tries at a bad spot</source>
+        <translation type="unfinished">Προσπάθειες σε δύσκολο σημείο</translation>
+    </message>
+    <message>
+        <source>Look discs up in</source>
+        <translation type="unfinished">Αναζήτηση δίσκων σε</translation>
+    </message>
+    <message>
+        <source>Include near matches</source>
+        <translation type="unfinished">Και παρόμοιες κυκλοφορίες</translation>
+    </message>
+    <message>
+        <source>Releases whose tracks are nearly as long as this disc&apos;s.</source>
+        <translation type="unfinished">Κυκλοφορίες με κομμάτια σχεδόν ίδιας διάρκειας με αυτά του δίσκου.</translation>
+    </message>
+    <message>
+        <source>Discogs&apos;s releases</source>
+        <translation type="unfinished">Κυκλοφορίες του Discogs</translation>
+    </message>
+    <message>
+        <source>freedb&apos;s releases</source>
+        <translation type="unfinished">Κυκλοφορίες του freedb</translation>
+    </message>
+    <message>
+        <source>MusicBrainz&apos;s releases</source>
+        <translation type="unfinished">Κυκλοφορίες του MusicBrainz</translation>
+    </message>
+    <message>
+        <source>Only needed without MusicBrainz itself above.</source>
+        <translation type="unfinished">Χρειάζονται μόνο χωρίς το ίδιο το MusicBrainz παραπάνω.</translation>
+    </message>
+    <message>
+        <source>Check tracks with</source>
+        <translation type="unfinished">Έλεγχος κομματιών με</translation>
+    </message>
+    <message>
+        <source>Repair damaged tracks</source>
+        <translation type="unfinished">Επισκευή κατεστραμμένων κομματιών</translation>
+    </message>
+    <message>
+        <source>With the CTDB&apos;s parity data, where it has some for the disc. Only whole discs in lossless formats.</source>
+        <translation type="unfinished">Με τα δεδομένα ισοτιμίας της CTDB, όπου έχει για τον δίσκο. Μόνο ολόκληροι δίσκοι, σε μορφές χωρίς απώλειες.</translation>
+    </message>
+    <message>
+        <source>Colours</source>
+        <translation type="unfinished">Χρώματα</translation>
+    </message>
+    <message>
+        <source>Language</source>
+        <translation type="unfinished">Γλώσσα</translation>
+    </message>
+    <message>
+        <source>Work offline</source>
+        <translation type="unfinished">Εργασία χωρίς σύνδεση</translation>
+    </message>
+    <message>
+        <source>Looks nothing up: no tags, cover or check against the databases.</source>
+        <translation type="unfinished">Δεν αναζητά τίποτα: ούτε ετικέτες, ούτε εξώφυλλο, ούτε έλεγχο με τις βάσεις δεδομένων.</translation>
+    </message>
+    <message>
+        <source>Seconds to wait for a server</source>
+        <translation type="unfinished">Αναμονή για διακομιστή (δευτερόλεπτα)</translation>
+    </message>
+    <message>
+        <source>Notice discs with</source>
+        <translation type="unfinished">Εντοπισμός δίσκων με</translation>
+    </message>
+    <message>
+        <source>How the window learns of a disc put in. With none ticked, press Refresh.</source>
+        <translation type="unfinished">Πώς μαθαίνει το παράθυρο ότι μπήκε δίσκος. Αν δεν είναι σημειωμένο κανένα, πατήστε Ανανέωση.</translation>
+    </message>
+    <message>
+        <source>AccurateRip</source>
+        <translation type="unfinished">AccurateRip</translation>
+    </message>
+    <message>
+        <source>CTDB, to check tracks</source>
+        <translation type="unfinished">CTDB, για έλεγχο</translation>
+    </message>
+    <message>
+        <source>CTDB, to repair them</source>
+        <translation type="unfinished">CTDB, για επισκευή</translation>
+    </message>
+    <message>
+        <source>Keep to https: over http, someone on the network could change what a repair writes.</source>
+        <translation type="unfinished">Προτιμήστε https: με http, κάποιος στο δίκτυο θα μπορούσε να αλλάξει ό,τι γράφει μια επισκευή.</translation>
+    </message>
+    <message>
+        <source>CTDB, for tags</source>
+        <translation type="unfinished">CTDB, για ετικέτες</translation>
+    </message>
+    <message>
+        <source>MusicBrainz</source>
+        <translation type="unfinished">MusicBrainz</translation>
+    </message>
+    <message>
+        <source>Between MusicBrainz requests (ms)</source>
+        <translation type="unfinished">Ανάμεσα σε αιτήματα στο MusicBrainz (ms)</translation>
+    </message>
+    <message>
+        <source>Its own server allows one a second.</source>
+        <translation type="unfinished">Ο δικός του διακομιστής επιτρέπει ένα το δευτερόλεπτο.</translation>
+    </message>
+    <message>
+        <source>Cover Art Archive</source>
+        <translation type="unfinished">Cover Art Archive</translation>
+    </message>
+    <message>
+        <source>Compression</source>
+        <translation type="unfinished">Συμπίεση</translation>
+    </message>
+    <message>
+        <source>0 is the fastest, 8 makes the smallest files. The audio is the same.</source>
+        <translation type="unfinished">Το 0 είναι το πιο γρήγορο, το 8 δίνει τα μικρότερα αρχεία. Ο ήχος είναι ίδιος.</translation>
+    </message>
+    <message>
+        <source>Check each file as it is written</source>
+        <translation type="unfinished">Έλεγχος κάθε αρχείου την ώρα που γράφεται</translation>
+    </message>
+    <message>
+        <source>Room for tags (bytes)</source>
+        <translation type="unfinished">Χώρος για ετικέτες (byte)</translation>
+    </message>
+    <message>
+        <source>Left free so that tags can be added later without writing the file again.</source>
+        <translation type="unfinished">Μένει ελεύθερος, ώστε να προστίθενται ετικέτες αργότερα χωρίς να ξαναγραφτεί το αρχείο.</translation>
+    </message>
+    <message>
+        <source>Bitrate (kbit/s)</source>
+        <translation type="unfinished">Ρυθμός bit (kbit/s)</translation>
+    </message>
+    <message>
+        <source>Effort</source>
+        <translation type="unfinished">Προσπάθεια</translation>
+    </message>
+    <message>
+        <source>0 is the fastest, 10 sounds the best.</source>
+        <translation type="unfinished">Το 0 είναι το πιο γρήγορο, το 10 ακούγεται καλύτερα.</translation>
+    </message>
+    <message>
+        <source>Variable bitrate</source>
+        <translation type="unfinished">Μεταβλητός ρυθμός bit</translation>
+    </message>
+    <message>
+        <source>More bits where the music needs them.</source>
+        <translation type="unfinished">Περισσότερα bit όπου τα χρειάζεται η μουσική.</translation>
+    </message>
+    <message>
+        <source>Bitrate</source>
+        <translation type="unfinished">Ρυθμός bit</translation>
+    </message>
+    <message>
+        <source>Quality, when variable</source>
+        <translation type="unfinished">Ποιότητα, αν μεταβλητός</translation>
+    </message>
+    <message>
+        <source>0 sounds the best, 9 makes the smallest files.</source>
+        <translation type="unfinished">Το 0 ακούγεται καλύτερα, το 9 δίνει τα μικρότερα αρχεία.</translation>
+    </message>
+    <message>
+        <source>kbit/s, when constant</source>
+        <translation type="unfinished">kbit/s, αν σταθερός</translation>
+    </message>
+    <message>
+        <source>A higher one makes smaller files, slower to write and play. The audio is the same.</source>
+        <translation type="unfinished">Μεγαλύτερη συμπίεση δίνει μικρότερα αρχεία, πιο αργά στην εγγραφή και την αναπαραγωγή. Ο ήχος είναι ίδιος.</translation>
+    </message>
+    <message>
+        <source>Extra effort</source>
+        <translation type="unfinished">Επιπλέον προσπάθεια</translation>
+    </message>
+    <message>
+        <source>Slightly smaller files, slower to write.</source>
+        <translation type="unfinished">Λίγο μικρότερα αρχεία, πιο αργά στην εγγραφή.</translation>
+    </message>
+    <message>
+        <source>Store the audio&apos;s MD5</source>
+        <translation type="unfinished">Αποθήκευση του MD5 του ήχου</translation>
+    </message>
+    <message>
+        <source>To check the file by later.</source>
+        <translation type="unfinished">Για έλεγχο του αρχείου αργότερα.</translation>
+    </message>
+    <message>
+        <source>Write tags</source>
+        <translation type="unfinished">Εγγραφή ετικετών</translation>
+    </message>
+    <message>
+        <source>Few players read them in WAV files.</source>
+        <translation type="unfinished">Λίγα προγράμματα αναπαραγωγής τις διαβάζουν σε αρχεία WAV.</translation>
+    </message>
+    <message>
+        <source>Not kept</source>
+        <translation type="unfinished">Δεν κρατιούνται</translation>
+    </message>
+    <message>
+        <source>Every sector, as a .bin file</source>
+        <translation type="unfinished">Κάθε τομέας, ως αρχείο .bin</translation>
+    </message>
+    <message>
+        <source>An .iso image</source>
+        <translation type="unfinished">Ένα είδωλο .iso</translation>
+    </message>
+    <message>
+        <source>Its files, in a folder</source>
+        <translation type="unfinished">Τα αρχεία τους, σε φάκελο</translation>
+    </message>
+    <message>
+        <source>Take it out where the disc says so</source>
+        <translation type="unfinished">Αφαίρεση όπου το λέει ο δίσκος</translation>
+    </message>
+    <message>
+        <source>Leave the audio as read</source>
+        <translation type="unfinished">Ο ήχος μένει όπως διαβάστηκε</translation>
+    </message>
+    <message>
+        <source>Take it out of every track</source>
+        <translation type="unfinished">Αφαίρεση από κάθε κομμάτι</translation>
+    </message>
+    <message>
+        <source>Up to 250 pixels</source>
+        <translation type="unfinished">Έως 250 pixel</translation>
+    </message>
+    <message>
+        <source>Up to 500 pixels</source>
+        <translation type="unfinished">Έως 500 pixel</translation>
+    </message>
+    <message>
+        <source>Up to 1200 pixels</source>
+        <translation type="unfinished">Έως 1200 pixel</translation>
+    </message>
+    <message>
+        <source>As large as it is there</source>
+        <translation type="unfinished">Όσο μεγάλο είναι εκεί</translation>
+    </message>
+    <message>
+        <source>True peak</source>
+        <translation type="unfinished">Πραγματική κορυφή</translation>
+    </message>
+    <message>
+        <source>Sample peak</source>
+        <translation type="unfinished">Κορυφή δειγμάτων</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation type="unfinished">Αυτόματα</translation>
+    </message>
+    <message>
+        <source>As the drive is set</source>
+        <translation type="unfinished">Όπως είναι ρυθμισμένη η μονάδα</translation>
+    </message>
+    <message>
+        <source>The fastest</source>
+        <translation type="unfinished">Η μέγιστη</translation>
+    </message>
+    <message>
+        <source>The reading speed</source>
+        <translation type="unfinished">Η ταχύτητα ανάγνωσης</translation>
+    </message>
+    <message>
+        <source>With paranoia</source>
+        <translation type="unfinished">Με paranoia</translation>
+    </message>
+    <message>
+        <source>Read again and compare</source>
+        <translation type="unfinished">Ξαναδιάβασμα και σύγκριση</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation type="unfinished">Ανενεργή</translation>
+    </message>
+    <message>
+        <source>Overlapping reads only</source>
+        <translation type="unfinished">Μόνο επικαλυπτόμενες αναγνώσεις</translation>
+    </message>
+    <message>
+        <source>Full</source>
+        <translation type="unfinished">Πλήρης</translation>
+    </message>
+    <message>
+        <source>The system&apos;s</source>
+        <translation type="unfinished">Του συστήματος</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation type="unfinished">Ανοιχτά</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation type="unfinished">Σκούρα</translation>
+    </message>
+    <message>
+        <source>Variable</source>
+        <translation type="unfinished">Μεταβλητός</translation>
+    </message>
+    <message>
+        <source>Constant</source>
+        <translation type="unfinished">Σταθερός</translation>
     </message>
 </context>
 <context>
@@ -1951,11 +2531,11 @@ Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip
     </message>
     <message>
         <source>Original date</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Αρχική ημερομηνία</translation>
     </message>
     <message>
         <source>Original year</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Αρχικό έτος</translation>
     </message>
     <message>
         <source>Genre</source>
@@ -1963,187 +2543,187 @@ Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip
     </message>
     <message>
         <source>Mood</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Διάθεση</translation>
     </message>
     <message>
         <source>Track number</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Αριθμός κομματιού</translation>
     </message>
     <message>
         <source>Tracks</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Κομμάτια</translation>
     </message>
     <message>
         <source>Disc number</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Αριθμός δίσκου</translation>
     </message>
     <message>
         <source>Discs</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Δίσκοι</translation>
     </message>
     <message>
         <source>Disc title</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Τίτλος δίσκου</translation>
     </message>
     <message>
         <source>Composer</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Συνθέτης</translation>
     </message>
     <message>
         <source>Lyricist</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Στιχουργός</translation>
     </message>
     <message>
         <source>Songwriter</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Τραγουδοποιός</translation>
     </message>
     <message>
         <source>Arranger</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Ενορχηστρωτής</translation>
     </message>
     <message>
         <source>Conductor</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Διευθυντής ορχήστρας</translation>
     </message>
     <message>
         <source>Performer</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Εκτελεστής</translation>
     </message>
     <message>
         <source>Producer</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Παραγωγός</translation>
     </message>
     <message>
         <source>Engineer</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Ηχολήπτης</translation>
     </message>
     <message>
         <source>Mixer</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Μίξη ήχου</translation>
     </message>
     <message>
         <source>Remixer</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Δημιουργός remix</translation>
     </message>
     <message>
         <source>Label</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Δισκογραφική εταιρεία</translation>
     </message>
     <message>
         <source>Catalogue number</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Αριθμός καταλόγου</translation>
     </message>
     <message>
         <source>Barcode</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Barcode</translation>
     </message>
     <message>
         <source>ISRC</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">ISRC</translation>
     </message>
     <message>
         <source>Medium</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Μέσο</translation>
     </message>
     <message>
         <source>Release country</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Χώρα κυκλοφορίας</translation>
     </message>
     <message>
         <source>Release type</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Τύπος κυκλοφορίας</translation>
     </message>
     <message>
         <source>Release status</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Κατάσταση κυκλοφορίας</translation>
     </message>
     <message>
         <source>Compilation</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Συλλογή</translation>
     </message>
     <message>
         <source>Grouping</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Ομαδοποίηση</translation>
     </message>
     <message>
         <source>Comment</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Σχόλιο</translation>
     </message>
     <message>
         <source>Copyright</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Πνευματικά δικαιώματα</translation>
     </message>
     <message>
         <source>Language</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Γλώσσα</translation>
     </message>
     <message>
         <source>Script</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Γραφή</translation>
     </message>
     <message>
         <source>BPM</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">BPM</translation>
     </message>
     <message>
         <source>Artists, each</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Καλλιτέχνες, ένας ένας</translation>
     </message>
     <message>
         <source>Title, for sorting</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Τίτλος, για ταξινόμηση</translation>
     </message>
     <message>
         <source>Artist, for sorting</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Καλλιτέχνης, για ταξινόμηση</translation>
     </message>
     <message>
         <source>Album, for sorting</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Άλμπουμ, για ταξινόμηση</translation>
     </message>
     <message>
         <source>Album artist, for sorting</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Καλλιτέχνης άλμπουμ, για ταξινόμηση</translation>
     </message>
     <message>
         <source>Composer, for sorting</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Συνθέτης, για ταξινόμηση</translation>
     </message>
     <message>
         <source>Amazon ID (ASIN)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Αναγνωριστικό Amazon (ASIN)</translation>
     </message>
     <message>
         <source>MusicBrainz release</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Κυκλοφορία MusicBrainz</translation>
     </message>
     <message>
         <source>MusicBrainz release group</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Ομάδα κυκλοφοριών MusicBrainz</translation>
     </message>
     <message>
         <source>MusicBrainz album artist</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Καλλιτέχνης άλμπουμ MusicBrainz</translation>
     </message>
     <message>
         <source>MusicBrainz artist</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Καλλιτέχνης MusicBrainz</translation>
     </message>
     <message>
         <source>MusicBrainz recording</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Ηχογράφηση MusicBrainz</translation>
     </message>
     <message>
         <source>MusicBrainz track</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Κομμάτι MusicBrainz</translation>
     </message>
     <message>
         <source>MusicBrainz work</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Έργο MusicBrainz</translation>
     </message>
     <message>
         <source>MusicBrainz disc ID</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Αναγνωριστικό δίσκου MusicBrainz</translation>
     </message>
     <message>
         <source>Tags</source>
@@ -2151,39 +2731,39 @@ Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip
     </message>
     <message>
         <source>Tag</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Ετικέτα</translation>
     </message>
     <message>
         <source>Value</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Τιμή</translation>
     </message>
     <message>
         <source>&amp;Add</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">&amp;Προσθήκη</translation>
     </message>
     <message>
         <source>A tag more; a key twice for several values</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Μία ετικέτα ακόμα· το ίδιο όνομα δύο φορές για πολλές τιμές</translation>
     </message>
     <message>
         <source>&amp;Remove</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">&amp;Αφαίρεση</translation>
     </message>
     <message>
         <source>Take the selected tags out</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Αφαίρεση των επιλεγμένων ετικετών</translation>
     </message>
     <message>
         <source>As the release gives them, with what you typed over them. The album&apos;s go to every track; a track&apos;s over the album&apos;s. An empty value takes a tag out. The track numbers, and the disc&apos;s own ISRCs and barcode, are added as it is ripped.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Όπως τις δίνει η κυκλοφορία, με ό,τι πληκτρολογήσατε από πάνω. Του άλμπουμ μπαίνουν σε κάθε κομμάτι· του κομματιού υπερισχύουν αυτών του άλμπουμ. Μια κενή τιμή αφαιρεί την ετικέτα. Οι αριθμοί των κομματιών, και οι ISRC και το barcode του ίδιου του δίσκου, προστίθενται στην αντιγραφή.</translation>
     </message>
     <message>
         <source>A value with no tag: %1</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Μια τιμή χωρίς ετικέτα: %1</translation>
     </message>
     <message>
         <source>A tag&apos;s name is ASCII, with no &quot;=&quot;: %1</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Το όνομα μιας ετικέτας είναι ASCII, χωρίς «=»: %1</translation>
     </message>
 </context>
 <context>

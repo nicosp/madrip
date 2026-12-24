@@ -97,6 +97,16 @@ QLocale installTranslations(const QString &language)
     return used;
 }
 
+/* The texts of Qt's own buttons that the window has, for a language Qt has
+ * none of (Greek): in madrip's catalogue, under Qt's context, where a
+ * language Qt has is still read from Qt's first. */
+[[maybe_unused]] static const char *const qtButtons[] = {
+    QT_TRANSLATE_NOOP("QPlatformTheme", "OK"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "Save"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "Cancel"),
+    QT_TRANSLATE_NOOP("QPlatformTheme", "Close"),
+};
+
 static QLocale installQtTranslations(const QString &language)
 {
     static QTranslator madrip, qt;

@@ -24,6 +24,9 @@
 - **Boxes to tick are seen in the dark theme,** ticked or not.
 - **The servers madrip uses** are shown in their fields, which said "not
   set".
+- **All the window's own texts are in Greek,** where over half were still
+  English, its Save and Cancel among them.  The library's messages in it
+  are English yet.
 
 ## 0.3.0 (2026-12-23)
 

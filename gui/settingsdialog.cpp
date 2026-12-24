@@ -5,6 +5,7 @@
 
 #include "settingsdialog.h"
 #include "commandstab.h"
+#include "pagescroll.h"
 #include "settingstext.h"
 #include "theme.h"
 #include "translations.h"
@@ -137,10 +138,7 @@ QScrollArea *scrollingColumn(QVBoxLayout **column)
     (*column)->setSpacing(12);
     outer->addLayout(*column);
     outer->addStretch(1);
-    auto *scroll = new QScrollArea;
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setWidgetResizable(true);
+    auto *scroll = new PageScroll;
     scroll->setWidget(inner);
     inner->setAutoFillBackground(false);
     scroll->viewport()->setAutoFillBackground(false);

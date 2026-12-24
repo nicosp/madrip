@@ -27,6 +27,8 @@
 #include <QTableWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScopeGuard>
+#include <QScrollArea>
 #include <QSpinBox>
 #include <QTabWidget>
 #include <QStatusBar>
@@ -1972,6 +1974,9 @@ void TestGui::language()
     QCOMPARE(configuredLanguage(conf, false), QStringLiteral("el"));
     QCOMPARE(configuredLanguage(conf, true), QStringLiteral("auto"));
 #ifdef MADRIP_GUI_TRANSLATIONS
+    /* The tests after this one read English, even if this one fails. */
+    auto english =
+        qScopeGuard([] { installTranslations(QStringLiteral("en")); });
     QCOMPARE(installTranslations(QStringLiteral("el")).language(),
              QLocale::Greek);
     /* The libraries' messages, gettext's, in the window's language. */
@@ -1986,6 +1991,38 @@ void TestGui::language()
         QCOMPARE(QCoreApplication::translate("RipWorker", "%n sectors skipped",
                                              nullptr, 3),
                  QStringLiteral("3 τομείς παραλείφθηκαν"));
+    }
+    /* Qt's own buttons too, which Qt has no Greek for, and no page of
+     * Settings cut off at the side by longer words. */
+    {
+        madrip_ctx *ctx = madrip_ctx_new(nullptr);
+        QVERIFY(ctx);
+        auto freed = qScopeGuard([ctx] { madrip_ctx_free(ctx); });
+        SettingsDialog d(ctx, conf, conf);
+        auto *buttons = d.findChild<QDialogButtonBox *>();
+        QVERIFY(buttons);
+        QCOMPARE(buttons->button(QDialogButtonBox::Cancel)
+                     ->text()
+                     .remove(QLatin1Char('&')),
+                 QStringLiteral("Άκυρο"));
+        d.show();
+        auto *list = d.findChild<QListWidget *>(QStringLiteral("pageList"));
+        QVERIFY(list);
+        int checked = 0;
+        for (int i = 0; i < list->count(); i++) {
+            list->setCurrentRow(i);
+            QCoreApplication::processEvents();
+            const auto areas = d.findChildren<QScrollArea *>();
+            for (QScrollArea *area : areas) {
+                if (!area->isVisible())
+                    continue;
+                int needs = area->widget()->minimumSizeHint().width();
+                QVERIFY2(area->viewport()->width() >= needs,
+                         qPrintable(list->item(i)->text()));
+                checked += needs > 200;
+            }
+        }
+        QVERIFY(checked >= 5);
     }
 #endif
     QCOMPARE(installTranslations(QStringLiteral("xx")).language(), QLocale::C);
