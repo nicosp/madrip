@@ -5,8 +5,9 @@
  * A rip from its files: its log, its cue sheet and the audio files it
  * names, read for madrip verify and madrip repair.  The cue sheet's
  * FILEs, in order, make a timeline of sectors, the disc's own from where
- * the first begins: a PREGAP before a FILE's first INDEX is silence that
- * no file holds, put before it.  Each audio track is then [INDEX 01, +
+ * the first begins: a PREGAP before a track's first INDEX, or a POSTGAP
+ * after its last, is silence that no file holds, put there.  Each audio
+ * track is then [INDEX 01, +
  * its length) on it, its length the log's TOC's, or up to the next
  * track's INDEX 01 (or the end) without a log.
  */
@@ -472,6 +473,9 @@ static madrip_status cue_parse(const char *path, char *text, struct cue *c,
     int line_no = 0;
     struct cue_track *t = NULL;
     bool left_out = false; /* the track is one no file holds */
+    /* PREGAPs' and POSTGAPs' silence, for the next INDEX, or the end; and
+     * all of it so far. */
+    int32_t silence = 0, all_silence = 0;
     for (char *line; (line = next_line(&text));) {
         line_no++;
         const char *p = line;
@@ -545,10 +549,12 @@ static madrip_status cue_parse(const char *path, char *text, struct cue *c,
                 f->has_data = true;
                 f->data_sector_bytes = t->sector_bytes;
             }
-        } else if (left_out && (strcmp(word, "INDEX") == 0 ||
-                                strcmp(word, "PREGAP") == 0)) {
+        } else if (left_out &&
+                   (strcmp(word, "INDEX") == 0 || strcmp(word, "PREGAP") == 0 ||
+                    strcmp(word, "POSTGAP") == 0)) {
             continue;
-        } else if (strcmp(word, "INDEX") == 0 || strcmp(word, "PREGAP") == 0) {
+        } else if (strcmp(word, "INDEX") == 0 || strcmp(word, "PREGAP") == 0 ||
+                   strcmp(word, "POSTGAP") == 0) {
             bool index = word[0] == 'I';
             int32_t at;
             int which = 1;
@@ -570,27 +576,58 @@ static madrip_status cue_parse(const char *path, char *text, struct cue *c,
                     err, MADRIP_ERR_PARSE, MADRIP_E_CUE_LINE,
                     N_("%s, line %d: not a cue sheet's line madrip can read"),
                     path, line_no);
-            struct cue_file *f = &c->files[c->file_count - 1];
+            int file = c->file_count - 1;
+            struct cue_file *f = &c->files[file];
             if (!index) {
-                /* Silence no file holds: before this one's samples. */
-                if (f->has_index)
+                /* Silence no file holds: a PREGAP's before the track's
+                 * first INDEX, a POSTGAP's after its last. */
+                bool post = word[1] == 'O';
+                if (post ? t->file1 < 0 || t->ended
+                         : t->ended || t->file0 == file || t->file1 == file)
                     return madrip_fail(
                         err, MADRIP_ERR_UNSUPPORTED, MADRIP_E_CUE_UNSUPPORTED,
                         N_("%s, line %d: madrip does not read this"), path,
                         line_no);
-                if (at > MADRIP_MAX_SECTORS - f->lead)
+                if (at > MADRIP_MAX_SECTORS - all_silence)
                     return madrip_fail(
                         err, MADRIP_ERR_PARSE, MADRIP_E_CUE_BAD,
                         N_("%s: not a cue sheet madrip can read"), path);
-                f->lead += at;
+                silence += at;
+                all_silence += at;
+                if (post)
+                    t->ended = true;
+                else if (t->file0 < 0 && t->file1 < 0)
+                    t->silence += at;
             } else if (which == 0 || which == 1) {
+                const struct cue_gap *last =
+                    c->gap_count ? &c->gaps[c->gap_count - 1] : NULL;
+                /* The files' samples are in the disc's order around the
+                 * silence, and a track ended has no more. */
+                if (t->ended || (last && last->file == file && at < last->at))
+                    return madrip_fail(
+                        err, MADRIP_ERR_PARSE, MADRIP_E_CUE_LINE,
+                        N_("%s, line %d: not a cue sheet's line madrip can "
+                           "read"),
+                        path, line_no);
+                if (!f->has_index) {
+                    f->lead = silence; /* before all its samples */
+                } else if (silence) {
+                    if (c->gap_count == MADRIP_MAX_TRACKS + 1)
+                        return madrip_fail(
+                            err, MADRIP_ERR_PARSE, MADRIP_E_CUE_BAD,
+                            N_("%s: not a cue sheet madrip can read"), path);
+                    c->gaps[c->gap_count++] =
+                        (struct cue_gap){file, at, silence};
+                    f->inner += silence;
+                }
+                silence = 0;
                 f->has_index = true;
                 if (which == 0) {
-                    t->file0 = c->file_count - 1;
-                    t->index0 = at;
+                    t->file0 = file;
+                    t->index0 = at + f->inner;
                 } else {
-                    t->file1 = c->file_count - 1;
-                    t->index1 = at;
+                    t->file1 = file;
+                    t->index1 = at + f->inner;
                 }
             }
         } else if (strcmp(word, "REM") == 0 && cue_word(&p, arg, sizeof(arg)) &&
@@ -620,6 +657,7 @@ static madrip_status cue_parse(const char *path, char *text, struct cue *c,
         if (c->tracks[i].file1 < 0)
             return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_CUE_BAD,
                                N_("%s: not a cue sheet madrip can read"), path);
+    c->tail = silence;
     return MADRIP_OK;
 }
 
@@ -1130,6 +1168,111 @@ madrip_status ripfiles_read_file(struct cue_file *cf, madrip_pcm_sink sink,
     return st;
 }
 
+/* A file's samples put on the timeline, the silence within it between. */
+struct placed {
+    const struct cue_gap *gap, *end; /* those still to come */
+    uint64_t pos;                    /* frames into the file */
+    madrip_pcm_sink sink;
+    void *opaque;
+};
+
+static madrip_status feed_silence(madrip_pcm_sink sink, void *opaque,
+                                  uint64_t frames, madrip_error *err)
+{
+    static const int16_t zeros[2 * 1024] = {0};
+    madrip_status st = MADRIP_OK;
+    while (frames && st == MADRIP_OK) {
+        size_t n = frames < 1024 ? (size_t)frames : 1024;
+        st = sink(opaque, zeros, n, err);
+        frames -= n;
+    }
+    return st;
+}
+
+static madrip_status placed_feed(void *opaque, const int16_t *samples,
+                                 size_t frames, madrip_error *err)
+{
+    struct placed *p = opaque;
+    madrip_status st = MADRIP_OK;
+    while (frames && st == MADRIP_OK) {
+        size_t n = frames;
+        if (p->gap < p->end) {
+            uint64_t at = (uint64_t)p->gap->at * MADRIP_FRAMES_PER_SECTOR;
+            if (at <= p->pos) {
+                st = feed_silence(
+                    p->sink, p->opaque,
+                    (uint64_t)p->gap->length * MADRIP_FRAMES_PER_SECTOR, err);
+                p->gap++;
+                continue;
+            }
+            if (n > at - p->pos)
+                n = (size_t)(at - p->pos);
+        }
+        st = p->sink(p->opaque, samples, n, err);
+        samples += 2 * n;
+        frames -= n;
+        p->pos += n;
+    }
+    return st;
+}
+
+madrip_status ripfiles_walk(struct cue *c, madrip_pcm_sink sink, void *opaque,
+                            uint64_t *pos, madrip_error *err)
+{
+    const struct cue_gap *gap = c->gaps, *end = c->gaps + c->gap_count;
+    madrip_status st = MADRIP_OK;
+    for (int i = 0; i < c->file_count && st == MADRIP_OK; i++) {
+        struct cue_file *f = &c->files[i];
+        uint64_t base = (uint64_t)f->base * MADRIP_FRAMES_PER_SECTOR;
+        if (base > *pos)
+            st = feed_silence(sink, opaque, base - *pos, err);
+        struct placed p = {gap, gap, 0, sink, opaque};
+        while (p.end < end && p.end->file == i)
+            p.end++;
+        gap = p.end;
+        if (st != MADRIP_OK)
+            break;
+        if (f->kind == FILE_SKIP) {
+            *pos += f->frames + (uint64_t)f->inner * MADRIP_FRAMES_PER_SECTOR;
+            continue;
+        }
+        st = ripfiles_read_file(f, placed_feed, &p, err);
+        /* A file that ends where the silence begins, or before. */
+        for (; p.gap < p.end && st == MADRIP_OK; p.gap++)
+            st = feed_silence(
+                sink, opaque,
+                (uint64_t)p.gap->length * MADRIP_FRAMES_PER_SECTOR, err);
+    }
+    uint64_t all = (uint64_t)c->end * MADRIP_FRAMES_PER_SECTOR;
+    if (st == MADRIP_OK && c->tail && *pos < all)
+        st = feed_silence(sink, opaque, all - *pos, err);
+    return st;
+}
+
+bool ripfiles_frame_in(const struct cue *c, int file, uint64_t frame,
+                       uint64_t *in_file)
+{
+    const struct cue_file *f = &c->files[file];
+    uint64_t base = (uint64_t)f->base * MADRIP_FRAMES_PER_SECTOR;
+    if (frame < base)
+        return false;
+    frame -= base;
+    for (int i = 0; i < c->gap_count; i++) {
+        const struct cue_gap *g = &c->gaps[i];
+        if (g->file != file)
+            continue;
+        uint64_t at = (uint64_t)g->at * MADRIP_FRAMES_PER_SECTOR;
+        uint64_t length = (uint64_t)g->length * MADRIP_FRAMES_PER_SECTOR;
+        if (frame < at)
+            break;
+        if (frame - at < length)
+            return false;
+        frame -= length;
+    }
+    *in_file = frame;
+    return frame < f->frames;
+}
+
 /* ------------------------------------------------------------------ */
 /* The rip                                                             */
 /* ------------------------------------------------------------------ */
@@ -1168,7 +1311,8 @@ static void toc_from_cue(const struct cue *c, madrip_toc *toc)
                                  c->tracks[i + 1].index1
                            : c->end;
         int32_t pregap =
-            t->file0 >= 0 ? c->files[t->file0].base + t->index0 : start;
+            (t->file0 >= 0 ? c->files[t->file0].base + t->index0 : start) -
+            t->silence;
         if (toc_add(toc, t->number, start + gap, next - start, t->audio,
                     pregap + gap))
             toc->tracks[toc->track_count - 1].session = t->session;
@@ -1530,15 +1674,21 @@ madrip_status ripfiles_load(const madrip_ctx *ctx, const char *cue,
         uint64_t sectors = f->frames / MADRIP_FRAMES_PER_SECTOR +
                            (f->frames % MADRIP_FRAMES_PER_SECTOR != 0);
         if (f->lead > MADRIP_MAX_SECTORS - pos ||
-            sectors > (uint64_t)(MADRIP_MAX_SECTORS - pos - f->lead)) {
+            sectors > (uint64_t)(MADRIP_MAX_SECTORS - pos - f->lead) ||
+            f->inner > MADRIP_MAX_SECTORS - pos - f->lead - (int32_t)sectors) {
             st = madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_CUE_BAD,
                              N_("%s: not a cue sheet madrip can read"), cue);
             goto fail;
         }
         f->base = pos + f->lead;
-        pos = f->base + (int32_t)sectors;
+        pos = f->base + (int32_t)sectors + f->inner;
     }
-    c->end = pos;
+    if (c->tail > MADRIP_MAX_SECTORS - pos) {
+        st = madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_CUE_BAD,
+                         N_("%s: not a cue sheet madrip can read"), cue);
+        goto fail;
+    }
+    c->end = pos + c->tail;
 
     /* The disc's TOC: the log's, where the cue sheet's tracks begin
      * where it says (all moved alike, if the files start later). */

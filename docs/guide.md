@@ -476,6 +476,8 @@ exactly as many as the sheet names, and madrip says that it did. Where
 the files of several discs share a folder (`1.01`, `2-01`), they are those
 of the disc in the sheet's name ("Disc 1", "CD2") or its `REM
 DISCNUMBER`.
+A `PREGAP` or `POSTGAP` is silence that the disc has and no file does: it is
+checked with the tracks around it, wherever in a file it falls.
 Tracks de-emphasised when written are not checked: their audio is not the
 disc's. Data tracks kept are checked too: a raw one's every sector
 against its EDC, and each file (raw or ISO) against the log's CRC32; a

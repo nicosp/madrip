@@ -119,26 +119,8 @@ static madrip_status walk_feed(void *opaque, const int16_t *samples,
 static madrip_status walk_files(struct ripfiles *rf, struct walk *w,
                                 madrip_error *err)
 {
-    static const int16_t zeros[2 * 1024] = {0};
-    struct cue *c = rf->cue;
     w->pos = 0;
-    madrip_status st = MADRIP_OK;
-    for (int i = 0; i < c->file_count && st == MADRIP_OK; i++) {
-        struct cue_file *f = &c->files[i];
-        uint64_t base = (uint64_t)f->base * MADRIP_FRAMES_PER_SECTOR;
-        while (w->pos < base && st == MADRIP_OK) {
-            uint64_t left = base - w->pos;
-            size_t n = left < 1024 ? (size_t)left : 1024;
-            st = walk_feed(w, zeros, n, err);
-        }
-        if (st != MADRIP_OK)
-            break;
-        if (f->kind == FILE_SKIP)
-            w->pos += f->frames;
-        else
-            st = ripfiles_read_file(f, walk_feed, w, err);
-    }
-    return st;
+    return ripfiles_walk(rf->cue, walk_feed, w, &w->pos, err);
 }
 
 /* Pass 1: the whole disc into ctdbfix. */
@@ -360,23 +342,27 @@ static madrip_status copy_file(const char *from, const char *to,
                                   N_("%s: cannot write"), to);
 }
 
-/* The fixes in [@from, @to) of the disc's words: their range in @fixes. */
-static void fixes_in(const ctdbfix_fix *fixes, size_t count, uint64_t from,
-                     uint64_t to, size_t *a, size_t *b)
+/* The @count @fixes of the disc's words that are @c's file @file's, as its
+ * own words, to @out; how many.  Any in silence that no file holds is no
+ * file's: what is read back is then not the entry's. */
+static size_t fixes_of(const struct cue *c, int file, const struct disc *d,
+                       const ctdbfix_fix *fixes, size_t count, ctdbfix_fix *out)
 {
-    size_t i = 0;
-    while (i < count && fixes[i].word < from)
-        i++;
-    *a = i;
-    while (i < count && fixes[i].word < to)
-        i++;
-    *b = i;
+    size_t n = 0;
+    for (size_t i = 0; i < count; i++) {
+        uint64_t frame;
+        if (!ripfiles_frame_in(c, file, d->from + fixes[i].word / 2, &frame))
+            continue;
+        out[n] = fixes[i];
+        out[n++].word = 2 * frame + fixes[i].word % 2;
+    }
+    return n;
 }
 
 /* WAV or raw: the copy, its samples changed in place. */
 static madrip_status patch_file(const struct cue_file *cf, const char *path,
                                 const ctdbfix_fix *fixes, size_t count,
-                                int64_t first_word, madrip_error *err)
+                                madrip_error *err)
 {
     FILE *f = madrip_fopen(path, "r+b");
     if (!f)
@@ -384,8 +370,7 @@ static madrip_status patch_file(const struct cue_file *cf, const char *path,
                                 N_("%s: cannot open"), path);
     bool ok = true;
     for (size_t i = 0; i < count && ok; i++) {
-        uint64_t at = cf->data_offset +
-                      2 * (uint64_t)((int64_t)fixes[i].word - first_word);
+        uint64_t at = cf->data_offset + 2 * fixes[i].word;
         unsigned char b[2];
         ok = madrip_fseek64(f, (int64_t)at, SEEK_SET) == 0 &&
              fread(b, 1, 2, f) == 2;
@@ -411,18 +396,16 @@ static madrip_status patch_file(const struct cue_file *cf, const char *path,
 struct fix_cursor {
     const ctdbfix_fix *fixes;
     size_t count, next;
-    /* The next sample's, on the disc: negative before track 1's INDEX 01,
-     * where no fix is. */
-    int64_t word;
+    uint64_t word; /* the next sample's, in the file */
 };
 
 /* The next sample, @sample, fixed. */
 static int16_t fix_sample(struct fix_cursor *c, int16_t sample)
 {
     unsigned v = (uint16_t)sample;
-    while (c->next < c->count && (int64_t)c->fixes[c->next].word < c->word)
+    while (c->next < c->count && c->fixes[c->next].word < c->word)
         c->next++;
-    if (c->next < c->count && (int64_t)c->fixes[c->next].word == c->word)
+    if (c->next < c->count && c->fixes[c->next].word == c->word)
         v ^= c->fixes[c->next++].mask;
     c->word++;
     return (int16_t)(v >= 0x8000 ? (int)v - 0x10000 : (int)v);
@@ -463,7 +446,7 @@ static madrip_status reencode_feed(void *opaque, const int16_t *samples,
 static madrip_status reencode_flac(const madrip_repair_options *o,
                                    struct cue_file *cf, const char *path,
                                    const ctdbfix_fix *fixes, size_t count,
-                                   int64_t first_word, madrip_error *err)
+                                   madrip_error *err)
 {
     FLAC__Metadata_Chain *chain = FLAC__metadata_chain_new();
     FLAC__StreamMetadata *blocks[64];
@@ -504,7 +487,6 @@ static madrip_status reencode_flac(const madrip_repair_options *o,
         r->o = o;
         r->at.fixes = fixes;
         r->at.count = count;
-        r->at.word = first_word;
         FLAC__StreamEncoder *e = r->enc;
         if (!e || !FLAC__stream_encoder_set_channels(e, 2) ||
             !FLAC__stream_encoder_set_bits_per_sample(e, 16) ||
@@ -591,7 +573,7 @@ static madrip_status copy_mp4_tags(const char *from, FILE *to,
 static madrip_status reencode_with(const madrip_repair_options *o,
                                    struct cue_file *cf, const char *path,
                                    const ctdbfix_fix *fixes, size_t count,
-                                   int64_t first_word, const madrip_encoder *e,
+                                   const madrip_encoder *e,
                                    const void *settings, copy_tags_fn copy,
                                    madrip_error *err)
 {
@@ -611,7 +593,6 @@ static madrip_status reencode_with(const madrip_repair_options *o,
         r->stream = stream;
         r->at.fixes = fixes;
         r->at.count = count;
-        r->at.word = first_word;
         st = e->open(stream, settings, out, NULL, NULL, cf->frames, err);
         opened = true;
     }
@@ -667,7 +648,7 @@ static madrip_status reencode_program(madrip_ctx *ctx,
                                       const madrip_repair_options *o,
                                       struct cue_file *cf, const char *path,
                                       const ctdbfix_fix *fixes, size_t count,
-                                      int64_t first_word, madrip_error *err)
+                                      madrip_error *err)
 {
     const char *name = cf->decoder->info->name;
     madrip_error e;
@@ -692,7 +673,6 @@ static madrip_status reencode_program(madrip_ctx *ctx,
     r->o = o;
     r->at.fixes = fixes;
     r->at.count = count;
-    r->at.word = first_word;
     if (!(r->w = madrip_writer_open(1, &out, &path, tags, cf->frames, err))) {
         st = err ? err->status : MADRIP_ERR_WRITE;
         goto out;
@@ -716,7 +696,7 @@ out:
 static madrip_status reencode_wavpack(const madrip_repair_options *o,
                                       struct cue_file *cf, const char *path,
                                       const ctdbfix_fix *fixes, size_t count,
-                                      int64_t first_word, madrip_error *err)
+                                      madrip_error *err)
 {
     const madrip_encoder *e = &madrip_encoder_wavpack;
     void *settings = calloc(1, e->settings_size);
@@ -725,7 +705,7 @@ static madrip_status reencode_wavpack(const madrip_repair_options *o,
     e->init(settings);
     madrip_status st = madrip_wavpack_settings_of(cf->path, settings, err);
     if (st == MADRIP_OK)
-        st = reencode_with(o, cf, path, fixes, count, first_word, e, settings,
+        st = reencode_with(o, cf, path, fixes, count, e, settings,
                            madrip_wavpack_copy_tags, err);
     free(settings);
     return st;
@@ -831,6 +811,9 @@ static madrip_status write_rip(madrip_ctx *ctx, const madrip_repair_options *o,
             st = madrip_fail_memory(err);
     free(cue_out);
 
+    ctdbfix_fix *own = malloc((count ? count : 1) * sizeof(*own));
+    if (!own && st == MADRIP_OK)
+        st = madrip_fail_memory(err);
     for (int i = 0; i < c->file_count && st == MADRIP_OK; i++) {
         struct cue_file *cf = &c->files[i];
         char *path = join(o->out_dir, relative(o->cue, cf->path));
@@ -838,43 +821,38 @@ static madrip_status write_rip(madrip_ctx *ctx, const madrip_repair_options *o,
             st = madrip_fail_memory(err);
             break;
         }
-        /* Its frames' words, counted from the disc's audio's start. */
-        uint64_t base = (uint64_t)cf->base * MADRIP_FRAMES_PER_SECTOR;
-        int64_t first = 2 * ((int64_t)base - (int64_t)d->from);
-        int64_t last = first + 2 * (int64_t)cf->frames;
-        size_t a = 0, b = 0;
-        if (cf->kind != FILE_SKIP && last > 0)
-            fixes_in(fixes, count, first > 0 ? (uint64_t)first : 0,
-                     (uint64_t)last, &a, &b);
+        size_t n =
+            cf->kind == FILE_SKIP ? 0 : fixes_of(c, i, d, fixes, count, own);
         if ((st = madrip_path_make_parents(path, err)) != MADRIP_OK) {
             free(path);
             break;
         }
-        if (a == b) {
+        if (!n) {
             st = copy_file(cf->path, path, err);
         } else if (cf->kind == FILE_OTHER) {
-            st = reencode_program(ctx, o, cf, path, fixes + a, b - a, first,
-                                  err);
+            st = reencode_program(ctx, o, cf, path, own, n, err);
         } else if (cf->kind == FILE_ALAC) {
-            st = reencode_with(o, cf, path, fixes + a, b - a, first,
-                               &madrip_encoder_alac, NULL, copy_mp4_tags, err);
+            st = reencode_with(o, cf, path, own, n, &madrip_encoder_alac, NULL,
+                               copy_mp4_tags, err);
         } else if (cf->kind == FILE_WAVPACK) {
 #ifdef MADRIP_HAVE_WAVPACK
-            st = reencode_wavpack(o, cf, path, fixes + a, b - a, first, err);
+            st = reencode_wavpack(o, cf, path, own, n, err);
 #endif
         } else if (cf->kind == FILE_FLAC) {
 #ifdef MADRIP_HAVE_FLAC
-            st = reencode_flac(o, cf, path, fixes + a, b - a, first, err);
+            st = reencode_flac(o, cf, path, own, n, err);
 #endif
         } else {
             st = copy_file(cf->path, path, err);
             if (st == MADRIP_OK)
-                st = patch_file(cf, path, fixes + a, b - a, first, err);
+                st = patch_file(cf, path, own, n, err);
         }
         if (!add_written(r, path) && st == MADRIP_OK)
             st = madrip_fail_memory(err);
         free(path);
     }
+
+    free(own);
 
     /* Read back: the entry's CRC, or it is all taken away again. */
     if (st == MADRIP_OK) {

@@ -1,5 +1,14 @@
 # madrip's news
 
+## 0.3.1 (not yet released)
+
+### Verify and repair
+
+- **PREGAP and POSTGAP anywhere in a cue sheet:** a `PREGAP` partway
+  through a file was refused, and a `POSTGAP` passed over, which put the
+  tracks after it in the wrong place.  Both are the disc's silence, which
+  no file holds.
+
 ## 0.3.0 (2026-12-23)
 
 Verifying the rips you have, however their files have been renamed or

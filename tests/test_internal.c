@@ -206,6 +206,91 @@ static void test_far_sectors(void)
     free(c);
 }
 
+/* The cue sheet @text, parsed: what it says of it. */
+static madrip_status parse_cue(const char *text, struct cue *c,
+                               madrip_error *err)
+{
+    char copy[1024];
+    snprintf(copy, sizeof(copy), "%s", text);
+    memset(c, 0, sizeof(*c));
+    return ripfiles_parse_cue("a.cue", copy, c, err);
+}
+
+/* PREGAPs and POSTGAPs: silence that no file holds, within one too. */
+static void test_cue_gaps(void)
+{
+    madrip_error err;
+    struct cue *c = calloc(1, sizeof(*c));
+    CHECK(c != NULL);
+    if (!c)
+        return;
+    CHECK_OK(parse_cue("FILE \"a.wav\" WAVE\n"
+                       "  TRACK 01 AUDIO\n"
+                       "    PREGAP 00:00:10\n"
+                       "    INDEX 01 00:00:00\n"
+                       "    POSTGAP 00:00:05\n"
+                       "  TRACK 02 AUDIO\n"
+                       "    PREGAP 00:00:20\n"
+                       "    INDEX 00 00:01:00\n"
+                       "    INDEX 01 00:02:00\n"
+                       "  TRACK 03 AUDIO\n"
+                       "    INDEX 01 00:03:00\n"
+                       "    POSTGAP 00:00:03\n"
+                       "FILE \"b.wav\" WAVE\n"
+                       "  TRACK 04 AUDIO\n"
+                       "    PREGAP 00:00:04\n"
+                       "    INDEX 01 00:00:00\n"
+                       "    POSTGAP 00:00:07\n",
+                       c, &err),
+             err);
+    CHECK(c->files[0].lead == 10 && c->files[0].inner == 25);
+    CHECK(c->files[1].lead == 7 && c->files[1].inner == 0);
+    CHECK(c->tail == 7);
+    CHECK(c->gap_count == 1 && c->gaps[0].file == 0 && c->gaps[0].at == 75 &&
+          c->gaps[0].length == 25);
+    CHECK(c->tracks[0].index1 == 0 && c->tracks[0].silence == 10);
+    CHECK(c->tracks[1].index0 == 100 && c->tracks[1].index1 == 175 &&
+          c->tracks[1].silence == 20);
+    CHECK(c->tracks[2].index1 == 250 && c->tracks[2].silence == 0);
+    CHECK(c->tracks[3].index1 == 0 && c->tracks[3].silence == 4);
+
+    /* The file's own frames, and none in the silence. */
+    enum { S = MADRIP_FRAMES_PER_SECTOR };
+    c->files[0].base = 10;
+    c->files[0].frames = 300 * S;
+    uint64_t at = 0;
+    CHECK(!ripfiles_frame_in(c, 0, 10 * S - 1, &at));
+    CHECK(ripfiles_frame_in(c, 0, 10 * S, &at) && at == 0);
+    CHECK(ripfiles_frame_in(c, 0, 85 * S - 1, &at) && at == 75 * S - 1);
+    CHECK(!ripfiles_frame_in(c, 0, 85 * S, &at));
+    CHECK(!ripfiles_frame_in(c, 0, 110 * S - 1, &at));
+    CHECK(ripfiles_frame_in(c, 0, 110 * S, &at) && at == 75 * S);
+    CHECK(ripfiles_frame_in(c, 0, 335 * S - 1, &at) && at == 300 * S - 1);
+    CHECK(!ripfiles_frame_in(c, 0, 335 * S, &at));
+    ripfiles_cue_free(c);
+
+    /* Where they cannot be: a PREGAP after its track's INDEX, a POSTGAP
+     * before it or twice, an INDEX after a POSTGAP, or before silence that
+     * comes before it. */
+    static const char *const bad[] = {
+        "    INDEX 01 00:00:00\n    PREGAP 00:02:00\n",
+        "    INDEX 00 00:00:00\n    PREGAP 00:02:00\n    INDEX 01 00:01:00\n",
+        "    POSTGAP 00:02:00\n    INDEX 01 00:00:00\n",
+        "    INDEX 01 00:00:00\n    POSTGAP 00:02:00\n    POSTGAP 00:02:00\n",
+        "    INDEX 01 00:00:00\n    POSTGAP 00:02:00\n    INDEX 01 00:01:00\n",
+        "    INDEX 01 00:00:00\n    POSTGAP\n",
+        "    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    PREGAP 00:02:00\n"
+        "    INDEX 01 00:05:00\n  TRACK 03 AUDIO\n    INDEX 01 00:04:00\n"};
+    for (size_t i = 0; i < sizeof(bad) / sizeof(*bad); i++) {
+        char text[512];
+        snprintf(text, sizeof(text),
+                 "FILE \"a.wav\" WAVE\n  TRACK 01 AUDIO\n%s", bad[i]);
+        CHECK(parse_cue(text, c, &err) != MADRIP_OK);
+        ripfiles_cue_free(c);
+    }
+    free(c);
+}
+
 #ifdef MADRIP_HAVE_FLAC
 static madrip_status no_sink(void *opaque, const int16_t *samples,
                              size_t frames, madrip_error *err)
@@ -261,6 +346,7 @@ int main(int argc, char **argv)
 {
     test_rip_logs();
     test_far_sectors();
+    test_cue_gaps();
     test_cue_indexes();
 #ifdef MADRIP_HAVE_FLAC
     if (argc > 1)

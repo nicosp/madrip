@@ -33,7 +33,8 @@ struct cue_file {
     const madrip_decoder_class *decoder; /* FILE_OTHER's */
     uint64_t frames;       /* of audio, or sectors * 588 of data skipped */
     uint64_t data_offset;  /* WAV: where the samples begin */
-    int32_t lead;          /* PREGAP silence before it, sectors */
+    int32_t lead; /* PREGAPs' and POSTGAPs' silence before it, */
+    int32_t inner; /* and within it (cue's gaps), in sectors */
     int32_t base;          /* where it begins on the timeline */
     bool has_index, has_audio, has_data;
     int data_sector_bytes; /* its data tracks' */
@@ -45,8 +46,18 @@ struct cue_track {
     int sector_bytes;
     int mode;              /* a data track's: MODE1/... 1, MODE2/... 2 */
     int file0, file1;      /* INDEX 00's and 01's files; -1: none */
-    int32_t index0, index1; /* sectors into them */
+    /* Sectors into them, the silence within them before it counted. */
+    int32_t index0, index1;
+    int32_t silence; /* its PREGAP's, before its first INDEX */
+    bool ended; /* by a POSTGAP */
     int session;            /* REM SESSION's; 1 without one */
+};
+
+/* Silence that no file holds, a PREGAP's or a POSTGAP's, where a file has
+ * the samples of both sides of it: before its sector @at. */
+struct cue_gap {
+    int file;
+    int32_t at, length;
 };
 
 struct cue {
@@ -54,6 +65,9 @@ struct cue {
     int file_count;
     struct cue_track tracks[MADRIP_MAX_TRACKS + 1];
     int track_count;
+    struct cue_gap gaps[MADRIP_MAX_TRACKS + 1]; /* in the files' order */
+    int gap_count;
+    int32_t tail; /* silence after the last file: a POSTGAP */
     int32_t end;           /* of the timeline */
     int session;           /* the last REM SESSION's; 0: none yet */
     int disc; /* REM DISCNUMBER's; 0: none */
@@ -109,6 +123,17 @@ madrip_status ripfiles_probe(const madrip_ctx *ctx, struct cue_file *cf,
  * MADRIP_OK, stops. */
 madrip_status ripfiles_read_file(struct cue_file *cf, madrip_pcm_sink sink,
                                  void *opaque, madrip_error *err);
+
+/* The whole timeline to @sink, in order, with silence where no file is.
+ * @sink moves *@pos on, the timeline's frame, by what it is given; a file
+ * of 2048-byte sectors is passed over. */
+madrip_status ripfiles_walk(struct cue *c, madrip_pcm_sink sink, void *opaque,
+                            uint64_t *pos, madrip_error *err);
+
+/* The frame of @c's file @file that the timeline's @frame is: false if it
+ * is none of it, but another's or silence. */
+bool ripfiles_frame_in(const struct cue *c, int file, uint64_t frame,
+                       uint64_t *in_file);
 
 /* The audio track numbered @n in @toc, its position among the audio
  * tracks (from 1) in *nth; NULL if there is none. */

@@ -647,6 +647,98 @@ def check_repair(madrip, cue, disc, work, base, nocaa):
     assert 'is not all lossless, so it is not repaired' in err, err
 
 
+GAPS = [(440, 450), (1490, 1500), (2192, 2200)]  # sectors no file holds
+
+
+def gap_disc(disc):
+    """@disc with silence where GAPS are."""
+    b = bytearray(disc[:2200 * 2352])
+    for a, z in GAPS:
+        b[a * 2352:z * 2352] = bytes((z - a) * 2352)
+    return bytes(b)
+
+
+def check_gaps(madrip, disc, work, base):
+    """PREGAPs and POSTGAPs within a file and at its end: silence the file
+    does not hold, verified and repaired around."""
+    def run(*args, expect=0):
+        p = subprocess.run([madrip, '--no-config', *args],
+                           capture_output=True, text=True, encoding='utf-8')
+        assert p.returncode == expect, (args, p.returncode, p.stderr)
+        return p.stderr
+
+    def held(data):
+        """What of the disc the file holds."""
+        return data[:440 * 2352] + data[450 * 2352:1490 * 2352] + \
+            data[1500 * 2352:2192 * 2352]
+
+    def msf(n):
+        return f'{n // 4500:02}:{n // 75 % 60:02}:{n % 75:02}'
+
+    def sheet(name, file, kind, data=None):
+        d = os.path.join(work, name)
+        os.makedirs(d, exist_ok=True)
+        if data is not None:
+            with open(os.path.join(d, file), 'wb') as f:
+                f.write(data)
+        path = os.path.join(d, 'disc.cue')
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(f'FILE "{file}" {kind}\n'
+                    '  TRACK 01 AUDIO\n    INDEX 01 00:00:00\n'
+                    '    POSTGAP 00:00:04\n'
+                    '  TRACK 02 AUDIO\n    PREGAP 00:00:06\n'
+                    f'    INDEX 01 {msf(440)}\n'
+                    '  TRACK 03 AUDIO\n    PREGAP 00:00:10\n'
+                    f'    INDEX 01 {msf(1480)}\n    POSTGAP 00:00:08\n')
+        return path
+
+    good = gap_disc(disc)
+    server = ['--ctdb-server', f'{base}/gaprepair']
+    cue = sheet('good', 'disc.bin', 'BINARY', held(good))
+    err = run('verify', cue, '--verify', 'ctdb', *server)
+    assert err.count('Verified by the CTDB') == 3, err
+
+    # Damaged in each track, on both sides of the silence.
+    hurt = [440 * 588 - 1, 450 * 588, 450 * 588 + 1, 300000, 1490 * 588 - 1,
+            1500 * 588, 1000000, 2192 * 588 - 6000]
+    bad = damage(good, hurt)
+    cue = sheet('bad', 'disc.bin', 'BINARY', held(bad))
+    run('verify', cue, '--verify', 'ctdb', *server, expect=3)
+    out = os.path.join(work, 'repaired')
+    err = run('repair', cue, '-o', out, *server)
+    assert '16 words changed' in err, err
+    for track, n in (1, 1), (2, 4), (3, 3):
+        assert re.search(f'Track 0{track}: {n} samples? repaired', err), err
+    with open(os.path.join(out, 'disc.bin'), 'rb') as f:
+        assert f.read() == held(good)
+
+    # Encoded again: FLAC.
+    if shutil.which('flac'):
+        cue = sheet('bad-flac', 'disc.flac', 'WAVE')
+        raw = ['--force-raw-format', '--endian=little', '--sign=signed']
+        subprocess.run(['flac', '-s', *raw, '--channels=2', '--bps=16',
+                        '--sample-rate=44100', '-o',
+                        os.path.join(work, 'bad-flac', 'disc.flac'),
+                        os.path.join(work, 'bad', 'disc.bin')],
+                       check=True, env=TOOL_ENV)
+        out = os.path.join(work, 'repaired-flac')
+        err = run('repair', cue, '-o', out, *server)
+        assert '16 words changed' in err, err
+        p = subprocess.run(['flac', '-s', '-d', '-c', *raw,
+                            os.path.join(out, 'disc.flac')], check=True,
+                           capture_output=True, env=TOOL_ENV)
+        assert p.stdout == held(good)
+
+    # An entry with sound where the sheet has silence: no file to repair it
+    # in, so what is read back is not the entry's, and nothing is written.
+    cue = sheet('good', 'disc.bin', 'BINARY', held(good))
+    out = os.path.join(work, 'repaired-noise')
+    err = run('repair', cue, '-o', out, '--ctdb-server', f'{base}/gapnoise',
+              expect=1)
+    assert "is not the entry's" in err, err
+    assert not os.path.exists(os.path.join(out, 'disc.bin')), err
+
+
 def check_verify(madrip, cue, work, name, servers, nocaa):
     """madrip verify: the rip's files, by its cue sheet and log, against
     the fake AccurateRip and CTDB."""
@@ -818,14 +910,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.reply(200, ctdb(self.data['bin'], q['toc'][0]),
                               'application/xml')
         if parts[0] in ('repairctdb', 'shiftrepair', 'fuzzyrepair',
-                        'startrepair', 'badparity',
-                        'elsewhere') and \
+                        'startrepair', 'badparity', 'gaprepair',
+                        'gapnoise', 'elsewhere') and \
                 parts[1] == 'lookup2.php':
             xml = self.data[parts[0]][0]
             return self.reply(200, xml, 'application/xml')
         if parts[0] in ('repairctdb', 'shiftrepair', 'fuzzyrepair',
-                        'startrepair', 'badparity',
-                        'elsewhere') and \
+                        'startrepair', 'badparity', 'gaprepair',
+                        'gapnoise', 'elsewhere') and \
                 parts[1] == 'parity':
             return self.reply(200, self.data[parts[0]][1],
                               'application/octet-stream')
@@ -1242,6 +1334,12 @@ def main():
             bytes(32 * 2352) + disc[:2200 * 2352], '32:482:1532:2232', ctdbfix,
             work, f'{base}/startrepair/parity/7')
         check_repair(madrip, cue, disc, work + '-repair', base, nocaa)
+        silent = gap_disc(disc)
+        for kind, data in ('gaprepair', silent), \
+                ('gapnoise', damage(silent, [445 * 588])):
+            Handler.data[kind] = repair_entry(data, toc, ctdbfix, work,
+                                              f'{base}/{kind}/parity/7')
+        check_gaps(madrip, disc, work + '-gaps', base)
     with open(os.path.join(work, name + '.cue'), 'rb') as f:
         sheet = f.read()
     assert sheet.startswith(b'REM '), sheet[:8]  # UTF-8, no BOM

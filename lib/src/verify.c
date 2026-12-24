@@ -237,20 +237,6 @@ static madrip_status feed(void *opaque, const int16_t *samples, size_t frames,
     return MADRIP_OK;
 }
 
-static madrip_status feed_silence(struct pass *p, uint64_t frames,
-                                  madrip_error *err)
-{
-    static const int16_t zeros[2 * 1024] = {0};
-    while (frames) {
-        size_t n = frames < 1024 ? (size_t)frames : 1024;
-        madrip_status st = feed(p, zeros, n, err);
-        if (st != MADRIP_OK)
-            return st;
-        frames -= n;
-    }
-    return MADRIP_OK;
-}
-
 static madrip_status ask_databases(madrip_ctx *ctx,
                                    const madrip_verify_options *o,
                                    madrip_verify_report *r,
@@ -359,26 +345,6 @@ static bool wants_ar_again(const madrip_verify_options *o,
     shift_search_ar(&s->cap, t->sums.accuraterip_v1, ar, s->nth, &found);
     return !found.found && shift_ar_pass_init(&s->ar_pass, &s->cap, ar, s->nth,
                                               ctdb, t->sums.ctdb_crc32);
-}
-
-/* The files, one pass over them all, to @p's spans. */
-static madrip_status pass_files(struct cue *c, struct pass *p,
-                                madrip_error *err)
-{
-    madrip_status st = MADRIP_OK;
-    for (int i = 0; i < c->file_count && st == MADRIP_OK; i++) {
-        struct cue_file *f = &c->files[i];
-        uint64_t base = (uint64_t)f->base * MADRIP_FRAMES_PER_SECTOR;
-        if (base > p->pos)
-            st = feed_silence(p, base - p->pos, err);
-        if (st != MADRIP_OK)
-            break;
-        if (f->kind == FILE_SKIP)
-            p->pos += f->frames;
-        else
-            st = ripfiles_read_file(f, feed, p, err);
-    }
-    return st;
 }
 
 static void judge(const madrip_verify_options *o, const madrip_toc *toc,
@@ -538,7 +504,7 @@ madrip_verify_report *madrip_verify_files(madrip_ctx *ctx,
     /* One pass over the files. */
     const uint64_t total = (uint64_t)c->end * MADRIP_FRAMES_PER_SECTOR;
     struct pass p = {spans, count, 0, 0, total, o, false};
-    if ((st = pass_files(c, &p, err)) != MADRIP_OK)
+    if ((st = ripfiles_walk(c, feed, &p, &p.pos, err)) != MADRIP_OK)
         goto done;
     bool again = false;
     for (int i = 0; i < count; i++) {
@@ -552,7 +518,7 @@ madrip_verify_report *madrip_verify_files(madrip_ctx *ctx,
      * rippers' rips alone. */
     if (again) {
         struct pass p2 = {spans, count, 0, 0, total, o, true};
-        if ((st = pass_files(c, &p2, err)) != MADRIP_OK)
+        if ((st = ripfiles_walk(c, feed, &p2, &p2.pos, err)) != MADRIP_OK)
             goto done;
     }
     for (int i = 0; i < count; i++)
