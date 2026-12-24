@@ -1,12 +1,14 @@
 # libcdio's main, which has the Meson build (libcdio-C#138), the exported
 # symbols marked in the headers (#147) and the static and shared
 # dependencies (#161), UTF-8 sources (#163), thread-safe path splitting
-# (#164), the macOS driver's fixes (#166) and MinGW builds without iconv
-# (#171), not yet in a release; pinned: a commit, so that a build is the
-# same whenever it is made.  Update with the Flatpak's.
+# (#164), the macOS driver's fixes (#166), MinGW builds without iconv
+# (#171) and cue sheets with several FILEs, WAVE and MOTOROLA files,
+# PREGAP and POSTGAP (#172, #173, #177), not yet in a release; pinned: a
+# commit, so that a build is the same whenever it is made.  Update with
+# the Flatpak's.
 [wrap-git]
 url = https://github.com/libcdio/libcdio-C.git
-revision = ccae602dc15fb64df0dbacd610b211e55f3c758f
+revision = 573c4f9fc8d2f237b3a75fb9b2b974cf300393a5
 depth = 1
 
 [provide]
