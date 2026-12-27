@@ -89,10 +89,11 @@ typedef enum madrip_cue_kind {
  * 1's INDEX 01 (a hidden track) is track 0's file, track 1 starting in
  * it, or without one a PREGAP.  From the album's tags: REM GENRE and
  * DATE, then REM DISCID and COMMENT, CATALOG (the MCN, else a BARCODE),
- * PERFORMER and TITLE; for each track its TITLE, PERFORMER, ISRC, FLAGS
- * and index points.  FILE types follow the extensions: WAVE (.wav, .flac
- * and others), MP3, AIFF, BINARY (.pcm, .bin, .raw).  Lines end in CR
- * LF; the text is UTF-8 without a byte order mark.
+ * PERFORMER and TITLE; a REM DATA TRACK line for each data track without
+ * a file in it, with its place on the disc; for each track its TITLE,
+ * PERFORMER, ISRC, FLAGS and index points.  FILE types follow the extensions:
+ * WAVE (.wav, .flac and others), MP3, AIFF, BINARY (.pcm, .bin, .raw).  Lines
+ * end in CR LF; the text is UTF-8 without a byte order mark.
  * @return the sheet, which madrip_cue_sheet_free() frees, or NULL: why in
  *   @p err.
  */

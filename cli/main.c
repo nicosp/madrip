@@ -1063,7 +1063,7 @@ static void print_db(const char *name, madrip_db_state s, const char *problem,
 /* madrip verify CUE: the files' tracks against the databases, and the
  * log's CRC32s. */
 /* Where madrip verify's or repair's TOC came from: the log, or the cue
- * sheet, which has a data track only if it was kept raw. */
+ * sheet, where only madrip's own says which data tracks it leaves out. */
 /* Files taken by their track numbers: said, as it is a guess. */
 static void print_renamed(int files)
 {

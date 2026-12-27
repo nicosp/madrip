@@ -313,6 +313,18 @@ static madrip_status cue_header(madrip_strbuf *bp, const madrip_toc *toc,
     return MADRIP_OK;
 }
 
+/* A data track that no FILE of the sheet holds, @toc's @i: that it is
+ * there, and where on the disc (an Enhanced CD's after the gap between the
+ * sessions, which a disc image leaves out).  A remark of madrip's own: EAC's
+ * TRACK MODEx/2xxx has some readers, libcue among them, refuse the sheet. */
+static void data_left_out(madrip_strbuf *b, const madrip_toc *toc, int i)
+{
+    madrip_strbuf_addf(b, "REM DATA TRACK %02d START %ld LENGTH %ld\r\n",
+                       toc->tracks[i].number,
+                       (long)madrip_toc_disc_start(toc, i),
+                       (long)toc->tracks[i].length);
+}
+
 /* A track's lines but its indexes: TRACK, TITLE, PERFORMER, ISRC, FLAGS. */
 /* @t's INDEX 02 on, where its file (which begins at sector @file_start)
  * has them. */
@@ -430,6 +442,14 @@ madrip_status madrip_cue_write(const char *path, const madrip_toc *toc,
         return st;
 
     f = htoa ? 1 : 0;
+    for (int i = 0; i < toc->track_count; i++) {
+        if (f < count && files[f].number == toc->tracks[i].number)
+            f++;
+        else if (!toc->tracks[i].audio)
+            data_left_out(&b, toc, i);
+    }
+
+    f = htoa ? 1 : 0;
     if (htoa) {
         /* Track 1 begins in it: INDEX 00 at its start, as EAC writes it. */
         cue_file(&b, files[0].path);
@@ -532,6 +552,9 @@ madrip_status madrip_cue_write_image(const char *path, const madrip_toc *toc,
     madrip_status st = cue_header(&b, toc, album, comment, err);
     if (st != MADRIP_OK)
         return st;
+    for (int i = 0; i < toc->track_count; i++)
+        if (!toc->tracks[i].audio)
+            data_left_out(&b, toc, i);
     cue_file(&b, file);
 
     size_t f = 0;

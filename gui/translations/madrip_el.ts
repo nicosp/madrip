@@ -1639,6 +1639,10 @@ Overwrite rips every track ticked again. Keep Finished Tracks goes on with a rip
         <translation type="unfinished">Επαλήθευση του %1, με τον πίνακα περιεχομένων από το φύλλο cue του (χωρίς αρχείο καταγραφής): θεωρείται δίσκος μόνο ήχου</translation>
     </message>
     <message>
+        <source>Verifying %1, the TOC from its cue sheet (no log)</source>
+        <translation type="unfinished">Επαλήθευση του %1, με τον πίνακα περιεχομένων από το φύλλο cue του (χωρίς αρχείο καταγραφής)</translation>
+    </message>
+    <message>
         <source>Track %1: </source>
         <translation type="unfinished">Κομμάτι %1: </translation>
     </message>

@@ -62,6 +62,13 @@ struct cue_gap {
     int32_t at, length;
 };
 
+/* A data track that no file holds, as REM DATA TRACK has it: its place on
+ * the disc, in sectors. */
+struct cue_data {
+    int number;
+    int32_t start, length;
+};
+
 struct cue {
     struct cue_file files[MADRIP_MAX_TRACKS + 1];
     int file_count;
@@ -69,6 +76,8 @@ struct cue {
     int track_count;
     struct cue_gap gaps[MADRIP_MAX_TRACKS + 1]; /* in the files' order */
     int gap_count;
+    struct cue_data data[MADRIP_MAX_TRACKS]; /* in the sheet's order */
+    int data_count;
     int32_t tail; /* silence after the last file: a POSTGAP */
     int32_t end;           /* of the timeline */
     int session;           /* the last REM SESSION's; 0: none yet */

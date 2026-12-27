@@ -11,6 +11,10 @@
 - **Cue sheets with tracks out of order are refused:** some of their tracks
   were left out without a word, and the rest checked as if they were the
   disc.  So is a second `PREGAP` in a track.
+- **A cue sheet says which data tracks it leaves out,** and where they are
+  on the disc, in a remark (`REM DATA TRACK`) that other programs pass
+  over.  An Enhanced CD, its data track not kept, can now be verified
+  without the log.
 
 ### The command line
 

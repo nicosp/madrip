@@ -717,9 +717,15 @@ void RipWorker::verifyRip(const QString &cue)
                     err.status == MADRIP_ERR_CANCELLED);
         return;
     }
+    bool data = false;
+    for (int i = 0; i < r->toc->track_count; i++)
+        data |= !r->toc->tracks[i].audio;
     emit message(MADRIP_LOG_INFO,
                  r->toc_from_log
                      ? tr("Verifying %1, the TOC from its log").arg(cue)
+                 : data
+                     ? tr("Verifying %1, the TOC from its cue sheet (no log)")
+                           .arg(cue)
                      : tr("Verifying %1, the TOC from its cue sheet (no log): "
                           "an audio-only disc is assumed")
                            .arg(cue));

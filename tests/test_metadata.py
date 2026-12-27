@@ -1159,6 +1159,77 @@ def check_enhanced_cue(madrip, cue, work, base):
     shutil.rmtree(out)
 
 
+def check_data_left_out(madrip, cue, work, base):
+    """A data track not kept is a remark in the cue sheet, and without the
+    log the disc's TOC has it all the same: an Enhanced CD's after the gap,
+    a mixed-mode disc's before the audio, with a file for each track and
+    with one.  Remarks that do not fit are passed over."""
+    out = work + '-left-out'
+
+    def asked(path):
+        Handler.requests.clear()
+        p = subprocess.run([madrip, '--no-config', 'verify', '--verify',
+                            'ctdb', '--ctdb-server', f'{base}/unknown-ctdb',
+                            path], capture_output=True, text=True,
+                           encoding='utf-8')
+        assert 'TOC:         from the ' in p.stderr, p.stderr
+        tocs = [urllib.parse.parse_qs(q)['toc'] for u, q, _, _ in
+                Handler.requests if u.endswith('/lookup2.php')]
+        assert len(tocs) == 1, (path, tocs, p.stderr)
+        return tocs[0][0], p.stderr
+
+    for disc, number in ('enhanced', 4), ('mixed', 1):
+        for one in (), ('--single-file',):
+            shutil.rmtree(out, ignore_errors=True)
+            p = subprocess.run([madrip, '--no-config', 'rip', '-q', '-m',
+                                'none', '--verify', 'none', '-f', 'flac',
+                                *one, '-n', '%album%' if one else
+                                '%tracknumber%', '-T', 'ALBUMARTIST=X', '-T',
+                                'ALBUM=Y', '-d',
+                                os.path.join(os.path.dirname(cue),
+                                             disc + '.cue'), '-o', out],
+                               capture_output=True, text=True,
+                               encoding='utf-8')
+            assert p.returncode == 0, p.stderr
+            path = glob.glob(os.path.join(out, '*.cue'))[0]
+            with open(path, 'rb') as f:
+                sheet = f.read()
+            lines = re.findall(rb'REM DATA TRACK (\d+) START (\d+) '
+                               rb'LENGTH (\d+)\r\n', sheet)
+            assert [int(x[0]) for x in lines] == [number], sheet
+            assert sheet.index(b'REM DATA') < sheet.index(b'FILE'), sheet
+            logged, err = asked(path)
+            assert 'from the log' in err, err
+            os.remove(path[:-4] + '.log')
+            alone, err = asked(path)
+            assert 'from the cue sheet' in err and 'audio-only' not in err, err
+            assert alone == logged and '-' in alone, (disc, one, alone, logged)
+            if disc == 'enhanced':
+                assert alone == '0:450:1500:-13600:13900', alone
+            # Wrong, or not madrip's: only remarks.
+            line = b'REM DATA TRACK %s START %s LENGTH %s\r\n' % lines[0]
+            n, start, length = lines[0]
+            # (One file does not say where a data track before it was.)
+            moved = int(start) + (1 if disc == 'mixed' else -1)
+            for bad in (b'',
+                        b'' if one and disc == 'mixed' else
+                        line.replace(b'START ' + start, b'START %d' % moved),
+                        line.replace(b'TRACK ' + n, b'TRACK 09'),
+                        line.replace(b'TRACK ' + n, b'TRACK 0'),
+                        line.replace(b'LENGTH ' + length, b'LENGTH 0'),
+                        line.replace(b'LENGTH ' + length,
+                                     b'LENGTH 99999999999999999999'),
+                        line.replace(b'\r\n', b' MORE\r\n'),
+                        line + line,
+                        b'REM DATA\r\n', b'REM DATA TRACK\r\n',
+                        b'REM DATA "unclosed\r\n', b'REM "unclosed\r\n'):
+                with open(path, 'wb') as f:
+                    f.write(sheet.replace(line, bad))
+                toc, err = asked(path)
+                assert 'audio-only' in err and '-' not in toc, (bad, toc, err)
+    shutil.rmtree(out)
+
+
 def main():
     test, madrip, cue, latin1, bin_path, data, work = sys.argv[1:8]
     metaflac = sys.argv[8] if len(sys.argv) > 8 and sys.argv[8] else None
@@ -1850,6 +1921,7 @@ def main():
         assert p.returncode == 2, (args, p.returncode, p.stderr)
 
     check_enhanced_cue(madrip, cue, work, base)
+    check_data_left_out(madrip, cue, work, base)
     check_hostile(test, madrip, cue, latin1, work, base)
 
     server.shutdown()

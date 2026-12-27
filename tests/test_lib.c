@@ -844,9 +844,33 @@ static void check_not_audio(const char *mixed, const char *enhanced)
               strstr(one, "    INDEX 01 00:00:00\r\nREM SESSION "
                           "02\r\nFILE \"04.bin\" BINARY\r\n  TRACK "
                           "04 MODE2/2352\r\n    INDEX 01 00:00:00\r\n"));
+        CHECK(text && !strstr(text, "REM DATA"));
         free(text);
     }
     madrip_cue_sheet_free(c);
+    /* Without the data track's file, and with one file for the disc: a
+     * remark of where it is, after the gap that the image leaves out. */
+    for (int image = 0; image < 2; image++) {
+        CHECK_NEW(c, madrip_cue_sheet_new(ctx, &toc, &err), err);
+        if (!c)
+            break;
+        if (image)
+            CHECK_OK(madrip_cue_sheet_set_image(c, "disc.flac", 0, &err), err);
+        for (int n = 1; n <= 3 && !image; n++)
+            CHECK_OK(madrip_cue_sheet_add_track(c, n, "a.flac",
+                                                MADRIP_CUE_AUDIO, NULL, &err),
+                     err);
+        CHECK_OK(madrip_cue_sheet_write(c, "test-lib-enhanced.cue", &err), err);
+        char *text = file_text("test-lib-enhanced.cue");
+        char want[80];
+        snprintf(want, sizeof(want),
+                 "REM DATA TRACK 04 START %d LENGTH %d\r\nFILE ",
+                 (int)toc.tracks[3].start + 11400, (int)toc.tracks[3].length);
+        CHECK(text && strstr(text, want) && !strstr(text, "TRACK 04 M") &&
+              !strstr(text, "REM SESSION"));
+        free(text);
+        madrip_cue_sheet_free(c);
+    }
     int32_t data = toc.tracks[3].start;
     o.offset = 0;
     CHECK(madrip_read_audio(drive, data, 100, &o, NULL, &err) ==

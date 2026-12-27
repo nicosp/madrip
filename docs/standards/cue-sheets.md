@@ -37,6 +37,7 @@ always there:
 | `REM COMMENT "..."` | The program and its version |
 | `CATALOG nnnnnnnnnnnnn` | The disc's MCN, or else the `BARCODE` tag, if it is 13 digits, or 12 (a 0 is put before them) |
 | `PERFORMER`, `TITLE` | The album's artist and title |
+| `REM DATA TRACK nn START s LENGTH n` | Each data track the sheet has no `FILE` for: [madrip's own](#data-tracks-left-out) |
 
 Then each track:
 
@@ -68,7 +69,8 @@ players take `WAVE` for them.
 - A data track in a later session comes after `REM SESSION nn`, as
   IsoBuster writes it. The files leave out the gap between the sessions
   (11,400 sectors). The first session has no `REM SESSION`.
-- Data tracks that were not kept raw are left out.
+- Data tracks that were not kept raw have no `TRACK`, only the remark
+  [below](#data-tracks-left-out).
 
 ```
 FILE "01 - One.flac" WAVE
@@ -89,6 +91,23 @@ it, and only the audio session's tracks.
 
 `POSTGAP`, `CDTEXTFILE`, `SONGWRITER` and `SCMS` are never written.
 
+### Data tracks left out
+
+```
+REM DATA TRACK 56 START 266726 LENGTH 60648
+```
+
+This is madrip's own; no other program is known to write or read it. Both
+numbers are in decimal, in sectors: where the track starts on the disc (its
+LSN, an Enhanced CD's after the gap between the sessions, even from a disc
+image, which leaves that out), and how long it is. With it the sheet has the
+whole disc's layout, and so its IDs, without the log.
+
+EAC writes a last `TRACK nn MODEx/2xxx` instead, with an `INDEX 00` where
+the audio ends. madrip does not: libcue (Audacious, GNOME's file indexer)
+and libcdio's releases so far refuse a sheet that has one, and it does not
+say how long the track is. A remark is passed over by all.
+
 ## Read, by verify and repair
 
 These need to know which samples were at which place on the disc, and
@@ -108,6 +127,7 @@ LF. Commands must be in capitals.
 | `INDEX 02` and up | The time must be a valid one, and is not used |
 | `PREGAP`, `POSTGAP` | Silence that the disc has and no file does, checked with the tracks around it |
 | `REM SESSION nn` | The tracks after it are in that session: the gap of 11,400 sectors that the files leave out is put back. Refused if it goes back, or puts the first track in a session after the first |
+| `REM DATA TRACK nn START s LENGTH n` | A data track that no file holds, before or after the sheet's own tracks. If these do not fit the files and one another, all of them are passed over |
 | `REM DISCNUMBER n` | Which disc of a set, to find its files where several discs' are together |
 | All others | Passed over, unknown ones too: `REM`, `CATALOG`, `CDTEXTFILE`, `FLAGS`, `ISRC`, `TITLE`, `PERFORMER`, `SONGWRITER`... |
 

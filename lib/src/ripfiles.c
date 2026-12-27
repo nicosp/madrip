@@ -464,6 +464,24 @@ char *ripfiles_from_utf16(const char *text, size_t size)
     return out;
 }
 
+/* The next words of *p, @name and a number from @min to @max. */
+static bool cue_field(const char **p, const char *name, int32_t min,
+                      int32_t max, int32_t *value)
+{
+    char word[16];
+    if (!cue_word(p, word, sizeof(word)) || strcmp(word, name) != 0 ||
+        !cue_word(p, word, sizeof(word)))
+        return false;
+    int32_t v = 0;
+    for (const char *s = word; *s; s++) {
+        if (!isdigit((unsigned char)*s) || v > (max - (*s - '0')) / 10)
+            return false;
+        v = v * 10 + (*s - '0');
+    }
+    *value = v;
+    return v >= min && v <= max;
+}
+
 static madrip_status cue_parse(const char *path, char *text, struct cue *c,
                                madrip_error *err)
 {
@@ -632,11 +650,27 @@ static madrip_status cue_parse(const char *path, char *text, struct cue *c,
                     t->index1 = at + f->inner;
                 }
             }
-        } else if (strcmp(word, "REM") == 0 && cue_word(&p, arg, sizeof(arg)) &&
-                   strcmp(arg, "DISCNUMBER") == 0) {
+        } else if (strcmp(word, "REM") != 0 ||
+                   !cue_word(&p, arg, sizeof(arg))) {
+            continue; /* TITLE, FLAGS, ISRC...: not needed here */
+        } else if (strcmp(arg, "DISCNUMBER") == 0) {
             int n = cue_word(&p, arg, sizeof(arg)) ? atoi(arg) : 0;
             c->disc = n > 0 && n < 100 ? n : 0;
-        } else if (strcmp(word, "REM") == 0 && strcmp(arg, "SESSION") == 0) {
+        } else if (strcmp(arg, "DATA") == 0) {
+            /* madrip's: a data track no file holds.  Any other remark that
+             * begins so is only that. */
+            int32_t n;
+            struct cue_data d;
+            if (c->data_count < MADRIP_MAX_TRACKS &&
+                cue_field(&p, "TRACK", 1, MADRIP_MAX_TRACKS, &n) &&
+                cue_field(&p, "START", 0, MADRIP_MAX_SECTORS, &d.start) &&
+                cue_field(&p, "LENGTH", 1, MADRIP_MAX_SECTORS - d.start,
+                          &d.length) &&
+                !*skip_space(p)) {
+                d.number = (int)n;
+                c->data[c->data_count++] = d;
+            }
+        } else if (strcmp(arg, "SESSION") == 0) {
             /* IsoBuster's, and madrip's: the tracks after it are in that
              * session (an Enhanced CD's data track in the second), after
              * the gap if it is a later one.  REM SESSION 01 before the
@@ -650,7 +684,7 @@ static madrip_status cue_parse(const char *path, char *text, struct cue *c,
                     path, line_no);
             c->session = s;
         }
-        /* The rest (REM, TITLE, FLAGS, ISRC...): not needed here. */
+        /* The other remarks: not needed here. */
     }
     if (!c->track_count)
         return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_CUE_BAD,
@@ -1294,16 +1328,82 @@ const madrip_track *ripfiles_audio_track(const madrip_toc *toc, int n, int *nth)
     return NULL;
 }
 
+/* Whether the data tracks no file holds (REM DATA TRACK) fit the tracks
+ * the sheet has, whose files end at @end on the disc: one after another
+ * right before them, *before of them, or after them.  If so *shift is how
+ * much later on the disc the files are for the ones before: 0 when a
+ * PREGAP stands for those.  A sheet edited since may have them wrong. */
+static bool data_fits(const struct cue *c, int32_t end, int *before,
+                      int32_t *shift)
+{
+    int first = c->tracks[0].number;
+    int32_t at = c->files[c->tracks[0].file1].base + c->tracks[0].index1;
+    int i = 0;
+    *shift = 0;
+    for (; i < c->data_count && c->data[i].number < first; i++)
+        if (i &&
+            (c->data[i].number != c->data[i - 1].number + 1 ||
+             c->data[i].start != c->data[i - 1].start + c->data[i - 1].length))
+            return false;
+    *before = i;
+    if (i) {
+        const struct cue_data *d = &c->data[i - 1];
+        *shift = d->start + d->length - at;
+        if (d->number != first - 1 || *shift < 0 ||
+            (*shift && c->tracks[0].silence) ||
+            *shift > MADRIP_MAX_SECTORS - end)
+            return false;
+        end += *shift;
+    }
+    int next = c->tracks[c->track_count - 1].number + 1;
+    for (; i < c->data_count; i++, next++) {
+        const struct cue_data *d = &c->data[i];
+        /* In the same session, or after the gap before another. */
+        if (d->number != next ||
+            (d->start != end && d->start - end < MADRIP_SESSION_GAP))
+            return false;
+        end = d->start + d->length;
+    }
+    return true;
+}
+
+/* A data track no file holds, added to @toc. */
+static bool add_data(madrip_toc *toc, const struct cue_data *d, int session)
+{
+    if (!toc_add(toc, d->number, d->start, d->length, false, d->start))
+        return false;
+    toc->tracks[toc->track_count - 1].session = session;
+    if (session > toc->session_count)
+        toc->session_count = session;
+    toc->leadout = d->start + d->length;
+    return true;
+}
+
 /* The disc's TOC from the cue sheet @path alone: its tracks where it has
- * them, the lead-out at its end. */
+ * them, and the data tracks it says no file holds; the lead-out at its
+ * end.  *sessions is whether it says which sessions they are in. */
 static madrip_status toc_from_cue(const char *path, const struct cue *c,
-                                  madrip_toc *toc, madrip_error *err)
+                                  madrip_toc *toc, bool *sessions,
+                                  madrip_error *err)
 {
     memset(toc, 0, sizeof(*toc));
+    int32_t gaps = 0, shift = 0;
+    int before = 0;
+    for (int i = 1; i < c->track_count; i++)
+        if (c->tracks[i].session > c->tracks[i - 1].session)
+            gaps += MADRIP_SESSION_GAP;
+    bool data = c->data_count && data_fits(c, c->end + gaps, &before, &shift);
+    if (!data)
+        before = shift = 0;
+    *sessions = c->session || data;
+    for (int i = 0; i < before; i++)
+        if (!add_data(toc, &c->data[i], 1))
+            return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_CUE_BAD,
+                               N_("%s: not a cue sheet madrip can read"), path);
     /* A later session (REM SESSION) begins on the disc after the gap
      * between them, which its files leave out: there, as the drive's
      * TOC has it, so that the disc's IDs are the disc's. */
-    int32_t gap = 0;
+    int32_t gap = shift;
     for (int i = 0; i < c->track_count; i++) {
         const struct cue_track *t = &c->tracks[i];
         if (i && t->session > c->tracks[i - 1].session)
@@ -1316,6 +1416,9 @@ static madrip_status toc_from_cue(const char *path, const struct cue *c,
         int32_t pregap =
             (t->file0 >= 0 ? c->files[t->file0].base + t->index0 : start) -
             t->silence;
+        /* A PREGAP for the data tracks before it is not its pregap. */
+        if (!i && before && pregap + gap < toc->leadout)
+            pregap = toc->leadout - gap;
         /* A file's indexes go forward: a track past the next one's start,
          * or the end, is past its file's end. */
         if (next < start)
@@ -1331,6 +1434,13 @@ static madrip_status toc_from_cue(const char *path, const struct cue *c,
             toc->session_count = t->session;
     }
     toc->leadout = c->end + gap;
+    for (int i = before; data && i < c->data_count; i++) {
+        int session = toc->tracks[toc->track_count - 1].session;
+        session += c->data[i].start != toc->leadout;
+        if (!add_data(toc, &c->data[i], session))
+            return madrip_fail(err, MADRIP_ERR_PARSE, MADRIP_E_CUE_BAD,
+                               N_("%s: not a cue sheet madrip can read"), path);
+    }
     return MADRIP_OK;
 }
 
@@ -1705,6 +1815,7 @@ madrip_status ripfiles_load(const madrip_ctx *ctx, const char *cue,
     /* The disc's TOC: the log's, where the cue sheet's tracks begin
      * where it says (all moved alike, if the files start later). */
     int32_t shift = 0;
+    bool sessions = false;
     if (parsed && parsed->has_toc) {
         rf->toc = parsed->toc;
         rf->toc_from_log = true;
@@ -1735,12 +1846,13 @@ madrip_status ripfiles_load(const madrip_ctx *ctx, const char *cue,
                 goto fail;
             }
         }
-    } else if ((st = toc_from_cue(cue, c, &rf->toc, err)) != MADRIP_OK) {
+    } else if ((st = toc_from_cue(cue, c, &rf->toc, &sessions, err)) !=
+               MADRIP_OK) {
         goto fail;
     }
     rf->toc.size = sizeof(rf->toc);
     /* The cue sheet's sessions, if it says; else as the tracks are. */
-    if (rf->toc_from_log || !c->session)
+    if (!sessions)
         madrip_toc_guess_sessions(&rf->toc);
     rf->log = parsed;
     rf->cue_text = text; /* the cue sheet's, kept as long as it is */

@@ -318,6 +318,11 @@ between sessions. A program that does not know it takes it for a comment, and th
 audio, without the gap between the sessions; `madrip verify` puts the
 gap back, so the disc's IDs are the disc's even without the log.
 
+A data track that is not in the cue sheet, not kept or not raw, has a
+remark there, `REM DATA TRACK 56 START 266726 LENGTH 60648`, in sectors.
+Other programs pass over it; `madrip verify` takes the disc's layout from
+it when there is no log.
+
 A Mac hybrid's data track has an HFS side beside the ISO 9660 one.
 Where its HFS volume counts from the track, as Toast made them, an ISO of
 the track keeps both sides, and mounts as either (`mount -t hfs` on
@@ -468,7 +473,8 @@ audio (FLAC, WAV or raw) against AccurateRip and the CTDB, by `--verify`'s
 methods, and against the CRC32s of the rip's log, which shows a file
 changed since. The disc's TOC, which the databases' IDs need, comes from
 madrip's log beside the cue sheet, or `--log`'s; without one the disc is
-taken to be the cue sheet's, which an Enhanced CD is not.
+taken to be the cue sheet's. madrip's own says where an Enhanced CD's data
+track is, since 0.3.1; most others' do not, and the IDs are then wrong.
 A cue sheet often names the files as they were first written: where there
 is no `01.wav`, `01.flac` (or WavPack, ALAC or AIFF) is read. Files renamed
 since are taken by the track numbers their names begin with, if they are

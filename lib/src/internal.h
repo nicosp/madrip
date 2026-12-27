@@ -335,6 +335,9 @@ typedef struct madrip_cue_file {
  * format names no encoding, and readers such as libcdio's take a BOM for
  * part of the first keyword.  A '"' in a name becomes '\''.
  *
+ * A data track that @p files does not have is a remark, REM DATA TRACK nn
+ * START sector LENGTH sectors, which madrip_verify() reads back.
+ *
  * @param path the cue sheet's, written over.
  * @param toc the disc's.
  * @param album the album's tags (MADRIP_CUE_ALBUM_TAGS), or NULL.
