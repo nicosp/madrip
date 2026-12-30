@@ -257,7 +257,7 @@ The tests follow a few rules, and new tests must too:
   `--help` text with the change.
 - **CI** builds and tests every pull request on Linux (GCC, Clang, the
   sanitizers, and a static build from the wraps), macOS, Windows (MSVC,
-  and MinGW's UCRT64 and MINGW64), and as a Flatpak. All of them must
+  and MinGW's UCRT64 and CLANG64), and as a Flatpak. All of them must
   pass.
 
 ## License
